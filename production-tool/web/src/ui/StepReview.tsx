@@ -89,7 +89,7 @@ export function StepReview({ run, busy, act, err, title }: { run: ProducerRun; b
   const sb = sbId ? doc.storyboards[sbId] : undefined
   // The length the linked line or brief states, when the person set none (final click-through 2026-12-12), else the chain's.
   const targetS = runSeconds(doc, run)
-  const f = filmInputs(doc, run.videoId)
+  const f = filmInputs(doc, run.videoId, run.storyboardId)
   const yours = f.pictures.slice(0, 2).join(', ')
   const script = sbId ? scriptOfStoryboard(doc, sbId) : undefined
   const lines = script ? scriptText(doc, script.id).split('\n').filter((l) => l.trim()).length : 0

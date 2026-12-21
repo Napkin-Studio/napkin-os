@@ -39,11 +39,12 @@ import { linkedWords, scopeOf } from '../model/scope'
 import { currentFrame, jobsList, keyNamed, mainStoryboard, refNamed, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardOfVideo, takesOf, videoOfStoryboard } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { keep } from '../script/skye'
-import { setScriptTarget, statedSeconds } from '../script/length'
+import { personSetLength, setScriptTarget, statedSeconds } from '../script/length'
+export { personSetLength }
 import { assetRef } from './assets'
 import { checkJobInput, checkOf } from './check'
 import { cancelFollow, followJobs, startFollow } from './follow'
-import { claimsOf, drawFrame, needsFrame, type FrameDeps } from './frames'
+import { claimsOf, drawFrame, needsFrame, shotLayouts, type FrameDeps } from './frames'
 import { ageOf, atNamed, firstName, inShot, names } from './looks'
 import { planOrJoin, runningPlan } from './plan'
 import { producerCanvas, REF_SIZE, type CastPurpose, type ProducerCanvas } from './producerCanvas'
@@ -134,16 +135,35 @@ function scriptWithWords(d: Doc, videoId: Id): Id | undefined {
   return ids.find((id) => !!id && !!scriptText(d, id).trim())
 }
 
-export function filmInputs(d: Doc, videoId: Id): FilmInputs {
-  const sb = storyboardOfVideo(d, videoId)
-  const items = [...scopeOf(d, videoId), ...(sb ? scopeOf(d, sb.id) : [])]
-  const brief = briefOf(d, videoId) ?? (sb ? briefOf(d, sb.id) : undefined)
-  const line = linkedWords(scopeOf(d, videoId)).map((t) => t.words).join('\n').trim()
+export function filmInputs(d: Doc, videoId: Id, storyboardId?: Id): FilmInputs {
+  // A storyboard step on a storyboard with no Film has videoId '' (UAT 2026-12-21 R53: its report said "Nothing linked
+  // besides the film" while every frame went with the person's pictures and the Set's views): it reads its storyboard.
+  const sb = (storyboardId ? d.storyboards[storyboardId] : undefined) ?? (videoId ? storyboardOfVideo(d, videoId) : undefined)
+  const film = videoId && d.videos[videoId] ? scopeOf(d, videoId) : []
+  const items = [...film, ...(sb ? scopeOf(d, sb.id) : [])]
+  const brief = (videoId ? briefOf(d, videoId) : undefined) ?? (sb ? briefOf(d, sb.id) : undefined)
+  const line = linkedWords(film).map((t) => t.words).join('\n').trim()
   const pictures: string[] = []
+  // A Set's views are one input, "the Summer Sound Set's 6 views", not six @names.
+  const views = new Map<Id, number>()
   for (const it of items) {
     if (it.via === 'mention') continue
+    if (it.kind === 'ref' && it.through && d.sets?.[it.through]) { views.set(it.through, (views.get(it.through) ?? 0) + 1); continue }
     const name = it.kind === 'ref' || it.kind === 'key' ? it.name : undefined
     if (name && !pictures.includes(`@${name}`)) pictures.push(`@${name}`)
+  }
+  // The pictures a set brings (its own Refs: textures, a site map) went with the storyboard's jobs too.
+  for (const setId of new Set([...views.keys(), ...items.filter((it) => it.kind === 'set' && it.via !== 'mention').map((it) => it.id)])) {
+    for (const l of Object.values(d.links ?? {})) {
+      if ((l.to.kind as string) !== 'set' || l.to.id !== setId || l.from.kind !== 'ref') continue
+      const r = d.refs?.[l.from.id]
+      const name = r ? `@${r.key}_${r.variant}` : undefined
+      if (name && r!.asset && !pictures.includes(name)) pictures.push(name)
+    }
+  }
+  for (const [setId, n] of views) {
+    const words = `the ${d.sets?.[setId]?.name?.trim() || 'Set'} Set's ${n === 1 ? 'view' : `${n} views`}`
+    if (!pictures.includes(words)) pictures.push(words)
   }
   const clan = items.find((it) => it.kind === 'brand_clan' && it.via !== 'mention')
   const more = items.filter((it) => it.via !== 'mention' && (it.kind === 'note' || it.kind === 'document' || (it.kind === 'text' && !line))).length
@@ -172,19 +192,6 @@ export function statedLength(d: Doc, videoId: Id): { s: number; from: 'line' | '
   const fromBrief = statedSeconds(spine.format, { format: true })
     ?? statedSeconds([spine.proposition, spine.feel, spine.tone, ...(spine.mandatories ?? [])].filter(Boolean).join('\n'))
   return fromBrief ? { s: fromBrief, from: 'brief' } : undefined
-}
-
-/** The person set the length on the chain the Film reads (the Script's length picker or an ask: "set the script length to
- *  N s"), for this script, storyboard or Film: their length stands. */
-export function personSetLength(chain: readonly { action: string; targets?: string[]; actor?: string; agent?: string }[], d: Doc, ids: { scriptId?: Id; storyboardId?: Id; videoId: Id }): boolean {
-  const mine = [ids.scriptId, ids.storyboardId, ids.videoId].filter((x): x is Id => !!x)
-  const current = (ids.scriptId ? d.scripts[ids.scriptId]?.target_s : undefined) ?? (ids.storyboardId ? d.storyboards[ids.storyboardId]?.target_s : undefined) ?? d.videos[ids.videoId]?.target_s
-  return chain.some((e) => {
-    const m = /^set the script length to (\d+) s$/.exec(e.action)
-    if (!m) return false
-    const targets = e.targets ?? []
-    return targets.length ? targets.some((t) => mine.some((id) => t.includes(id))) : Number(m[1]) === current
-  })
 }
 
 /** The ids of the chain a Film's length is on: its script (with words, or the one it drives through), storyboard and itself. */
@@ -367,7 +374,29 @@ export const capFirst = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
 /** The words for what the run is doing now, after "The Producer is …" (the Film card's line). */
+/**
+ * The run's job that waits on the person, if one does (UAT 2026-12-21 R54: the Camera agent asked about frame 4 inside the
+ * frame's tile, its answers cut off, and the run waited six minutes saying "drawing frame 4 of 6"): the job, and what it is
+ * about in words ("frame 4", "the CMO's reference picture", "the shot plan").
+ */
+export function producerWaiting(d: Doc, run: ProducerRun): { jobId: string; about: string; agent: 'Director' | 'Camera' } | undefined {
+  if (run.reviewing || run.stopped || run.stage === 'done') return undefined
+  const frames = run.items.filter((i) => i.kind === 'frame')
+  for (const i of run.items) {
+    const t = i.tries.at(-1)
+    if (!t || d.jobs[t.job]?.state !== 'needs_input') continue
+    return { jobId: t.job, about: i.kind === 'frame' ? `frame ${frames.indexOf(i) + 1}` : itemWords(d, i), agent: 'Camera' }
+  }
+  for (const id of [run.planJob, run.replanJob]) if (id && d.jobs[id]?.state === 'needs_input') return { jobId: id, about: 'the shot plan', agent: 'Director' }
+  return undefined
+}
+
+/** "waiting for you: the Camera agent asks about frame 4". */
+export const waitingWords = (w: { about: string; agent: string }) => `waiting for you: the ${w.agent} agent asks about ${w.about}`
+
 export function producerDoing(d: Doc, run: ProducerRun): string {
+  const waiting = producerWaiting(d, run)
+  if (waiting) return waitingWords(waiting)
   const frames = run.items.filter((i) => i.kind === 'frame')
   // "Now" names only a picture whose job was sent and is moving; one checked now says checking.
   const sent = (i: ProducerItem) => { const t = i.tries.at(-1); const j = t && d.jobs[t.job]; return !!j && isActive(j.state) }
@@ -487,7 +516,9 @@ export function producerProgress(d: Doc, run: ProducerRun): { share: number; wor
           : run.stage === 'cast' ? 0.2 + 0.25 * part(doneOf(v.refs.filter((i) => !i.view)), v.refs.filter((i) => !i.view).length)
             : run.stage === 'replan' ? 0.45
               : 0.5 + 0.1 * part(doneOf(v.refs.filter((i) => !!i.view)), v.refs.filter((i) => !!i.view).length)
-  const words = ['cast', 'replan', 'views'].includes(run.stage) && refs ? `Cast and sets: ${madeRefs} of ${plural(refs, 'picture')} made. Frames next.`
+  const waiting = producerWaiting(d, run)
+  const words = waiting ? `${capFirst(waitingWords(waiting))}. Answer in the Producer's box.`
+    : ['cast', 'replan', 'views'].includes(run.stage) && refs ? `Cast and sets: ${madeRefs} of ${plural(refs, 'picture')} made. Frames next.`
     : run.stage === 'clips' ? `Clips: ${v.filmed} of ${v.clips} filmed. Then the ad is cut.`
     : run.stage === 'frames' && v.frames.length ? `Frames: ${v.drawn} of ${v.frames.length} drawn. ${stagesOf(run).includes('clips') ? 'Then the clips.' : 'Then it stops before clips.'}`
       : run.stage === 'plan' ? 'Planning the shots from the script.' : run.stage === 'script' ? 'Writing the script from what is linked.' : undefined
@@ -609,7 +640,7 @@ export async function goProducer(deps: ProducerDeps): Promise<void> {
   if (!run?.reviewing) return
   if (deps.ui.get().following) throw new Error('An update is running. Let it finish or stop it first.')
   // What it runs from, as it is now: the report says these, whatever is linked later.
-  const used = filmInputs(deps.doc.get(), run.videoId)
+  const used = filmInputs(deps.doc.get(), run.videoId, run.storyboardId)
   note(deps, (r) => { r.reviewing = false; r.startedAt = new Date().toISOString(); r.used = used })
   // The run goes on by itself: the press is done once it has started (live test 2026-12-11: Stop stayed off a minute).
   void continueProducer(deps)
@@ -1091,15 +1122,67 @@ export const NO_TEXT = 'No text, captions, labels, signs or logos anywhere in th
  * they handle in the shots: "carries his boat" put a boat over Tom's head, live test 2026-12-11). Words that fit a dog as
  * well as a person: "one subject alone".
  */
-export function personWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['people']>[number], key: string) {
+export function personWords(p: NonNullable<NonNullable<Doc['storyboards'][string]['continuity']>['people']>[number], key: string, ctx?: PersonContext) {
   const look = [clip(p.look), p.wardrobe?.trim() ? `wearing ${clip(p.wardrobe)}` : ''].filter(Boolean).join('; ')
   // The age in years, and that it must show (live round 4: "sixties" came back 35 to 45); the check holds it to that.
   const age = ageOf(p.look, p.name)
   const ageWords = age ? ` Age: ${age.words}; the age shows clearly in the face, skin and hair.` : ''
   const ageCheck = age ? ` Apparent age ${age.from} to ${age.to}: a subject who clearly looks younger or older is wrong.` : ''
-  const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${ageWords} One subject alone, the whole figure from head to feet in frame, facing the camera, plain light background, even light. ${ONE_VIEW} ${NO_TEXT}`
-  const expect = `@${key}_front, ${p.name.trim()}${look ? `: ${look}` : ''}.${ageCheck} One subject alone, the whole figure in frame, facing the camera; no one else. ${ONE_VIEW} ${NO_TEXT}`
+  // A sheet person with no look and no wardrobe is described from the film around them (UAT 2026-12-21 R56: "A character
+  // reference picture of CMO." came back a green toy robot): who the shots show, who the brief is for and its tone.
+  const who = !look && ctx ? personContext(ctx) : ''
+  const words = `A character reference picture of ${p.name.trim()}${look ? `: ${look}` : ''}.${who ? ` ${who}` : ''}${ageWords} One subject alone, the whole figure from head to feet in frame, facing the camera, plain light background, even light. ${ONE_VIEW} ${NO_TEXT}`
+  const expect = `@${key}_front, ${p.name.trim()}${look ? `: ${look}` : ''}.${who ? ` ${REAL_PERSON}` : ''}${ageCheck} One subject alone, the whole figure in frame, facing the camera; no one else. ${ONE_VIEW} ${NO_TEXT}`
   return { words: words.slice(0, 1000), expect }
+}
+
+/** What a sheet person with no look of their own is made from: the shots' words that show them, the brief's audience and
+ *  tone, and the route's name and thought (R56). */
+export interface PersonContext { shots?: readonly string[]; audience?: string; tone?: string; route?: string }
+
+/** A person made from the film's words is a real person, never a placeholder: a Set view's figures are capsules and pegs
+ *  standing in for people, and a bare role ("CMO") came back a toy (R56). */
+export const REAL_PERSON = 'A real person, photographed: never a toy, doll, robot, mascot or a simple placeholder figure.'
+
+/** The first sentence of a brief's part, at most `n` characters (a brief's audience runs to a paragraph). */
+const firstSentence = (t: string | undefined, n: number) => {
+  const one = (t ?? '').replace(/\s+/g, ' ').trim().split(/(?<=[.;!?])\s/)[0] ?? ''
+  return one.length <= n ? one.replace(/[.;\s]+$/, '') : `${one.slice(0, n - 1).replace(/\s+\S*$/, '')}…`
+}
+/** A shot's words without its @names: a layout's ("laid out as @set_shot-2") goes, any other is its key. */
+const noAt = (t: string) => t.replace(/,?\s*laid out as @[a-z][a-z0-9]{1,23}(?:_[a-z0-9-]+)?/gi, '')
+  .replace(/(?<![\w@])@([a-z][a-z0-9]{1,23})(?:_[a-z0-9-]+)?/g, (_a, k: string) => k).replace(/\s+([,.;:])/g, '$1').replace(/\s+/g, ' ').trim()
+
+/** The words that place a person with no look in their film: "As the film shows them: …. The film is for: …. Its tone:
+ *  …. Dress them for that world …. A real person …". Empty when there is nothing to say. */
+export function personContext(ctx: PersonContext): string {
+  const shots = [...new Set((ctx.shots ?? []).map((x) => noAt(x)).filter(Boolean))].slice(0, 2).map((x) => firstSentence(x, 160))
+  const audience = firstSentence(ctx.audience, 200)
+  const tone = firstSentence(ctx.tone, 120)
+  const route = firstSentence(ctx.route, 120)
+  const parts = [
+    shots.length ? `As the film shows them: ${shots.join('; ')}.` : '',
+    audience ? `The film is for: ${audience}.` : '',
+    tone ? `Its tone: ${tone}.` : '',
+    route ? `The idea: ${route}.` : '',
+    shots.length || audience ? 'Dress them as someone of that role and world would dress for it, in clothes that fit the tone.' : '',
+  ].filter(Boolean)
+  return parts.length ? `${parts.join(' ')} ${REAL_PERSON}` : REAL_PERSON
+}
+
+/** The context for the sheet's people with no look: the shots that show each one (by their name or @name) and the brief
+ *  the film reads (the Film's, else the storyboard's), its audience, tone and route. */
+function contextFor(d: Doc, run: Pick<ProducerRun, 'videoId'>, sbId: Id, name: string): PersonContext {
+  const brief = (run.videoId ? briefOf(d, run.videoId) : undefined) ?? briefOf(d, sbId)
+  const spine = brief?.brief.spine
+  const route = brief?.brief.route
+  const shots = shotsOf(d, sbId).filter((s) => s.kind !== 'end_card' && (names(s, name) || inShot(d, s, name))).map((s) => s.action ?? '').filter((a) => a.trim())
+  return {
+    shots,
+    ...(spine?.audience ? { audience: spine.audience } : {}),
+    ...(spine?.tone ? { tone: spine.tone } : {}),
+    ...(route?.name ? { route: [route.name, route.thought].filter(Boolean).join(': ') } : {}),
+  }
 }
 
 /** What every place reference says (live round 4: "a door where Biscuit waits" put a golden dog in the kitchen). */
@@ -1188,7 +1271,7 @@ function castItems(d: Doc, run: ProducerRun, sbId: Id): Pick<ProducerRun, 'items
     const key = freeKey(d, personKeys[n], taken)
     taken.add(key)
     people++
-    const w = personWords(p, key)
+    const w = personWords(p, key, contextFor(d, run, sbId, p.name))
     items.push({ id: `ref:${key}:front`, kind: 'reference', key, variant: 'front', role: 'character', of: p.name.trim(), expect: w.expect, words: w.words, tries: [] })
   }
   const castNames = (sheet.people ?? []).map((p) => p.name)
@@ -1746,12 +1829,18 @@ async function sendFrame(deps: ProducerDeps, run: ProducerRun, it: ProducerItem,
   const parent = currentFrame(d, shots[i])
   const ours = parent && it.tries.some((t) => t.job === parent.job_id)
   // A frame made again is an edit of the one it replaces: that frame goes as a composition reference, and the check's words
-  // keep only the @names the project has a picture for (the frame sends those it names).
-  const redo = !!fixWords && !!ours
+  // keep only the @names the project has a picture for (the frame sends those it names). Not on a shot laid out from its
+  // own Set view or layout: that layout is its composition reference, and an edit would keep whatever place the earlier
+  // version took from elsewhere (UAT 2026-12-21 R57: frame 4, "At the hall exit, laid out as @set_shot-6", kept the
+  // arrival arch). It is drawn again from its layout with the check's words.
+  const laidOut = shotLayouts(d, shots[i]).size > 0
+  const redo = !!fixWords && !!ours && !laidOut
   const known = new Set(refsList(d).filter((r) => r.asset).map((r) => `${r.key}_${r.variant}`))
   // A first try says who is in it, and nobody else (live round 4: an unnamed man's arm in "lifts her mug to him").
   const who = (d.storyboards[run.storyboardId!]?.continuity?.people ?? []).filter((p) => inShot(d, shots[i], p.name)).map((p) => p.name.trim())
-  const text = fixWords ? onlySentNames(redo ? `Edit the earlier version of this frame (the composition reference): keep it exactly as it is except: ${fixWords}` : fixWords, known).slice(0, 1000) : castOnly(who)
+  const text = fixWords
+    ? onlySentNames(redo ? `Edit the earlier version of this frame (the composition reference): keep it exactly as it is except: ${fixWords}` : laidOut ? `${castOnly(who)} ${fixWords}` : fixWords, known).slice(0, 1000)
+    : castOnly(who)
   const extraRefs: JobInputRef[] = redo ? [{ id: parent.id, role: 'composition', kind: 'generated', asset: await assetRef(deps.relay, parent.asset, d) }] : []
   await drawFrame(deps, i, ours ? 'again' : i === 0 ? 'first' : 'next', {
     storyboardId: run.storyboardId, jobId, loose: i > 0, ...(ours ? { parent } : {}), ...(text ? { text } : {}), ...(extraRefs.length ? { extraRefs } : {}),
@@ -1876,10 +1965,10 @@ export function usedWords(f: FilmInputs): string {
 /** The report's "Used yours": the brief, the pictures and the Brand Clan the run read when Go was pressed, and those it used
  *  for the cast. A run from before it kept them reads the links now. */
 export function usedYours(d: Doc, run: ProducerRun): string {
-  const f: FilmInputs = run.used ?? filmInputs(d, run.videoId)
+  const f: FilmInputs = run.used ?? filmInputs(d, run.videoId, run.storyboardId)
   // Never the run's own pictures: its boards are linked into the storyboard, so the Film's scope holds them too.
   const made = new Set(run.items.flatMap((i) => (i.key ? [i.key] : [])))
-  const yours = f.pictures.filter((p) => !made.has(p.slice(1).split('_')[0]))
+  const yours = f.pictures.filter((p) => !p.startsWith('@') || !made.has(p.slice(1).split('_')[0]))
   const parts = [f.brief ? 'The Brief' : '', f.scriptId && !run.made.script ? 'your script' : '', f.line && run.made.script ? 'your line' : '',
     ...new Set([...yours, ...run.reused.map((r) => r.name)]), f.brandClan ? `the ${f.brandClan} Brand Clan` : ''].filter(Boolean)
   return parts.length ? parts.join(', ') : 'Nothing linked besides the film'

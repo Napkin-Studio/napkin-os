@@ -69,6 +69,21 @@ Describe only what is in the picture. No names, no story, no guesses about inten
 
 `kind` is what the picture mainly is: character (a person, animal or creature), object (a thing or prop), setting (a place or scene), style (a sample of a look or rendering), other (a texture, pattern, palette or anything else)."""
 
+# A layout picture's card (UAT 2026-12-21 R55): a Set view is a placeholder blocking render (grey capsules for people,
+# flat low-poly tents) and the cards said "Low-poly 3D render", so frames came back "in the low-poly outdoor fair layout".
+# A layout card says what is where and from where, never how the render looks.
+LAYOUT_SYSTEM = """You describe a layout picture for a director who cannot see it. It is a placeholder blocking render or a rough plan: it shows only where things sit and where the camera stands. Its look is not the film's look.
+
+Write 2 to 4 short lines, each one plain fact:
+- the camera: its height (eye level, high, from above, top-down plan) and which way it looks;
+- what is where: the main structures, areas and paths, left, centre, right, near and far, and roughly how big;
+- where people stand or walk, as "people" or "a crowd", never as figures, mannequins, capsules or models;
+- open ground, entrances and exits.
+
+Never describe the rendering, materials, surfaces, colours, lighting or the style (no "low-poly", "3D render", "grey", "untextured", "clay", "blocky", "simple figures"). Do not repeat any text written in the picture except to say that it has a sign or a label.
+
+`kind` is setting."""
+
 SCHEMA = {
     "type": "object",
     "properties": {
@@ -81,8 +96,21 @@ SCHEMA = {
 }
 
 
-def card_key(sha256: str) -> str:
-    return f"cards/{sha256.removeprefix('sha256:')}.json"
+def card_key(sha256: str, mode: str = "") -> str:
+    """A picture's card in the store: `cards/<hex>.json`; a layout card `cards/layout-<hex>.json`."""
+    return f"cards/{mode + '-' if mode else ''}{sha256.removeprefix('sha256:')}.json"
+
+
+def memo_key(sha256: str, mode: str = "") -> str:
+    return f"{mode}:{sha256}" if mode else sha256
+
+
+LAYOUT = "layout"
+
+
+def mode_of(ref: dict) -> str:
+    """How a ref's picture is described: a layout ref by what is where (LAYOUT_SYSTEM), any other as it looks."""
+    return LAYOUT if ref.get("role") == "layout" else ""
 
 
 def tidy(text: str) -> str:
@@ -142,86 +170,92 @@ class Cards:
         self.config_model = (director or {}).get("cardModel") or None
 
     # ── one picture ────────────────────────────────────────────────────────
-    def cached(self, sha256: str) -> dict | None:
+    def cached(self, sha256: str, mode: str = "") -> dict | None:
         with self._lock:
-            hit = self._memo.get(sha256)
+            hit = self._memo.get(memo_key(sha256, mode))
         if hit:
             return hit
         try:
-            got = self.blobs.get_json(card_key(sha256))
+            got = self.blobs.get_json(card_key(sha256, mode))
         except Exception:
             log.exception("reading the card for %s failed", sha256)
             return None
         if got and got.get("card"):
-            self._remember(sha256, got)
+            self._remember(memo_key(sha256, mode), got)
             return got
         return None
 
-    def _remember(self, sha256: str, card: dict) -> None:
+    def _remember(self, key: str, card: dict) -> None:
         with self._lock:
             if len(self._memo) >= MEMO_MAX:
                 self._memo.pop(next(iter(self._memo)))
-            self._memo[sha256] = card
+            self._memo[key] = card
 
-    def _make(self, sha256: str, url: str, job_id: str, usage: Usage) -> tuple[dict | None, bool]:
+    def _make(self, sha256: str, url: str, job_id: str, usage: Usage, mode: str = "") -> tuple[dict | None, bool]:
         """(card, made by this call): the store's card, else one vision call. (None, False) when
-        the picture is not ours."""
-        hit = self.cached(sha256)
+        the picture is not ours. `mode` layout: what is where, never the render's look (LAYOUT_SYSTEM)."""
+        hit = self.cached(sha256, mode)
         if hit:
             return hit, False
         if self.blobs.key_for_url(url) is None:
             return None, False  # only pictures in our own store: never an outside fetch on a job's clock
         media_type, data = downscale(self.blobs.fetch(url))
         model = self._model()
-        out = self.port.call(PURPOSE, SYSTEM, {"picture": "the attached image"}, SCHEMA, usage=usage,
+        system = LAYOUT_SYSTEM if mode == LAYOUT else SYSTEM
+        out = self.port.call(PURPOSE, system, {"picture": "the attached image"}, SCHEMA, usage=usage,
                              attribution=job_id or PURPOSE, images=[{"media_type": media_type, "data": data}],
                              vision=True, model=model, max_tokens=400,
                              headers={"X-Napkin-Handler": PURPOSE, "X-Napkin-Job": job_id or "-"})
         text = tidy(out["card"])
         if not text:
             raise ModelError("the card came back empty", "invalid_output")
-        card = {"sha256": sha256, "card": text, "kind": out["kind"], "model": model}
-        self.blobs.put(card_key(sha256), json.dumps(card).encode(), "application/json")
-        self._remember(sha256, card)
+        card = {"sha256": sha256, "card": text, "kind": "setting" if mode == LAYOUT else out["kind"], "model": model,
+                **({"mode": mode} if mode else {})}
+        self.blobs.put(card_key(sha256, mode), json.dumps(card).encode(), "application/json")
+        self._remember(memo_key(sha256, mode), card)
         return card, True
 
-    def _start(self, sha256: str, url: str, job_id: str, usage: Usage) -> tuple[Future, bool]:
+    def _start(self, sha256: str, url: str, job_id: str, usage: Usage, mode: str = "") -> tuple[Future, bool]:
         """The future for this picture's card, and whether this job started it."""
+        key = memo_key(sha256, mode)
         with self._lock:
-            f = self._inflight.get(sha256)
+            f = self._inflight.get(key)
             if f is not None:
                 return f, False  # another job is already looking at this picture
-            f = self._pool.submit(self._make, sha256, url, job_id, usage)
-            self._inflight[sha256] = f
-        f.add_done_callback(lambda _f, s=sha256: self._done(s))
+            f = self._pool.submit(self._make, sha256, url, job_id, usage, mode)
+            self._inflight[key] = f
+        f.add_done_callback(lambda _f, s=key: self._done(s))
         return f, True
 
-    def _done(self, sha256: str) -> None:
+    def _done(self, key: str) -> None:
         with self._lock:
-            self._inflight.pop(sha256, None)
+            self._inflight.pop(key, None)
 
     # ── one job ────────────────────────────────────────────────────────────
     def attach(self, refs: list[dict], job_id: str = "") -> Attached:
         """A copy of `refs` with `card` on each ref whose card is ready within the budget."""
         t0 = time.monotonic()
         usage = Usage()
-        pictures: dict[str, str] = {}
+        # One card per picture and mode: a picture sent as a layout gets its layout card (what is where), as anything
+        # else its look card. Keys are memo keys ("layout:<sha>" or "<sha>").
+        pictures: dict[str, tuple[str, str, str]] = {}
         for r in refs[:MAX_PER_JOB]:
             a = r.get("asset") or {}
             if isinstance(a.get("sha256"), str) and isinstance(a.get("url"), str):
-                pictures.setdefault(a["sha256"], a["url"])
+                mode = mode_of(r)
+                pictures.setdefault(memo_key(a["sha256"], mode), (a["sha256"], a["url"], mode))
         ready: dict[str, dict] = {}
         futures: dict[str, Future] = {}
         mine: set[str] = set()
         res = Attached(refs=refs)
-        for sha, url in pictures.items():
+        for sha, (raw, url, mode) in pictures.items():
             with self._lock:
                 hit = self._memo.get(sha)
             if hit:
                 ready[sha] = hit
                 res.cached += 1
             else:
-                futures[sha], started = self._start(sha, url, job_id, usage)
+                futures[sha], started = self._start(raw, url, job_id, usage, mode)
                 if started:
                     mine.add(sha)
         if futures:
@@ -247,13 +281,13 @@ class Cards:
         out = []
         for r in refs:
             sha = (r.get("asset") or {}).get("sha256")
-            card = ready.get(sha)
+            card = ready.get(memo_key(sha, mode_of(r))) if isinstance(sha, str) else None
             out.append({**r, "card": card["card"]} if card else dict(r))
         seen: set[str] = set()
-        for sha in pictures:
-            if sha in ready and sha not in seen:
-                seen.add(sha)
-                res.cards.append({"sha256": sha, "card": ready[sha]["card"], "kind": ready[sha]["kind"]})
+        for key, (raw, _url, mode) in pictures.items():
+            if key in ready and key not in seen:
+                seen.add(key)
+                res.cards.append({"sha256": raw, "card": ready[key]["card"], "kind": ready[key]["kind"], **({"mode": mode} if mode else {})})
         res.refs = out
         res.ms = int((time.monotonic() - t0) * 1000)
         if pictures:

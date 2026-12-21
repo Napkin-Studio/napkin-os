@@ -10,6 +10,8 @@ import type { Relay } from '../relay'
 import { assetRef } from './assets'
 import { isActive, jobCtx } from './runner'
 import { candidateInputs, jobCandidates, type Candidate, type CandidateOpts } from './candidates'
+import { storyRole } from '../set/pictureRole'
+import { viewAbout } from '../set/views/about'
 
 /** The newest job matching `match` that is still running, or failed and not cleared. */
 export function jobAt(doc: ProductionDocument, ui: Pick<UiState, 'jobs'>, match: (ctx: JobCtx) => boolean): string | undefined {
@@ -70,12 +72,14 @@ export function mentionedPictures(doc: ProductionDocument, text: string): NamedR
   return found
 }
 
-/** A named ref as a job input. Its role is its own; the relay makes the wire tag. */
+/** A named ref as a job input. Its role is its own (a set's picture's as the Set path reads it, set/pictureRole.ts); a
+ *  Set view goes with its words (set/views/about.ts); the relay makes the wire tag. */
 export async function namedInput(relay: Relay, doc: ProductionDocument, r: NamedRef): Promise<JobInputRef> {
   if (!r.asset) throw new Error(`@${refName(r)} has no picture.`)
   const origin = doc.assets[r.asset]?.origin
   const kind = origin === 'drawn' ? 'drawing' : origin === 'generated' || origin === 'mock' ? 'generated' : 'picture'
-  return { id: r.id, name: refName(r), role: r.role, ...(r.label ? { label: r.label } : {}), kind, asset: await assetRef(relay, r.asset) }
+  const about = viewAbout(doc, r.id)
+  return { id: r.id, name: refName(r), role: storyRole(doc, r.id, r.role), ...(r.label ? { label: r.label } : {}), ...(about ? { about } : {}), kind, asset: await assetRef(relay, r.asset) }
 }
 
 /** A picture on the canvas with no name (a drawing, a generated image, a dropped picture) as a job input

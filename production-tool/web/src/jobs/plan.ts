@@ -19,7 +19,7 @@
 
 import { EMPTY_PROSE, landPlan, newUlidId, ranksBetween, type Patch, type PlanLanding, type Prose } from '../../../clan-store/src'
 import type { Ask, BeatKind, Camera, DirectorCard, Job, JobInput, PlannedShot, ProductionDocument, Shot, StaleMark } from '../contracts/types'
-import { landUpdate } from '../doc/store'
+import { landUpdate, systemUpdate } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import type { JobCtx } from '../doc/ui'
 import { proseFromText } from '../model/diff'
@@ -36,6 +36,7 @@ export { checkFronts }
 import { isActive } from './runner'
 import { liveGet } from '../model/live'
 import { trackTarget } from '../rooms/tracks'
+import { personSetLength, setScriptTarget, statedSeconds } from '../script/length'
 
 // ── the request ─────────────────────────────────────────────────────────────
 
@@ -46,6 +47,36 @@ export function filmTarget(d: ProductionDocument, storyboardId: string): number 
   // A track linked into the script, the storyboard or its film times it (features/pt-media-inputs.clan): its length.
   return trackTarget(d, { storyboardId }) ?? scriptOfStoryboard(d, storyboardId)?.target_s ?? d.storyboards[storyboardId]?.target_s ?? 15
 }
+
+/** How much of the words' opening a stated length is read from (followStatedLength). */
+const STATED_HEAD = 240
+
+/**
+ * The film's length the script's words state, put on the chain before a plan (UAT 2026-12-21 R49: the line said "45-second
+ * walkthrough", the target was the default 15 s, and the Director cut the film to 15 s). The words win over a length
+ * nobody chose; a length the person set (the Script's length picker, an ask) or a linked track's stands, and the plan is
+ * told the words differ. Returns the words the plan carries about it, if any.
+ */
+export async function followStatedLength(deps: Pick<FrameDeps, 'doc'>, storyboardId: string, words: string): Promise<string | undefined> {
+  const d = liveGet(deps.doc)
+  // Only the words' opening, where a line or a script says what the film is ("45-second walkthrough of…", "A 20-second
+  // film."): a length deep in a script is a moment in it ("she watches a 10-second video on her phone").
+  const said = statedSeconds(words.trim().slice(0, STATED_HEAD))
+  if (!said || !d.storyboards[storyboardId]) return undefined
+  const now = Math.round(filmTarget(d, storyboardId))
+  if (said === now) return undefined
+  const script = scriptOfStoryboard(d, storyboardId)
+  const track = trackTarget(d, { storyboardId }) !== undefined
+  const chain = !track && deps.doc instanceof ModelStore ? await deps.doc.chain().catch(() => []) : []
+  if (track || personSetLength(chain, d, { scriptId: script?.id, storyboardId, videoId: videoOfStoryboard(d, storyboardId)?.id })) {
+    return `The words say ${said} s; the film's length is set to ${now} s${track ? ' by its music track' : ' by the person'}: plan ${now} s.`
+  }
+  await systemUpdate(deps.doc, (x) => setScriptTarget(x, script?.id ?? '', storyboardId, said), `set the film length to ${said} s, as the script says`)
+  return undefined
+}
+
+/** The script's words a storyboard is planned from (empty when it has none). */
+const scriptOf = (d: ProductionDocument, storyboardId: string) => { const sc = scriptOfStoryboard(d, storyboardId); return sc ? scriptText(d, sc.id) : '' }
 
 /** The shot list reads the whole script up to this many characters (about 3k tokens: a 3-minute script with dialogue;
  *  features/claude-layer.clan item 3). The contract allows 20,000. Before, it read only the first 1,500. */
@@ -121,8 +152,11 @@ export function countBlocked(d: ProductionDocument, sbId: string): string | unde
 
 /** Ask Dex for a plan (or a re-plan) of a storyboard (absent: the main one). */
 export async function planShots(deps: FrameDeps, opts: { text?: string; storyboardId?: string } = {}): Promise<string> {
+  const board = boardToPlan(liveGet(deps.doc), opts.storyboardId)
+  const told = board ? await followStatedLength(deps, board.id, `${scriptOf(liveGet(deps.doc), board.id)}\n${opts.text ?? ''}`) : undefined
+  const text = [opts.text?.trim(), told].filter(Boolean).join('\n') || undefined
   const d = liveGet(deps.doc)
-  const input = await planInput(deps.relay, d, opts.text, opts.storyboardId, deps.doc.get())
+  const input = await planInput(deps.relay, d, text, opts.storyboardId, deps.doc.get())
   const sb = boardToPlan(d, opts.storyboardId)
   return deps.runner.submit('shot_list', input, [], sb && sb.id !== mainStoryboard(d)?.id ? { for: 'shot_list', storyboardId: sb.id } : { for: 'shot_list' })
 }

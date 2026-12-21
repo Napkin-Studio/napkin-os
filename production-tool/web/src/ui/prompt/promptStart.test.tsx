@@ -334,6 +334,9 @@ describe('PromptStart, rendered', () => {
     await act(async () => plan.click())
     for (let i = 0; i < 20; i++) await act(async () => { await new Promise((r) => setTimeout(r, 5)) })
     expect(sent.map((x) => [x.op, x.input.script])).toEqual([['shot_list', 'A runner at dawn.']])
+    // Enter took the box away without a blur: the plan saved the line, so the script has its words (UAT 2026-12-21 R51:
+    // the send preview said "The script's words: 0 words").
+    expect(scriptText(store.get(), mainScript(store.get())!.id)).toBe('A runner at dawn.')
   })
 
   it('a line typed on the canvas storyboard saves to its script on blur without requiring Enter or starting a job', async () => {

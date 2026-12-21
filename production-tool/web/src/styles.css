@@ -479,6 +479,9 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .ub-foot { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line-soft); padding-top: 10px; }
 /* The Producer's box (Pro mode, features/pt-producer.clan; mock producer-v1): the update box's shell, its steps, its report. */
 .producerbox { gap: 12px; }
+/* A run's question, answered in the box (UAT 2026-12-21 R54): whole, its answers in reach; scrolls on a short screen. */
+.producerbox .pb-ask { max-height: 55vh; overflow-y: auto; }
+.producerbox .pb-ask .askcard { margin: 0; }
 /* The head on one line: the title whole, the film's name cut with an ellipsis (live test 2026-12-11: "Make it / for me"). */
 .producerbox > .row:first-child { flex-wrap: nowrap; min-width: 0; }
 .producerbox > .row:first-child b { white-space: nowrap; flex: none; }
