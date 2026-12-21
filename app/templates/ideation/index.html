@@ -462,10 +462,14 @@ button.tsrc:hover{border-color:color-mix(in srgb,var(--ink) 35%,var(--line))}
 .j-story .cq{max-width:250px}.j-seat .cq{max-width:280px}.j-email .cq{max-width:540px}.j-poster .cq{max-width:780px}.j-radio .tp{max-width:620px}
 .wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
 .wcell{display:flex;flex-direction:column;gap:7px;min-width:0}
+.tp.moment{display:flex;flex-direction:column;gap:6px;background:var(--t-bg);color:var(--t-ink);border-radius:6px;overflow:hidden}
+.tp.moment .fr{aspect-ratio:4/3;overflow:hidden}.tp.moment .fr svg{display:block;width:100%;height:100%}
+.tp.moment .mline{margin:0;padding:0 10px 10px;font:600 14px/1.3 var(--t-ff,var(--font-serif))}
 .w-poster,.w-tv,.w-radio{grid-column:span 2}
 @container (min-width:820px){
   .wall{grid-template-columns:repeat(6,minmax(0,1fr))}
   .w-poster,.w-tv{grid-column:span 4}.w-story{grid-column:span 2;grid-row:span 2}.w-seat,.w-email,.w-radio{grid-column:span 2}
+  .w-moment{grid-column:span 2}
 }
 /* TV frames and the radio script */
 .tp.tv{background:transparent;box-shadow:none;overflow:visible;border-radius:0;color:inherit;display:flex;flex-direction:column;gap:10px}
@@ -1874,7 +1878,14 @@ var IdeationLogic = (function () {
     if (text(w.lead)) return text(w.lead);
     return text(h[(d.tone < 50 ? 'w' : 's') + (d.energy < 50 ? 'q' : 'l')]) || text(h.wq) || text(h.sq) || t.name;
   }
-  function brandOf(data) { var s = text(data && data.title), i = s.indexOf(':'); return (i > 0 ? s.slice(0, i) : s.split(/\s+/)[0] || '').trim(); }
+  /** The name a mock-up is signed with: the client's Brand Clan's when the board carries one, else the title's first part, and never the tool's
+   *  own name (UAT 2026-12-21 R19: the artwork was signed "ideation", the board's title, not the client's). */
+  function brandOf(data) {
+    var up = isObj(data && data.upstream) ? data.upstream : {}, k, v;
+    for (k in up) { v = up[k]; if (own(up, k) && isObj(v) && isObj(v.kit) && isObj(v.visual) && text(v.name)) return text(v.name).slice(0, 40); }
+    var s = text(data && data.title), i = s.indexOf(':'), b = (i > 0 ? s.slice(0, i) : s.split(/\s+/)[0] || '').trim();
+    return /^(ideation|untitled|new document|board)$/i.test(b) ? '' : b;
+  }
   function hills(y, amp, fill, op) { return '<path d="M0 ' + y + ' Q100 ' + (y - amp) + ' 200 ' + y + ' T400 ' + y + ' T600 ' + y + ' T800 ' + y + ' V300 H0Z" fill="' + fill + '" opacity="' + (op == null ? 1 : op) + '"/>'; }
   /** One scene of the cleared list, drawn from the route's palette alone (a sketch slot: kind "sketch"; no picture is made or paid for). */
   function scene(k, p) {
@@ -2215,7 +2226,7 @@ var IdeationLogic = (function () {
   /** The window onto one source (a cite) or onto what arrived (brief, research, finds). Returns { title, html } or null. */
   function dialogFor(what, data) {
     if (what === 'rank') return rankDialog();
-    if (/^(more|push):/.test(what) && typeof IdeationWorld !== 'undefined') return IdeationWorld.dialog(what, data);
+    if (/^(more|push|recheck):/.test(what) && typeof IdeationWorld !== 'undefined') return IdeationWorld.dialog(what, data);
     if (/^rights:/.test(what) && typeof IdeationPictures !== 'undefined') return IdeationPictures.dialog(what, data);
     if (/^route:/.test(what)) return routeDialog(what.slice(6), data);
     var up = upstreamOf(data), c = counts(data);
@@ -2290,7 +2301,8 @@ var IdeationLogic = (function () {
     redesign_theme: 'Reading the cards now in the theme to say what it is.',
     build_campaigns: 'Writing one campaign for each theme, from the cards in it.',
     develop: 'Developing the campaigns into worlds. The blind judge ranks them next.',
-    more: 'Writing more lines for the route.', push: 'Pushing the route.', rerank_routes: 'The blind judge is reading every route again.'
+    more: 'Writing more lines for the route.', push: 'Pushing the route.', rerank_routes: 'The blind judge is reading every route again.',
+    recheck: 'Checking the route against the brief again. The blind judge reads every route after it.'
   };
 
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
@@ -2326,6 +2338,8 @@ var IdeationLogic = (function () {
       .sort(function (a, b) { return (+a.order || 0) - (+b.order || 0) || (a.id < b.id ? -1 : 1); });
   }
   function themeOf(data, id) { var T = boardOf(data).themes; return id && isObj(T[id]) ? assign({ id: id }, T[id]) : null; }
+  /** The themes that hold at least one card on the board, in order: the ones Build makes a campaign of (engine gates.themes_with_cards). */
+  function themesWithCards(data) { var live = liveIdeas(data); return themeList(data).filter(function (t) { return live.some(function (i) { return i.theme === t.id; }); }); }
   function peopleList(data) {
     var P = boardOf(data).people;
     return Object.keys(P).filter(function (k) { return isObj(P[k]); }).map(function (k) { return assign({ id: k }, P[k]); });
@@ -2634,6 +2648,15 @@ var IdeationLogic = (function () {
           (t0.name === NEW_THEME ? 'Named the new theme ' : 'Renamed the theme ' + q(t0.name) + ' as ') + q(nm) + '.', 'Renamed the theme to ' + q(nm), e.reasoning ? { reasoning: e.reasoning, cites: e.cites } : null)],
           ui: { theme: '' }, said: said('The theme is now ' + q(nm) + '. The name is yours: no agent changes it.') };
       }
+      case 'remove_theme': {
+        // Take a theme off the board: its cards go back to the new cards (unfiled, not placed), so "Group the new cards" or a drag files them.
+        var tr = themeOf(data, e.id);
+        if (!tr) return null;
+        var inIt = ideaList(data).filter(function (i) { return i.theme === tr.id; }), lr = [['board.themes.' + tr.id, null]];
+        inIt.forEach(function (i) { lr.push(['board.ideas.' + i.id + '.theme', null]); if (i.placed) lr.push(['board.ideas.' + i.id + '.placed', null]); });
+        return { writes: [decide(data, 'remove_theme', lr, 'Removed the theme ' + q(tr.name) + (inIt.length ? '; its ' + cardsWord(inIt.length) + ' went back to the new cards.' : ', which held no cards.'), 'Removed the theme ' + q(short(tr.name, 60)))],
+          ui: { sel: null, more: [], multi: false }, said: said('Removed the theme ' + q(tr.name) + '.' + (inIt.length ? ' Its cards are new cards again.' : '') + ' Saved as your decision, and Undo brings it back.') };
+      }
       case 'undo_redesign': {
         var t1 = themeOf(data, e.id);
         if (!t1 || !isObj(t1.was) || !text(t1.was.name)) return null;
@@ -2717,6 +2740,7 @@ var IdeationLogic = (function () {
       case 'redesign': return themeOf(data, e.id) ? job('redesign_theme', { theme: e.id }, 'review', 'Redesigning the theme') : null;
       case 'build_campaigns':
         if (!themeList(data).length) return { toast: 'Find the themes first: one campaign is built for each.' };
+        if (!themesWithCards(data).length) return { toast: 'Every theme is empty. Put cards in a theme first: a campaign is built from a theme’s cards.' };
         return job('build_campaigns', {}, 'review', 'Building the campaigns');
       case 'retry': return ui && ui.job && ui.job.input ? job(ui.job.input.step, ui.job.input, ui.job.agent, ui.job.what) : null;
     }
@@ -2732,10 +2756,11 @@ var IdeationLogic = (function () {
     return { at: at, camp: camp, green: green, dev: dev };
   }
   function arrangeOf(data, st) { return st.at === 'board' && lookOf(data).arrange === 'themes' && themeList(data).length ? 'themes' : st.at === 'board' ? 'cards' : 'campaigns'; }
-  /** The campaigns are out of date when a theme has none, or one was built from a theme that is gone. */
+  /** The campaigns are out of date when a theme with cards has none, or one was built from a theme that is gone or empty. An empty theme
+   *  makes no campaign (Build skips it), so it never makes the campaigns stale: UAT 2026-12-21 R17 said "the themes changed" right after Build. */
   function staleOf(data) {
     var rs = routesOf(data); if (!rs.length) return false;
-    var tids = themeList(data).map(function (t) { return t.id; }), built = rs.map(function (r) { return r.origin.theme; });
+    var tids = themesWithCards(data).map(function (t) { return t.id; }), built = rs.map(function (r) { return r.origin.theme; });
     return tids.some(function (t) { return built.indexOf(t) === -1; }) || built.some(function (t) { return tids.indexOf(t) === -1; });
   }
 
@@ -2773,7 +2798,13 @@ var IdeationLogic = (function () {
           o.act = st.camp && !stale ? 'open_campaigns' : 'build_campaigns'; if (o.act === 'open_campaigns') o.off = false;
           o.effect = st.camp && !stale ? 'Nothing has changed in the themes since the campaigns were built.' : 'Writes one campaign for each theme, from the cards in it.' + (link ? ' Each names the facts it rests on.' : ' With no brief linked, each says so.') + ' Pressing it is your approval of the themes.';
         }
-        if (arrange === 'themes') o.line = themes.length + (themes.length === 1 ? ' theme. It becomes one campaign.' : ' themes. Each one becomes one campaign.') + (held ? (held === 1 ? ' 1 card placed by you.' : ' ' + held + ' cards placed by you.') : '');
+        if (arrange === 'themes') {
+          // Only a theme with cards becomes a campaign (Build skips an empty one): count those, and say what is empty (UAT 2026-12-21 R16).
+          var nT = themesWithCards(data).length, empty = themes.length - nT;
+          o.line = nT + (nT === 1 ? ' theme. It becomes one campaign.' : ' themes. Each one becomes one campaign.') +
+            (empty ? ' ' + (empty === 1 ? '1 theme is empty, so it makes none: select it to remove it.' : empty + ' themes are empty, so they make none: select one to remove it.') : '') +
+            (held ? (held === 1 ? ' 1 card placed by you.' : ' ' + held + ' cards placed by you.') : '');
+        }
       }
       if (arrange === 'themes' && unf.length) o.need = (unf.length === 1 ? '1 card is' : unf.length + ' cards are') + ' not in a theme yet. Drag ' + (unf.length === 1 ? 'it' : 'each') + ' into one, or press “' + groupLabel + '”.';
       else if (sugN && link) o.need = (sugN === 1 ? 'One of the room’s cards has' : sugN + ' of the room’s cards have') + ' a suggested source, shown as a dashed chip. Select the card to accept or ignore it.';
@@ -3112,6 +3143,8 @@ var IdeationLogic = (function () {
       (isObj(t.was) && text(t.was.name) && t.named_by !== 'person' ? btn('abtn', 'Put back ' + q(short(text(t.was.name), 30)), 'data-act="undo_redesign"') : '') + '</div><p class="note">' +
       esc(!enough ? 'Bring at least two cards here, then an agent can name it.' : 'An agent reads the cards now in it and says what the theme is.' + (t.named_by === 'person' && !unnamed ? ' The name is yours, so it rewrites only the line.' : '') + ' Undo puts the old one back.') + '</p>');
     h += sec(mates.length ? 'The cards in it' : 'No cards in it yet', mates.map(function (i) { return jumpRow(data, i, placedByPerson(i, ui) ? 'You placed' : ''); }).join(''));
+    h += sec('', '<div class="ib-row2">' + btn('abtn', 'Remove this theme', 'data-act="remove_theme"', busy) + '</div><p class="note">' +
+      esc(mates.length ? 'Its ' + cardsWord(mates.length) + ' go back to the new cards. Undo brings the theme back.' : 'It holds no cards, so it makes no campaign. Undo brings it back.') + '</p>');
     return h + '</section>';
   }
 
@@ -3249,7 +3282,7 @@ var IdeationLogic = (function () {
     boardOf: boardOf, lookOf: lookOf, ideaList: ideaList, liveIdeas: liveIdeas, shownIdeas: shownIdeas, ideaOf: ideaOf, themeList: themeList, themeOf: themeOf, peopleList: peopleList,
     insightList: insightList, routesOf: routesOf, linked: linked, unfiledOf: unfiledOf, chipWords: chipWords, citesOf: citesOf, pushAgent: pushAgent,
     pathOf: pathOf, wrote: wrote, heldBy: heldBy, proposalAt: proposalAt, placedByPerson: placedByPerson, newId: newId, valueAt: valueAt,
-    citeAddress: citeAddress, callOf: callOf, commit: commit, lookCall: lookCall, lookCommit: lookCommit, jobCall: jobCall, stepState: stepState, arrangeOf: arrangeOf, stepWords: stepWords, staleOf: staleOf,
+    citeAddress: citeAddress, callOf: callOf, commit: commit, lookCall: lookCall, lookCommit: lookCommit, jobCall: jobCall, stepState: stepState, arrangeOf: arrangeOf, stepWords: stepWords, staleOf: staleOf, themesWithCards: themesWithCards,
     boardModel: boardModel, wiresHtml: wiresHtml, view: view, act: act, barItems: barItems, doneWords: doneWords, assetNameOf: assetNameOf, counts2: counts2, busyJob: busyJob,
     // carried from Territories, for Greenlight, the world and the dialogs
     upEntry: upEntry, versionOf: versionOf, runErrWords: runErrWords, changeRefusal: changeRefusal, brandToStart: brandToStart,
@@ -3291,7 +3324,7 @@ var IdeationWorld = (function () {
   var PUSH = { 'Braver': 'Push this world further: braver, bolder, more specific, same thought.', 'Safer': 'Pull this world back: safer, plainer, less risky, same thought.',
     'More ownable': 'Make this world more ownable: lines only this brand could say, same thought.', 'More proof': 'Make this world lean harder on the evidence the brief and the research carry, same thought.' };
   var MAX_STARS = 16, MAX_LINE = 160;
-  var EVENTS = { lead: 1, unlead: 1, star: 1, keep: 1, dreset: 1, more: 1, push: 1 };
+  var EVENTS = { lead: 1, unlead: 1, star: 1, keep: 1, dreset: 1, more: 1, push: 1, recheck: 1 };
 
   // ── what a route says ──
   /** The routes in the order the gallery shows them (agent by agent, ranked inside each), so Next walks the page the person came from. */
@@ -3322,9 +3355,18 @@ var IdeationWorld = (function () {
     w.tv = arr(src.tv).filter(isObj).map(function (f) { return { scene: f.scene, text: clean(f.text) }; });
     w.radio = arr(src.radio).filter(isObj).map(function (r) { return { voice: r.voice, text: clean(r.text) }; });
     w.social = clean(src.social); w.seat = clean(src.seat); w.crm = arr(src.crm).map(clean); w.music = clean(src.music); w.sonic = clean(src.sonic);
+    w.moments = momentsOf(t);
     var o = {}; Object.keys(t).forEach(function (k) { o[k] = t[k]; }); o.world = w;
     return o;
   }
+  /** The route's moments (feature uat-dec-mc-ideation): one for each medium the brief names, in the brief's words and order. Empty for a route
+   *  developed through the built-in weekend (a brief that names no media, or a world written before 2026-12-21). */
+  function momentsOf(t) {
+    return arr(t && t.world && t.world.moments).filter(isObj).map(function (m) { return { where: clean(m.where), when: clean(m.when), line: clean(m.line), scene: m.scene }; })
+      .filter(function (m) { return m.where && m.line; });
+  }
+  /** How the route is seen: through the brief's own moments, or the built-in weekend. */
+  function viewName(t) { return momentsOf(t).length ? 'Moment by moment' : 'A weekend with it'; }
   function journeyOf(data) {
     var j = arr(data && data.journey).filter(function (s) { return isObj(s) && TP_NAMES[s.key] && text(s.day) && text(s.where); });
     return j.length ? j : JOURNEY;
@@ -3362,12 +3404,32 @@ var IdeationWorld = (function () {
     if (k === 'radio') return radioScript(t, ui);
     return cq(L.touch(t, k, brand));
   }
+  /** One of the brief's moments as a small drawing: its scene in the route's palette, with the line it says there. */
+  function momentCard(t, m, bare) {
+    return '<div class="tp moment' + ffOf(t) + '" style="' + L.tvars(t) + '"><div class="fr">' + L.scene(m.scene, L.pal(t)) + '</div>' + (bare ? '' : '<p class="mline">' + esc(m.line) + '</p>') + '</div>';
+  }
   /** The card's own measuring box: its paddings are in cqi, so it needs a container around it that is as wide as the card (not the whole sheet). */
   function cq(h) { return '<div class="cq">' + h + '</div>'; }
   function worldBody(data, ui, t) {
     var dial = dialOf(t, ui), ft = feel(t, dial);
     var pp = typeof IdeationPictures !== 'undefined' ? IdeationPictures.panel(t, ui, { green: L.greenIds(data).indexOf(t.id) !== -1 }) : '';
-    if (ui && ui.wview === 'wall') return pp + '<div class="wall">' + WALL.map(function (k) { return '<div class="wcell w-' + k + '"><span class="weyebrow">' + esc(TP_NAMES[k]) + '</span>' + touchpoint(ft, k, data, ui, dial) + '</div>'; }).join('') + '</div>';
+    var ms = momentsOf(t);
+    if (ui && ui.wview === 'wall') {
+      // The Wall: the brief's moments first when the route has them, then the cards; TV and radio only when the world holds them.
+      var cells = ms.map(function (m) { return '<div class="wcell w-moment"><span class="weyebrow">' + esc(m.where) + '</span>' + momentCard(ft, m) + '</div>'; });
+      WALL.forEach(function (k) {
+        if ((k === 'tv' && !arr(ft.world.tv).length) || (k === 'radio' && !arr(ft.world.radio).length)) return;
+        cells.push('<div class="wcell w-' + k + '"><span class="weyebrow">' + esc(TP_NAMES[k]) + '</span>' + touchpoint(ft, k, data, ui, dial) + '</div>');
+      });
+      return pp + '<div class="wall">' + cells.join('') + '</div>';
+    }
+    if (ms.length) {
+      var allM = !!(ui && ui.wmore), shownM = allM ? ms : ms.slice(0, 3), moreM = ms.slice(3);
+      return pp + '<ol class="journey jny">' + shownM.map(function (m) {
+        return '<li class="jstep jmom j-moment"><div class="jwhen d"><b>' + esc(m.when || m.where) + '</b><span>' + esc(m.where) + '</span></div><div class="q">“' + esc(m.line) + '”</div>' +
+          '<div class="th">' + momentCard(ft, m, true) + '</div></li>';
+      }).join('') + '</ol>' + (!allM && moreM.length ? '<div class="jmore"><span>' + esc(moreM.length + ' more moment' + (moreM.length === 1 ? '' : 's') + ': ' + moreM.map(function (m) { return m.where; }).join(', ') + '.') + '</span><button type="button" class="b sm" data-wmore>Show every moment</button></div>' : '');
+    }
     var jn = journeyOf(data), all = !!(ui && ui.wmore), shown = all ? jn : jn.slice(0, 2), more = jn.slice(2);
     // The mock's journey (live test T5): one row a moment, the day and the place, its line, a small sketch. The full drawings (TV frames, the
     // radio script, every card) are the Wall's, so the weekend reads as an idea, not a grid of the same placeholder.
@@ -3396,13 +3458,13 @@ var IdeationWorld = (function () {
     return '<article class="sheet world' + ffOf(ft) + '" id="wsheet" data-tour="ideation.world" style="' + L.tvars(ft) + '"><header class="whead2"><div><span class="weyebrow">Route ' + String(i + 1).padStart(2, '0') + (m ? ' · found by ' + esc(m.name) : '') +
       (typeof t.rank === 'number' ? ' · Judge #' + t.rank : '') + '</span>' +
       '<h2>' + esc(t.name) + '</h2><p>' + esc(t.thought) + '</p></div></header><div class="wtools"><div class="wseg" data-tour="ideation.world-views" role="group" aria-label="How to see it">' +
-      [['journey', 'A weekend with it'], ['wall', 'All on one wall']].map(function (x) { return '<button type="button" data-wv="' + x[0] + '" aria-pressed="' + (wv === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>'; }).join('') +
-      '</div><span class="spacer" style="flex:1"></span><button type="button" class="b sm" data-wdock="anim">▶ Play animatic</button>' + (ui && ui.speech === false ? '' : '<button type="button" class="b sm" data-speak="' + esc(t.id) + '">▶ Read it aloud</button>') + '<button type="button" class="b sm" data-dock="export">Export…</button></div><div class="wbody2" id="wbody">' + worldBody(data, ui, t) + '</div></article>';
+      [['journey', viewName(t)], ['wall', 'All on one wall']].map(function (x) { return '<button type="button" data-wv="' + x[0] + '" aria-pressed="' + (wv === x[0] ? 'true' : 'false') + '">' + x[1] + '</button>'; }).join('') +
+      '</div><span class="spacer" style="flex:1"></span>' + (animFrames(data, ui, t).length ? '<button type="button" class="b sm" data-wdock="anim">▶ Play animatic</button>' : '') + (ui && ui.speech === false || !speech(data, ui, t).text ? '' : '<button type="button" class="b sm" data-speak="' + esc(t.id) + '">▶ Read it aloud</button>') + '<button type="button" class="b sm" data-dock="export">Export…</button></div><div class="wbody2" id="wbody">' + worldBody(data, ui, t) + '</div></article>';
   }
 
   // ── the Booth column: the panel for this route ──
   function reqLine(req) {
-    if (!isObj(req) || !/^(more|push):/.test(req.key || '')) return '';
+    if (!isObj(req) || !/^(more|push|recheck):/.test(req.key || '')) return '';
     if (req.state === 'sending') return 'Sending it to the engine…';
     if (req.state === 'queued' || req.state === 'running') return 'The engine is working on it. The page shows it when the document changes.';
     if (req.state === 'failed') return req.error || 'That did not go through. Nothing changed.';
@@ -3451,18 +3513,21 @@ var IdeationWorld = (function () {
       '<div class="psec"><span class="psec-t">Push it</span><div class="row">' + Object.keys(PUSH).map(function (k) { return '<button type="button" class="btn-rect" data-w-push="' + esc(k) + '" data-w-id="' + esc(t.id) + '">' + k + '</button>'; }).join('') + '</div></div>' +
       (req ? '<p class="runnote' + (ui.req.state === 'failed' ? ' bad' : '') + '" role="status">' + esc(req) + '</p>' : '');
   }
-  function tabTest(t) {
-    var cks = arr(t.checks).filter(function (c) { return isObj(c) && c.kind !== 'judge'; }), bad = cks.filter(function (c) { return c.status !== 'ok'; }).length;
+  function tabTest(t, ui) {
+    var cks = arr(t.checks).filter(function (c) { return isObj(c) && c.kind !== 'judge'; }), bad = cks.filter(function (c) { return c.status !== 'ok'; }).length, req = reqLine(ui && ui.req);
     return '<div class="psec"><span class="psec-t">Checked against the brief and the landscape' + (cks.length ? ' · ' + (cks.length - bad) + ' of ' + cks.length + ' clear' : '') + '</span>' + (cks.length ? cks.map(function (c) {
       return '<div class="evrow"><span class="ck ck-' + esc(c.status) + '">' + esc((L.CHECK_WORDS[c.kind] || 'Check') + ' · ' + (L.CHECK_STATE[c.status] || c.status)) + '</span><div class="grow">' + esc(text(c.text)) + '</div></div>';
-    }).join('') : '<p class="meta">No checks came back for this route.</p>') + '<p class="meta" style="margin:0">These ran when the route was developed. Moving the dials or changing a line does not run them again; Push it does.</p></div>';
+    }).join('') : '<p class="meta">No checks came back for this route.</p>') +
+      '<div class="row"><button type="button" class="btn-rect primary" data-w-recheck="' + esc(t.id) + '">Check it again</button></div>' +
+      '<p class="meta" style="margin:0">These ran when the route was last developed or checked. Moving the dials or leading with another line does not run them again: Check it again does, on the words as they stand, with your lead line. Push it, under Why, writes the world again and checks that.</p>' +
+      (req ? '<p class="runnote' + (ui.req.state === 'failed' ? ' bad' : '') + '" role="status">' + esc(req) + '</p>' : '') + '</div>';
   }
   function boothW(data, ui, open, t) {
     var all = order(data), i = all.indexOf(t), on = L.greenIds(data).indexOf(t.id) !== -1, tab = TABS.some(function (x) { return x[0] === ui.wtab; }) ? ui.wtab : 'feel';
-    var gl = L.glWords(ui.req), body = tab === 'feel' ? tabFeel(t, ui) : tab === 'lines' ? tabLines(t, ui) : tab === 'why' ? tabWhy(t, data, ui) : tabTest(t);
+    var gl = L.glWords(ui.req), body = tab === 'feel' ? tabFeel(t, ui) : tab === 'lines' ? tabLines(t, ui) : tab === 'why' ? tabWhy(t, data, ui) : tabTest(t, ui);
     return '<aside class="booth-col' + (open ? '' : ' booth-off') + '" id="stab" data-tour="booth" aria-label="Booth"><div class="booth"><div class="booth-hd"><span class="booth-nm">Booth</span><span class="booth-sp"></span>' +
       '<button type="button" class="booth-hide" data-booth="hide" aria-label="Hide the Booth" aria-expanded="' + (open ? 'true' : 'false') + '" aria-controls="stab" aria-keyshortcuts="]">Hide<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg></button></div>' +
-      '<div class="booth-body">' + L.agentBlock('strategy', 'This route as a campaign across one weekend. Move a dial and the words move with it.', 'a developed route', false) + L.actSlot() +
+      '<div class="booth-body">' + L.agentBlock('strategy', momentsOf(t).length ? 'This route through the brief’s own media: ' + momentsOf(t).map(function (m) { return m.where; }).join(', ') + '. Move a dial and the words move with it.' : 'This route as a campaign across one weekend. Move a dial and the words move with it.', 'a developed route', false) + L.actSlot() +
       '<div class="navrow"><button type="button" class="linkbtn" data-w-back>← Greenlight</button><span class="spacer"></span><button type="button" class="btn-rect sq" data-w-nav="-1" aria-label="Previous route"' + (i > 0 ? '' : ' disabled') + '>←</button>' +
       '<span class="meta">' + (i + 1) + ' of ' + all.length + '</span><button type="button" class="btn-rect sq" data-w-nav="1" aria-label="Next route"' + (i < all.length - 1 ? '' : ' disabled') + '>→</button></div>' +
       (gl ? '<p class="runnote' + (ui.req && ui.req.state === 'failed' ? ' bad' : '') + '" role="status">' + esc(gl) + '</p>' : '') +
@@ -3482,6 +3547,12 @@ var IdeationWorld = (function () {
   /** The TV frames, in order, each as { html, ms }: a caption, or the supered line at the end. */
   function animFrames(data, ui, t) {
     var dial = dialOf(t, ui), ft = feel(t, dial), brand = L.brandOf(data), ms = 2600 - dial.energy * 12;
+    if (!arr(ft.world.tv).length && momentsOf(t).length) {     // a route through the brief's moments plays them, one frame each
+      return momentsOf(t).map(function (m) {
+        return { ms: ms + 600, html: '<div class="aframe' + (cine(dial) ? ' cine' : '') + (ffOf(ft) ? ' ff-ui' : '') + '" style="' + L.tvars(ft) + '">' + L.scene(m.scene, L.pal(ft)) +
+          '<div class="sub"><b>' + esc(m.when ? m.when + ' · ' + m.where : m.where) + '</b><br>' + esc(m.line) + '</div></div>' };
+      });
+    }
     return arr(ft.world.tv).map(function (f) {
       var sup = superOf(f.text);
       return { ms: ms, html: '<div class="aframe' + (cine(dial) ? ' cine' : '') + (ffOf(ft) ? ' ff-ui' : '') + '" style="' + L.tvars(ft) + '">' + L.scene(f.scene, L.pal(ft)) +
@@ -3510,14 +3581,19 @@ var IdeationWorld = (function () {
   function presentStyle(data, ui, i) { var all = order(data), t = all[Math.max(0, Math.min(i, all.length - 1))]; return t ? L.tvars(feel(t, dialOf(t, ui))) + (ffOf(t) ? ';--t-ff:var(--font-ui)' : '') : ''; }
   /** The radio script read aloud: the spoken lines only, as one text (the sound effects are written, not played), with the voice the dials ask for. */
   function speech(data, ui, t) {
-    var d = dialOf(t, ui), f = feel(t, d);
-    return { text: arr(f.world.radio).filter(function (r) { return r.voice !== 'SFX' && r.text; }).map(function (r) { return r.text; }).join(' ... '), rate: Math.round((0.85 + d.energy / 250) * 100) / 100, pitch: d.tone < 50 ? 1.1 : 0.95 };
+    var d = dialOf(t, ui), f = feel(t, d), said = arr(f.world.radio).filter(function (r) { return r.voice !== 'SFX' && r.text; }).map(function (r) { return r.text; });
+    if (!said.length) said = momentsOf(t).map(function (m) { return m.line; });
+    return { text: said.join(' ... '), rate: Math.round((0.85 + d.energy / 250) * 100) / 100, pitch: d.tone < 50 ? 1.1 : 0.95 };
   }
 
   // ── the confirmations that come first (a model call waits for a yes) ──
   function dialog(what, data) {
-    var m = /^(more|push):([^:]+)(?::(.+))?$/.exec(what); if (!m) return null;
+    var m = /^(more|push|recheck):([^:]+)(?::(.+))?$/.exec(what); if (!m) return null;
     var t = route(data, m[2]); if (!t) return null;
+    if (m[1] === 'recheck') {
+      return { title: 'Check ' + t.name + ' again?', closeInside: true, sans: true, html: '<p class="meta" style="margin:0">The checker reads this route against the brief again, as its words stand now' + (clean(t.world.lead) ? ', leading with your line' : '') + ', and the blind judge orders every route again. That is two model calls, so nothing happens until you say go. No word of the route changes; the rank can move.</p>' +
+        '<div class="row"><button type="button" class="btn-rect primary" data-w-go="' + esc(what) + '">Go ahead</button><button type="button" class="btn-rect" data-close>Cancel</button></div>' };
+    }
     if (m[1] === 'more') {
       var s = arr(t.world.starred).length;
       return { title: 'Write more like the starred?', closeInside: true, sans: true, html: '<p class="meta" style="margin:0">The engine writes up to six new lines for ' + esc(t.name) + ' in its voice' + (s ? ', starting from the ' + esc(L.plural(s, 'line')) + ' you starred' : '') + '. That is one model call, so nothing happens until you say go. The lines already there stay.</p>' +
@@ -3568,8 +3644,9 @@ var IdeationWorld = (function () {
       if (!isObj(w.dial_set)) return { writes: [], clearDial: t.id };
       return { writes: [], move: { what: 'The natural feel', input: { step: 'keep_feel', territory_id: t.id, dial_set: null, by: by } }, clearDial: t.id };
     }
-    if (e.a === 'more' || e.a === 'push') {
+    if (e.a === 'more' || e.a === 'push' || e.a === 'recheck') {
       if (L.reqBusy(ui.req)) return { writes: [], toast: 'The last change is still going through.' };
+      if (e.a === 'recheck') return { writes: [], request: { key: 'recheck:' + t.id, what: 'The checks', input: { step: 'recheck', territory_id: t.id, by: by } } };
       if (e.a === 'more') {
         if (!arr(w.starred).length) return { writes: [], toast: 'Star a line or two first, so the engine knows which way to go.' };
         return { writes: [], request: { key: 'more:' + t.id, what: 'More lines', input: { step: 'more', territory_id: t.id, by: by } } };
@@ -3581,7 +3658,7 @@ var IdeationWorld = (function () {
   }
   function handles(a) { return !!EVENTS[a]; }
 
-  return { DIALS: DIALS, TP_NAMES: TP_NAMES, PUSH: PUSH, order: order, route: route, dialOf: dialOf, savedDial: savedDial, naturalDial: naturalDial, keepWhy: keepWhy, feel: feel, linesOf: linesOf, journeyOf: journeyOf,
+  return { DIALS: DIALS, TP_NAMES: TP_NAMES, PUSH: PUSH, order: order, route: route, dialOf: dialOf, savedDial: savedDial, naturalDial: naturalDial, keepWhy: keepWhy, feel: feel, linesOf: linesOf, journeyOf: journeyOf, momentsOf: momentsOf, viewName: viewName,
     worldBody: worldBody, refresh: refresh, sheet: worldSheet, booth: boothW, dock: dock, animFrames: animFrames, animHtml: animHtml, presentHtml: presentHtml, presentStyle: presentStyle,
     speech: speech, dialog: dialog, worldPatch: worldPatch, act: act, handles: handles, clean: clean };
 })();
@@ -4616,7 +4693,8 @@ var IdeationLookups = (function () {
     if ((b = t.closest('[data-w-reset]'))) { if (!b.disabled) run({ a: 'dreset', id: id }); return true; }
     if ((b = t.closest('[data-w-more]'))) { openDialog('more:' + id, b); return true; }
     if ((b = t.closest('[data-w-push]'))) { openDialog('push:' + id + ':' + b.getAttribute('data-w-push'), b); return true; }
-    if ((b = t.closest('[data-w-go]'))) { var m = /^(more|push):([^:]+)(?::(.+))?$/.exec(b.getAttribute('data-w-go')); closeDialog(true); if (m) run({ a: m[1], id: m[2], kind: m[3] }); return true; }
+    if ((b = t.closest('[data-w-recheck]'))) { openDialog('recheck:' + id, b); return true; }
+    if ((b = t.closest('[data-w-go]'))) { var m = /^(more|push|recheck):([^:]+)(?::(.+))?$/.exec(b.getAttribute('data-w-go')); closeDialog(true); if (m) run({ a: m[1], id: m[2], kind: m[3] }); return true; }
     return false;
   }
 
@@ -4654,7 +4732,7 @@ var IdeationLookups = (function () {
       case 'combine_mine': run({ a: 'combine_mine', ids: ids, text: ui.mix, who: speaker() }); return;
       case 'combine': run({ a: 'combine', ids: ids, text: ui.mix }); return;
       case 'make_theme': run({ a: 'make_theme', ids: ids }); return;
-      case 'redesign': case 'undo_redesign': run({ a: a, id: ui.sel }); return;
+      case 'redesign': case 'undo_redesign': case 'remove_theme': run({ a: a, id: ui.sel }); return;
       case 'retry': if (ui.job) ui.job.seen = true; run({ a: 'retry' }); return;
       default: run({ a: a });
     }
@@ -4719,12 +4797,14 @@ var IdeationLookups = (function () {
       }
       setLook('zoom', Math.round(Math.max(0.5, Math.min(2.5, how === 'in' ? z * 1.2 : z / 1.2)) * 100) / 100); return;
     }
-    if ((b = t.closest('[data-size]'))) { setLook('size', b.getAttribute('data-size')); return; }
+    // button[...] only: the board's scene carries data-size and a card carries data-pic, so a bare [data-size] caught every press inside the
+    // board that no earlier line took (a theme's or an insight's header: UAT 2026-12-21 R16, "Select a theme" did nothing).
+    if ((b = t.closest('button[data-size]'))) { setLook('size', b.getAttribute('data-size')); return; }
     if ((b = t.closest('[data-speaker]'))) { var sid = b.getAttribute('data-speaker'); setLook('speaker', speaker() === sid ? null : sid); return; }
     if ((b = t.closest('[data-plus]'))) { choose(null); var nf = $('ibName'); if (nf) nf.focus(); return; }
     if ((b = t.closest('[data-kindmenu]'))) { ui.kindOpen = !ui.kindOpen; render(); return; }
     if ((b = t.closest('[data-draftkind]'))) { ui.draftKind = b.getAttribute('data-draftkind'); ui.kindOpen = false; render(); var df = $('ibDraft'); if (df) df.focus(); return; }
-    if ((b = t.closest('[data-pic]'))) { var fi = $('ibFile'); if (fi) fi.click(); return; }
+    if ((b = t.closest('button[data-pic]'))) { var fi = $('ibFile'); if (fi) fi.click(); return; }
     if ((b = t.closest('[data-setkind]'))) { run({ a: 'kind', id: ui.sel, kind: b.getAttribute('data-setkind') }); return; }
     if ((b = t.closest('[data-setwho]'))) { run({ a: 'who', id: ui.sel, who: b.getAttribute('data-setwho') }); return; }
     if ((b = t.closest('[data-src-ok]'))) { run({ a: 'accept_source', id: ui.sel, cite: b.getAttribute('data-src-ok') }); return; }
@@ -4739,7 +4819,12 @@ var IdeationLookups = (function () {
     if ((b = t.closest('[data-new-lane]'))) { toast('Drag a card here to start a theme of your own, or select cards and make a theme of them.'); return; }
     if ((b = t.closest('[data-booth]'))) { boothSet(b.getAttribute('data-booth') !== 'hide'); return; }
     if ((b = t.closest('[data-act]'))) { if (!b.disabled) actPress(b.getAttribute('data-act'), b); return; }
-    if ((b = t.closest('[data-sel]'))) { var s = b.getAttribute('data-sel'); choose(s && ui.sel !== s ? s : null); return; }
+    if ((b = t.closest('[data-sel]'))) {
+      var s = b.getAttribute('data-sel');
+      // A double-click on a theme's header keeps it selected and puts the cursor in "Name it yourself" (select a theme to rename it).
+      if (ev.detail > 1 && s && b.classList.contains('bd-h')) { if (ui.sel !== s) choose(s); var nf = $('ibTheme'); if (nf) nf.focus(); return; }
+      choose(s && ui.sel !== s ? s : null); return;
+    }
     if (ui.kindOpen && !t.closest('.kindwrap')) { ui.kindOpen = false; render(); }
   });
   function materialSync() {

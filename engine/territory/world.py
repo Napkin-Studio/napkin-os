@@ -5,6 +5,7 @@ against the brief, and ranked by a judge who does not know whose it is.
     doc, info = world.develop_ex(doc, llm, facts=facts, findings=findings)     # the stage: gates.drive({"develop": world.stage(llm, ...)})
     doc, refusals = world.more(doc, llm, "t_1a2b3c4d", "Shrey")                # "write more like this": more lines for ONE route
     doc, refusals, info = world.push(doc, llm, "t_1a2b3c4d", "Shrey")          # push ONE route's world further (its checks, and the rank, again)
+    doc, refusals = world.recheck(doc, llm, "t_1a2b3c4d", "Shrey")             # check ONE route again as its words stand (and the rank again)
 
 ``llm`` is ``llm(stage, system, user) -> (obj, usage)``; give it ``Spend.wrap(...)`` so every call is capped and never paid twice. The stages are
 ``world`` (one call per batch of routes, never per touchpoint), ``world_checks`` (one call for all routes), ``judge`` (one call, blind, on a
@@ -70,6 +71,8 @@ class Config:
     w_ref: int = 10
     w_not: int = 12
     w_mood: int = 26
+    w_moment: int = 20          # a moment's line (the brief's own media, feature uat-dec-mc-ideation)
+    w_when: int = 6             # a moment's when ("Day one, 08:30")
 
 
 CONFIG = Config()
@@ -81,6 +84,20 @@ JOURNEY = [{"key": "tv", "day": "Thursday 21:00", "where": "TV, after the news"}
            {"key": "radio", "day": "Friday 17:30", "where": "Drive-time radio, stuck in traffic"},
            {"key": "seat", "day": "Saturday 09:20", "where": "On board, the table seat"},
            {"key": "email", "day": "Sunday 16:00", "where": "Inbox, before the trip home"}]
+
+#: A brief that names its media is developed through THOSE (``carried.media_of``: Role of each medium), one moment each, and never through TV or
+#: radio unless one of them is film or audio (UAT 2026-12-21 R18: an experiential brief came back as a consumer weekend of TV and radio).
+_FILM = re.compile(r"\b(tv|television|film|films|broadcast|cinema|bvod|video|youtube|vod)\b", re.I)
+_AUDIO = re.compile(r"\b(radio|audio|podcasts?|spotify)\b", re.I)
+
+
+def names_film(media: list[dict]) -> bool:
+    return any(_FILM.search(f"{m['name']} {m.get('role', '')}") for m in media or [])
+
+
+def names_audio(media: list[dict]) -> bool:
+    return any(_AUDIO.search(f"{m['name']} {m.get('role', '')}") for m in media or [])
+
 
 #: the brief fields the writer reads (a world is written from the proposition and tone, not the whole background)
 BRIEF_FIELDS = ("background", "objectives", "audience", "insight", "smp", "reasons_to_believe", "desired_response", "tone_world_assets",
@@ -245,6 +262,11 @@ def shape_world(raw, ctx, rules: dict | None = None) -> tuple[dict, str, list[st
     C, repairs = CONFIG, []
     pal = raw.get("palette") if isinstance(raw.get("palette"), dict) else {}
     p = {k: _hex(pal.get(k)) for k in ("bg", "ink", "acc", "soft")}
+    brand = getattr(ctx, "brand", None) or []
+    if brand:
+        p, snapped = on_brand(p, [c["hex"] for c in brand])
+        if snapped:
+            repairs.append("held the colours to the client's Brand Clan palette")
     p["ink"], moved = readable_ink(p["ink"], p["bg"])
     if moved:
         repairs.append("moved the text colour until it read on the background")
@@ -262,7 +284,12 @@ def shape_world(raw, ctx, rules: dict | None = None) -> tuple[dict, str, list[st
     lines = [t for t in _items(raw.get("lines"), C.w_line, 160, ctx, C.max_lines, lower=C.min_lines, what="line", repairs=repairs) if t not in heads.values()]
     if len(lines) < C.min_lines:
         raise Refused(f"only {len(lines)} lines say something other than a headline, at least {C.min_lines} are needed")
-    tv, frames = [], raw.get("tv") if isinstance(raw.get("tv"), list) else []
+    media = getattr(ctx, "media", None) or []
+    moments = shape_moments(raw.get("moments"), media, ctx, repairs) if media else None
+    film, audio = (names_film(media), names_audio(media)) if media else (True, True)
+    tv, frames = [], raw.get("tv") if isinstance(raw.get("tv"), list) and film else []
+    if not film and raw.get("tv"):
+        repairs.append("left out the TV frames: the brief names no film")
     for f in frames[:contract.limit("world", "tv")]:
         f = f if isinstance(f, dict) else {}
         if f.get("scene") not in SCENES:
@@ -272,10 +299,12 @@ def shape_world(raw, ctx, rules: dict | None = None) -> tuple[dict, str, list[st
             tv.append({"scene": f["scene"], "text": _text(f.get("text"), C.w_frame, 240, ctx, what="TV frame")})
         except Refused as e:
             repairs.append(f"dropped a TV frame: {e}")
-    if len(tv) < C.tv_min:
+    if film and len(tv) < C.tv_min:
         raise Refused(f"only {len(tv)} usable TV frames came back, at least {C.tv_min} are needed")
     radio = []
-    for r in (raw.get("radio") if isinstance(raw.get("radio"), list) else [])[:contract.limit("world", "radio")]:
+    if not audio and raw.get("radio"):
+        repairs.append("left out the radio script: the brief names no audio")
+    for r in (raw.get("radio") if isinstance(raw.get("radio"), list) and audio else [])[:contract.limit("world", "radio")]:
         r = r if isinstance(r, dict) else {}
         v = str(r.get("voice") or "").strip().upper()
         if not _VOICE.match(v):
@@ -285,7 +314,7 @@ def shape_world(raw, ctx, rules: dict | None = None) -> tuple[dict, str, list[st
             radio.append({"voice": v, "text": _text(r.get("text"), C.w_radio, 240, ctx, what="radio line")})
         except Refused as e:
             repairs.append(f"dropped a radio line: {e}")
-    if len(radio) < C.radio_min:
+    if audio and len(radio) < C.radio_min:
         raise Refused(f"only {len(radio)} usable radio lines came back, at least {C.radio_min} are needed")
     sc = raw.get("scenes") if isinstance(raw.get("scenes"), dict) else {}
     scenes = {}
@@ -303,6 +332,8 @@ def shape_world(raw, ctx, rules: dict | None = None) -> tuple[dict, str, list[st
          "refs": _items(raw.get("refs"), C.w_ref, 120, ctx, 6, what="reference", repairs=repairs),
          "not": _items(raw.get("not"), C.w_not, 120, ctx, 6, what="not-this", repairs=repairs),
          "scenes": scenes, "dial": {k: _clamp(dl.get(k), 0, 100, 50) for k in ("tone", "energy", "register", "brand")}}
+    if moments is not None:
+        w["moments"] = moments
     mood = _text(raw.get("mood"), C.w_mood, 200, ctx, trim=True, what="mood") if raw.get("mood") else ""
     if rules:
         hit = banned_in(w, rules)
@@ -311,10 +342,65 @@ def shape_world(raw, ctx, rules: dict | None = None) -> tuple[dict, str, list[st
     return w, mood, repairs
 
 
+def shape_moments(raw, media: list[dict], ctx, repairs: list) -> list[dict]:
+    """The route's moments, one per medium the brief names and in its order: ``where`` is the brief's own name for the medium (the code's, never the
+    model's), ``when``, ``line`` and ``scene`` the model's. The model answers each stop by its handle (``m1``, ``m2``, ...) or in order. A moment that
+    does not pass is dropped and said; fewer than two (or than the brief names, when it names one) refuses the world."""
+    C = CONFIG
+    got = [m for m in raw if isinstance(m, dict)] if isinstance(raw, list) else []
+    by = {str(m.get("stop") or m.get("id") or ""): m for m in got}
+    out = []
+    for i, md in enumerate(media[:contract.limit("world", "moments")]):
+        m = by.get(f"m{i + 1}") or (got[i] if i < len(got) and not (got[i].get("stop") or got[i].get("id")) else None)
+        if not isinstance(m, dict):
+            repairs.append(f"no moment came back for {md['name']}")
+            continue
+        scene = m.get("scene") if m.get("scene") in SCENES else None
+        if not scene:
+            repairs.append(f"dropped the moment at {md['name']}: no scene from the list")
+            continue
+        try:
+            line = _text(m.get("line"), C.w_moment, 160, ctx, trim=True, what="moment line")
+        except Refused as e:
+            repairs.append(f"dropped the moment at {md['name']}: {e}")
+            continue
+        mo = {"where": md["name"][:60], "line": line, "scene": scene}
+        try:
+            mo["when"] = _text(m.get("when"), C.w_when, 40, ctx, trim=True, what="moment time")
+        except Refused:
+            pass
+        out.append(mo)
+    if len(out) < min(2, len(media)):
+        raise Refused(f"only {len(out)} of the brief's {len(media)} media came back as moments, at least {min(2, len(media))} are needed")
+    return out
+
+
+def _neutral(h: float, s: float, l: float) -> bool:
+    return s < 0.15 or l < 0.08 or l > 0.95
+
+
+def on_brand(p: dict, brand: list[str]) -> tuple[dict, bool]:
+    """``(palette, snapped)``: each colour kept when it is a neutral (near grey, black or white) or a tint or shade of a brand colour (within 24
+    degrees of its hue), else replaced by the nearest brand colour. A route's look is the client's (UAT 2026-12-21 R19: purple and yellow for a
+    client whose Brand Clan has neither)."""
+    hues = [(h, s, l) for h, s, l in (_hsl(b) for b in brand)]
+    out, snapped = {}, False
+    for k, c in p.items():
+        h, s, l = _hsl(c)
+        ok = _neutral(h, s, l) or any(not _neutral(bh, bs, bl) and min(abs(h - bh), 360 - abs(h - bh)) <= 24 for bh, bs, bl in hues)
+        if ok:
+            out[k] = c
+            continue
+        rgb = [int(c[i:i + 2], 16) for i in (1, 3, 5)]
+        out[k] = min(brand, key=lambda b: sum((int(b[i:i + 2], 16) - x) ** 2 for i, x in zip((1, 3, 5), rgb)))
+        snapped = True
+    return out, snapped
+
+
 def spoken(w: dict, *, with_not: bool = False) -> list[str]:
     """Every piece of copy a world holds, for the scans (safety rules, figures) and for what the judge and the checker read."""
-    out = [*w["headlines"].values(), *w["lines"], *(f["text"] for f in w["tv"]), *(r["text"] for r in w["radio"]), w["social"], w["seat"],
-           *w["crm"], w["music"], w["sonic"], *w["refs"]]
+    out = [*w["headlines"].values(), *w["lines"], *(f["text"] for f in w["tv"]), *(r["text"] for r in w["radio"]),
+           *(m["line"] for m in w.get("moments") or []), w["social"], w["seat"], *w["crm"], w["music"], w["sonic"], *w["refs"]]
     return out + (list(w["not"]) if with_not else [])
 
 
@@ -381,6 +467,13 @@ def _hsl(hexc: str) -> tuple[float, float, float]:
     return h * 360, s, l
 
 
+def brand_lean(i: int, brand: list[dict]) -> str:
+    """Route ``i``'s starting point when the client has a Brand Clan: which of its colours leads the background, cycled, with light, dark or mid,
+    so the routes still differ while every one stays in the client's palette."""
+    c = brand[i % len(brand)]
+    return f"lead with the brand colour {c['hex']} ({c['role']}), {('light', 'dark', 'mid')[(i // len(brand)) % 3]}"
+
+
 def palette_clashes(ts: list[dict]) -> list[list[str]]:
     """Pairs of live developed routes whose backgrounds are the same colour to a person: close in hue and in lightness (or both near grey and
     as light or dark as each other)."""
@@ -424,10 +517,19 @@ def _rules_view(rules: dict | None) -> dict | None:
 
 def _world_user(ctx, batch: list[dict], everyone: list[dict], rules, redo: str | None = None, previous: dict | None = None, instruction: str | None = None) -> str:
     handles = {t["id"]: _handle(i) for i, t in enumerate(batch)}
-    obj = {"brief": _brief_of(ctx), "journey": [{"touchpoint": j["key"], "when": j["day"], "where": j["where"]} for j in (ctx.journey or JOURNEY)],
-           "routes": [_route_view(t, handles[t["id"]], lean_of(sorted(x["id"] for x in everyone).index(t["id"])) if t["id"] in {x["id"] for x in everyone} else None)
-                      for t in batch],
+    media, brand = getattr(ctx, "media", None) or [], getattr(ctx, "brand", None) or []
+    ids = sorted(x["id"] for x in everyone)
+    lean = (lambda i: brand_lean(i, brand)) if brand else lean_of
+    obj = {"brief": _brief_of(ctx),
+           "routes": [_route_view(t, handles[t["id"]], lean(ids.index(t["id"])) if t["id"] in ids else None) for t in batch],
            "the_whole_set": [{"name": t["name"], "thought": t["thought"]} for t in everyone]}
+    if media:      # the brief's own media, in its words: the route lives in those moments, not in a media weekend
+        obj["moments"] = [{"stop": f"m{i + 1}", "where": m["name"], **({"role": m["role"]} if m.get("role") else {})} for i, m in enumerate(media)]
+        obj["film"], obj["audio"] = names_film(media), names_audio(media)
+    else:
+        obj["journey"] = [{"touchpoint": j["key"], "when": j["day"], "where": j["where"]} for j in (ctx.journey or JOURNEY)]
+    if brand:
+        obj["brand_colours"] = [{"hex": c["hex"], "role": c["role"]} for c in brand]
     for v, t in zip(obj["routes"], batch):     # a board's route: what its campaign was built from (a Territories route: nothing added)
         bf = _built_from(ctx, t)
         if bf:
@@ -436,7 +538,8 @@ def _world_user(ctx, batch: list[dict], everyone: list[dict], rules, redo: str |
     if rv:
         obj["category_rules"] = rv
     if previous:
-        obj["its_current_world"] = {k: previous[k] for k in ("palette", "type", "headlines", "lines", "tv", "radio", "social", "seat", "crm", "music", "sonic", "refs", "not", "scenes", "dial")}
+        obj["its_current_world"] = {k: previous[k] for k in ("palette", "type", "headlines", "lines", "tv", "radio", "moments", "social", "seat", "crm", "music", "sonic", "refs",
+                                                            "not", "scenes", "dial") if k in previous}
     if instruction:
         obj["push"] = instruction
     if redo:
@@ -512,8 +615,14 @@ def _check_text(text, status: str, ctx, fallback: str) -> tuple[str, str]:
 
 def _words_of(t: dict) -> dict:
     w = t["world"]
-    return {"headlines": w["headlines"], "lines": w["lines"][:8], "tv": [f["text"] for f in w["tv"]], "radio": [f"{r['voice']}: {r['text']}" for r in w["radio"]],
-            "social": w["social"], "table_card": w["seat"], "email": w["crm"]}
+    out = {"headlines": w["headlines"], "lines": w["lines"][:8], "tv": [f["text"] for f in w["tv"]], "radio": [f"{r['voice']}: {r['text']}" for r in w["radio"]],
+           "social": w["social"], "table_card": w["seat"], "email": w["crm"]}
+    if "moments" in w:      # the brief's own media: what is said in each, and no empty TV or radio for the checker or the judge to mark down
+        out["moments"] = [f"{m['where']}: {m['line']}" for m in w["moments"]]
+        out = {k: v for k, v in out.items() if v or k not in ("tv", "radio")}
+    if w.get("lead"):       # the line a person leads with is on every touchpoint, so the checks read it
+        out["lead_line"] = w["lead"]
+    return out
 
 
 def run_checks(llm, ctx, devs: list[dict]) -> dict[str, dict]:
@@ -660,6 +769,26 @@ def marks_of(t: dict) -> dict:
     return {"fit": bd.get("fit") or pick[by.get("proposition", "unchecked")], "ownable": bd.get("ownability") or pick[by.get("rival", "unchecked")], "risk": risk_mark(t)}
 
 
+def fails_mandatory(t: dict) -> bool:
+    return any(c.get("kind") == "mandatory" and c.get("status") == "fail" for c in t.get("checks") or [])
+
+
+def hold_mandatory(judged: dict, routes_: list[dict]) -> dict:
+    """The judge's order with every route whose mandatory check fails placed after every route that keeps the mandatories, the judge's order kept
+    inside each group (UAT 2026-12-21 R20: a route that fails a mandatory was Judge #1). The judge is blind and reads only the words, so the rule
+    that a mandatory comes first is the code's. Each moved route keeps the judge's own number as ``judge_rank``."""
+    if not judged:
+        return judged
+    fails = {t["id"] for t in routes_ if fails_mandatory(t)}
+    order = sorted((tid for tid in judged if "rank" in judged[tid]), key=lambda tid: (tid in fails, judged[tid]["rank"]))
+    out = {tid: dict(v) for tid, v in judged.items()}
+    for i, tid in enumerate(order):
+        if out[tid]["rank"] != i + 1:
+            out[tid]["judge_rank"] = out[tid]["rank"]
+            out[tid]["rank"] = i + 1
+    return out
+
+
 def apply_rank(t: dict, judged: dict, n: int) -> dict:
     """Put the judge's answer on a developed route: ``blind``, ``rank``, the ``judge`` check and the ``marks`` that read from them."""
     t = copy.deepcopy(t)
@@ -671,7 +800,10 @@ def apply_rank(t: dict, judged: dict, n: int) -> dict:
     if "rank" in j:
         t["rank"] = j["rank"]
     t["checks"] = [c for c in t["checks"] if c["kind"] != "judge"]
-    if "rank" in j:
+    if "rank" in j and j.get("judge_rank") and fails_mandatory(t):
+        t["checks"].append(_check(t["id"], "judge", "ok", f"The blind judge ranked it number {j['judge_rank']} of {n}. It is listed at {j['rank']}, after the routes that keep "
+                                  "every mandatory, because it fails one." + ("" if "blind" in j else " It gave no scores for it."), None))
+    elif "rank" in j:
         t["checks"].append(_check(t["id"], "judge", "ok", f"The blind judge ranked it number {j['rank']} of {n}." + ("" if "blind" in j else " It gave no scores for it."), None))
     else:
         t["checks"].append(_check(t["id"], "judge", "unchecked", "The blind judge did not rank this route.", None))
@@ -725,6 +857,8 @@ def _fail(doc: dict, message: str, refused: list | None = None, retryable: bool 
 def _context(doc, facts, findings, sources, marks):
     ctx = routes.Ctx(doc, facts, findings, sources, marks)
     ctx.journey = doc.get("journey") or JOURNEY
+    ctx.media = carried.media_of(doc)              # the brief's own media (Role of each medium): the moments a route is developed through
+    ctx.brand = carried.brand_colours(doc)         # the client's Brand Clan colours: a route's palette stays in them
     # a board (Ideation) ticks nothing: each route's context is its theme's cards and what they rest on (``_built_from``)
     ctx.built_from = board.built_from(doc, facts=facts, findings=findings) if gates.is_board(doc) else {}
     return ctx
@@ -748,6 +882,7 @@ def _rank_all(doc_ts: list[dict], judged: dict) -> list[dict]:
     live = [t for t in doc_ts if t["status"] == "live" and t["state"] == "developed"]
     ids = {t["id"] for t in live}
     n = len(judged) if judged else len(live)
+    judged = hold_mandatory(judged, live)
     return [apply_rank(t, judged, n) if t["id"] in ids else t for t in doc_ts]
 
 
@@ -973,4 +1108,52 @@ def rerank(doc: dict, llm, by: str, *, facts=None, findings=None, sources=None, 
     d.setdefault("run", {"state": "building"})
     c = d["run"].setdefault("calls", {"model": 0, "lookups": 0})
     c["model"] = int(c.get("model") or 0) + 1
+    return d, []
+
+
+def recheck(doc: dict, llm, territory_id: str, by: str, *, facts=None, findings=None, sources=None, marks=None) -> tuple[dict, list[str]]:
+    """"Check it again": run ONE route's three judged checks (proposition, mandatory, rival) on its words as they stand now, the line a person
+    leads with included, and ask the blind judge to order the set again (a mandatory that now holds moves the route back among the others).
+    Nothing else changes: not a word, not a picture, not what a person set. Two calls. Before this the Booth said "Push it" re-runs the checks,
+    which rewrote the whole world (UAT 2026-12-21 R21). ``(doc, refusals in words)``."""
+    t = _route(doc, territory_id)
+    if not t or t["state"] != "developed":
+        return doc, ["That route has no world yet, so there is nothing to check."]
+    if t["status"] != "live":
+        return doc, ["That route is parked or killed. Bring it back first."]
+    if not str(by or "").strip():
+        return doc, ["Say who is asking, so the change is on record."]
+    ctx = _context(doc, facts, findings, sources, marks)
+    try:
+        packs = packs_for(" ".join([_corpus(ctx, []), " ".join(carried.text_of(v) for v in (doc.get("upstream") or {}).values())]))
+    except OSError:
+        return doc, ["The category safety rules could not be read, so nothing was checked."]
+    rules = rules_of(packs)
+    ts = copy.deepcopy(doc["territories"])
+    live = [x for x in ts if x["status"] == "live" and x["state"] == "developed"]
+    try:
+        with ThreadPoolExecutor(max_workers=2) as ex:
+            fc = ex.submit(run_checks, llm, ctx, [t])
+            fj = ex.submit(run_judge, llm, ctx, live) if len(live) > 1 else None
+            verdicts, judged = fc.result(), (fj.result() if fj else {t["id"]: {**({"blind": t["blind"]} if t.get("blind") else {}), "rank": 1}})
+    except Exception as e:   # noqa: BLE001
+        return doc, [str(e) if e.__class__.__name__ in ("CapReached", "NotReady") else "The checks stopped before they finished. Nothing was changed."]
+    w = t["world"]
+    hit = watched_in(w, rules)
+    out = []
+    for x in ts:
+        if x["id"] == territory_id:
+            x = copy.deepcopy(x)
+            x["checks"] = make_checks(x, w, verdicts.get(territory_id) or {}, ctx, _corpus(ctx, ts), hit)
+            x["marks"] = marks_of(x)
+        out.append(x)
+    out = _rank_all(out, judged)
+    d = copy.deepcopy(doc)
+    d["territories"] = out
+    ps = _problems(d, out, facts, findings)
+    if ps:
+        return doc, [p.words for p in ps][:3]
+    d.setdefault("run", {"state": "building"})
+    c = d["run"].setdefault("calls", {"model": 0, "lookups": 0})
+    c["model"] = int(c.get("model") or 0) + (2 if len(live) > 1 else 1)
     return d, []

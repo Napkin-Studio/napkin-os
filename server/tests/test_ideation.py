@@ -446,6 +446,48 @@ def test_build_campaigns_replaces_a_themes_route_develops_and_opens_greenlight(s
     assert contract.check(out, facts=FACTS, findings=FINDINGS) == []
 
 
+def test_build_campaigns_takes_off_the_campaign_of_a_theme_that_is_now_empty(srv):
+    """UAT 2026-12-21 R16/R17: a theme emptied by dragging its cards out makes no campaign, and the one an earlier build made from it goes with
+    the next build, so the campaigns match the themes and the page never says the themes changed right after Build."""
+    d = state("data")
+    d["run"] = {"state": "draft", "stage": "board", "approvals": {}, "decisions": []}
+    d.update(greenlit=[], asks=[], sends=[])
+    d.pop("review", None)
+    gone_theme = d["territories"][-1]["origin"]["theme"]
+    gone_route = d["territories"][-1]["id"]
+    keep = next(t["origin"]["theme"] for t in d["territories"] if t["origin"]["theme"] != gone_theme)
+    for c in d["board"]["ideas"].values():
+        if c.get("theme") == gone_theme:
+            c["theme"], c["placed"] = keep, True
+    host = IdeaHost(d)
+    r = step(srv, host, "build_campaigns", by="Aoife")
+    assert r[-1]["job"]["state"] == "done", r[-1]
+    themes = {t["origin"]["theme"] for t in host.data["territories"]}
+    assert gone_theme not in themes and gone_route not in {t["id"] for t in host.data["territories"]}
+    (rm,) = [x for x in host.chain if x["action"] == "remove_campaign"]
+    assert paths(rm) == [f"territories.{gone_route}"]
+    assert_every_write_named(host)
+    valid(host)
+
+
+def test_recheck_runs_one_routes_checks_again_and_the_judge_and_names_the_route(srv):
+    """UAT 2026-12-21 R21: Check it again, on the route's words as they stand; nothing but its checks, marks and the ranks changes."""
+    d = state("data")
+    host = IdeaHost(d)
+    tid = next(t["id"] for t in d["territories"] if t["state"] == "developed" and t["status"] == "live")
+    before = {t["id"]: t.get("world") for t in d["territories"]}
+    n = len(host.chain)
+    r = step(srv, host, "recheck", territory_id=tid, by="Aoife")
+    assert r[-1]["job"]["state"] == "done", r[-1]
+    assert {t["id"]: t.get("world") for t in host.data["territories"]} == before, "no word of any route changes"
+    decs = new_decisions(host, n)
+    assert [x for x in decs if x["action"] == "recheck_route" and f"territories.{tid}" in paths(x)]
+    assert_every_write_named(host)
+    valid(host)
+    st, body = post(srv, "run_ideation", {"step": "recheck", "by": "Aoife"}, host.clan())
+    assert st == 400 and "territory_id" in json.dumps(body), "no route: refused before any job"
+
+
 def test_build_campaigns_needs_a_name_and_a_theme_with_cards(srv):
     host = IdeaHost(state("themed"))
     r = step(srv, host, "build_campaigns")

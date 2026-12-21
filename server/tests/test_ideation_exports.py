@@ -310,3 +310,14 @@ def test_nothing_greenlit_is_said_in_words_by_the_task(srv):
 def test_the_footer_is_napkin_studio_once(d):
     for name, h in all_files(d).items():
         assert visible(h).count("Napkin Studio") == 1, name
+
+
+def test_a_route_through_the_briefs_media_prints_its_moments_and_no_tv_or_radio(d):
+    """UAT 2026-12-21 R18 (feature uat-dec-mc-ideation): the one-pager of a route developed through the brief's own media says each moment under
+    the brief's name for it, and no "On TV" or "On the radio" when the world has neither."""
+    t = ex.greenlit_routes(d)[0]
+    t["world"].update(tv=[], radio=[], moments=[{"where": "Meeting suites", "when": "After the demo", "line": "An hour that pays back.", "scene": "window"},
+                                               {"where": "Mealtimes, around town", "line": "Bring the colleague who asked.", "scene": "table"}])
+    txt = visible(ex.route_html(d, t["id"]))
+    assert "In the brief’s media" in txt and "Meeting suites" in txt and "Bring the colleague who asked." in txt
+    assert "On TV" not in txt and "On the radio" not in txt

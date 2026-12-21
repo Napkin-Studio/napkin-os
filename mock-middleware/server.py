@@ -2532,7 +2532,7 @@ def compose_report_task(doc, base, clan, handler):
 IDEA_AGENTS = ("core", "feel", "opposite", "adjacent", "outside")
 IDEA_PUSH_AGENT = {"opposite": "opposite", "next": "adjacent", "rival": "review", "words": "core"}
 IDEA_BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_sources", "find_themes", "file_ideas", "redesign_theme")
-IDEA_OTHER_STEPS = ("build_campaigns", "more", "push", "rerank_routes", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve",
+IDEA_OTHER_STEPS = ("build_campaigns", "more", "push", "rerank_routes", "recheck", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve",
                     "send_routes", "set_lead", "star_line", "keep_feel", "set_final", "set_rights", "pin_quote", "lookup", "place_pictures")
 IDEA_THEMES = (("Already on the way", "The weekend starts the moment they sit down."),
                ("The slow road home", "The ride home is the last good hour of the weekend."),
