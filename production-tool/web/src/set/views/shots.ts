@@ -147,6 +147,52 @@ const ground = (p: Vec3): Vec3 => [Math.max(-1e5, Math.min(1e5, p[0])), Math.max
 
 export interface CamPose { pos: Vec3; look: Vec3 }
 
+// ── where a shot aims: a point on the site, never under it ─────────────────────────────────────────────────
+
+/** The height a shot aims at its "Looks at" point (metres): about a person's eye, so an eye-level shot looks out level
+ *  and shows the horizon, and a drone looks down at the point. A camera lower than this aims at its own height. */
+export const AIM_Y = 1.5
+
+/** The height a camera standing `y` metres up aims at its "Looks at" point. */
+export const aimHeight = (y: number): number => Math.max(0, Math.min(y, AIM_Y))
+
+/** A camera moved to height `y`, aimed at its "Looks at" point (x, z) at aimHeight(y): the Height field and its presets.
+ *  UAT 2026-12-21: the height used to move the look point up or down with the camera, so a shot made from the plan
+ *  hundreds of metres up and set to eye level 1.7 m looked at a point hundreds of metres under the ground, and every
+ *  eye-level view was the ground's colour from edge to edge. */
+export function atHeight(c: CamPose, y: number): CamPose {
+  return { pos: [c.pos[0], y, c.pos[2]], look: [c.look[0], aimHeight(y), c.look[2]] }
+}
+
+/** A shot's camera as it is drawn (look-through, the stills a send makes): the "Looks at" point is on the site, so a
+ *  look point under the ground (written before atHeight, or by hand) is put back at aimHeight of the camera. One that
+ *  is on or above the ground is drawn as it is. */
+export function aimed(c: CamPose): CamPose {
+  if (!(c.look[1] < 0)) return c
+  const look: Vec3 = [c.look[0], aimHeight(c.pos[1]), c.look[2]]
+  // straight down from a camera lower than AIM_Y: aim at the ground under it, not at the point it stands on
+  if (Math.hypot(look[0] - c.pos[0], look[1] - c.pos[1], look[2] - c.pos[2]) < 1e-3) look[1] = 0
+  return { pos: c.pos, look }
+}
+
+/** A move's pose with its look point kept on or above the ground: a look under it is brought up along the same line of
+ *  sight to where that line meets the ground, so the view is the same and aimed() never has to change it. */
+function onGround(c: CamPose): CamPose {
+  const [px, py, pz] = c.pos, [lx, ly, lz] = c.look
+  if (!(ly < 0) || !(py > 0)) return c
+  const t = py / (py - ly)
+  return { pos: c.pos, look: round3([px + (lx - px) * t, 0, pz + (lz - pz) * t]) }
+}
+
+/** A stored camera's pos and look drawn as aimed(), the rest of it as it is; a ride or the plan's top view unchanged. */
+export function drawnCamera<C extends { pos?: unknown; look?: unknown; plan?: unknown; attach?: unknown }>(cam: C): C {
+  if (cam.plan || cam.attach || !isVec3(cam.pos) || !isVec3(cam.look)) return cam
+  const a = aimed({ pos: cam.pos, look: cam.look })
+  return a.look === cam.look ? cam : { ...cam, look: a.look }
+}
+
+const isVec3 = (v: unknown): v is Vec3 => Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n))
+
 /** A camera before it has a rank (Omit over SetCamera's index signature would lose its named fields). */
 export type NewCamera = Partial<Pick<SetCamera, 'name' | 'pos' | 'look' | 'fov' | 'plan' | 'attach'>> & { aspect?: string | number; note?: string; [field: string]: unknown }
 
@@ -158,7 +204,7 @@ export function turn(c: CamPose, yaw: number, pitch: number): CamPose {
   const az = Math.atan2(d[0], -d[2]) + yaw
   const el = Math.max(-1.5, Math.min(1.5, Math.asin(Math.max(-1, Math.min(1, d[1] / r))) + pitch))
   const look: Vec3 = [c.pos[0] + r * Math.cos(el) * Math.sin(az), c.pos[1] + r * Math.sin(el), c.pos[2] - r * Math.cos(el) * Math.cos(az)]
-  return { pos: round3(c.pos), look: round3(look) }
+  return onGround({ pos: round3(c.pos), look: round3(look) })
 }
 
 /** Orbit round what the camera looks at (Alt-drag): the camera moves on a sphere about `look`. */
@@ -179,7 +225,7 @@ export function truck(c: CamPose, right: number, up: number): CamPose {
   const move = add(scale(side, right / sl), [0, up, 0])
   const pos = ground(add(c.pos, move))
   const by = sub(pos, c.pos)
-  return { pos: round3(pos), look: round3(add(c.look, by)) }
+  return onGround({ pos: round3(pos), look: round3(add(c.look, by)) })
 }
 
 /** Move along the view (wheel): forward by `m` metres; what it looks at moves with it. */
@@ -188,7 +234,7 @@ export function dolly(c: CamPose, m: number): CamPose {
   const step = scale(f, m / (len(f) || 1))
   const pos = ground(add(c.pos, step))
   const by = sub(pos, c.pos)
-  return { pos: round3(pos), look: round3(add(c.look, by)) }
+  return onGround({ pos: round3(pos), look: round3(add(c.look, by)) })
 }
 
 // ── writing: each is one person's step ────────────────────────────────────────────────────────────────────

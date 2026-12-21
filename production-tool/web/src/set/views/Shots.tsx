@@ -15,7 +15,7 @@ import { fmt, type SetEntity } from '../model'
 import { artImages, planKey, studioPlan } from './plan'
 import { defaultStoryboard, loadStudio } from './send'
 import {
-  ASPECTS, aspectId, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, orbit, shotFacts, truck, turn, type CamPose, type Shot, type Vec3,
+  aimed, ASPECTS, aspectId, atHeight, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, orbit, shotFacts, truck, turn, type CamPose, type Shot, type Vec3,
 } from './shots'
 import { shotTargets, storyboardTargets, type SendTarget } from './views'
 import './views.css'
@@ -202,9 +202,9 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
             <span className="si-label">Height</span>
             <div className="si-ctl">
               <NumberField label="Height in metres" value={y} unit="m" step={0.5} min={0.3} max={2000}
-                onCommit={(v) => { if (c.pos && c.look) onChange({ pos: [c.pos[0], v, c.pos[2]], look: [c.look[0], c.look[1] + (v - y), c.look[2]] }, `raise shot ${q} to ${fmt(v)} m`) }} />
+                onCommit={(v) => { if (c.pos && c.look) onChange({ ...atHeight({ pos: c.pos, look: c.look }, v) }, `raise shot ${q} to ${fmt(v)} m`) }} />
             </div>
-            <span className="si-hint faint">{heightWords(y)} · presets: <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ pos: [c.pos[0], 1.7, c.pos[2]], look: [c.look[0], c.look[1] + (1.7 - y), c.look[2]] }, `eye level for shot ${q}`)}>eye level 1.7 m</button> · <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ pos: [c.pos[0], 60, c.pos[2]], look: [c.look[0], c.look[1] + (60 - y), c.look[2]] }, `drone height for shot ${q}`)}>drone 60 m</button></span>
+            <span className="si-hint faint">{heightWords(y)} · presets: <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ ...atHeight({ pos: c.pos, look: c.look }, 1.7) }, `eye level for shot ${q}`)}>eye level 1.7 m</button> · <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ ...atHeight({ pos: c.pos, look: c.look }, 60) }, `drone height for shot ${q}`)}>drone 60 m</button></span>
           </div>
           {c.pos && c.look && (
             // where it stands and what it looks at, in the set's metres (x east, z south), so a camera can be put where
@@ -220,8 +220,8 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
               <div className="si-row">
                 <span className="si-label">Looks at</span>
                 <div className="si-ctl">
-                  <NumberField label="Looks at x in metres" value={c.look[0]} unit="x m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: [v, c.look![1], c.look![2]] }, `turn shot ${q} to x ${fmt(v)} m`)} />
-                  <NumberField label="Looks at z in metres" value={c.look[2]} unit="z m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: [c.look![0], c.look![1], v] }, `turn shot ${q} to z ${fmt(v)} m`)} />
+                  <NumberField label="Looks at x in metres" value={c.look[0]} unit="x m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: aimed({ pos: c.pos!, look: [v, c.look![1], c.look![2]] }).look }, `turn shot ${q} to x ${fmt(v)} m`)} />
+                  <NumberField label="Looks at z in metres" value={c.look[2]} unit="z m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: aimed({ pos: c.pos!, look: [c.look![0], c.look![1], v] }).look }, `turn shot ${q} to z ${fmt(v)} m`)} />
                 </div>
               </div>
             </>
@@ -270,7 +270,8 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
   const live = useRef<CamPose | null>(null)
   const drawing = useRef<{ busy: boolean; again: boolean }>({ busy: false, again: false })
   const aspect = shot.aspect
-  const stored = useMemo((): CamPose | null => (shot.cam.pos && shot.cam.look ? { pos: shot.cam.pos as Vec3, look: shot.cam.look as Vec3 } : null), [shot.cam.pos, shot.cam.look])
+  // drawn as a send draws it (shots.ts aimed): a look point under the ground is aimed again, so a move starts from what shows
+  const stored = useMemo((): CamPose | null => (shot.cam.pos && shot.cam.look ? aimed({ pos: shot.cam.pos as Vec3, look: shot.cam.look as Vec3 }) : null), [shot.cam.pos, shot.cam.look])
 
   // the frame: the largest box of the shot's aspect inside the viewport, less a margin
   useEffect(() => {
