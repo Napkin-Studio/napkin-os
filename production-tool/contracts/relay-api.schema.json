@@ -2784,7 +2784,13 @@
           "properties": {
             "proposal": { "$ref": "set-plan.schema.json#/$defs/proposal" },
             "words": { "type": "string", "maxLength": 1200 },
-            "by": { "enum": ["claude", "rules"] }
+            "by": { "enum": ["claude", "rules"] },
+            "dropped": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "maxLength": 300 },
+              "description": "The changes of the answer the relay left out (setplan.settle: a field the item's kind does not have, a value its schema refuses, a pinned item, an item the set does not have), each with its reason, the first 20. The browser sends them back in its next round so the Set agent can propose them again in a form the set takes (features/set-agent.clan). Absent when nothing was left out. Added 2026-12-21 (additive)."
+            }
           },
           "required": ["words", "by"],
           "additionalProperties": false

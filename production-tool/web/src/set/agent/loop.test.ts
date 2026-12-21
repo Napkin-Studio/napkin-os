@@ -3,7 +3,7 @@ import type { SetPlanInput, SetPlanResult } from '../../contracts/types'
 import type { SetIssue } from '../engine'
 import type { Proposal, SetItem } from '../model'
 import type { DocPlan } from './diff'
-import { checkedWords, fixWords, issuesToSend, MAX_ISSUES, MAX_ROUNDS, mustFix, placementFailed, roundWords, runRounds, stepsFor, type LoopDeps } from './loop'
+import { checkedWords, fixWords, issuesToSend, leftOutWords, MAX_ISSUES, MAX_ROUNDS, MAX_WORDS, mustFix, placementFailed, repairWords, roundWords, runRounds, stepsFor, type LoopDeps } from './loop'
 
 const empty: DocPlan = { name: 'Fest', version: 7, site: { w: 300, d: 220 }, items: {} }
 const err = (id: string): SetIssue => ({ check: 'overlap', id, level: 'error', msg: `"${id}" overlaps` })
@@ -186,3 +186,63 @@ describe('placement failures and the words (UAT 2026-12-21 R28, R29)', () => {
     expect(r.words).toBe('Adds a crowd. Checked by the engine: applied whole, it adds 1 crowded area warning.')
   })
 })
+
+describe('changes the relay left out (UAT 2026-12-21: eight sign moves left out, the words said they moved)', () => {
+  const signs: DocPlan = { name: 'Show', version: 4, site: { w: 120, d: 80 }, items: Object.fromEntries(Array.from({ length: 8 }, (_, i) => [`exit${i + 1}_sign`, { rank: `a${i}`, kind: 'sign', at: [i * 10, -30] } as SetItem])) }
+  const leftOut = Array.from({ length: 8 }, (_, i) => `"exit${i + 1}_sign": at (not a field a sign takes)`)
+  const nothingKept = (i: SetPlanInput): SetPlanResult => ({ proposal: { base_version: i.base_version, set: {}, add: [], remove: [] }, words: 'Nothing changed: every change in this answer was left out, so none of it was made.', by: 'claude', dropped: leftOut })
+  const replaced = (i: SetPlanInput): SetPlanResult => ({
+    proposal: { base_version: i.base_version, add: [{ id: 'exit1_sign_b', kind: 'sign', at: [8, -24] as [number, number] }], remove: ['exit1_sign'] },
+    words: 'Replaces the first exit sign at its opening.', by: 'claude',
+  })
+
+  it('a round whose every change was left out is followed by one that names each and why, asking for a form the set takes', async () => {
+    const { deps, sent } = fake([nothingKept, replaced])
+    const r = await runRounds({ plan: signs, words: 'Move the 8 exit signs to the exit openings', checks: [] }, deps)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]!.step).toBe('change')
+    expect(sent[1]!.words).toMatch(/^Move the 8 exit signs to the exit openings\n\nRound 2: These changes of your last answer were left out/)
+    expect(sent[1]!.words).toContain('- "exit8_sign": at (not a field a sign takes)')
+    expect(sent[1]!.words).toContain('add a new one where it should be and remove the old one')
+    expect(r.rounds.map(roundWords)).toEqual(['Round 1 · no change · no errors · 8 left out', 'Round 2 · 2 changes · no errors'])
+    expect(r.proposal.remove).toEqual(['exit1_sign'])
+    expect(r.words).toBe('Replaces the first exit sign at its opening.')
+    expect(r.stop).toBe('clean')
+  })
+
+  it('a round that keeps some changes and loses others gets a repair round too, within the round cap', async () => {
+    const someKept = (i: SetPlanInput): SetPlanResult => ({ ...adds('bar')(i), dropped: ['"site": the site is not an item'] })
+    const { deps, sent } = fake([someKept, someKept, someKept, someKept])
+    const r = await runRounds({ plan: signs, words: 'x', checks: [] }, deps)
+    expect(sent).toHaveLength(MAX_ROUNDS)
+    expect(sent[2]!.words).toContain('- "site": the site is not an item')
+    expect(r.rounds.every((x) => x.leftOut === 1)).toBe(true)
+  })
+
+  it('when every change keeps being left out, the last words are the relay\'s, never a claim it was made', async () => {
+    const { deps, sent } = fake([nothingKept, nothingKept, nothingKept, nothingKept])
+    const r = await runRounds({ plan: signs, words: 'Move the signs', checks: [] }, deps)
+    expect(sent).toHaveLength(MAX_ROUNDS)
+    expect(changeTotal(r.proposal)).toBe(0)
+    expect(r.words).toMatch(/^Nothing changed/)
+    expect(r.stop).not.toBe('failed')
+  })
+
+  it('nothing left out: a round with no change still ends the step', async () => {
+    const { deps, sent } = fake([(i) => ({ proposal: { base_version: i.base_version }, words: 'Nothing to change.', by: 'claude' })])
+    await runRounds({ plan: signs, words: 'x', checks: [] }, deps)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('the repair words fit the relay\'s limit, cutting the ask first and naming at most a dozen', () => {
+    const many = Array.from({ length: 40 }, (_, i) => `"sign_${i}": at (not a field a sign takes)`)
+    const w = repairWords('m'.repeat(5000), 2, 1, 0, many)
+    expect(w.length).toBeLessThanOrEqual(MAX_WORDS)
+    expect(w).toContain('Round 2: fix the 1 error the checks found')
+    expect(w).toContain('These changes of your last answer were left out')
+    expect(leftOutWords(many)).toMatch(/- and \d+ more/)
+    expect(repairWords('Widen the aisles', 2, 3, 0, [])).toBe(fixWords('Widen the aisles', 2, 3))
+  })
+})
+
+const changeTotal = (p: Proposal) => Object.keys(p.set ?? {}).length + (p.add?.length ?? 0) + (p.remove?.length ?? 0)
