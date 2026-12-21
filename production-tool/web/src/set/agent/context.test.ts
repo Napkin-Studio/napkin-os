@@ -85,6 +85,20 @@ describe('the pictures linked into a set', () => {
     // an artwork keeps its ref id: an art slot's image names it
     expect(send.find((r) => r.id === art)?.name).toBe(`poster_main (${art})`)
   })
+  it('two that go under one name each take their ref id after it, so the Producer can tell them apart', () => {
+    const d = docWithSet()
+    const twin = 'ref_01K7A0000000000000000000T5'
+    d.refs[twin] = { id: twin, v: 1, field_v: {}, key: 'oak', variant: 'dark', role: 'texture', asset: sha('7'), label: 'oak  BOARDS' } as never
+    const l = link({ kind: 'ref', id: twin }, 'texture')
+    d.links[l.id] = l
+    const oak = 'ref_01K7A0000000000000000000T1'
+    const { send } = refsToSend(d, SET, { on: [twin], off: [] })
+    expect(send.find((r) => r.id === oak)?.name).toBe(`Oak boards (${oak})`)
+    expect(send.find((r) => r.id === twin)?.name).toBe(`oak BOARDS (${twin})`)
+    // the others keep their whole name, nothing after it
+    expect(send.find((r) => r.role === 'site_map')?.name).toBe('field_front')
+    expect(new Set(send.map((r) => r.name.toLowerCase())).size).toBe(send.length)
+  })
   it('the person chooses which go: a ticked one swaps in for the last default, an unticked one never goes (R27)', () => {
     const d = docWithSet(2) // site map, texture, colour, extra0, extra1, logo: 6
     const ids = refsToSend(d, SET).choices.map((c) => c.id)

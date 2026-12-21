@@ -37,8 +37,8 @@ export interface SetRefToSend {
   id: string
   sha: string
   role: RefRole
-  /** What the Producer calls it in its words: the ref's label or name, whole; an artwork's ref id after it (an art
-   *  slot's image names it). */
+  /** What the Producer calls it in its words: the ref's label or name, whole; the ref id after it for an artwork (an
+   *  art slot's image names it) and for a name another picture that goes shares. */
   name: string
 }
 
@@ -77,17 +77,23 @@ function linkedPictures(doc: ProductionDocument, setId: string) {
 export function refsToSend(doc: ProductionDocument, setId: string, picks?: RefPicks): { send: SetRefToSend[]; total: number; choices: SetRefChoice[] } {
   const all = linkedPictures(doc, setId)
   const going = goingIds(all.map((r) => r.id), picks)
-  const send = all.filter((r) => going.has(r.id)).map((r): SetRefToSend => {
-    if (r.role === 'brand') return { id: r.id, sha: r.asset, role: 'logo', name: cut(`${r.name} logo (Brand Clan)`, NAME_MAX) }
-    const role = setRole(r.role)
-    const shown = r.label ?? r.name
-    // only an artwork's id is any use to the Producer (an art slot's image takes it); others go by their whole name
-    const tail = role === 'artwork' ? ` (${r.id})` : ''
+  const sent = all.filter((r) => going.has(r.id)).map((r) => {
+    const role: RefRole = r.role === 'brand' ? 'logo' : setRole(r.role)
+    return { r, role, shown: r.role === 'brand' ? `${r.name} logo (Brand Clan)` : r.label ?? r.name }
+  })
+  // Two pictures that go under one name (two refs labelled alike, two Brand Clans of one title) each take their id
+  // after it, so the Producer's words can tell them apart.
+  const seen = new Map<string, number>()
+  for (const s of sent) seen.set(nameKey(s.shown), (seen.get(nameKey(s.shown)) ?? 0) + 1)
+  const send = sent.map(({ r, role, shown }): SetRefToSend => {
+    // an artwork always keeps its id (an art slot's image takes it); others go by their whole name, unless it is shared
+    const tail = role === 'artwork' || (seen.get(nameKey(shown)) ?? 0) > 1 ? ` (${r.id})` : ''
     return { id: r.id, sha: r.asset, role, name: `${cut(shown, NAME_MAX - tail.length)}${tail}` }
   })
   const choices = all.map((r): SetRefChoice => ({ id: r.id, name: r.role === 'brand' ? `${r.name} logo` : r.label ?? r.name, on: going.has(r.id) }))
   return { send, total: all.length, choices }
 }
+const nameKey = (s: string) => cut(s, NAME_MAX).toLowerCase()
 const cut = (s: string, n: number) => {
   const t = s.replace(/\s+/g, ' ').trim()
   return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`
