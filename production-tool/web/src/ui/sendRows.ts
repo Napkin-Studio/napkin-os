@@ -7,7 +7,7 @@ import type { Id, LinkEndpoint, Op, ProductionDocument, Shot } from '../contract
 import { briefSendRow } from '../brief/model'
 import { brandClanOf } from '../brandClan/model'
 import { brandRows, CONTEXT_BUDGET, readsMedia } from '../jobs/context'
-import { refsToSend } from '../set/refs'
+import { refsToSend, SET_REFS_MAX, type RefPicks } from '../set/refs'
 import { readers } from '../jobs/linkedText'
 import { scopeOf } from '../model/scope'
 import { lookLines } from '../jobs/looks'
@@ -19,6 +19,9 @@ export interface SendRow {
   /** How it goes, as a small tag beside it (features/pt-media-inputs.clan): "words" for a media file sent as its card and
    *  words; "itself" where the clip's model takes the file (part 2). */
   tag?: 'words' | 'itself'
+  /** Things the person can tick in or out of what goes (the Set's linked pictures, UAT 2026-12-21 R27), each with
+   *  whether it goes; the disclosure calls its onChoose(row key, id, on). */
+  choices?: { id: string; label: string; on: boolean; disabled?: boolean; title?: string }[]
 }
 
 /** The look, place and light lines a frame of `shot` adds to its words (jobs/looks.ts lookLines), as one send row: the
@@ -132,28 +135,34 @@ export function makeClipsRows(frames: number, endCards: number, named: number): 
  *  pins included: what is pinned never moves), its checks, the scope, the pictures linked into it (refsToSend: at most 4,
  *  with each step's first round), and how many rounds may go; then the brief linked to the set and its Brand Clan, as for
  *  any job (the parts and kinds opReads.set_plan reads); then that nothing goes until Ask. */
-export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean }): SendRow[] {
+export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean; picks?: RefPicks }): SendRow[] {
   const n = (k: number, one: string, many: string) => `${k.toLocaleString('en')} ${k === 1 ? one : many}`
   const what: SendRow[] = [
     o.items ? { key: 'set', label: `The set: ${n(o.items, 'item', 'items')}`, detail: 'its site, items and cameras, and what is pinned (the Producer never moves it)' }
       : { key: 'set', label: 'The empty site', detail: 'its size; the Producer lays it out in three steps: paths, then units, then people' },
     ...(o.checks ? [{ key: 'checks', label: n(o.checks, 'check', 'checks'), detail: 'errors first, at most 40 a round' }] : []),
     ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}` }] : []),
-    ...picturesRow(d, setId),
+    ...picturesRow(d, setId, o.picks),
     { key: 'rounds', label: o.layout ? 'Up to 3 rounds a step' : 'Up to 3 rounds', detail: 'each round sends the set as the last one left it, with its checks; Stop ends it' },
   ]
   return sendRows(d, setId, what, 'Ask', 'set_plan', 'Nothing goes until you press Ask. Nothing changes in the set until you apply the proposal.')
 }
 
-/** The linked pictures row of an ask (set/refs.ts refsToSend): how many go and their names, and how many are left out. */
-function picturesRow(d: ProductionDocument, setId: Id): SendRow[] {
-  const { send, total } = refsToSend(d, setId)
-  if (!send.length) return []
+/** The linked pictures row of an ask (set/refs.ts refsToSend): how many go and their names, which are left out, and a
+ *  tick per picture so the person chooses which go (UAT 2026-12-21 R27). */
+function picturesRow(d: ProductionDocument, setId: Id, picks?: RefPicks): SendRow[] {
+  const { send, total, choices } = refsToSend(d, setId, picks)
+  if (!total) return []
   const names = send.map((r) => r.name.replace(/ \(ref_[0-9A-Z]+\)$/, '')).join(', ')
-  const left = total - send.length
+  const out = choices.filter((c) => !c.on).map((c) => c.name)
+  const left = out.length ? `. Left out: ${out.join(', ')}. At most ${SET_REFS_MAX} go: tick the ones that matter most` : ''
   return [{
     key: 'refs',
-    label: `${send.length} linked ${send.length === 1 ? 'picture' : 'pictures'}${left ? ` of ${total}` : ''}`,
-    detail: `${names}: with each step's first round, for the look; the Producer says which it used${left ? `. At most ${send.length} go: ${left} more ${left === 1 ? 'is' : 'are'} left out` : ''}`,
+    label: `${send.length} linked ${send.length === 1 ? 'picture' : 'pictures'}${send.length < total ? ` of ${total}` : ''}`,
+    detail: `${names || 'none ticked'}: with each step's first round, for the look; the Producer says which it used${left}`,
+    choices: choices.map((c) => {
+      const full = !c.on && choices.filter((x) => x.on && picks?.on.includes(x.id)).length >= SET_REFS_MAX
+      return { id: c.id, label: c.name, on: c.on, ...(full ? { disabled: true, title: `${SET_REFS_MAX} ticked pictures already go: untick one first` } : { title: c.on ? 'Goes to the Producer: untick to leave it out' : 'Left out: tick to send it instead of the last one that goes' }) }
+    }),
   }]
 }

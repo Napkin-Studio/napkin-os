@@ -12,6 +12,7 @@ import { setOf, setPinned, writeAccepted, type Proposal, type SetEntity } from '
 import { applyPatch, changeCount, checkDelta, pick, planIn, planOf, rowsOf, tick as tickRows, type DocPlan } from './diff'
 import { assetRef } from '../../jobs/assets'
 import { askSetAgent, setPlanRefs } from './jobs'
+import { refPicks } from '../refPicks'
 import { runRounds, type LoopDeps } from './loop'
 import { agentRun, subscribeAgent, updateAgent, type AgentAsk, type AgentRun } from './store'
 
@@ -76,7 +77,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     // came back stale, Apply disabled. Drain first, then plan on the set and the version it has.
     // The pictures linked into the set go too (its Refs tab; UAT 2026-12-21: a texture linked for the look never reached the
     // Producer), uploaded once while the document drains; one this browser cannot upload is left out.
-    const refs = setPlanRefs(doc.get(), set.id, (sha) => assetRef(relay, sha, doc.get())).catch(() => [])
+    const refs = setPlanRefs(doc.get(), set.id, (sha) => assetRef(relay, sha, doc.get()), refPicks(set.id)).catch(() => [])
     void doc.flush().catch(() => {}).then(() => refs).then((linked) => {
       const settled = setOf(doc.get(), set.id) ?? now
       if (agentRun(set.id)?.controller !== controller) return null

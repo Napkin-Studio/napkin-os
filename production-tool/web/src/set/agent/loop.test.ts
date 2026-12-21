@@ -3,7 +3,7 @@ import type { SetPlanInput, SetPlanResult } from '../../contracts/types'
 import type { SetIssue } from '../engine'
 import type { Proposal, SetItem } from '../model'
 import type { DocPlan } from './diff'
-import { fixWords, issuesToSend, MAX_ISSUES, MAX_ROUNDS, runRounds, stepsFor, type LoopDeps } from './loop'
+import { checkedWords, fixWords, issuesToSend, MAX_ISSUES, MAX_ROUNDS, mustFix, placementFailed, roundWords, runRounds, stepsFor, type LoopDeps } from './loop'
 
 const empty: DocPlan = { name: 'Fest', version: 7, site: { w: 300, d: 220 }, items: {} }
 const err = (id: string): SetIssue => ({ check: 'overlap', id, level: 'error', msg: `"${id}" overlaps` })
@@ -131,5 +131,58 @@ describe('the rounds (integration-plan §8 row 6)', () => {
     const r = await runRounds({ plan, words: 'x', checks: [] }, deps)
     expect(r.stop).toBe('failed')
     expect(r.error).toBe('The relay said no: flag off')
+  })
+})
+
+describe('placement failures and the words (UAT 2026-12-21 R28, R29)', () => {
+  const noArea = (id: string, n = 20): SetIssue => ({ check: 'crowd_density', id, level: 'warn', msg: `"${id}" has no area to stand in (0 m²): left out ${n} people`, placed: 0, wanted: n, left_out: n } as SetIssue)
+  const tables = (id: string, placed: number, wanted: number): SetIssue => ({ check: 'rule_unsatisfiable', id, level: 'warn', msg: `"${id}": placed ${placed} of ${wanted} tables`, placed, wanted } as SetIssue)
+  const sticks: SetIssue = { check: 'overlap', id: 'evening_stage', level: 'warn', msg: '"evening_stage" is meant to be inside "evening_tent" but sticks out', ids: ['evening_stage', 'evening_tent'] }
+  const warn = (id: string): SetIssue => ({ check: 'blocked_path', id, level: 'warn', msg: `"${id}" takes 1.5 m of a path` })
+
+  it('a crowd, table or queue that placed under half, or an item sticking out of its host, is must-fix; a crowded one is not', () => {
+    expect([noArea('d'), tables('t', 0, 3), tables('t', 2, 3), sticks, warn('h'), err('x')].map(placementFailed)).toEqual([true, true, false, true, false, false])
+    expect(mustFix([noArea('d'), tables('t', 1, 3), warn('h'), err('x')])).toBe(3)
+    expect(placementFailed({ check: 'rule_unsatisfiable', id: 'trees', level: 'info', msg: '9 of 10 trees placed', placed: 9, want: 10 } as SetIssue)).toBe(false)
+  })
+
+  it('a step whose crowds have no ground gets another round, told to put them on free ground, within the round cap', async () => {
+    const { deps, sent } = fake([adds('diners'), adds('diners_moved'), adds('again')], [[noArea('diners'), warn('hall')], [warn('hall')]])
+    const r = await runRounds({ plan: empty, words: 'Lay it out', steps: ['people'], checks: [] }, deps)
+    expect(sent.map((s) => s.step)).toEqual(['people', 'change'])
+    expect(sent[1]!.words).toContain('fix the 1 crowd, table or item that could not be placed (must_fix)')
+    expect(sent[1]!.words).toContain('beside structures, not over them')
+    expect(sent[1]!.issues!.map((i) => i.id)).toEqual(['diners', 'hall'])
+    expect(r.stop).toBe('clean')
+    expect(r.rounds.map(roundWords)).toEqual(['Round 1 · people and dressing · 1 change · no errors · 1 not placed', 'Round 2 · people and dressing · 1 change · fixed 1 · no errors'])
+  })
+
+  it('stops after 3 rounds while a placement keeps failing, and says so', async () => {
+    const { deps, sent } = fake([adds('a'), adds('b'), adds('c'), adds('d')], [[tables('t', 0, 3)], [tables('t', 0, 3)], [tables('t', 0, 3)]])
+    const r = await runRounds({ plan: empty, words: 'x', steps: ['people'], checks: [] }, deps)
+    expect(sent).toHaveLength(MAX_ROUNDS)
+    expect(r.stop).toBe('rounds')
+  })
+
+  it('placement failures are sent right after the errors', () => {
+    expect(issuesToSend([warn('h'), noArea('d'), err('x')]).map((i) => i.id)).toEqual(['x', 'd', 'h'])
+  })
+
+  it('words that claim checks are cleared while the proposal adds checks say the engine\'s count instead', () => {
+    const before = [sticks, warn('main_hall')]
+    const after = [noArea('terrace_diners'), noArea('evening_crowd', 30), tables('terrace_tables', 0, 3)]
+    const words = 'This adds the people and the dressing. It also clears both warnings: the evening stage moves 0.2 m south and the arrival walk ends 1.8 m earlier. Tell me your expected guests per session.'
+    const out = checkedWords(words, before, after)
+    expect(out).not.toMatch(/clears both warnings/)
+    expect(out).toMatch(/^This adds the people and the dressing\. Tell me your expected guests per session\. Checked by the engine: applied whole, it fixes 1 overlap, 1 blocked path; adds 2 crowded area warnings, 1 rule unsatisfiable warning\.$/)
+    // words that claim nothing, or a proposal that adds no check, stay as written
+    expect(checkedWords('Moves the stage south.', before, after)).toBe('Moves the stage south.')
+    expect(checkedWords(words, before, [])).toBe(words)
+  })
+
+  it('the run\'s words are checked against the checks it started from', async () => {
+    const { deps } = fake([(i) => ({ ...adds('crowd')(i), words: 'Adds a crowd. No warnings remain.' })], [[noArea('crowd')]])
+    const r = await runRounds({ plan: empty, words: 'x', steps: ['people'], checks: [] }, deps, { maxRounds: 1 })
+    expect(r.words).toBe('Adds a crowd. Checked by the engine: applied whole, it adds 1 crowded area warning.')
   })
 })

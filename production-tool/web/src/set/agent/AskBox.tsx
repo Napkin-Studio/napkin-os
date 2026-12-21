@@ -10,6 +10,7 @@ import { setPlanRows } from '../../ui/sendRows'
 import type { SetIssue } from '../engine'
 import { itemName, type SetEntity } from '../model'
 import { ASK_FOCUS_EVENT } from './store'
+import { pickRef, useRefPicks } from '../refPicks'
 import type { SetAgent } from './useSetAgent'
 
 
@@ -26,9 +27,15 @@ export function AskBox({ agent, set, selected, issues, onDeselect }: {
   const scope = selected.filter((id) => set.items[id])
   const running = agent.run?.phase === 'running'
   const reviewing = agent.run?.phase === 'review'
+  const picks = useRefPicks(set.id)
   const rows = useMemo(() => setPlanRows(doc, set.id, {
-    items: Object.keys(set.items).length, checks: issues.filter((i) => i.level !== 'info').length, scope: scope.map((id) => itemName(id, set.items[id])), layout: !Object.keys(set.items).length,
-  }), [doc, set.id, set.items, issues, scope])
+    items: Object.keys(set.items).length, checks: issues.filter((i) => i.level !== 'info').length, scope: scope.map((id) => itemName(id, set.items[id])), layout: !Object.keys(set.items).length, picks,
+  }), [doc, set.id, set.items, issues, scope, picks])
+  // A tick in the pictures row chooses which linked pictures go (UAT 2026-12-21 R27)
+  const choose = (row: string, id: string, on: boolean) => {
+    const choices = rows.find((r) => r.key === row)?.choices
+    if (row === 'refs' && choices) pickRef(set.id, choices.map((c) => ({ id: c.id, name: c.label, on: c.on })), id, on)
+  }
 
   useEffect(() => {
     const focus = () => root.current?.querySelector('textarea')?.focus()
@@ -61,7 +68,7 @@ export function AskBox({ agent, set, selected, issues, onDeselect }: {
             {scope.length > 3 && <span className="faint">+{scope.length - 3}</span>}
           </span>
         ) : <ScopeChip label="The whole set" />}
-        hint={<SendDisclosure primary={<span className="faint sa-sends">What the Set agent will send</span>} who="the Set agent" rows={rows} />}
+        hint={<SendDisclosure primary={<span className="faint sa-sends">What the Set agent will send</span>} who="the Set agent" rows={rows} onChoose={choose} />}
         onSend={(words) => {
           if (reviewing) { setWaiting(words); return true }
           send(words)

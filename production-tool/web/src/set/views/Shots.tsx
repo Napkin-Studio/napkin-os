@@ -152,11 +152,20 @@ function NumberField({ label, value, unit, step, min, max, onCommit }: { label: 
   )
 }
 
-export function ShotInspector({ set, shot, issues, looking, onLook, onChange }: {
+type ShotInspectorProps = {
   set: SetEntity; shot: Shot; issues: { level: string; msg: string }[]; looking: boolean
   onLook(): void
   onChange(fields: Record<string, unknown>, words: string): void
-}) {
+}
+
+/** The shot's inspector, one per shot: its fields (the note, the name, the number drafts) are the shot's own and start
+ *  again from the shot picked. UAT 2026-12-21 R45: the Note box was one textarea for every shot, its text left from the
+ *  last shot, and its blur wrote that text into the shot now picked, so two shots ended up with one note. */
+export function ShotInspector(props: ShotInspectorProps) {
+  return <ShotFields key={props.shot.id} {...props} />
+}
+
+function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspectorProps) {
   const c = shot.cam
   const [naming, setNaming] = useState(false)
   const q = `"${shot.name}"`
@@ -197,6 +206,26 @@ export function ShotInspector({ set, shot, issues, looking, onLook, onChange }: 
             </div>
             <span className="si-hint faint">{heightWords(y)} · presets: <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ pos: [c.pos[0], 1.7, c.pos[2]], look: [c.look[0], c.look[1] + (1.7 - y), c.look[2]] }, `eye level for shot ${q}`)}>eye level 1.7 m</button> · <button type="button" className="linklike" onClick={() => c.pos && c.look && onChange({ pos: [c.pos[0], 60, c.pos[2]], look: [c.look[0], c.look[1] + (60 - y), c.look[2]] }, `drone height for shot ${q}`)}>drone 60 m</button></span>
           </div>
+          {c.pos && c.look && (
+            // where it stands and what it looks at, in the set's metres (x east, z south), so a camera can be put where
+            // the Producer or a plan says (UAT 2026-12-21 R46); the height is the row above
+            <>
+              <div className="si-row">
+                <span className="si-label">Stands at</span>
+                <div className="si-ctl">
+                  <NumberField label="Stands at x in metres" value={c.pos[0]} unit="x m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ pos: [v, c.pos![1], c.pos![2]] }, `move shot ${q} to x ${fmt(v)} m`)} />
+                  <NumberField label="Stands at z in metres" value={c.pos[2]} unit="z m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ pos: [c.pos![0], c.pos![1], v] }, `move shot ${q} to z ${fmt(v)} m`)} />
+                </div>
+              </div>
+              <div className="si-row">
+                <span className="si-label">Looks at</span>
+                <div className="si-ctl">
+                  <NumberField label="Looks at x in metres" value={c.look[0]} unit="x m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: [v, c.look![1], c.look![2]] }, `turn shot ${q} to x ${fmt(v)} m`)} />
+                  <NumberField label="Looks at z in metres" value={c.look[2]} unit="z m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: [c.look![0], c.look![1], v] }, `turn shot ${q} to z ${fmt(v)} m`)} />
+                </div>
+              </div>
+            </>
+          )}
           <div className="si-row">
             <span className="si-label">Aspect</span>
             <div className="si-seg" role="radiogroup" aria-label="Aspect">

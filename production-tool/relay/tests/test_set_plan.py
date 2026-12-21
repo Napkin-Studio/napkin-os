@@ -336,8 +336,9 @@ def test_the_linked_pictures_go_with_their_names_and_the_cameras_brief_and_palet
     out = setplan.SetPlanner(port).plan(r, fetch=lambda url: fetched.append(url) or _png())
     call = port.calls[0]
     body = call["payload"]
-    assert body["pictures"] == [{"picture": 1, "role": "texture", "label": "Oak boards (ref_01J0000000000000000000000A)"},
-                                {"picture": 2, "role": "logo", "label": "Oak Fest logo"}]
+    assert body["pictures"] == [{"picture": 1, "role": "texture", "label": "Oak boards (ref_01J0000000000000000000000A)",
+                                 "use": setplan.PICTURE_USE["texture"]},
+                                {"picture": 2, "role": "logo", "label": "Oak Fest logo", "use": setplan.PICTURE_USE["logo"]}]
     assert len(call["images"]) == 2 and call["vision"] is True and len(fetched) == 2
     cams = body["set"]["cameras"]
     assert cams["aerial"] == {"name": "aerial", "pos": [-210, 150, 230], "look": [0, 0, -5], "fov": 34}
@@ -369,8 +370,65 @@ def test_a_picture_that_cannot_be_read_is_left_out_and_the_count_says_so():
     port = Port(ANSWER)
     r = req(refs=[{"role": "texture", "asset": _asset(1)}, {"role": "colour", "asset": _asset(2)}])
     out = setplan.SetPlanner(port).plan(r, fetch=lambda url: _png() if url.endswith("/2.png") else b"not a picture")
-    assert port.calls[0]["payload"]["pictures"] == [{"picture": 1, "role": "colour"}]
+    assert port.calls[0]["payload"]["pictures"] == [{"picture": 1, "role": "colour", "use": setplan.PICTURE_USE["colour"]}]
     assert out["_received"]["refs"] == 2 and out["_received"]["read"]["refs"] == 1
+
+
+def test_a_picture_named_with_a_role_that_means_nothing_on_a_set_is_read_as_a_look_reference_with_its_use():
+    """UAT 2026-12-21 R26: five set references went as "character" (the default role a picture is named with), and
+    the model was told nothing of what each was for."""
+    name = "mealtimes_long-table-hospitality-warm-low-light"
+    r = req(refs=[{"role": "character", "name": name, "asset": _asset(1)},
+                  {"role": "site_map", "name": "Plot plan", "asset": _asset(2)}])
+    body, _ = setplan.payload(r, lambda url: _png())
+    first, second = body["pictures"]
+    assert first["role"] == "style" and first["label"] == name and "part of the set its label names" in first["use"]
+    assert second["role"] == "site_map" and second["use"] == setplan.PICTURE_USE["site_map"]
+    assert [setplan.picture_role(x) for x in ("character", "pose", "other", "artwork", None)] == \
+        ["style", "style", "style", "artwork", "style"]
+    # every role a picture can be read as is one the contract has
+    roles = set(json.loads((setplan.contracts_dir() / "common.schema.json").read_text())["$defs"]["refRole"]["enum"])
+    assert set(setplan.PICTURE_USE) <= roles
+
+
+def test_placement_failures_go_right_after_the_errors_marked_must_fix_with_their_numbers():
+    """UAT 2026-12-21 R29: "placed 0 of 3", "no area to stand in (0 m²)" were plain warnings, so no round fixed them."""
+    issues = [
+        {"check": "blocked_path", "id": "hall", "level": "warn", "msg": "takes 1.5 m of path"},
+        {"check": "crowd_density", "id": "diners", "level": "warn", "msg": '"diners" has no area to stand in (0 m²): left out 20 people',
+         "placed": 0, "wanted": 20, "left_out": 20},
+        {"check": "crowd_density", "id": "bar", "level": "warn", "msg": "6 people on 2 m²", "placed": 4, "wanted": 6, "left_out": 2},
+        {"check": "overlap", "id": "stage", "level": "warn", "msg": '"stage" is meant to be inside "tent" but sticks out'},
+        {"check": "rule_unsatisfiable", "id": "tables", "level": "warn", "msg": "placed 0 of 3 tables", "placed": 0, "wanted": 3,
+         "rejected": {"near tent": 4}},
+        {"check": "dup_id", "id": "x", "level": "error", "msg": "dup"},
+    ]
+    out = setplan.issues_for(issues)
+    assert [x["id"] for x in out] == ["x", "diners", "stage", "tables", "hall", "bar"]
+    assert [x["id"] for x in out if x.get("must_fix")] == ["diners", "stage", "tables"]
+    assert out[1]["placed"] == 0 and out[1]["wanted"] == 20 and "rejected" not in out[3]
+    assert not setplan.placement_failed({"check": "rule_unsatisfiable", "level": "info", "placed": 0, "want": 10})
+
+
+def test_a_change_takes_a_field_out_with_null_and_says_whether_a_field_or_its_value_was_wrong():
+    """UAT 2026-12-21 R35: a crowd's face could not be taken out once its stage was removed, and the note lumped "not
+    a field" with "a value it can't take", so neither the person nor the model learned which."""
+    plan = {"items": {"crowd": {"kind": "crowd_zone", "zone": {"at": [0, 0], "w": 4, "d": 4}, "n": 5, "face": "gone",
+                                "mood": "warm", "rank": "a0"}}}
+    proposal, dropped = settle({"set": {"crowd": {"face": None, "mood": "standing and chatting in small groups",
+                                                  "zone": None, "colour": "#ff0000", "note": None}}}, plan=plan)
+    assert proposal["set"] == {"crowd": {"face": None}}  # note is not set, so taking it out changes nothing
+    assert '"crowd": colour (not a field a crowd_zone takes)' in dropped
+    assert any(d.startswith('"crowd": the new mood (a value a crowd_zone can\'t take: ') and "too long" in d for d in dropped)
+    assert '"crowd": taking out zone (a crowd_zone needs it)' in dropped
+    assert setplan.proposal_errors(proposal) == []
+    # added and changed against one schema: what an add takes, a change takes
+    added, none = settle({"add": [{"id": "c2", "kind": "crowd_zone", "zone": {"at": [0, 0], "w": 4, "d": 4}, "n": 5,
+                                   "face": "stage", "mood": "warm"}]}, step="people", plan=plan)
+    assert none == [] and added["add"][0]["mood"] == "warm"
+    changed, none = settle({"set": {"crowd": {"face": "stage", "mood": "warm"}}}, plan=plan)
+    assert none == [] and changed["set"]["crowd"] == {"face": "stage", "mood": "warm"}
+    assert "mood str <=24 chars" in setplan.kit_text()
 
 
 class Wire:

@@ -108,7 +108,8 @@ export const setEngine: SetEngine = {
     for (const [id, fields] of Object.entries(patch.set ?? {})) {
       const now = after.get(id)
       if (!now) continue
-      const keep = Object.fromEntries(Object.entries(fields).filter(([k, v]) => sameValue(now[k], v)))
+      // a field set to null is taken out (set-engine setFields): kept when the item no longer has it (UAT R35)
+      const keep = Object.fromEntries(Object.entries(fields).filter(([k, v]) => (v === null ? !(k in now) : sameValue(now[k], v))))
       if (Object.keys(keep).length) set[id] = keep
     }
     const add = (patch.add ?? []).filter((a) => !before.has(a.id) && after.has(a.id))

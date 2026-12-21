@@ -15,10 +15,15 @@ import { digest, hashOf, issueLine, shortDigest } from './digest'
 import { artCalls } from './protoAtlas'
 import { buildPrompt } from '../../src/export/prompt'
 
+// The prototype's rules for where people and tables stand (compile option prototype): since UAT 2026-12-21 (R36,
+// R36b) the port lets crowds and tables stand inside a tent and searches a table area finely when the lattice falls
+// short; the oracle holds the rest of the port to the prototype exactly, as before.
+const PROTO = { art: true, prototype: true }
+
 describe('festival plans, as the prototype built them', () => {
   for (const k of ['v1', 'v2'] as const) {
     test(`festival ${k}`, () => {
-      const g = (festival as Json)[k], C = compile(structuredClone(g.plan), { art: true })
+      const g = (festival as Json)[k], C = compile(structuredClone(g.plan), PROTO)
       const d = digest(C)
       expect(d.issues).toEqual(g.digest.issues)
       expect(d.items).toEqual(g.digest.items)
@@ -34,7 +39,7 @@ describe('festival plans, as the prototype built them', () => {
 describe('the document form builds what the build list builds', () => {
   for (const [k, doc] of [['v1', docV1], ['v2', docV2]] as const) {
     test(`festival ${k} as the contracts example (items keyed by id, ordered by rank)`, () => {
-      const C = compile(structuredClone(doc), { art: true })
+      const C = compile(structuredClone(doc), PROTO)
       expect(C.form).toBe('document')
       const g = (festival as Json)[k], d = digest(C)
       expect(d.items).toEqual(g.digest.items)
@@ -55,7 +60,7 @@ describe(`fuzz corpus, as the prototype built it (${process.arch === 'arm64' ? '
     test(`seed ${row.seed}${row.big ? ' (big)' : ''}`, () => {
       const p = GEN.make(row.seed, { big: row.big })
       expect(hashOf(p)).toBe(row.planHash)
-      const C = compile(structuredClone(p), { art: true })
+      const C = compile(structuredClone(p), PROTO)
       expect(shortDigest(C)).toEqual(row.digest)
       expect(hashOf(artCalls(C))).toBe(row.artHash)
       expect(hashOf(buildPrompt(C, p, { maxChars: 900 }))).toBe(row.promptHash)

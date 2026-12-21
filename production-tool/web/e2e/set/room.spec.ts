@@ -108,7 +108,9 @@ test('a picture linked into a Set goes to the Producer with the ask, named, and 
   await expect.poll(async () => (await sent()).length, { timeout: 30_000 }).toBeGreaterThan(0)
   const first = (await sent())[0]!
   expect(first.refs).toHaveLength(1)
-  expect(first.refs![0]!.name).toMatch(/\(ref_[0-9A-Z]{26}\)$/)
+  // Named in full by its @name, as the send list shows it (R26): not an art slot's picture, so no ref id after it.
+  expect(first.refs![0]!.name).toBe('picture_main')
+  expect(first.refs![0]!.role).toBe('style')
   expect(first.refs![0]!.asset.url).toMatch(/^https:\/\//)
 })
 

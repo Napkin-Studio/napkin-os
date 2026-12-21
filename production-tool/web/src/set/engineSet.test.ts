@@ -46,6 +46,13 @@ describe('the Set engine behind the room', () => {
     expect(refused.map((r) => r.id)).toEqual(expect.arrayContaining(['main']))
   })
 
+  it('keeps a change that takes a field out (null), as the Set agent sends it (UAT 2026-12-21 R35)', async () => {
+    const plan = toPlan(entity())
+    const { accepted, refused } = await setEngine.accept(plan, { set: { crowd_main: { face: null, mood: 'chatting' } } })
+    expect(refused).toEqual([])
+    expect(accepted.set!.crowd_main).toEqual({ face: null, mood: 'chatting' })
+  })
+
   it('an overlap names the new item', async () => {
     const e = entity()
     e.items.tent2 = { rank: 'z9', kind: 'tent', at: [55, 82], w: 6, d: 6, h: 4 }

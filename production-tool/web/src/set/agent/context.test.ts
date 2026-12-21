@@ -11,7 +11,8 @@ import type { OsBrandClanRead } from '../../brandClan/os'
 import { withContext } from '../../jobs/context'
 import { brandClanSendRow, setPlanRows } from '../../ui/sendRows'
 import { newSet } from '../model'
-import { refsToSend, SET_REFS_MAX } from '../refs'
+import { goingIds, refsToSend, SET_REFS_MAX } from '../refs'
+import { pickRef, refPicks, resetRefPicks } from '../refPicks'
 import type { DocPlan } from './diff'
 import { setPlanRefs } from './jobs'
 import { runRounds, type LoopDeps } from './loop'
@@ -55,16 +56,74 @@ function docWithSet(extraRefs = 0): ProductionDocument {
 }
 
 describe('the pictures linked into a set', () => {
-  it('go site map first, then in link order, then the Brand Clan logo; named, with the ref id an art slot can take', () => {
+  it('go site map first, then in link order, then the Brand Clan logo; named in full', () => {
     const { send, total } = refsToSend(docWithSet(), SET)
     expect(total).toBe(4) // the palette ref has no picture
     expect(send.map((r) => [r.role, r.name])).toEqual([
-      ['site_map', 'field_front (ref_01K7A0000000000000000000T3)'],
-      ['texture', 'Oak boards (ref_01K7A0000000000000000000T1)'],
-      ['colour', 'moss_front (ref_01K7A0000000000000000000T2)'],
+      ['site_map', 'field_front'],
+      ['texture', 'Oak boards'],
+      ['colour', 'moss_front'],
       ['logo', 'Zero logo (Brand Clan)'],
     ])
     expect(send.every((r) => r.name.length <= 80)).toBe(true)
+  })
+  it('go as a set look reference, named in full, when they were named with a role that means nothing on a set (R26)', () => {
+    const d = docWithSet()
+    const id = 'ref_01K7A0000000000000000000C1'
+    d.refs[id] = { id, v: 1, field_v: {}, key: 'mealtimes', variant: 'long-table-hospitality-warm-low', role: 'character', asset: sha('9'), label: 'Mealtimes: long-table hospitality, warm low light, linen' } as never
+    const l = link({ kind: 'ref', id }, 'character')
+    d.links[l.id] = l
+    const art = 'ref_01K7A0000000000000000000A1'
+    d.refs[art] = { id: art, v: 1, field_v: {}, key: 'poster', variant: 'main', role: 'artwork', asset: sha('8') } as never
+    const la = link({ kind: 'ref', id: art }, 'artwork')
+    d.links[la.id] = la
+    const { choices } = refsToSend(d, SET)
+    const picks = { on: [id, art], off: [] }
+    const { send } = refsToSend(d, SET, picks)
+    expect(choices.map((c) => c.on)).toEqual([true, true, true, true, false, false])
+    expect(send.find((r) => r.id === id)).toMatchObject({ role: 'style', name: 'Mealtimes: long-table hospitality, warm low light, linen' })
+    // an artwork keeps its ref id: an art slot's image names it
+    expect(send.find((r) => r.id === art)?.name).toBe(`poster_main (${art})`)
+  })
+  it('two that go under one name each take their ref id after it, so the Producer can tell them apart', () => {
+    const d = docWithSet()
+    const twin = 'ref_01K7A0000000000000000000T5'
+    d.refs[twin] = { id: twin, v: 1, field_v: {}, key: 'oak', variant: 'dark', role: 'texture', asset: sha('7'), label: 'oak  BOARDS' } as never
+    const l = link({ kind: 'ref', id: twin }, 'texture')
+    d.links[l.id] = l
+    const oak = 'ref_01K7A0000000000000000000T1'
+    const { send } = refsToSend(d, SET, { on: [twin], off: [] })
+    expect(send.find((r) => r.id === oak)?.name).toBe(`Oak boards (${oak})`)
+    expect(send.find((r) => r.id === twin)?.name).toBe(`oak BOARDS (${twin})`)
+    // the others keep their whole name, nothing after it
+    expect(send.find((r) => r.role === 'site_map')?.name).toBe('field_front')
+    expect(new Set(send.map((r) => r.name.toLowerCase())).size).toBe(send.length)
+  })
+  it('the person chooses which go: a ticked one swaps in for the last default, an unticked one never goes (R27)', () => {
+    const d = docWithSet(2) // site map, texture, colour, extra0, extra1, logo: 6
+    const ids = refsToSend(d, SET).choices.map((c) => c.id)
+    expect(refsToSend(d, SET).choices.filter((c) => !c.on).map((c) => c.id)).toEqual([ids[4], ids[5]])
+    // tick the logo: it goes, the last default one (extra0) is left out instead
+    const swapped = refsToSend(d, SET, { on: [ids[5]!], off: [] })
+    expect(swapped.send.map((r) => r.id)).toEqual([ids[0], ids[1], ids[2], ids[5]])
+    // untick the site map: the next one fills in
+    const off = refsToSend(d, SET, { on: [], off: [ids[0]!] })
+    expect(off.send.map((r) => r.id)).toEqual([ids[1], ids[2], ids[3], ids[4]])
+    expect(goingIds(ids, { on: [], off: ids })).toEqual(new Set())
+  })
+  it('the send list shows a tick per picture and names the ones left out; a tick when four ticked go is refused', () => {
+    resetRefPicks()
+    const d = docWithSet(2)
+    const row = () => setPlanRows(d, SET, { items: 3, checks: 0, scope: [], layout: false, picks: refPicks(SET) }).find((r) => r.key === 'refs')!
+    const ids = row().choices!.map((c) => c.id)
+    expect(row().detail).toMatch(/Left out: extra1_front, Zero logo\. At most 4 go/)
+    expect(pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, ids[5]!, true)).toBe(true)
+    expect(row().choices!.find((c) => c.id === ids[5])?.on).toBe(true)
+    for (const id of ids.slice(0, 3)) pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, id, true)
+    // four ticked pictures go: a fifth tick is refused, and its box says so
+    expect(pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, ids[3]!, true)).toBe(false)
+    expect(row().choices!.find((c) => c.id === ids[3])).toMatchObject({ on: false, disabled: true })
+    resetRefPicks()
   })
   it('at most four go, and the logo is the first left out', () => {
     const { send, total } = refsToSend(docWithSet(2), SET)
@@ -80,7 +139,7 @@ describe('the pictures linked into a set', () => {
     const refs = await setPlanRefs(docWithSet(), SET, upload)
     expect(upload).toHaveBeenCalledTimes(4)
     expect(refs.map((r) => r.role)).toEqual(['site_map', 'texture', 'logo'])
-    expect(refs[1]).toEqual({ role: 'texture', name: 'Oak boards (ref_01K7A0000000000000000000T1)', asset: { sha256: sha('a'), url: 'https://cdn.example/aaaaa.png', mime: 'image/png' } })
+    expect(refs[1]).toEqual({ role: 'texture', name: 'Oak boards', asset: { sha256: sha('a'), url: 'https://cdn.example/aaaaa.png', mime: 'image/png' } })
     // The contract's setPlan.refs takes them as they are (role, name ≤ 80, asset).
     const ajv = makeAjv()
     const input = { setPlan: { step: 'site', base_version: 0, plan: { site: { w: 120, d: 80 }, items: {} }, refs } }
@@ -154,7 +213,8 @@ describe('what the Set agent will send', () => {
     const pics = rows.find((r) => r.key === 'refs')!
     expect(pics.label).toBe('4 linked pictures of 6')
     expect(pics.detail).toContain('field_front, Oak boards, moss_front, extra0_front')
-    expect(pics.detail).toMatch(/2 more are left out/)
+    expect(pics.detail).toMatch(/Left out: extra1_front, Zero logo/)
+    expect(pics.choices).toHaveLength(6)
     expect(setPlanRows({ ...structuredClone(ex), sets: { [SET]: { ...newSet('x'), id: SET } } }, SET, { items: 0, checks: 0, scope: [], layout: true }).some((r) => r.key === 'refs')).toBe(false)
   })
 })
