@@ -3,10 +3,11 @@
 // asked. The runner lands a set_plan job through jobs/wire.ts and jobs/handlers.ts landSetPlan, which calls
 // deliverSetPlan here. A run lives in this page: a reload ends it (the jobs stay in the document as made).
 
-import type { Job, SetPlanInput, SetPlanResult } from '../../contracts/types'
+import type { AssetRef, Job, ProductionDocument, SetPlanInput, SetPlanResult } from '../../contracts/types'
 import type { DocumentStore } from '../../doc/types'
 import type { JobRunner } from '../../jobs/runner'
 import { newId } from '../../lib/ulid'
+import { refsToSend } from '../refs'
 
 type Waiter = { resolve: (r: SetPlanResult) => void; reject: (e: Error) => void }
 const waiting = new Map<string, Waiter>()
@@ -45,4 +46,16 @@ export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: strin
     signal?.addEventListener('abort', onAbort)
     runner.submit('set_plan', { setPlan: input }, [], { for: 'set_plan', setId }, jobId).catch((e) => finish(() => reject(e instanceof Error ? e : new Error(String(e)))))
   })
+}
+
+/** The pictures linked into the set (its Refs tab: pictures linked on the canvas, and its Brand Clan's logo) as the Set
+ *  agent's refs (relay-api setPlan.refs): uploaded once each (jobs/assets.ts assetRef), with its role and its name, so the
+ *  Producer can take the look from them and say which it used. One that cannot be uploaded (its bytes are not in this
+ *  browser) is left out; the rest go. */
+export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>): Promise<NonNullable<SetPlanInput['refs']>> {
+  const { send } = refsToSend(d, setId)
+  const out = await Promise.all(send.map(async (r) => {
+    try { return { role: r.role, name: r.name, asset: await upload(r.sha) } } catch { return undefined }
+  }))
+  return out.filter((r): r is NonNullable<typeof r> => !!r)
 }

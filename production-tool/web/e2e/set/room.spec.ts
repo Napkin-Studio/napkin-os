@@ -83,6 +83,35 @@ test('a picture linked into a Set: the card counts it and the room’s Refs list
   await expect(room.getByRole('button', { name: 'Open the Kit' })).toBeVisible()
 })
 
+test('a picture linked into a Set goes to the Producer with the ask, named, and the send list says so', async ({ page }) => {
+  await canvasWithSets(page)
+  await page.evaluate(() => window.__seed.set({ empty: true }))
+  await drop(page, 250, 450)
+  await expect.poll(() => page.evaluate(() => window.__canvas.elements().filter((e: { isDeleted?: boolean; customData?: { kind?: string } }) => !e.isDeleted && e.customData?.kind === 'pic').length)).toBe(1)
+  await page.keyboard.press('l')
+  await page.mouse.click(...await centreOf(page, 'pic'))
+  await page.mouse.click(...await centreOf(page, 'set'))
+  await expect(page.locator('.setcard-io')).toHaveText(/1 ref in/)
+  await page.locator('.setcard-open').click()
+  const room = page.locator('[data-set-room]')
+  const ask = room.locator('[data-set-ask]')
+  await ask.getByRole('button', { name: 'What the Set agent will send' }).click()
+  const list = page.getByRole('dialog', { name: 'What the Set agent will send' })
+  await expect(list.getByText('1 linked picture', { exact: true })).toBeVisible()
+  await expect(list.getByText(/^picture_main: with each step's first round/)).toBeVisible()
+  await page.keyboard.press('Escape')
+  await ask.getByRole('textbox', { name: 'Tell the Producer what to change…' }).fill('A small market on this site')
+  await ask.getByRole('button', { name: 'Ask' }).click()
+  // The first round's request carries the picture, uploaded, with its role and name (relay-api setPlan.refs).
+  const sent = async () => page.evaluate(() => Object.values((window.__pt.ui.get() as unknown as { jobs: Record<string, { request?: { op: string; input: { setPlan?: { step: string; refs?: { role: string; name?: string; asset: { url: string } }[] } } } }> }).jobs)
+    .map((j) => j.request).filter((r) => r?.op === 'set_plan').map((r) => r!.input.setPlan!))
+  await expect.poll(async () => (await sent()).length, { timeout: 30_000 }).toBeGreaterThan(0)
+  const first = (await sent())[0]!
+  expect(first.refs).toHaveLength(1)
+  expect(first.refs![0]!.name).toMatch(/\(ref_[0-9A-Z]{26}\)$/)
+  expect(first.refs![0]!.asset.url).toMatch(/^https:\/\//)
+})
+
 test('festival v2 in the room: move with the keys pins it; one undo puts back the place and the pin', async ({ page }) => {
   await canvasWithSets(page)
   const { setId } = await page.evaluate(() => window.__seed.set({ open: true }))

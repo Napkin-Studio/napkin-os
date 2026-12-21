@@ -125,6 +125,24 @@ All six records are `building`, approved by Shreyansh Soni.
     its base version (`web/src/set/agent/useSetAgent.ts`). On UAT, this would have disabled Apply whenever a
     person edited, then asked quickly.
   - The Orbit e2e specs seeded a Set before the canvas existed, and now wait for it as the other specs do.
+- **Fixed 2026-12-21 (UAT: what the Producer was sent):**
+  - **Linked pictures never reached the model.** The Refs tab's pictures (linked with L) and the linked Brand
+    Clan's logo now go as `setPlan.refs`, at most 4 (site map first, logo last), each with its name and ref id
+    (an art slot's `image` takes the id), uploaded once, with each step's first round, never a fix round
+    (`web/src/set/refs.ts` refsToSend, `set/agent/jobs.ts` setPlanRefs, `loop.ts`, `useSetAgent.ts`). The
+    relay passed `name` nowhere: it now goes as the picture's label (`relay/setplan.py` refs_for).
+  - **The brief and brand cut** (`contracts/common.schema.json` opReads.set_plan): the proposition (whole)
+    and the insight now go, in 2,200 characters; the context keeps the palette, in 3,200. The Brand Clan send
+    row lists only what the op reads (`ui/sendRows.ts` brandClanSendRow: a Set says colours, not type).
+    The brief has no objective to send: `briefSpine` holds none (see section 8).
+  - **Cameras** were sent and dropped by the relay; they now go, compact (`setplan.cameras_for`).
+  - The prompt's "What you get" (`relay/prompts/set_plan.v1.md`) and the send rows say what arrives.
+  - The relay's `director` trace for `set_plan` carries `received`: counts, roles, brief parts and context
+    kinds received and read (no words, names or pictures), in `/aws/lambda/<relay>`.
+  - A linked Ideation route already went as `brief.route`, and a Research node as background research: a
+    test pins both (`web/src/set/agent/context.test.ts`).
+  - Needs both deploys: the relay Lambda (names, cameras, the opReads row, the prompt, the trace) and the web
+    (refs, the opReads row, the send rows).
 - **Not run here:**
   - the image suite: this container cannot reach Debian's mirror, so CI builds the image;
   - B6 timing rows on a fixed machine;
@@ -179,6 +197,9 @@ The mock relay answers `set_plan` from the contracts' festival example, so the A
 10. Motion: MO3 and the next round of Motion work.
 11. Delete the stray private repo `Napkin-Studio/set-tool` by hand (Settings → Danger Zone); the API
     refused.
+12. The brief's objective: `briefSpine` has no objective part (Brief Maker's `objectives` never reach any
+    agent). Adding one is a contract change to `briefSpine`, `web/src/brief/spine.ts` BRIEF_SPINE and every
+    Brief node's frozen spine; say whether the Producer (or every op) should read it.
 
 ## 9. Next steps, in order
 

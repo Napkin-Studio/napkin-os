@@ -2788,7 +2788,7 @@ class Relay:
             kind = getattr(e, "kind", None)
             jobtrace.trace("director", saved["jobId"], op="set_plan", step=step, model=getattr(e, "model", None),
                            error=kind or type(e).__name__, latencyMs=int((self.clock() - start) * 1000),
-                           usage=getattr(e, "usage", None))
+                           usage=getattr(e, "usage", None), received=getattr(e, "received", None) or setplan.received(req))
             if isinstance(e, TimeoutError) or kind in ("timeout", "truncated"):
                 return self._fail(saved, "timeout", self.SET_TIMED_OUT, retryable=True, paid=False, refund=True)
             if kind == "refusal":
@@ -2804,10 +2804,13 @@ class Relay:
         usage = out.pop("_usage", None)
         model = out.pop("_model", None) or getattr(planner, "model", "unknown")
         effort = out.pop("_effort", None)
+        # What the call got (setplan.received: counts, roles, parts and kinds; no words, names or pictures), so the job's
+        # trace says what the Set agent read: the linked pictures, the brief's parts, the context's kinds, the cameras.
+        got = out.pop("_received", None) or setplan.received(req)
         self._agent_spend(saved, usage, model)  # this round's cost, on this round's job (owner O12)
         jobtrace.trace("director", saved["jobId"], op="set_plan", step=step, model=model, effort=effort,
                        promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage,
-                       dropped=len(out.get("dropped") or []))
+                       dropped=len(out.get("dropped") or []), received=got)
         plan = {"proposal": out["proposal"], "words": out.get("words") or "", "by": getattr(planner, "by", "rules")}
         errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/setPlan", plan)
         if errors:
