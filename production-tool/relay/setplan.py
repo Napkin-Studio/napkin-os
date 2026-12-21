@@ -170,6 +170,18 @@ def kind_fields(kind: str) -> frozenset[str]:
     return frozenset(names)
 
 
+@lru_cache(maxsize=64)
+def needed_fields(kind: str) -> frozenset[str]:
+    """The fields an item of `kind` needs (kit needs: every `all`, and each field of an `any`): a change never takes
+    one out."""
+    out: set[str] = set()
+    for need in (kit()["kinds"].get(kind) or {}).get("needs") or []:
+        out |= set(need.get("all") or [])
+        for alt in need.get("any") or []:
+            out |= set(alt)
+    return frozenset(out)
+
+
 @lru_cache(maxsize=1024)
 def _field_validator(kind: str, field: str):
     from jsonschema import Draft202012Validator
@@ -197,6 +209,13 @@ def value_ok(kind: str, field: str, value) -> bool:
     """`value` is one the schema takes for `field` of an item of `kind`."""
     v = _field_validator(kind, field)
     return v is not None and v.is_valid(value)
+
+
+def _why_value(kind: str, field: str, value) -> str:
+    """Why `value` is not one `field` of a `kind` takes, in a few words (the schema's first complaint)."""
+    v = _field_validator(kind, field)
+    errs = sorted(v.iter_errors(value), key=lambda e: len(list(e.absolute_path))) if v is not None else []
+    return f"a value a {kind} can't take: {errs[0].message[:120]}" if errs else f"a value a {kind} can't take"
 
 
 def item_errors(item: dict) -> list[str]:
@@ -290,6 +309,8 @@ def kit_text() -> str:
             return f"{name} [{', '.join('num' for _ in parts)}]{unit}"
         if t == "list":
             return f"{name} list"
+        if t == "str" and isinstance(f.get("max"), int):
+            return f"{name} str <={f['max']} chars"
         if t == "any":
             return f"{name} ({f.get('what', 'see the kit')})"
         return f"{name} {t}"
@@ -371,21 +392,32 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
         if sid in removing or not isinstance(ch, dict):
             continue
         lock = locked(it)
-        keep, pinned_off, bad = {}, [], []
+        kind = it.get("kind", "")
+        keep, pinned_off, not_field, bad_value, needed = {}, [], [], [], []
         for f, v in ch.items():
-            if f not in fields_ok or f not in kind_fields(it.get("kind", "")):
-                bad.append(f)
+            if f not in fields_ok or f not in kind_fields(kind):
+                not_field.append(f)
             elif (lock is None and f not in look_fields()) or (lock and f in lock):
                 pinned_off.append(f)
-            elif not value_ok(it["kind"], f, v):
-                bad.append(f)
+            elif v is None:
+                # null takes the field out (the engine's setFields, the web's applyPatch): never one the kind needs
+                if f in needed_fields(kind):
+                    needed.append(f)
+                elif f in it:
+                    keep[f] = None
+            elif not value_ok(kind, f, v):
+                bad_value.append(f)
             else:
                 keep[f] = copy.deepcopy(v)
+        what = it.get("kind", "item")
         if pinned_off:
             dropped.append(f"{_q(sid)} is pinned: the change to {', '.join(pinned_off[:6])}")
-        if bad:
-            dropped.append(f"{_q(sid)}: {', '.join(str(b)[:40] for b in bad[:6])} (not a field a {it.get('kind', 'item')} "
-                           "takes, or a value it can't take)")
+        if not_field:
+            dropped.append(f"{_q(sid)}: {', '.join(str(b)[:40] for b in not_field[:6])} (not a field a {what} takes)")
+        if bad_value:
+            dropped.append(f"{_q(sid)}: the new {', '.join(bad_value[:6])} ({_why_value(kind, bad_value[0], ch[bad_value[0]])})")
+        if needed:
+            dropped.append(f"{_q(sid)}: taking out {', '.join(needed[:6])} (a {what} needs it)")
         if keep:
             sets[sid] = keep
 
@@ -480,13 +512,34 @@ def check_input(inp: dict) -> str | None:
     return None
 
 
+_STICKS_OUT = re.compile(r"is meant to be (?:inside|on) .* but sticks out")
+
+
+def placement_failed(issue: dict) -> bool:
+    """A warning that is as much a must-fix as an error (UAT 2026-12-21 R29; the web's loop.ts placementFailed): a
+    crowd, table, queue or walk rule that placed under half of what it asked for ("placed 0 of 3", "no area to stand
+    in (0 m²): left out 20 people"), or an item meant to be inside or on another that sticks out of it."""
+    if not isinstance(issue, dict) or issue.get("level") == "info":
+        return False
+    if issue.get("check") in ("crowd_density", "rule_unsatisfiable"):
+        wanted = issue.get("wanted", issue.get("want"))
+        placed = issue.get("placed")
+        num = (int, float)
+        return (isinstance(wanted, num) and isinstance(placed, num) and not isinstance(wanted, bool)
+                and wanted > 0 and placed * 2 < wanted)
+    return issue.get("check") == "overlap" and bool(_STICKS_OUT.search(str(issue.get("msg") or "")))
+
+
 def issues_for(issues) -> list[dict]:
-    """The last compile's issues as Claude reads them: errors first, then warnings, then notes, at most ISSUES_MAX."""
-    order = {"error": 0, "warn": 1, "info": 2}
+    """The last compile's issues as Claude reads them: errors first, then the placement failures (marked must_fix:
+    placement_failed), then warnings, then notes, at most ISSUES_MAX."""
     rows = [x for x in issues or [] if isinstance(x, dict)]
-    rows.sort(key=lambda x: order.get(x.get("level"), 3))
-    keep = ("check", "id", "ids", "level", "msg", "fix", "fix_patch", "field", "gap", "need", "depth", "count")
-    return [{k: x[k] for k in keep if k in x} for x in rows[:ISSUES_MAX]]
+    rank = lambda x: 0 if x.get("level") == "error" else 1 if placement_failed(x) else {"warn": 2, "info": 3}.get(x.get("level"), 4)
+    rows.sort(key=rank)
+    keep = ("check", "id", "ids", "level", "msg", "fix", "fix_patch", "field", "gap", "need", "depth", "count",
+            "placed", "wanted", "left_out")
+    return [{**{k: x[k] for k in keep if k in x}, **({"must_fix": True} if placement_failed(x) else {})}
+            for x in rows[:ISSUES_MAX]]
 
 
 def fixing(inp: dict) -> bool:
@@ -530,13 +583,41 @@ def _round(v):
     return v
 
 
+# What the Set agent takes from a linked picture, by the role it reads (UAT 2026-12-21 R26: five set references went
+# as "character", the Director's role for a person, and the model was told nothing of what each was for). A role that
+# means nothing on a set (character, pose, wardrobe, composition, lighting, other, …: a picture named with the
+# default role) is read as a style picture: a look reference for the part of the set its label names.
+PICTURE_USE = {
+    "site_map": "the ground to lay the set out on: follow where things stand, not how they look",
+    "layout": "where things sit: follow the arrangement, not the look",
+    "location": "the place the set stands in: fit the set and its look to it",
+    "style": "a look reference for the part of the set its label names (an arrival, a demo zone, a hospitality "
+             "area, a kit of parts): take that part's structures, materials, colours, dressing and mood from it; "
+             "it is not a plan of where things stand",
+    "texture": "a surface and material for the part of the set its label names: its colours and finish for the look "
+               "fields (color, tint, wrap, awning) and the notes",
+    "colour": "colours to take for the look fields",
+    "palette": "colours to keep to for the look fields",
+    "artwork": "a picture to put on a surface as it is: an art slot's image takes its ref id",
+    "logo": "the brand's mark for signs and banners, as it is, never redrawn",
+    "prop": "an object to stand in the set as it looks (a prop)",
+    "product": "the product, kept exactly as it looks (a prop or a giant item)",
+}
+
+
+def picture_role(role) -> str:
+    """The role the Set agent reads a linked picture as: its own when it means something on a set, else style."""
+    return role if role in PICTURE_USE else "style"
+
+
 def refs_for(refs) -> list[dict]:
     """The pictures linked into the set as pictures.labelled reads them: each one's name (relay-api setPlan.refs name:
-    the ref's label and its id, which an art slot's image may name) goes as its label."""
+    the ref's label, and its id when an art slot's image may name it) goes as its label, and its role as the Set agent
+    reads it (picture_role)."""
     out = []
     for r in refs or []:
         if isinstance(r, dict) and isinstance(r.get("asset"), dict):
-            out.append({"asset": r["asset"], "role": r.get("role") or "other",
+            out.append({"asset": r["asset"], "role": picture_role(r.get("role")),
                         **({"label": r["name"]} if r.get("name") else {})})
     return out
 
@@ -571,7 +652,7 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
     if views:
         out["views"] = views
     if refs:
-        out["pictures"] = refs
+        out["pictures"] = [{**p, "use": PICTURE_USE[p["role"]]} if p.get("role") in PICTURE_USE else p for p in refs]
     briefed = briefs.for_op(PURPOSE, {"brief": inp.get("brief")} if inp.get("brief") else {})
     if briefed.get("brief"):
         out["brief"] = briefed["brief"]
