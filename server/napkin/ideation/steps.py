@@ -294,9 +294,15 @@ def build_campaigns(job, doc: dict, ctx: dict, by: str) -> Result:
     names = {k: ((doc.get("board") or {}).get("themes") or {}).get(k, {}).get("name") or "a theme" for k in themes}
     job.total_n = len(themes) + 1
 
+    # A campaign built from a theme that is gone or now holds no cards is taken off with this build: Build makes the campaigns match the themes
+    # (UAT 2026-12-21 R16/R17: an emptied theme kept its old campaign, so the page said "the themes changed" after every build).
+    orphans = {t["id"] for t in doc.get("territories") or [] if (t.get("origin") or {}).get("kind") == "board" and (t.get("origin") or {}).get("theme") not in themes}
+
     def go(d, llm):
-        d = copy.deepcopy(d0)
+        d = _drop_routes(d0, orphans) if orphans else copy.deepcopy(d0)
         records, errors, dropped = [], [], []
+        gone = [{"agent": "engine", "action": "remove_campaign", "targets": [f"territories[{i}]"], "cites": [], "item": i,
+                 "rationale": "Took off the campaign built from a theme that is gone or holds no cards now."} for i in sorted(orphans)]
         for tid in themes:
             job.working(board.BUILDER, names[tid])
             old = {t["id"] for t in d.get("territories") or [] if (t.get("origin") or {}).get("kind") == "board" and (t.get("origin") or {}).get("theme") == tid}
@@ -316,6 +322,7 @@ def build_campaigns(job, doc: dict, ctx: dict, by: str) -> Result:
                 records.append(r)
         if not records:
             return Result(doc, refusals=[" ".join(errors) or "No campaign could be built. Try again."], info={"dropped": dropped})
+        records = gone + records
         d["run"].update(state="building", stage="campaigns", gate=None, stages=gates._stages(d, "campaigns"))
         job.working(board.BUILDER, f"the {_plural(len([t for t in d['territories'] if t.get('status') == 'live' and t.get('state') == 'found']), 'campaign')}")
         before = {t["id"]: t.get("state") for t in d.get("territories") or []}

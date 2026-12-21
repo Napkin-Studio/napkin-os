@@ -14,6 +14,7 @@ One task with a ``step``, as the app calls it (app/templates/ideation/app/pipeli
     thin_areas          after the themes: at most 3 directions the board is thin in, 1-2 cards in each, as that direction's agent      long
     build_campaigns     by: the press is the campaigns approval; one campaign per theme with cards, then develop, then Greenlight        long
     more, push, rerank_routes                      one route's lines, its world again, the blind judge again                         long
+    recheck                                        territory_id: one route's checks again on its words as they stand, and the rank  long
     greenlight_route, remove_route, answer_ask, record_review, approve, send_routes, set_lead, star_line, keep_feel, set_final,
     set_rights, pin_quote, place_pictures          the gates' moves and a person's choices about a world (territories/moves.py)     quick
     frames, frames_approve, frames_leave,          Make pictures on a greenlit campaign (territory/frames.py): ids alone asks (the   quick, or
@@ -44,7 +45,7 @@ NAME, TASK, VERSION, KIND, CAPABILITY_MAJOR = "run_ideation", "run_ideation", "1
 
 BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_sources", "find_themes", "file_ideas", "redesign_theme", "build_campaigns",
                "caption_picture", "thin_areas")
-ROUTE_STEPS = ("more", "push", "rerank_routes")
+ROUTE_STEPS = ("more", "push", "rerank_routes", "recheck")
 MODEL_STEPS = BOARD_STEPS + ROUTE_STEPS
 QUICK_STEPS = (*moves.LIVE_STEPS, "lookup", "place_pictures", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve", "send_routes")
 #: Make pictures (engine/territory/frames.py; NAPKIN_TERRITORY_IMAGES=1 switches it on)
@@ -201,6 +202,9 @@ def start(req, caps, settings, jid):
             ins = moves._s(inp, "instruction", 300)
             ins = PUSH_WORDS.get(ins.lower(), ins) or None
             return make(lambda job: runner.push(data, tid, by, instruction=ins, **_route_kw(job, ctx)), agent=ROUTE_AGENT, reading=reading)
+        if step == "recheck":
+            tid = moves.need(inp, "territory_id", "the route")
+            return make(lambda job: runner.recheck(data, tid, by, **_route_kw(job, ctx)), agent=ROUTE_AGENT, reading=reading)
         return make(lambda job: runner.rerank(data, by, **_route_kw(job, ctx)), agent=ROUTE_AGENT, reading=reading)
     # the quick moves (territories/moves.py), on the members Ideation keeps
     if step in moves.LIVE_STEPS:

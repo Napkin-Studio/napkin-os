@@ -758,3 +758,59 @@ test('the page carries the packer’s markers and Territories’ modules under I
   assert.match(html, /var TASK = 'fetch_ideation_file'/)
   assert.doesNotMatch(html, /run_territories/)
 })
+
+// UAT 2026-12-21 (feature uat-dec-mc-ideation). R16: a theme could not be selected (the board's scene carries data-size, and the click router's
+// bare [data-size] caught every press on a theme's header), an emptied theme still counted as a campaign, and a theme could not be removed.
+// R17: right after Build the Booth said the themes had changed, because an empty theme (which Build skips) counted as one with no campaign.
+const S = L as unknown as { staleOf(d: Doc): boolean; themesWithCards(d: Doc): Doc[] }
+const text = (h: string) => h.replace(/<svg[\s\S]*?<\/svg>/g, ' ').replace(/<[^>]*>/g, ' ').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ')
+/** The built board with every card of one theme dragged into another: that theme is empty. */
+function emptied(theme = 'th_8b77086c', into = 'th_6b45a09f', dropRoute = true): Doc {
+  const d = doc(FIX.built)
+  for (const i of Object.values(d.board.ideas) as Doc[]) if (i.theme === theme) { i.theme = into; i.placed = true }
+  if (dropRoute) d.territories = d.territories.filter((t: Doc) => t.origin.theme !== theme)   // Build skips an empty theme
+  d.board_look = { arrange: 'themes' }
+  return d
+}
+
+test('an empty theme makes no campaign: it is not counted, and it does not make the campaigns stale right after Build (R16, R17)', () => {
+  const built = emptied()
+  eq(S.themesWithCards(built).map(t => t.id), ['th_6b45a09f', 'th_9def2717', 'th_3d9a1cd5'])
+  assert.equal(S.staleOf(built), false, 'built from every theme with cards: nothing changed')
+  const board = text(L.view(built, ui0({ view: 'board' })))
+  assert.match(board, /3 themes\. Each one becomes one campaign\. 1 theme is empty, so it makes none: select it to remove it\./)
+  assert.doesNotMatch(board, /4 themes\. Each one/); assert.doesNotMatch(board, /The themes changed after these campaigns were built/)
+  assert.doesNotMatch(text(L.view(built, ui0({ view: 'campaigns' }))), /The themes changed after these campaigns were built/)
+  // still stale when it should be: a campaign built from a theme that is now empty, or a theme with cards and no campaign
+  assert.equal(S.staleOf(emptied('th_8b77086c', 'th_6b45a09f', false)), true)
+  const d = doc(FIX.built); d.territories = d.territories.slice(1)
+  assert.equal(S.staleOf(d), true)
+  assert.equal(S.staleOf(doc(FIX.built)), false)
+  // every theme empty: Build says so instead of asking the engine
+  const none = doc(FIX.themed)
+  for (const i of Object.values(none.board.ideas) as Doc[]) i.theme = null
+  assert.match(L.act(none, ui0(), { a: 'build_campaigns' }, ENV)!.toast!, /Every theme is empty/)
+})
+
+test('a selected theme can be renamed and removed: remove_theme takes it off and puts its cards back with the new cards (R16)', () => {
+  const d = doc(FIX.themed), th = 'th_9def2717'
+  const p = L.view(d, ui0({ sel: th }))
+  assert.equal(pane(p), 'theme'); assert.match(p, /id="ibTheme"/); assert.match(p, /data-act="remove_theme"[^>]*>Remove this theme/)
+  const mates = (Object.entries(d.board.ideas) as [string, Doc][]).filter(([, i]) => i.theme === th)
+  const r = L.act(d, ui0({ sel: th }), { a: 'remove_theme', id: th }, ENV)!
+  const { calls } = callsOf(r, d)
+  const [patch, opts] = calls[0] as [Doc, Doc]
+  assert.equal(opts.action, 'remove_theme'); assert.equal(patch.board.themes[th], null)
+  for (const [id, i] of mates) { assert.equal(patch.board.ideas[id].theme, null); if (i.placed) assert.equal(patch.board.ideas[id].placed, null) }
+  assert.ok((opts.targets as string[]).includes(`${DOC}#board.themes.${th}`))
+  assert.equal(r!.ui!.sel, null); assert.match((r as Doc).said.text, /Undo brings it back/)
+  assert.equal(L.act(d, ui0(), { a: 'remove_theme', id: 'th_000000' }, ENV), null)
+})
+
+test('the page’s click router reads a board size or a picture only from its own button, never from the scene or a card that carries the attribute (R16)', () => {
+  // The scene and a card carry data-size and data-pic for their CSS; a bare [data-size] / [data-pic] caught every press on a theme's or an
+  // insight's header, so selecting a theme did nothing. Checked in a browser on the themed fixture; this keeps the router from going back.
+  assert.match(html, /class="scene" id="ibScene" data-size="/)
+  assert.match(html, /t\.closest\('button\[data-size\]'\)/); assert.match(html, /t\.closest\('button\[data-pic\]'\)/)
+  assert.doesNotMatch(html, /t\.closest\('\[data-size\]'\)/); assert.doesNotMatch(html, /t\.closest\('\[data-pic\]'\)/)
+})

@@ -35,7 +35,8 @@ JSON_FILE = "territories.json"
 
 #: how much of each thing a page carries (the board holds two routes to a page, a one-pager is one page)
 LIMITS = {"thought": 200, "why": 260, "line": 90, "lines": 3, "pic_board": 2, "pic_route": 4, "source": 150, "sources": 3,
-          "risk": 180, "risks": 2, "frame": 110, "frames": 4, "radio": 3, "radio_text": 110}
+          "risk": 180, "risks": 2, "frame": 110, "frames": 4, "radio": 3, "radio_text": 110,
+          "moments": 6, "moment": 140}
 
 BAND_WORDS = {"core": "Core", "stretch": "Stretch", "far_out": "Far out"}
 TOUCH_NAMES = {"tv": "TV", "story": "Story", "poster": "Poster", "radio": "Radio", "seat": "Table card", "email": "Email"}
@@ -458,11 +459,16 @@ def route_html(data: dict, tid: str, client: bool = False, reader=None) -> str:
     risks = [r for r in (clip(clean(x), LIMITS["risk"]) for x in _arr(t.get("risks"))) if r][: LIMITS["risks"]]
     frames = [clip(f, LIMITS["frame"]) for f in (clean(_obj(x).get("text")) for x in _arr(w.get("tv"))) if f][: LIMITS["frames"]]
     radio = [(v, clip(x, LIMITS["radio_text"])) for v, x in ((clean(_obj(r).get("voice")), clean(_obj(r).get("text"))) for r in _arr(w.get("radio"))) if v and x][: LIMITS["radio"]]
+    # the brief's own media, one moment each (feature uat-dec-mc-ideation): what the route says in each, under the brief's name for it
+    moments = [(clean(_obj(m).get("where")), clip(clean(_obj(m).get("line")), LIMITS["moment"])) for m in _arr(w.get("moments"))]
+    moments = [(a, b) for a, b in moments if a and b][: LIMITS["moments"]]
     li = lambda xs: "".join(f"<li>{esc(x)}</li>" for x in xs)   # noqa: E731
     left = (_top(t) + (f'<p class="thought">{esc(thought)}</p>' if thought else "") + _hero(t) + (f"<p>{esc(why)}</p>" if why else "") + _lines(t, 4)
             + (f'<span class="lab2">Risks to watch</span><ul class="lines">{li(risks)}</ul>' if risks else ""))
     rl = "".join(f'<p class="rl"><b>{esc(v)}</b>{esc(x)}</p>' for v, x in radio)
+    ml = "".join(f'<p class="rl"><b>{esc(a)}</b>{esc(b)}</p>' for a, b in moments)
     right = (_pictures(t, LIMITS["pic_route"], reader)
+             + (f'<span class="lab2">In the brief’s media</span>{ml}' if moments else "")
              + (f'<span class="lab2">On TV</span><ol class="lines">{li(frames)}</ol>' if frames else "")
              + (f'<span class="lab2">On the radio</span>{rl}' if radio else "")
              + _sources(t, data, client, LIMITS["sources"]))

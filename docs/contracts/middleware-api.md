@@ -1996,7 +1996,7 @@ is no engine URL, no sidecar and no second container. The document is the only s
 so a step that dies resumes from the document.
 
 - **Model steps on a route** (long, one stage `run`; a job thread calls `engine/territory/runner.py`): `more` (`territory_id`, `steer?`, `n?`,
-  `by`), `push` (`territory_id`, `instruction?`, `by`), `rerank_routes` (`by`; one blind-judge call).
+  `by`), `push` (`territory_id`, `instruction?`, `by`), `rerank_routes` (`by`; one blind-judge call), `recheck` (`territory_id`, `by`; the route's three judged checks again on its words as they stand, the lead line included, and the blind judge again: two calls; nothing else changes).
 - **Quick moves** (no model; answered in the request: the first reply is already `done` with its change, or `failed` with the refusal in words):
   `greenlight_route` / `remove_route` (`territory_id`, `by`), `answer_ask` (`ask_id`, `answer`, `note?`, `by`), `record_review` (`by`), `approve`
   (`gate`, `note?`, `by`), `send_routes` (`to` one of `deck-maker`, `production-tool`, `territory_ids`, `not_chosen`, `by`). The rules are
@@ -2066,7 +2066,7 @@ and the same envelope, errors and `409 job_state` (one step of a document at a t
   `insights` (the engine's insights stage, no Pick gate; then the starters once, when the board has none), `seed_ideas`, `push_idea` (`card`,
   `kind`, `instruction?`), `combine_ideas` (`cards[]`, `instruction?`), `suggest_sources`, `find_themes`, `file_ideas`, `redesign_theme` (`theme`),
   `build_campaigns` (`by`: the press is the `campaigns` approval, recorded in `run.approvals` as any approval is; one campaign per theme with cards,
-  replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes` and the quick
+  replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes`, `recheck` and the quick
   moves (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`,
   `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) are §13's, on the members Ideation keeps. A board's gates are `campaigns` and
   `greenlight` (`engine/territory/gates.py`, board mode).

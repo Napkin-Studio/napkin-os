@@ -77,7 +77,7 @@ is a Territories `cite` (`brief:<field>`, `f_…`, `fi_…`, `x_…`) or an `id_
 **A person** (the app, `window.clan.patchData(path, value, {actor: 'human', action, rationale, pinned: true})`), one
 decision per write, on the leaf path: `add_idea`, `edit_idea`, `set_kind`, `set_who`, `set_aside`, `restore_idea`,
 `build_idea` (a card with `parents`, no model), `combine_mine`, `move_idea` (sets `theme` and `placed: true`),
-`make_theme`, `name_theme` (sets `named_by: person`), `accept_source`, `ignore_source`, `accept_proposal`,
+`make_theme`, `name_theme` (sets `named_by: person`), `remove_theme` (*2026-12-21*: the theme set to null, its cards' `theme` and `placed` cleared, so they are new cards again), `accept_source`, `ignore_source`, `accept_proposal`,
 `ignore_proposal` (adds the proposal's id to `board.dismissed`, citing it), `add_person`, `take_out`, `undo`. `board_look` is appearance: no reason needed, one rolling entry. **Adding a card never calls the middleware.**
 
 **An agent** (the middleware, `run_ideation@1`): one decision per card, theme or campaign it makes, `kind: edit`,
@@ -104,8 +104,9 @@ differently, it records `action: propose` with `proposed_value` instead; the app
 | `redesign_theme` | `theme` | Opus 5.5 | `name` (unless a person named it), `line`, `was` |
 | `thin_areas` | — (themes must exist) | idea model | at most 3 thin directions, 1-2 cards each as that direction's agent (`push: thin`); a card that plainly belongs is filed in its theme, not `placed` |
 | `caption_picture` | `card`, `image` (`{media_type, data}`: the page reads the card's picture and shrinks it to 1024 px; the middleware never fetches assets) | Sonnet 5.5 | `caption` on the card, once |
-| `build_campaigns` | — | Opus 5.5 per theme + Sonnet checks | `territories`, `run`; then develop runs |
+| `build_campaigns` | — | Opus 5.5 per theme + Sonnet checks | `territories`, `run`; then develop runs. A theme with no cards makes no campaign, and a campaign built from a theme that is gone or empty is taken off (`remove_campaign`, *2026-12-21*) |
 | `more`, `push`, `rerank_routes` | as Territories | as Territories | as Territories |
+| `recheck` | `territory_id` | Sonnet checks + the judge | the route's `checks` and `marks`, every route's `rank` (`world.recheck`: its words as they stand, the lead line included) |
 | quick steps | as Territories (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`, `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) | — | as Territories |
 | Make pictures | `frames` (`ids`, `card_id?`, `ok?`, `retry_*?`), `frames_approve` / `frames_leave` (`keys[]`), `frames_material` (`origin`), `frames_status`; `by` a named person (middleware-api §13a) | one Claude plan call, then Runway, behind the cost card and `NAPKIN_TERRITORY_IMAGES=1` | frames on the campaign's `pictures`, the files as `assets_put` |
 
