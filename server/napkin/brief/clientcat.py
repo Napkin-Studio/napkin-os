@@ -1,6 +1,6 @@
 """The client category of a brief, from the planner's category leaf (features/award-in-brief-maker).
 
-The planner picks a leaf of the layers category tree (`<vertical>.<leaf>`, 109 leaves,
+The planner picks a leaf of the layers category tree (`<vertical>.<leaf>`, 111 leaves,
 docs/contracts/peripherals/taxonomy.json). The award case library is filtered and gated by the
 engine's closed *client* category (18 values, engine/schema/rag_metadata.v1.json, signed off by a
 creative director on 2026-09-17). The two are different taxonomies, so this file maps one to the
@@ -77,6 +77,8 @@ REVIEW: dict[str, tuple[str, str]] = {
     "software.b2b_saas": ("b2b", "b2b is not a sector in the contract; confirm the creative director wants it used this way"),
     "software.developer_infra": ("b2b", "b2b is not a sector in the contract; the same question as software.b2b_saas"),
     "software.cybersecurity": ("b2b", "as software.b2b_saas; consumer cyber brands exist"),
+    "finance.merchant_b2b_payments": ("b2b", "payments sold to merchants and companies: financial_services by product, b2b by buyer"),
+    "media.marketing_adtech": ("b2b", "marketing and adtech sold to marketers; as the other b2b leaves"),
     "travel.travel_insurance_fx": ("financial_services", "insurance and money, sold to travellers"),
     "health.vitamins_supplements": ("healthcare", "could be fmcg or food_drink by the pack-and-penetration logic"),
     "health.private_health_insurance": ("financial_services", "insurance, about health"),

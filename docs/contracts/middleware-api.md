@@ -778,8 +778,12 @@ goes on without the field in `attention`), an agent message saying so, a gap
 with `skipped: true` in the run log. The field's question is not asked again
 in that job. What each skipped field leaves: the **brand**, no roster row is
 looked up and research covers the category and markets; the **categories**,
-research needs a category, so it does not run (its lens × market pairs are
-gaps); the **markets**, research runs once per market, so it does not run.
+research still runs, about the brand and its comparators in each market, and
+the category benchmarks are skipped: no fact is filed about a category, the
+searches use the person's typed words for it when they gave any, and the
+research message and the merge decision's `attention` say so (*changed
+2026-12-21: until then research did not run, and every lens × market pair was
+a gap*); the **markets**, research runs once per market, so it does not run.
 With nothing to cite the job still ends `done`, with no report and a message
 saying what was skipped (§8.5).
 
@@ -893,8 +897,12 @@ The stand-in and the real middleware both follow these.
   candidates → `needs_input`: options the candidates (and, when there are
   two, both together — each option's value is a whole list) plus "Something
   else". Never classify by retrieving.
-- **Client.** From the roster row (`roster.client_org`) → `proposed`; else as
-  `extract_ask` would.
+- **Client.** The desk client the document belongs to (`clan.workspace_client`)
+  → `proposed`, citing it; a client named in the material or the roster row
+  stands only when it is that client (*changed 2026-12-21: a name in the
+  material, such as the agency an RFP was sent to, overrode the desk client*).
+  Without a desk client: from the roster row (`roster.client_org`) →
+  `proposed`; else as `extract_ask` would.
 - **Markets.** None in the material → `needs_input`, free text; research
   cannot run without them (gate `research`).
 - The answer becomes a `confirmed` field, by the person (§8.3), and the job
