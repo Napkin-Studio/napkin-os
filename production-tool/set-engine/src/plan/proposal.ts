@@ -156,7 +156,7 @@ function* proposalSteps(plan: Json, patch: Json): Generator<void, Json, void> {
   const applyAll = (list: Json) => {
     const next = structuredClone(plan); if (!Array.isArray(next.items)) next.items = []
     const byId = new Map<string, Json>(next.items.filter((x: Json) => x && typeof x.id === 'string').map((x: Json) => [x.id, x]))
-    for (const c of list) { if (c.kind === 'set') Object.assign(byId.get(c.id), structuredClone(c.ch)); if (c.kind === 'remove') next.items = next.items.filter((x: Json) => x?.id !== c.id); if (c.kind === 'add') next.items.push(structuredClone(c.item)) }
+    for (const c of list) { if (c.kind === 'set') setFields(byId.get(c.id), c.ch); if (c.kind === 'remove') next.items = next.items.filter((x: Json) => x?.id !== c.id); if (c.kind === 'add') next.items.push(structuredClone(c.item)) }
     next.version = version + 1; return next
   }
   // 2. the result is built and every pinned item compared with before. A change of look only (signs, colours,
@@ -171,7 +171,7 @@ function* proposalSteps(plan: Json, patch: Json): Generator<void, Json, void> {
     if (looks0.length) {
       // only the changed items are validated (before and after), not the whole plan: a look field is checked by
       // the item's own schema, so the rest of the plan can't change the answer
-      const mini = (after: Json) => ({ ...plan, items: looks0.map((c) => (after ? { ...byId0.get(c.id), ...structuredClone(c.ch) } : byId0.get(c.id))) })
+      const mini = (after: Json) => ({ ...plan, items: looks0.map((c) => (after ? setFields({ ...byId0.get(c.id) }, c.ch) : byId0.get(c.id))) })
       const was = errs(mini(false)), now = errs(mini(true))
       for (const c of looks0) {
         const m = now.get(c.id); if (m == null || was.has(c.id)) continue
@@ -242,6 +242,14 @@ function* proposalSteps(plan: Json, patch: Json): Generator<void, Json, void> {
   const next = applyAll(keep)
   return { plan: next, issues: issues.map((i) => ({ ...i, id: String(i.id), msg: cleanText(i.msg) })), applied: keep.length, kept: keep }
 }
+/** A change's fields written onto an item: a field set to null is taken out (the item's own default again), as the
+ *  web's applyPatch and planDiff write it (UAT 2026-12-21 R35: the Set agent could not take out a crowd's `face` once
+ *  the stage it faced was removed). A field the item's kind needs, taken out, is refused by the item's own check. */
+export function setFields(it: Json, ch: Json): Json {
+  for (const [k, v] of Object.entries<Json>(ch)) { if (v === null) delete it[k]; else it[k] = structuredClone(v) }
+  return it
+}
+
 /** Apply Claude's proposal (see the rules above), in one go. For tools and tests; the page uses applyProposalAsync. */
 export function applyProposal(plan: Json, patch: Json): Proposed { const g = anyFormSteps(plan, patch); let r; while (!(r = g.next()).done); return r.value }
 /** The same, a slice at a time (no task over sliceMs + one step). */
@@ -300,7 +308,7 @@ function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void
   const ranks = Object.values<Json>(next.items).map((x) => (isMap(x) && typeof x.rank === 'string' ? x.rank : null)).filter((x): x is string => !!x).sort()
   const last = ranks.length ? ranks[ranks.length - 1] : null; let k = 0
   for (const c of kept) {
-    if (c.kind === 'set') Object.assign(next.items[c.id], structuredClone(c.ch))
+    if (c.kind === 'set') setFields(next.items[c.id], c.ch)
     if (c.kind === 'remove') delete next.items[c.id]
     if (c.kind === 'add') { const { id, ...rest } = structuredClone(c.item); const rank = rankAfter(last, k++); next.items[id] = { rank, ...rest } }
   }

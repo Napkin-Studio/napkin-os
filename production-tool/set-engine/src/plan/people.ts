@@ -7,13 +7,37 @@ import * as K from '../kit'
 import { Q } from './words'
 import { fnv } from './refs'
 
+/** The kinds people walk into: their footprint is a roof over open ground, not a solid (crowds, tables, queues). */
+const WALK_IN: ReadonlySet<string | undefined> = new Set(['tent'])
+/** How far in from a tent's edge its walls and poles keep people (m). */
+const TENT_WALL = 0.6
+/** A table's half width and half depth (the K.table prefab's footprint, as the table grid records it). */
+const TABLE_HW = 1.1, TABLE_HD = 0.9
+/** The least gap between two tables (m): the chairs and a way between them. */
+const TABLE_GAP = 1.2
+/** The fine search step for tables (m) when the coarse lattice cannot place them all. */
+const TABLE_STEP = 0.5
+
 export function* placeRules(ctx: Ctx): Generator<void, void, void> {
-  const { P, issue, items, spots, spotsOf, site, siteBox, grid, boxes, all, tooMany, pathOf, centreOf, inCamCone, onPath, inSweep, treeList, seed, stage } = ctx
+  const { P, issue, items, spots, spotsOf, site, siteBox, grid, boxes, all, tooMany, pathOf, centreOf, inCamCone, onPath, inSweep, treeList, seed, stage, prototype } = ctx
   // every rule item draws from its own random stream (seeded by the document seed, its kind and its id), so changing
   // one scatter's or crowd's count can't move the trees or people of another (a pinned one above all)
   let R = G.rng(seed)
   const streamOf = (it: Json) => { R = G.rng((seed ^ parseInt(fnv(`${it.kind}:${it.id ?? ''}`), 16)) >>> 0); return R }
   stage('rules')
+  // A tent (a marquee, a canopy) is where people sit and stand: its inside is open ground for crowds, seats, queues
+  // and tables, and only a band along its walls (`wall` m in from its edge) is kept clear (UAT 2026-12-21 R36: a
+  // 9.5 × 9 m terrace canopy with its diner zone inside gave "0 m² clear", 24 diners left out). Whatever stands inside
+  // it (a stage, a bar, an LED wall) has its own footprint and stays solid; every other structure is solid throughout.
+  const solidAt = (x: number, z: number, margin: number, wall = TENT_WALL): string | null => {
+    const tag = grid.hit(x, z, margin)
+    if (!tag || prototype || !WALK_IN.has(items.get(tag)?.kind)) return tag
+    for (const e of grid.near(x, z, margin)) {
+      if (WALK_IN.has(items.get(e.tag)?.kind) && G.inBox(e.f, x, z, -wall)) continue
+      return e.tag
+    }
+    return null
+  }
   // a scatter keeps clear of structures, paths, cameras and its own trees, not of another scatter's: so each is
   // placed on its own, whatever the others ask for (the trees join the shared grid once every scatter is placed)
   let own: Json = null; const treeFoots: Json[] = []
@@ -37,7 +61,7 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
     if (placed < want) issue('rule_unsatisfiable', it.id || 'trees', `${Q(it.id || 'trees')}: ${placed.toLocaleString('en')} of ${want.toLocaleString('en')} trees placed; there was no room left for the rest (each keeps ${it.keep_clear ?? 3} m clear of things, paths and cameras' views)`, { placed, want, level: placed < want * 0.9 ? 'warn' : 'info', fix: 'Ask for fewer, give them a bigger area, or a smaller keep_clear' })
   }
   for (const f of treeFoots) grid.add(f, 'tree')
-  const tablePlaces = []
+  const tablePlaces: { x: number; z: number; seats: number }[] = []
   for (const it of all.filter((x: Json) => x.kind === 'table_rule')) {
     const poly = G.zonePoly(it.zone), area = G.polyArea(poly), per = it.per_m2 || 15
     const want = Math.min(200000, it.count ?? Math.min(it.max ?? Infinity, Math.floor(area / per)))
@@ -45,24 +69,58 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
     // on a coarser lattice: tables still land on free ground, just further apart)
     const b0 = G.polyBounds(poly), b = [Math.max(b0[0], -site.w / 2), Math.max(b0[1], -site.d / 2), Math.min(b0[2], site.w / 2), Math.min(b0[3], site.d / 2)]
     const nAll = Math.max(0, (b[2] - b[0]) / 3.6) * Math.max(0, (b[3] - b[1]) / 3.0), coarse = Math.max(1, Math.sqrt(nAll / 1e6))
-    const clear = it.keep_clear ?? 1.5; P.sid = it.id || 'tables'; let got = 0; const rej: Record<string, number> = {}; const tgrid = new G.FootGrid(8); let freeCells = 0, cells = 0
+    const clear = it.keep_clear ?? 1.5; P.sid = it.id || 'tables'; const rej: Record<string, number> = {}; let freeCells = 0, cells = 0
     let nCell = 0
+    // why a table can't stand at (x, z): outside the area, too near a structure (a tent's inside is open ground:
+    // solidAt), on or too near a path, or in a camera's view
+    const whyNot = (x: number, z: number): string | null => {
+      if (!G.inPoly(poly, x, z)) return 'outside'
+      const near = solidAt(x, z, clear + 1, TENT_WALL + TABLE_HW); if (near) return 'near ' + near
+      const path = onPath(x, z, clear + 0.4); if (path) return 'path ' + path
+      return inCamCone(x, z) ? 'camera' : null
+    }
+    // the coarse lattice: 1.5 m in from the area's corner, 3.6 × 3.0 m apart (what the set has always placed)
+    const coarseAt: [number, number][] = []
+    const cgrid = new G.FootGrid(8)
     for (let z = b[1] + 1.5; z < b[3]; z += 3.0 * coarse) for (let x = b[0] + 1.5; x < b[2]; x += 3.6 * coarse) {
       if ((++nCell & 255) === 0) yield
-      const why = !G.inPoly(poly, x, z) ? 'outside' : grid.hit(x, z, clear + 1) ? 'near ' + grid.hit(x, z, clear + 1) : onPath(x, z, clear + 0.4) ? 'path ' + onPath(x, z, clear + 0.4) : inCamCone(x, z) ? 'camera' : null
+      const why = whyNot(x, z)
       if (why !== 'outside') cells++
       if (why) { rej[why] = (rej[why] || 0) + 1; continue }
       freeCells++
-      if (got >= want || tgrid.hit(x, z, 0.5) || !G.inBox(siteBox, x, z)) continue
-      P.push(x, 0, z, 0); if (!boxes) K.table(P); P.pop(); tgrid.add({ cx: x, cz: z, hw: 1.1, hd: 0.9, yaw: 0 }, it.id || 'table'); tablePlaces.push({ x, z, seats: it.seats ?? 4 }); got++
+      if (coarseAt.length >= want || cgrid.hit(x, z, 0.5) || !G.inBox(siteBox, x, z)) continue
+      cgrid.add({ cx: x, cz: z, hw: TABLE_HW, hd: TABLE_HD, yaw: 0 }, 'table'); coarseAt.push([x, z])
     }
-    for (const t of tablePlaces) grid.add({ cx: t.x, cz: t.z, hw: 1.1, hd: 0.9, yaw: 0 }, 'table')
-    const clearArea = cells ? area * freeCells / cells : 0
+    // A small area beside a tent or a path gets only a few lattice cells, and all of them can fall in the keep-clear
+    // (UAT 2026-12-21 R36b: 43 m² of open ground placed 0 of 3). When the lattice places fewer than asked, the area is
+    // searched again on a fine step, each table a table's width and a way (keep_clear, at least TABLE_GAP) from the
+    // next; the search that places more is kept (the lattice on a tie, so a set whose tables all fit is unchanged).
+    let at = coarseAt, fineFree = 0, fineCells = 0
+    if (!prototype && coarseAt.length < want) {
+      const fineAt: [number, number][] = [], fgrid = new G.FootGrid(8)
+      const step = Math.max(TABLE_STEP, Math.sqrt(Math.max(0, b[2] - b[0]) * Math.max(0, b[3] - b[1]) / 4e5))
+      const apart = TABLE_HW + Math.max(clear, TABLE_GAP)
+      for (let z = b[1] + step / 2; z < b[3]; z += step) for (let x = b[0] + step / 2; x < b[2]; x += step) {
+        if ((++nCell & 1023) === 0) yield
+        const why = whyNot(x, z)
+        if (why === 'outside') continue
+        fineCells++
+        if (why) continue
+        fineFree++
+        if (fineAt.length >= want || fgrid.hit(x, z, apart) || !G.inBox(siteBox, x, z)) continue
+        fgrid.add({ cx: x, cz: z, hw: TABLE_HW, hd: TABLE_HD, yaw: 0 }, 'table'); fineAt.push([x, z])
+      }
+      if (fineAt.length > coarseAt.length) at = fineAt
+    }
+    for (const [x, z] of at) { P.push(x, 0, z, 0); if (!boxes) K.table(P); P.pop(); tablePlaces.push({ x, z, seats: it.seats ?? 4 }) }
+    const got = at.length
+    for (const t of tablePlaces) grid.add({ cx: t.x, cz: t.z, hw: TABLE_HW, hd: TABLE_HD, yaw: 0 }, 'table')
+    const clearArea = fineCells ? area * fineFree / fineCells : cells ? area * freeCells / cells : 0
     if (got < want) issue('rule_unsatisfiable', it.id || 'tables', `${Q(it.id || 'tables')}: placed ${got} of ${want} tables. ${want} at 1 per ${per} m² need ${want * per} m²; the area is ${Math.round(area)} m², ${Math.round(clearArea)} m² of it ${clear} m clear of paths and structures`, { placed: got, wanted: want, need_m2: want * per, area_m2: Math.round(area), clear_m2: Math.round(clearArea), fix: 'A bigger area, or fewer tables', rejected: rej })
     items.set(it.id || 'tables', { id: it.id || 'tables', kind: 'table_rule', it, placed: got, wanted: want })
   }
   const spot = (x: Json, z: Json, face: Json, kind: Json, extra?: Json) => spots.push({ x, z, face, kind, appear: 0, ...extra })
-  const free = (x: Json, z: Json) => G.inBox(siteBox, x, z) && !grid.hit(x, z, 0.35) && !inCamCone(x, z) && !inSweep(x, z)
+  const free = (x: Json, z: Json) => G.inBox(siteBox, x, z) && !solidAt(x, z, 0.35) && !inCamCone(x, z) && !inSweep(x, z)
   const fillZone = function* (it: Json, poly: Json, n: Json, dens: Json, face: Json, mood: Json) {
     const b = G.polyBounds(poly); let freeN = 0, sweepN = 0; const S = 600; const hitBy = new Set()
     for (let i = 0; i < S; i++) { const x = b[0] + R() * (b[2] - b[0]), z = b[1] + R() * (b[3] - b[1]); if (!G.inPoly(poly, x, z)) continue; const sw = inSweep(x, z); if (sw) { sweepN++; hitBy.add(sw.id) } else if (free(x, z) && !(it.keep_paths_clear && onPath(x, z))) freeN++ }

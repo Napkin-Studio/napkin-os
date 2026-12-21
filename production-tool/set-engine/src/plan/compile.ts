@@ -52,6 +52,10 @@ export interface CompileOptions {
   checks?: boolean
   /** Told the stage the build is in (for profiling). */
   trace?: (stage: string) => void
+  /** The prototype's rules for where people and tables stand (every tent solid; tables on the coarse lattice only),
+   *  for the oracle that holds the port to the prototype (test/oracle). Off, the default: a tent's inside is open
+   *  ground and a table area the lattice can't fill is searched finely (plan/people.ts; UAT 2026-12-21 R36, R36b). */
+  prototype?: boolean
   /** compileAsync only: every compile step over 8 ms is pushed here as [ms, stage] (the prototype's
    *  globalThis.__compileProf, which the acceptance rounds read through the harness). */
   prof?: [number, string | undefined][] | null
@@ -92,7 +96,7 @@ export async function compileAsync(plan: Json, opts: CompileOptions = {}, sliceM
 }
 export const yieldToMain = (): Promise<void> => new Promise((res) => { if (typeof MessageChannel !== 'undefined') { const ch = new MessageChannel(); ch.port1.onmessage = () => { ch.port1.close(); res() }; ch.port2.postMessage(0) } else setTimeout(res, 0) })
 
-export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false, mode = 'full', images = {}, seed = 7, rules = true, checks = true, trace }: CompileOptions = {}): Generator<void, Compiled, void> {
+export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false, mode = 'full', images = {}, seed = 7, rules = true, checks = true, trace, prototype = false }: CompileOptions = {}): Generator<void, Compiled, void> {
   const stage = (s: string): void => { trace?.(s) }
   const boxes0 = mode !== 'full'
   const arts: ArtRequests | null = (wantArt || atlas) && !boxes0 ? new ArtRequests() : null
@@ -248,7 +252,7 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
   const pinKeep = new Set(), byIdAll = new Map(all.filter((x) => typeof x.id === 'string').map((x) => [x.id, x]))
   { const st = all.filter((x) => pinOf(x) && typeof x.id === 'string').map((x) => x.id); while (st.length) { const id = st.pop(); if (pinKeep.has(id)) continue; pinKeep.add(id); const x = byIdAll.get(id); if (x) for (const r of REFS(x)) if (!pinKeep.has(r)) st.push(r) } }
   // what the generators read (the checks and the rules add theirs as they start)
-  const ctx: Ctx = { P, issues, issue, items, paths, spots, spotsOf, plan, site, siteBox, siteMax, grid, fenceGrid, boxes, allowed, allow, byId, all, tooMany, pathOf, nearestPath, resolveYaw, centreOf, worldFoot, fitOf, imageArt, art, placeStructure, anchorOf, arts, images, seed, stage }
+  const ctx: Ctx = { P, issues, issue, items, paths, spots, spotsOf, plan, site, siteBox, siteMax, grid, fenceGrid, boxes, allowed, allow, byId, all, tooMany, pathOf, nearestPath, resolveYaw, centreOf, worldFoot, fitOf, imageArt, art, placeStructure, anchorOf, arts, images, seed, stage, prototype }
   for (const it of [...explicit, ...gens, ...deferred]) {
     yield
     stage('item ' + it.id)

@@ -37,3 +37,17 @@ test('ranks for added items sort after the last, in order', () => {
   expect('a9' < a && a < b).toBe(true)
   expect(rankAfter('z'.repeat(64), 3).length).toBeLessThanOrEqual(64)
 })
+test('a change that sets a field to null takes it out; a needed field taken out is the item\'s own error (UAT R35)', () => {
+  const plan = { name: 'T', version: 0, site: { w: 40, d: 25 }, items: {
+    crowd: { kind: 'crowd_zone', zone: { at: [0, 0], w: 5, d: 5 }, n: 20, face: 'gone_stage', mood: 'warm', rank: 'a0' },
+  } }
+  const r = applyProposal(structuredClone(plan), { base_version: 0, set: { crowd: { face: null, mood: 'chatting' } } })
+  expect(r.applied).toBe(1)
+  expect(r.plan.items.crowd).not.toHaveProperty('face')
+  expect(r.plan.items.crowd.mood).toBe('chatting')
+  expect(r.changes.set.crowd).toEqual({ face: null, mood: 'chatting' })
+  expect(compile(r.plan).issues.filter((i) => i.id === 'crowd' && i.check === 'unknown_ref')).toEqual([])
+  const needed = applyProposal(structuredClone(plan), { base_version: 0, set: { crowd: { zone: null } } })
+  expect(needed.plan.items.crowd).not.toHaveProperty('zone')
+  expect(compile(needed.plan).issues.some((i) => i.id === 'crowd' && i.level === 'error')).toBe(true)
+})
