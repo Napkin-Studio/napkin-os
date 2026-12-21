@@ -6,7 +6,8 @@
 import type { Id, LinkEndpoint, Op, ProductionDocument, Shot } from '../contracts/types'
 import { briefSendRow } from '../brief/model'
 import { brandClanOf } from '../brandClan/model'
-import { brandRows, readsMedia } from '../jobs/context'
+import { brandRows, CONTEXT_BUDGET, readsMedia } from '../jobs/context'
+import { refsToSend } from '../set/refs'
 import { readers } from '../jobs/linkedText'
 import { scopeOf } from '../model/scope'
 import { lookLines } from '../jobs/looks'
@@ -97,7 +98,9 @@ export function brandClanSendRow(d: ProductionDocument, nodeId: Id, op?: Op): Se
   const end = endOf(d, nodeId)
   const bc = end ? brandClanOf(d, nodeId) : undefined
   if (!end || !bc) return undefined
-  const rows = brandRows(d, op ?? 'frame', end, {}).filter((r) => r.ref === bc.node.id && r.on)
+  // Only what `op` reads (its opReads kinds; the relay keeps no other): a Set's Producer reads the colours, not the type.
+  const reads = CONTEXT_BUDGET[op ?? 'frame']?.[1]
+  const rows = brandRows(d, op ?? 'frame', end, {}).filter((r) => r.ref === bc.node.id && r.on && (!reads || reads.includes(r.kind)))
   if (!rows.length) return undefined
   const rules = rows.filter((r) => r.kind === 'brand_rule')
   const tone = rules.some((r) => r.key === 'tone')
@@ -125,9 +128,10 @@ export function makeClipsRows(frames: number, endCards: number, named: number): 
   }
 }
 
-/** What the Set agent will send for an ask (features/set-agent.clan): the set as it is (its pins included: what is pinned
- *  never moves), its checks, the scope, and how many rounds may go; then the brief linked to the set and its Brand Clan,
- *  as for any job; then that nothing goes until Ask. */
+/** What the Set agent will send for an ask (features/set-agent.clan): the set as it is (its site, items and cameras; its
+ *  pins included: what is pinned never moves), its checks, the scope, the pictures linked into it (refsToSend: at most 4,
+ *  with each step's first round), and how many rounds may go; then the brief linked to the set and its Brand Clan, as for
+ *  any job (the parts and kinds opReads.set_plan reads); then that nothing goes until Ask. */
 export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean }): SendRow[] {
   const n = (k: number, one: string, many: string) => `${k.toLocaleString('en')} ${k === 1 ? one : many}`
   const what: SendRow[] = [
@@ -135,7 +139,21 @@ export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number
       : { key: 'set', label: 'The empty site', detail: 'its size; the Producer lays it out in three steps: paths, then units, then people' },
     ...(o.checks ? [{ key: 'checks', label: n(o.checks, 'check', 'checks'), detail: 'errors first, at most 40 a round' }] : []),
     ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}` }] : []),
+    ...picturesRow(d, setId),
     { key: 'rounds', label: o.layout ? 'Up to 3 rounds a step' : 'Up to 3 rounds', detail: 'each round sends the set as the last one left it, with its checks; Stop ends it' },
   ]
   return sendRows(d, setId, what, 'Ask', 'set_plan', 'Nothing goes until you press Ask. Nothing changes in the set until you apply the proposal.')
+}
+
+/** The linked pictures row of an ask (set/refs.ts refsToSend): how many go and their names, and how many are left out. */
+function picturesRow(d: ProductionDocument, setId: Id): SendRow[] {
+  const { send, total } = refsToSend(d, setId)
+  if (!send.length) return []
+  const names = send.map((r) => r.name.replace(/ \(ref_[0-9A-Z]+\)$/, '')).join(', ')
+  const left = total - send.length
+  return [{
+    key: 'refs',
+    label: `${send.length} linked ${send.length === 1 ? 'picture' : 'pictures'}${left ? ` of ${total}` : ''}`,
+    detail: `${names}: with each step's first round, for the look; the Producer says which it used${left ? `. At most ${send.length} go: ${left} more ${left === 1 ? 'is' : 'are'} left out` : ''}`,
+  }]
 }

@@ -10,7 +10,8 @@ import { undo, undoLabels } from '../../doc/undo'
 import type { Built, SetEngine, SetIssue } from '../engine'
 import { setOf, setPinned, writeAccepted, type Proposal, type SetEntity } from '../model'
 import { applyPatch, changeCount, checkDelta, pick, planIn, planOf, rowsOf, tick as tickRows, type DocPlan } from './diff'
-import { askSetAgent } from './jobs'
+import { assetRef } from '../../jobs/assets'
+import { askSetAgent, setPlanRefs } from './jobs'
 import { runRounds, type LoopDeps } from './loop'
 import { agentRun, subscribeAgent, updateAgent, type AgentAsk, type AgentRun } from './store'
 
@@ -54,7 +55,7 @@ export function loopDeps(engine: SetEngine, send: LoopDeps['send']): LoopDeps {
 }
 
 export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Built | null): SetAgent {
-  const { runner, doc } = useServices()
+  const { runner, doc, relay } = useServices()
   const run = useSyncExternalStore(useCallback((fn) => subscribeAgent(set.id, fn), [set.id]), () => agentRun(set.id))
   const [preview, setPreview] = useState<Preview | null>(null)
   const [hover, setHover] = useState<string | null>(null)
@@ -73,12 +74,15 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     // The person's last edit is in the document at once, but its version lands only when the document's writes drain
     // (model/store.ts, a 250 ms debounce). Asked inside that window, the proposal was based on the old version and
     // came back stale, Apply disabled. Drain first, then plan on the set and the version it has.
-    void doc.flush().catch(() => {}).then(() => {
+    // The pictures linked into the set go too (its Refs tab; UAT 2026-12-21: a texture linked for the look never reached the
+    // Producer), uploaded once while the document drains; one this browser cannot upload is left out.
+    const refs = setPlanRefs(doc.get(), set.id, (sha) => assetRef(relay, sha, doc.get())).catch(() => [])
+    void doc.flush().catch(() => {}).then(() => refs).then((linked) => {
       const settled = setOf(doc.get(), set.id) ?? now
       if (agentRun(set.id)?.controller !== controller) return null
       updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, baseV: settled.v } : r))
       const plan = planOf(settled)
-      return runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}) }, deps, {
+      return runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}), ...(linked.length ? { refs: linked } : {}) }, deps, {
         signal: controller.signal,
         onRound: (rounds) => updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, rounds } : r)),
       }).then((result) => ({ result, plan }))
@@ -95,7 +99,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
         return { ...r, phase: 'review', controller: undefined, result, rows, ticked: new Set(rows.map((x) => x.id)), ...(result.error ? { error: result.error } : {}) }
       })
     })
-  }, [engine, doc, runner, set.id])
+  }, [engine, doc, runner, relay, set.id])
 
   const stop = useCallback(() => agentRun(set.id)?.controller?.abort(), [set.id])
 

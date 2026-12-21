@@ -17,6 +17,8 @@ export type Step = SetPlanInput['step']
 export const MAX_ROUNDS = 3
 /** The most checks one round sends (relay-api JobInput.setPlan issues ≤ 40). */
 export const MAX_ISSUES = 40
+/** The most linked pictures one round sends (relay-api JobInput.setPlan refs ≤ 4). */
+export const MAX_REFS = 4
 
 /** A change the engine refused, with its message verbatim (pinned_moved, proposal_refused, unknown_ref, dup_id). */
 export interface Refusal { id: string; why: string }
@@ -59,6 +61,9 @@ export interface LoopAsk {
   checks?: SetIssue[]
   /** The steps to run; by default a set with no items is laid out (site, units, people), any other is changed. */
   steps?: Step[]
+  /** The pictures linked into the set (jobs.ts setPlanRefs), uploaded: they go with each step's first round (a fix round
+   *  only fixes the checks, so it goes without them). */
+  refs?: SetPlanInput['refs']
 }
 
 export type StopReason = 'clean' | 'rounds' | 'nothing' | 'stopped' | 'failed'
@@ -149,6 +154,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}) },
           ...(sending.length ? { issues: sending as unknown as NonNullable<SetPlanInput['issues']> } : {}),
           words: (round === 1 ? (ask.words?.trim() ?? '') : fixWords(ask.words, round, errors)) + (round === 1 ? scoped : ''),
+          ...(round === 1 && ask.refs?.length ? { refs: ask.refs.slice(0, MAX_REFS) } : {}),
         }
         if (!input.words) delete input.words
         const answer = await deps.send(input, signal)

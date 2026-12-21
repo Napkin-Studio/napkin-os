@@ -302,6 +302,77 @@ def test_a_failed_call_carries_what_it_spent_and_its_model():
     assert e.value.model == "eu.anthropic.claude-opus-5-5"
 
 
+def _png() -> bytes:
+    import io
+
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30), (180, 120, 60)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _asset(n: int) -> dict:
+    return {"sha256": "sha256:" + f"{n:x}" * 64, "url": f"https://cdn.example/in/{n}.png", "mime": "image/png"}
+
+
+BRIEF = {"title": "Oak Fest", "spine": {
+    "proposition": "The slowest festival in Ireland.", "insight": "People want to linger, not queue.",
+    "audience": "Families from Cork.", "tone": "Warm, wooden, unhurried.", "feel": "At ease.",
+    "mandatories": ["The oak logo at every gate"], "donts": ["No neon"], "format": "One weekend, outdoors"}}
+CONTEXT = [{"kind": "palette", "title": "Oak · colours", "text": "Accents: Oak #8B5A2B, Moss #4A6B3A"},
+           {"kind": "brand_rule", "title": "Oak · rule", "text": "Do: natural materials"},
+           {"kind": "typography", "title": "Oak · type", "text": "Recoleta (headlines)"}]
+
+
+def test_the_linked_pictures_go_with_their_names_and_the_cameras_brief_and_palette_go_too():
+    """Gaps found in UAT 2026-12-21: the linked references, the cameras, the proposition and insight and the palette
+    never reached the model."""
+    port = Port(ANSWER)
+    fetched = []
+    r = req(refs=[{"role": "texture", "name": "Oak boards (ref_01J0000000000000000000000A)", "asset": _asset(1)},
+                  {"role": "logo", "name": "Oak Fest logo", "asset": _asset(2)}])
+    r["input"]["brief"] = copy.deepcopy(BRIEF)
+    r["input"]["context"] = copy.deepcopy(CONTEXT)
+    out = setplan.SetPlanner(port).plan(r, fetch=lambda url: fetched.append(url) or _png())
+    call = port.calls[0]
+    body = call["payload"]
+    assert body["pictures"] == [{"picture": 1, "role": "texture", "label": "Oak boards (ref_01J0000000000000000000000A)"},
+                                {"picture": 2, "role": "logo", "label": "Oak Fest logo"}]
+    assert len(call["images"]) == 2 and call["vision"] is True and len(fetched) == 2
+    cams = body["set"]["cameras"]
+    assert cams["aerial"] == {"name": "aerial", "pos": [-210, 150, 230], "look": [0, 0, -5], "fov": 34}
+    assert "rank" not in cams["gate"]
+    spine = body["brief"]["spine"]
+    assert spine["proposition"] == BRIEF["spine"]["proposition"] and spine["insight"] == BRIEF["spine"]["insight"]
+    assert spine["mandatories"] == BRIEF["spine"]["mandatories"] and spine["donts"] == ["No neon"]
+    kinds = [c["kind"] for c in body["context"]]
+    assert kinds == ["brand_rule", "palette"]  # typography is not read by a set (opReads.set_plan)
+    got = out["_received"]
+    assert got["refs"] == 2 and got["refRoles"] == ["texture", "logo"] and got["cameras"] == len(FESTIVAL["cameras"])
+    assert got["read"]["refs"] == 2 and got["read"]["cameras"] == len(FESTIVAL["cameras"])
+    assert {"proposition", "insight"} <= set(got["read"]["briefParts"])
+    assert got["context"] == {"palette": 1, "brand_rule": 1, "typography": 1} and got["read"]["context"] == {"brand_rule": 1, "palette": 1}
+
+
+def test_what_the_call_got_is_counts_and_kinds_never_words_names_or_pictures():
+    r = req(refs=[{"role": "texture", "name": "Secret client board", "asset": _asset(1)}])
+    r["input"]["brief"] = copy.deepcopy(BRIEF)
+    r["input"]["context"] = copy.deepcopy(CONTEXT)
+    got = setplan.received(r, setplan.payload(r, None)[0])
+    text = json.dumps(got)
+    for secret in ("Secret client board", "make room", "slowest", "Oak #8B5A2B", "cdn.example", "Recoleta"):
+        assert secret not in text
+    assert got["ask"] is True and got["items"] == len(FESTIVAL["items"]) and got["read"]["refs"] == 0  # nothing fetched
+
+
+def test_a_picture_that_cannot_be_read_is_left_out_and_the_count_says_so():
+    port = Port(ANSWER)
+    r = req(refs=[{"role": "texture", "asset": _asset(1)}, {"role": "colour", "asset": _asset(2)}])
+    out = setplan.SetPlanner(port).plan(r, fetch=lambda url: _png() if url.endswith("/2.png") else b"not a picture")
+    assert port.calls[0]["payload"]["pictures"] == [{"picture": 1, "role": "colour"}]
+    assert out["_received"]["refs"] == 2 and out["_received"]["read"]["refs"] == 1
+
+
 class Wire:
     """A wire that answers fixed texts and keeps each send."""
     api = "anthropic"
@@ -425,6 +496,22 @@ def test_claude_plans_and_its_cost_is_booked_on_the_round():
     assert "Left out" in job["setPlan"]["words"]
     assert job["cost"]["agentUsd"] == pytest.approx((12000 * 4 + 1500 * 20) / 1e6)
     assert job["director"]["output"]["dropped"] == 1 and job["director"]["output"]["effort"] == "medium"
+
+
+def test_the_director_trace_says_what_the_set_agent_got(caplog):
+    import logging
+    port = Port(ANSWER)
+    h, tok = harness(setplan.SetPlanner(port))
+    body = set_request(refs=[{"role": "texture", "name": "Oak boards", "asset": _asset(1)}])
+    body["input"]["context"] = copy.deepcopy(CONTEXT)
+    with caplog.at_level(logging.INFO, logger="relay"):
+        post(h, tok, body)
+    lines = [json.loads(r.getMessage()) for r in caplog.records if r.name == "relay" and '"director"' in r.getMessage()]
+    (trace,) = [x for x in lines if x.get("op") == "set_plan"]
+    got = trace["received"]
+    assert got["refs"] == 1 and got["refRoles"] == ["texture"] and got["cameras"] == len(FESTIVAL["cameras"])
+    assert got["context"] == {"palette": 1, "brand_rule": 1, "typography": 1} and "read" in got
+    assert "Oak boards" not in json.dumps(trace) and "make room" not in json.dumps(trace)
 
 
 def test_a_call_out_of_time_fails_plainly_and_keeps_what_it_spent():

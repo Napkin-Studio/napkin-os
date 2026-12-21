@@ -5,7 +5,10 @@ The interface (service.Relay._run_set_plan calls it):
 
     planner.plan(req, fetch=None, *, room_s=None)
         -> {"proposal": {base_version, set, add, remove, why?}, "words": str, "dropped": [str],
-            "_model": str, "_effort": str | None, "_usage": dict | None, "_latencyMs": int}
+            "_model": str, "_effort": str | None, "_usage": dict | None, "_latencyMs": int, "_received": dict}
+
+`_received` (received()) is what the call got, as counts, roles, parts and kinds only: the relay's director trace logs
+it, so the job's CloudWatch lines show what the Set agent read (never a word the person wrote, a name or a picture).
 
 `req["input"]["setPlan"]` is {step, base_version, plan, issues?, words?, views?, refs?} (relay-api JobInput.setPlan).
 A whole site from a brief is laid out in three steps, each its own job and its own call, so each fits the relay
@@ -23,10 +26,12 @@ change to a pinned item's placement (pinned true leaves only its look; a list of
 of a pinned item are dropped, and said in the words. The engine refuses the same again in the browser (B4).
 
 Claude sees the whole kit in its system prompt (set_plan.v1 then the kit, generated from set-kit.json, so the prompt is
-the same on every call and cached), and the set, the step, the issues, the person's words, the marked views and the
-linked pictures in its input. The answer is {proposal, words}; the relay sets base_version itself (the version the
-browser sent). One try within the request's room: the port's own timeout is what is left of it, and the port's second
-attempt (an answer that does not match the schema) gets only what is left after the first.
+the same on every call and cached), and the set (its site, items and cameras), the step, the issues, the person's words,
+the marked views, the linked pictures (each with its role and name), the brief's spine (opReads.set_plan: mandatories,
+don'ts and proposition whole, then insight, audience, feel, tone and format) and the context (notes, brand rules, the
+brand's palette, imagery and documents) in its input. The answer is {proposal, words}; the relay sets base_version
+itself (the version the browser sent). One try within the request's room: the port's own timeout is what is left of it,
+and the port's second attempt (an answer that does not match the schema) gets only what is left after the first.
 
 Model and effort per step (owner O12, 2026-12-19): Opus 5.5 at medium for a layout, lower (low) for a fix round, unless
 config.json's director block names others (setPlanModel; efforts.set_plan, efforts.set_fix). What each call spent is
@@ -95,6 +100,8 @@ PICTURES_MAX = 4      # linked pictures (refs) by role
 PICTURE_PX = 512
 VIEWS_MAX = 4         # marked views of the set (ids drawn on them), uploaded first
 VIEW_PX = 768
+CAMERAS_MAX = 24      # the set's cameras as read (the camera-clearance check keeps their view clear)
+CAMERA_FIELDS = ("name", "pos", "look", "fov", "plan", "at", "half", "attach")
 PICTURES_BUDGET_S = 6.0
 ASK_MAX = 2000        # the person's words as read
 PLAN_CHARS_MAX = 300_000  # the set as sent (1,000 items at most: set-plan.schema.json items maxProperties)
@@ -500,6 +507,40 @@ def route(inp: dict, director: dict | None, defaults: tuple[str, str, str] | Non
     return {"model": d.get("setPlanModel") or model, "effort": effort}
 
 
+def cameras_for(cameras) -> dict:
+    """The set's cameras as Claude reads them: where each stands and looks (the camera-clearance check keeps the view
+    from them clear), at most CAMERAS_MAX, without their notes or ranks, numbers to 0.1 m."""
+    if not isinstance(cameras, dict):
+        return {}
+    out: dict = {}
+    for cid, cam in list(cameras.items())[:CAMERAS_MAX]:
+        if not isinstance(cam, dict):
+            continue
+        out[cid] = {k: _round(cam[k]) for k in CAMERA_FIELDS if k in cam}
+    return out
+
+
+def _round(v):
+    if isinstance(v, bool):
+        return v
+    if isinstance(v, float):
+        return round(v, 1)
+    if isinstance(v, list):
+        return [_round(x) for x in v]
+    return v
+
+
+def refs_for(refs) -> list[dict]:
+    """The pictures linked into the set as pictures.labelled reads them: each one's name (relay-api setPlan.refs name:
+    the ref's label and its id, which an art slot's image may name) goes as its label."""
+    out = []
+    for r in refs or []:
+        if isinstance(r, dict) and isinstance(r.get("asset"), dict):
+            out.append({"asset": r["asset"], "role": r.get("role") or "other",
+                        **({"label": r["name"]} if r.get("name") else {})})
+    return out
+
+
 def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
     """What Claude reads for one call, and the pictures attached (the marked views first, then the linked pictures)."""
     inp = req["input"]
@@ -509,13 +550,15 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
     views = linked_pictures.labelled([{**v, "role": "view"} if isinstance(v, dict) and "asset" in v else
                                       {"asset": v, "role": "view"} for v in (sp.get("views") or [])],
                                      fetch, VIEWS_MAX, VIEW_PX, images, budget_s=PICTURES_BUDGET_S)
-    refs = linked_pictures.labelled(sp.get("refs") or [], fetch, PICTURES_MAX, PICTURE_PX, images,
+    refs = linked_pictures.labelled(refs_for(sp.get("refs")), fetch, PICTURES_MAX, PICTURE_PX, images,
                                     budget_s=PICTURES_BUDGET_S)
     step = sp["step"]
+    cameras = cameras_for(plan.get("cameras"))
     out: dict = {
         "step": step,
         "stepAdds": list(STEP_KINDS.get(step) or kinds()),
-        "set": {k: plan[k] for k in ("name", "title", "note", "style", "site", "items") if k in plan},
+        "set": {**{k: plan[k] for k in ("name", "title", "note", "style", "site", "items") if k in plan},
+                **({"cameras": cameras} if cameras else {})},
         "limits": {"add": ADD_MAX, "set": SET_MAX, "remove": REMOVE_MAX, "why": kit()["proposal"]["whyChars"],
                    "words": WORDS_MAX},
     }
@@ -536,6 +579,45 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
     if ctx.get("context"):
         out["context"] = ctx["context"]
     return out, images
+
+
+def _kinds(items) -> dict:
+    counts: dict = {}
+    for c in items or []:
+        if isinstance(c, dict):
+            counts[str(c.get("kind"))] = counts.get(str(c.get("kind")), 0) + 1
+    return counts
+
+
+def received(req: dict, body: dict | None = None) -> dict:
+    """What one set_plan call got, for the job's trace (CloudWatch): counts, roles, parts and kinds only, never a word
+    the person wrote, a name or a picture. `body`: the payload Claude read (what was kept after the cuts and the
+    picture fetches)."""
+    inp = req.get("input") or {}
+    sp = inp.get("setPlan") or {}
+    plan = sp.get("plan") or {}
+    spine = ((inp.get("brief") or {}).get("spine") or {}) if isinstance(inp.get("brief"), dict) else {}
+    out: dict = {
+        "items": len(plan.get("items") or {}),
+        "cameras": len(plan.get("cameras") or {}) if isinstance(plan.get("cameras"), dict) else 0,
+        "issues": len(sp.get("issues") or []),
+        "ask": bool((sp.get("words") or "").strip()),
+        "refs": len(sp.get("refs") or []),
+        "refRoles": [str(r.get("role")) for r in sp.get("refs") or [] if isinstance(r, dict)],
+        "views": len(sp.get("views") or []),
+        "briefParts": sorted(k for k, v in spine.items() if v),
+        "briefRoute": bool(isinstance(inp.get("brief"), dict) and (inp["brief"].get("route") or {}).get("name")),
+        "context": _kinds(inp.get("context")),
+    }
+    if body is not None:
+        out["read"] = {
+            "refs": len(body.get("pictures") or []),
+            "views": len(body.get("views") or []),
+            "cameras": len((body.get("set") or {}).get("cameras") or {}),
+            "briefParts": sorted(((body.get("brief") or {}).get("spine") or {}).keys()),
+            "context": _kinds(body.get("context")),
+        }
+    return out
 
 
 def system_prompt(prompt_dir: Path = PROMPTS, prompt_version: str = PROMPT_VERSION) -> str:
@@ -582,7 +664,8 @@ class PassthroughPlanner:
                 answer = {"proposal": {}, "words": "No model here: nothing proposed for this set."}
         proposal, dropped = settle(answer, sp)
         return {"proposal": proposal, "words": words_with(answer["words"], dropped), "dropped": dropped,
-                "_model": self.model, "_effort": None, "_usage": None, "_latencyMs": 0}
+                "_model": self.model, "_effort": None, "_usage": None, "_latencyMs": 0,
+                "_received": received(req, payload(req, None)[0])}
 
 
 class SetPlanner:
@@ -622,6 +705,7 @@ class SetPlanner:
             self.use_config(director)
         used = route(sp, self.director, self.defaults)
         body, images = payload(req, fetch)
+        got = received(req, body)
         usage = Usage()
         t0 = self.clock()
         port = call_port(self.port, deadline - SETTLE_S, self.clock)
@@ -632,12 +716,13 @@ class SetPlanner:
         except Exception as e:
             e.usage = {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
             e.model = used["model"]
+            e.received = got
             raise
         proposal, dropped = settle(answer, sp)
         return {"proposal": proposal, "words": words_with(answer.get("words") or "", dropped), "dropped": dropped,
                 "_model": used["model"], "_effort": used["effort"],
                 "_usage": {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)},
-                "_latencyMs": round((self.clock() - t0) * 1000)}
+                "_latencyMs": round((self.clock() - t0) * 1000), "_received": got}
 
 
 class _PromptSchema:
