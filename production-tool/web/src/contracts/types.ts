@@ -958,9 +958,15 @@ export interface BriefSpine {
   mandatories?: string[]
   donts?: string[]
   format?: string
+  /** Budget & scope (UAT 2026-12-21 R13): read by the set planner only. */
+  scope?: string
+  /** The brief's open questions: unknowns, never facts (read by the set planner only). */
+  open_questions?: string[]
+  /** The brief's reference pictures as words, "<role>: <caption>" (R15; read by the set planner only). */
+  pictures?: string[]
 }
 export type BriefSpinePart = keyof BriefSpine
-export const BRIEF_SPINE_PARTS: readonly BriefSpinePart[] = ['insight', 'proposition', 'audience', 'tone', 'feel', 'mandatories', 'donts', 'format']
+export const BRIEF_SPINE_PARTS: readonly BriefSpinePart[] = ['insight', 'proposition', 'audience', 'tone', 'feel', 'mandatories', 'donts', 'format', 'scope', 'open_questions', 'pictures']
 /** Where a Brief node was taken from (as the OS keeps a link: clan_sdk Attached). */
 export interface BriefSource {
   document_id: string

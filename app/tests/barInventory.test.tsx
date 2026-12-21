@@ -454,7 +454,7 @@ test('Portals › Link …: the way into the Link list, then Update and Unlink f
   p.link!.run()
   assert.equal(listed, 1, 'Link research… opens the Link list')
   const linkedIn = p.madeFrom.find(r => r.key === 'in:r2')!
-  assert.equal(linkedIn.sub, 'Linked in later · v1 taken · changed since')
+  assert.equal(linkedIn.sub, 'Linked in later · changed since')
   assert.deepEqual(labels(linkedIn.actions), ['Update', 'Unlink'])
   linkedIn.actions.forEach(a => a.run())
   assert.deepEqual(ran, ['update:r2', 'unlink:r2'])
@@ -491,9 +491,9 @@ test('Portals: one button for any number of links, says when one changed, and li
   const p = portals(d, noop)
   const into = p.madeFrom.filter(r => r.key.startsWith('in:'))
   assert.deepEqual(into.map(r => [r.sub, labels(r.actions)]), [
-    ['Linked in later · v1 taken · changed since', ['Update', 'Open', 'Unlink']],
-    ['Linked in later · v2 taken · no change', ['Open', 'Unlink']],
-    ['Linked in later · v1 taken · no change', ['Open', 'Unlink']],
+    ['Linked in later · changed since', ['Update', 'Open', 'Unlink']],
+    ['Linked in later · updated once · no change', ['Open', 'Unlink']],
+    ['Linked in later · no change', ['Open', 'Unlink']],
   ], 'Update only when it changed')
   assert.deepEqual(p.madeInto.map(r => labels(r.actions)), [['Open']], 'linked into another: open it, unlink there')
   into[0].actions.forEach(a => a.run())
@@ -626,7 +626,7 @@ test('linksOf reads /related into Portals, both ways, and every document made fr
   assert.deepEqual(linked.map(l => [l.documentId, l.dir, !!l.changed]), [['r1', 'in', true], ['p1', 'out', false]])
   const p = portals(doc({ linked, madeInto, onOpenDocument: noop, onUpdateLinked: noop }))
   assert.equal(p.label, 'Portals · Linked changed', 'a linked document of no known tool is named by its noun')
-  assert.deepEqual(p.madeFrom.map(r => r.sub), ['Linked in later · v3 taken · changed since'])
+  assert.deepEqual(p.madeFrom.map(r => r.sub), ['Linked in later · updated 2 times · changed since'])
   assert.deepEqual(p.madeInto.map(r => [r.title, r.toolName, r.sub]), [['Q3 deck', 'Deck', 'Made from this brief'], ['Q4 deck', 'Deck', 'Made from this brief'], ['Spring film', 'Production', 'Holds this brief']])
 })
 
@@ -640,7 +640,7 @@ test('UAT 5-tool run: a linked Brand Clan says the version it holds (v2), not ho
     downstream: [],
   }
   const { linked } = linksOf(view)
-  assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => [r.toolName, r.sub]), [['Brand clan', 'Linked in later · v2 · no change'], ['Linked', 'Linked in later · v3 taken · no change']])
+  assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => [r.toolName, r.sub]), [['Brand clan', 'Linked in later · v2 · no change'], ['Linked', 'Linked in later · updated 2 times · no change']])
 })
 
 test('UAT 2026-12-11 (#39): a linked brief locked at v2 says “locked v2”, not how many times it was taken', () => {
@@ -654,7 +654,7 @@ test('UAT 2026-12-11 (#39): a linked brief locked at v2 says “locked v2”, no
   }
   const { linked } = linksOf(view)
   assert.deepEqual(linked.map(l => l.lockNumber ?? null), [2, null])
-  assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => r.sub), ['Linked in later · locked v2 · no change', 'Linked in later · v1 taken · no change'])
+  assert.deepEqual(portals(doc({ linked })).madeFrom.map(r => r.sub), ['Linked in later · locked v2 · no change', 'Linked in later · no change'])
 })
 
 test('the bar: who and where on the left, the document centred, then what you can do on the right (os-bar-portals)', () => {

@@ -59,7 +59,9 @@
         "properties": {
           "type": { "type": "string" },
           "name": { "type": "string" },
-          "path": { "type": "string" }
+          "path": { "type": "string" },
+          "caption": { "type": "string", "maxLength": 160, "description": "What the picture is, in a person's words (Your pictures; UAT 2026-12-21 R15). Shown in place of the file name, and read by the Production tool's set planner." },
+          "role": { "type": "string", "maxLength": 40, "description": "What the picture is for (mood, texture, colour, material, arrival, demo zone, site, lighting, signage, artwork, or a person's own word)." }
         }
       }
     },

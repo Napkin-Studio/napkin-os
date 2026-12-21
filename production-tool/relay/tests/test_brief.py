@@ -126,6 +126,20 @@ def test_the_script_agent_keeps_the_end_line_and_the_donts_of_a_full_brief():
     assert list(cut)[:3] == ["mandatories", "donts", "proposition"]
 
 
+def test_the_director_keeps_sixteen_long_mandatories_whole_and_reads_no_set_part():
+    """UAT 2026-12-21 (R25): an experiential brief's 16 mandatories, ~200 characters each, reach the Director whole; the
+    parts only the set planner reads (scope, open questions, named pictures) do not."""
+    mandatories = [f"Build constraint {i}: " + "certified for heat and to French venue rules, designed, built and dismantled by us " * 2 for i in range(16)]
+    spine = {"proposition": "P" * 200, "insight": "I" * 400, "audience": "A" * 400, "tone": "T" * 300, "feel": "F" * 200,
+             "mandatories": mandatories, "donts": ["Don't bolt a meeting room onto a brand space."], "format": "One week",
+             "scope": "Design, build, dismantle", "open_questions": ["Footprint?"], "pictures": ["texture: bamboo"]}
+    for op in ("write", "shot_list"):
+        cut = briefs.spine_for(op, spine)
+        assert cut["mandatories"] == mandatories and cut["donts"] == spine["donts"], op
+        assert not {"scope", "open_questions", "pictures"} & set(cut), op
+        assert all(cut[k] == spine[k] for k in ("insight", "audience", "tone", "feel", "proposition")), op
+
+
 def _frame_reply(prompt: str, flags=None) -> dict:
     f = fixture("frame_runway_first")
     reply = json.loads(json.dumps(f["reply"]))
@@ -144,7 +158,8 @@ def test_a_frame_with_the_longest_brief_holds_the_frame_budget_and_the_brief_rea
     sent = json.loads(wire.calls[0]["turns"][0]["text"].split("<input>\n", 1)[1].rsplit("\n</input>", 1)[0])
     assert briefs.size(sent["input"]["brief"]["spine"]) <= briefs.BUDGET["frame"][0]
     # The whole brief pasted into the prompt: over the budget, refused (the relay then sends the words as written).
-    pasted = base + " " + " ".join(v if isinstance(v, str) else " ".join(v) for v in LONGEST["spine"].values())
+    # (What Dex read of it: the whole longest spine now runs past a provider prompt's length, a different refusal.)
+    pasted = base + " " + " ".join(v if isinstance(v, str) else " ".join(v) for v in sent["input"]["brief"]["spine"].values())
     d2, _ = make(_frame_reply(pasted), prompt_version="director.v18")
     with pytest.raises(DirectorError, match="added"):
         d2.run("frame", {**_wired(f), "brief": LONGEST}, "runway")

@@ -2631,7 +2631,10 @@
               "feel",
               "mandatories",
               "donts",
-              "format"
+              "format",
+              "scope",
+              "open_questions",
+              "pictures"
             ]
           },
           "uniqueItems": true,
