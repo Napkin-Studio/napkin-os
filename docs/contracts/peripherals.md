@@ -802,7 +802,7 @@ ref with its slash kept (`/v1/layers/roster/brand/lunasa`).
 |---|---|---|---|---|
 | `leaves()` | `GET /v1/layers/categories` | — | `{taxonomy_version, leaves: [{code, name, vertical, vertical_name, aliases[], regulated, provisional}]}` in taxonomy order | — |
 | `vertical_of(leaf)` | `GET /v1/layers/categories/{leaf}/vertical` | — | `{code, name, aliases[], leaves: [codes]}` | `404 unknown_leaf` → client returns `None` |
-| `find(text)` | `POST /v1/layers/categories/find` | `{text}` | `{leaves: [codes]}` (the matching rule of `LocalLayers.find`: leaf code, name or alias as a whole word first; else every leaf of a matching vertical) | — |
+| `find(text)` | `POST /v1/layers/categories/find` | `{text}` | `{leaves: [codes]}` (the matching rule of `LocalLayers.find`: leaf code, name or alias as a whole word first; else every leaf of a matching vertical. Words split on anything but letters, digits, `.` and `+`, and a `.` counts only inside a word (`0.0`, a leaf code): a sentence's full stop is not part of its last word, *2026-12-21*) | — |
 | `facts(layer, entity, key?, market?, key_prefix?)` | `GET /v1/layers/facts?layer=&entity=&key=&market=&key_prefix=` | — | `{facts: [row]}`: current rows (not superseded), `key` exact or `key_prefix` (the key itself or `<prefix>.…`), `market` = that market **or** market-independent; ordered by key, market, version | `{facts: []}` |
 | `append(fact, decision)` | `POST /v1/layers/facts` + `Idempotency-Key` | `{fact, decision}` (§4.4) | `{fact: row, outcome: created \| corroborated \| superseded \| contested}` | — |
 | `resolve(pin_uri)` | `GET /v1/layers/facts/by-uri?uri=fact://…` | — | `{fact: row}` — that exact version, whatever its status now | `404 unknown_fact` → `None` |

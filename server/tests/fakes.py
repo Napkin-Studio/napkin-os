@@ -180,10 +180,12 @@ class FakeModel:
                                                                           "quote": x.group(0)})
                 if (x := re.search(r"counts (\d+) players", q)):
                     fl.setdefault(x.group(1), []).append({"source_id": s["source_id"], "quote": x.group(0)})
-        cat = p["categories"][0]["code"]
+        # no category settled: what the sources say is about the subject brand (a category fact is never filed)
+        cat = p["categories"][0]["code"] if p["categories"] else None
+        about = "category" if cat else "subject"
         name, numeric = INDICATOR[p["lens"]]
         for (v, y), ev in ind.items():
-            facts.append({"about": "category", "category": cat, "competitor": None, "key_suffix": name,
+            facts.append({"about": about, "category": cat, "competitor": None, "key_suffix": name,
                           "value_number": int(v) / 100 if numeric else None,
                           "value_text": None if numeric else f"{v}%", "value_boolean": None,
                           "unit": "proportion" if numeric else "text", "as_of": f"{y}-12-31",

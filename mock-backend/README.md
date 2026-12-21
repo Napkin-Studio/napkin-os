@@ -333,7 +333,7 @@ The fixes the contract makes:
   written in.
 
 The taxonomy seed is `docs/contracts/peripherals/taxonomy.json` (18 verticals,
-108 leaves plus one provisional leaf). Both the mock and a real layers service
+108 leaves plus the provisional ones). Both the mock and a real layers service
 seed from it. `MOCK_LAYERS_DB` sets the file (default
 `<MOCK_DATA>/layers.sqlite`); delete it to reset the layers.
 

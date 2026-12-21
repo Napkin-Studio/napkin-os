@@ -81,8 +81,7 @@ STAGE_ACTION = {"extract": "extract", "identify": "identify", "select": "select"
 WHAT = {"refusal": "the model declined the call", "timeout": "it ran out of time",
         "invalid_output": "the model's answer did not validate", "model": "the model call failed",
         "task": "it could not run", "raised": "it stopped with an error",
-        "not_applied": "the host did not apply its change",
-        "gated": "no category is settled, and research runs per category"}
+        "not_applied": "the host did not apply its change"}
 # What the job does without the stage.
 WITHOUT = {"extract": "the fields the material states stay open, and identify reads the material itself",
            "identify": "what it did not settle stays open, and research runs only on what is settled",
@@ -102,8 +101,7 @@ WHY = {"refusal": "the model would not answer", "timeout": "it took too long",
        "invalid_output": "the answer came back in a form we could not use",
        "model": "we could not reach the model", "task": "it could not start",
        "raised": "something went wrong on our side",
-       "not_applied": "the document did not take what it wrote",
-       "gated": "no category is settled yet, and we look things up per category"}
+       "not_applied": "the document did not take what it wrote"}
 INSTEAD = {"extract": "what your material says stays open, and we read it again to find the brand",
            "identify": "what we could not settle stays open, and we only look up what is settled",
            "select": "every researcher looks into every market",
@@ -121,7 +119,8 @@ def gap_words(stage, kind) -> str:
 
 # What an unanswered question leaves open, when it has no default to go on with.
 UNANSWERED = {"brand": "no roster row is looked up, and research covers the category and the markets",
-              "categories": "research needs a category, so it does not run",
+              "categories": "research still runs, about the brand and its comparators in each market, and the "
+                            "category benchmarks are skipped",
               "markets": "research runs once per market, so it does not run"}
 
 IDENTIFY_SYSTEM = """You read a campaign ask for an advertising agency. From the prompt and the attached
@@ -154,7 +153,10 @@ whether that lens's standing question would answer it (false when it asks someth
 into, such as one brand's past campaign or a specific event). None asked: an empty list. Never invent one.""" + rsn.GUIDE
 
 CLASSIFY_SYSTEM = """Map a person's typed description of a product category to at most two leaves of the
-given category tree, most likely first. Return an empty list when nothing in the tree fits."""
+given category tree, most likely first. A leaf fits only when it names what the brand sells, and to whom:
+an offer sold to businesses (to marketers, merchants, companies) never maps to a consumer leaf, and a
+place or occasion the ask mentions (a festival, an event) is not what the brand sells. Respect what the
+person rules out ("not consumer payments"). Return an empty list when nothing in the tree fits."""
 
 
 def _obj(props: dict) -> dict:
@@ -267,6 +269,7 @@ class CampaignJob:
         self.seq = 0
         self.answers = {}
         self.pending_text = None
+        self.category_words = None     # what the person typed for the category: steers research when none is settled
         self.answer_by = None
         self.selected = None
         self.hits = []
@@ -1325,8 +1328,14 @@ class CampaignJob:
                 self.pending_text = None
                 p, ds = flush()
                 if pt:
+                    self.category_words = pt["text"]
                     leaves = layers.find(pt["text"])
                     how = "the category tree"
+                    if len(leaves) > 2 and len(pt["text"].split()) > 3:
+                        # A word in a sentence matched a whole vertical, not a leaf: UAT 2026-12-21, "B2B: Mastercard
+                        # Services and Commerce Media sold to marketers..." offered every Media and entertainment
+                        # leaf. The closest leaves are asked for instead, and none may fit.
+                        leaves = []
                     if not leaves:
                         codes = [l for l in labels]
                         try:
@@ -1345,8 +1354,9 @@ class CampaignJob:
                                         id_rules.typed_leaf_options(leaves, labels), True,
                                         f"From \"{pt['text']}\" ({how}):", ds, p, facts)
                     return self.ask("categories", "Which category is it? Name it as the tree does, e.g. "
-                                                  "\"EV and charging\".", [], True,
-                                    f"\"{pt['text']}\" does not match a category leaf I know.", ds, p, facts)
+                                                  "\"EV and charging\", or skip this question.", [], True,
+                                    f"\"{pt['text']}\" does not match a category leaf I know. If you skip it, research "
+                                    f"still runs, without the category benchmarks.", ds, p, facts)
                 cands = [(leaf, dict(sp, upstream_ref=self.brief_ref(sp["material_id"]))
                           if self.brief_ref(sp["material_id"]) else sp)
                          for leaf, sp in self.identify_raw()["categories"]]
@@ -1404,7 +1414,26 @@ class CampaignJob:
         # 5. the client ---------------------------------------------------------------------
         if not camp.get("client_org") and not human_owned(self.W, ctx_decisions(self.clan), self.doc, "client_org"):
             ext = self.identify_raw()["client"]
-            if org_pin:
+            # The desk client the research was started for is the client. A name the material gives (the agency
+            # that received the RFP, a signature) or the roster row never overrides it (UAT 2026-12-21: "Client:
+            # Catapult (read from the material)" on Mastercard's desk). Either still stands when it names the same.
+            wc = extract_stage.workspace_client(self.clan)
+            desk = extract_stage.org_value(wc["name"]) if wc and wc["id"] else None
+            ext_same = bool(ext and desk and ext["value"]["ref"] == desk["ref"])
+            pin_same = bool(org_pin and desk and org_pin["value"] == desk["ref"])
+            if desk and not ext_same and not pin_same:
+                write("client_org", {"value": desk, "origin": "proposed", "workspace_ref": wc["id"]})
+                notes.append(f"Client: {desk['name']} (the client this research was started for, proposed).")
+                ev_pins.append(rsn.point(f"The research was started from {desk['name']}'s client page", wc["id"]))
+                levels.append(("medium", "the client is the workspace's; confirm it"))
+                if ext:
+                    rejected.append(rsn.rej(f"{ext['value']['name']}, named in the material, as the client",
+                                            f"the research was started from {desk['name']}'s client page; a name "
+                                            f"in the material (an agency, a signature) does not change whose it is"))
+                if org_pin:
+                    rejected.append(rsn.rej("the roster row's client", f"the research was started from "
+                                                                       f"{desk['name']}'s client page"))
+            elif org_pin:
                 name = ext["value"]["name"] if ext and ext["value"]["ref"] == org_pin["value"] else \
                     org_pin["value"][4:].replace("-", " ").title()
                 write("client_org", {"value": {"ref": org_pin["value"], "name": name}, "origin": "proposed",
@@ -1769,16 +1798,20 @@ class CampaignJob:
         lenses = [l for l in LENSES if any(p[0] == l for p in pairs)]
         markets = list(dict.fromkeys(m for _, m in pairs))
         cats = list((camp.get("categories") or {}).get("value") or [])[:2]
-        if not cats:  # research runs per category (gate research): every pair is a gap, named
-            with self.lock:
-                self.gaps.append({"stage": "research", "reason": "gated"})
-            self._research_gap(self.did("research", "gated"), "gated", "no category is settled", pairs)
-            return True
+        # No category settled (skipped, unanswered, or nothing in the tree fits): research still runs, about the
+        # brand and its comparators in each market, with no category benchmarks (UAT 2026-12-21: a B2B brief
+        # whose category was skipped got no research at all). What the person typed for it steers the searches.
+        uncat = None
+        if not cats:
+            words = self.category_words
+            uncat = ("Ran without a category: none is settled, so the category benchmarks were skipped"
+                     + (f" and the searches used your words, \u201c{words.strip()[:80]}\u201d" if words else "")
+                     + ". Set the category and run the research again for them.")
         self.start_early_searches(lenses)
         r = Researcher(self.doc, self.W_version, self.wclan(), self.handler, self.caps, lenses, markets, cats,
                        pairs=set(pairs), reuse_days=self.settings.reuse_days,
                        concurrency=self.settings.research_concurrency, seed=self.id, materials=self.materials(),
-                       discover=True)
+                       discover=True, category_words=self.category_words if not cats else None)
         result, change, hits = r.run()
         self.hits += hits
         decs = change["decisions"]
@@ -1793,6 +1826,11 @@ class CampaignJob:
             tiers[s["tier"]] = tiers.get(s["tier"], 0) + 1
         text = (f"Research: {result['summary']}"
                 + (f" Sources by tier: {', '.join(f'{v} {k}' for k, v in sorted(tiers.items()))}." if tiers else ""))
+        if uncat:
+            text = f"{uncat} {text}"
+            why = merge.get("reasoning")
+            if isinstance(why, dict):
+                why["attention"] = f"{why['attention']} {uncat}" if why.get("attention") else uncat
         self.add_chunk("research", change["data_patch"], decs, facts=change["facts_append"], text=text,
                        msg_decision=merge, sources=change.get("sources_append") or [])
         return True

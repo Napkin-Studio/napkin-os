@@ -133,7 +133,9 @@ Some sources are the client's own documents (kind "client_material"): read them 
 sources, with the same evidence rule. Statements are facts too: what a brand claims or stands for, a habit, an occasion, a cultural tension,
 a moment in the calendar, a rule. Give each as value_text (a short phrase in the source's own terms,
 unit "text"), one fact per item, with the quote it rests on. When `focus` is given, it is what the brief
-needs from this lens: extract what answers it first."""
+needs from this lens: extract what answers it first. When no category leaf is given, no category is
+settled: give only facts about the subject brand or a named comparator, never about the category as a
+whole (`category_described`, when given, is the person's own words for what the brand sells)."""
 
 
 def _obj(props: dict) -> dict:
@@ -144,7 +146,7 @@ def facts_schema(categories: list[str], competitors: list[str]) -> dict:
     return _obj({
         "facts": {"type": "array", "items": _obj({
             "about": {"type": "string", "enum": ["category", "subject", "competitor"]},
-            "category": {"anyOf": [{"type": "string", "enum": categories}, {"type": "null"}]},
+            "category": {"anyOf": [{"type": "string", "enum": categories or ["(none)"]}, {"type": "null"}]},
             "competitor": {"anyOf": [{"type": "string", "enum": competitors or ["(none)"]}, {"type": "null"}]},
             "key_suffix": {"type": "string"},
             "value_number": {"anyOf": [{"type": "number"}, {"type": "null"}]},
@@ -234,9 +236,10 @@ def validate_research(clan: dict, inp: dict):
                                                            for m in markets):
         raise bad("markets must be ISO 3166-1 alpha-2 codes (the UK is GB)")
     markets = list(dict.fromkeys(markets))
+    # No category settled: research still runs, about the brand and its comparators, without the category
+    # benchmarks, as start_campaign's research stage does (UAT 2026-12-21: a follow-up question was refused).
     cats = field_value(data, "categories")
-    if not cats or not isinstance(cats, list):
-        raise bad("campaign.categories is absent: research cannot run (gate research)")
+    cats = [c for c in cats if isinstance(c, str)] if isinstance(cats, list) else []
     return lenses, markets, cats[:2]
 
 
@@ -250,7 +253,8 @@ def search_question(question: str, cat_names: list[str], market: str, brand: str
     A brand or category name long enough to break the limit on its own is cut, never sent over.
     `focus`: what the brief needs from this unit, kept ahead of the comparators."""
     def base(cats):
-        return (f"{question} Category: {', '.join(cats)}. Market: {market_list([market])} ({market})."
+        return (f"{question}" + (f" Category: {', '.join(cats)}." if cats else "")
+                + f" Market: {market_list([market])} ({market})."
                 + (f" Brand: {brand}." if brand else "")
                 + (f" What the brief needs: {focus}" if focus else ""))
     head = base(cat_names)
@@ -275,7 +279,7 @@ class Researcher:
 
     def __init__(self, doc, base, clan, handler, caps, lenses, markets, cats, pairs=None, reuse_days=30,
                  concurrency=4, seed=None, competitors=None, subject=None, materials=None, question_first=False,
-                 discover=False, skip_urls=()):
+                 discover=False, skip_urls=(), category_words=None):
         self.doc, self.base, self.clan, self.handler, self.caps = doc, base, clan, handler, caps
         # pages a person's question already read (searched again with a pointer): the research port cannot
         # exclude URLs, so they are dropped from what comes back before anything is read or pinned
@@ -294,7 +298,13 @@ class Researcher:
         self.question_first = question_first
         self.read_sources = []  # every source the run read (web and material), with its excerpts: a question's gaps
         self.data = ctx_data(clan)
-        self.lenses, self.markets, self.cats = lenses, markets, cats
+        # No category settled (the person skipped the question, or nothing in the tree fits): the lenses still
+        # run, about the brand and its comparators in each market, and the category benchmarks are left out
+        # (UAT 2026-12-21, a B2B brief: research did not run at all). `category_words` is what the person typed
+        # for the category, if anything: it steers the searches, and nothing is filed under it.
+        self.lenses, self.markets, self.cats = lenses, markets, list(cats or [])
+        self.category_words = (re.sub(r"\s+", " ", category_words).strip()[:160] or None
+                               if isinstance(category_words, str) and not self.cats else None)
         self.pairs = [(l, m) for l in lenses for m in markets if pairs is None or (l, m) in pairs]
         self.reuse_days, self.concurrency = reuse_days, concurrency
         self.seed = seed if seed is not None else base
@@ -328,6 +338,12 @@ class Researcher:
         self._unfiled_sids: set = set()   # sources of marked materials, never recorded in the layers
         self._no_layer_idents = {(f.get("entity"), f.get("key"), f.get("market")) for f in ctx_facts(clan)
                                  if marks.excluded(self._chain, doc, f"facts[{f.get('id')}]", "layers", self.data)}
+
+    def cat_names(self) -> list[str]:
+        """The categories in words: the leaves' names, else the person's own words, else none."""
+        if self.cats:
+            return [self.leaf_names.get(c, c) for c in self.cats]
+        return [self.category_words] if self.category_words else []
 
     def _material_no_layers(self, m) -> bool:
         return self._doc_no_layers or marks.excluded(self._chain, self.doc, f"materials[{m.id}]", "layers", self.data)
@@ -412,7 +428,7 @@ class Researcher:
         about: "surface-cleaning spray", "refill"), then the category's name. On UAT (2026-11-25) the category
         alone ("Laundry and cleaning", from the client's roster row) found one fabric-care page and one fabric
         softener, for a question about refill surface sprays."""
-        cat_names = [self.leaf_names.get(c, c) for c in self.cats]
+        cat_names = self.cat_names()
         tail = f" Leading brands in {market_list([market])} ({market}): the leaders and challengers, and what each claims."
         out = []
         if self.prompt:
@@ -421,8 +437,14 @@ class Researcher:
             if len(ask) > room:
                 ask = ask[:room].rsplit(" ", 1)[0]
             out.append(ask + tail)
-        q = (f"Leading brands in {', '.join(cat_names)} in {market_list([market])} ({market}): who competes, "
-             f"the leaders and challengers, and what each brand claims.")
+        if cat_names:
+            q = (f"Leading brands in {', '.join(cat_names)} in {market_list([market])} ({market}): who competes, "
+                 f"the leaders and challengers, and what each brand claims.")
+        elif self.subject:  # no category settled: the brand's own competitors
+            q = (f"Brands that compete with {self.subject['name']} in {market_list([market])} ({market}): the "
+                 f"leaders and challengers, and what each brand claims.")
+        else:
+            return out
         out.append(q[:QUERY_LIMIT].rsplit(" ", 1)[0] if len(q) > QUERY_LIMIT else q)
         return out
 
@@ -433,7 +455,7 @@ class Researcher:
         found on are read again by the brands lens, so a fact about each can be pinned from them. A failed
         search or answer leaves the run as it was, said in the run log: it never stops the research."""
         market = self.markets[0]
-        cat_names = [self.leaf_names.get(c, c) for c in self.cats]
+        cat_names = self.cat_names()
         brand = self.subject["name"] if self.subject else None
         found: list[dict] = []
         for query in self.discovery_queries(market):
@@ -441,7 +463,7 @@ class Researcher:
                 break
             try:
                 res = self.caps.research.search(query, "brands_positioning", market, entity=None,
-                                                category=self.cats[0])
+                                                category=self.cats[0] if self.cats else None)
                 srcs = [s for s in self._record_sources(res)
                         if s["sid"] not in {x["sid"] for x in self.discovery_srcs}]
                 if not srcs:
@@ -563,7 +585,7 @@ class Researcher:
                 return u
         # 1. research (the web, unless the layers' facts are fresh), and the client's material
         brand = self.subject["name"] if self.subject else None
-        cat_names = [self.leaf_names.get(c, c) for c in self.cats]
+        cat_names = self.cat_names()
         question, wanted = LENS_QUESTIONS[lens]
         srcs = []
         # the pages the players were found on: the brands lens reads them too, so a fact about each player
@@ -586,7 +608,8 @@ class Researcher:
         and there is no material to read instead (the unit is then a gap)."""
         if self.question_first and focus:
             query = (f"{focus} Market: {market_list([market])} ({market})."
-                     + (f" About: {brand}, in {', '.join(cat_names)}." if brand else f" Category: {', '.join(cat_names)}."))
+                     + (f" About: {brand}" + (f", in {', '.join(cat_names)}." if cat_names else ".") if brand
+                        else f" Category: {', '.join(cat_names)}." if cat_names else ""))
             if len(query) > QUERY_LIMIT:
                 query = query[:QUERY_LIMIT].rsplit(" ", 1)[0]
         else:
@@ -594,7 +617,7 @@ class Researcher:
                                     [c["name"] for c in self.comps if c.get("name")], focus=focus)
         try:
             res = self.caps.research.search(query, lens, market, entity=self.subject["ref"] if self.subject else None,
-                                            category=self.cats[0])
+                                            category=self.cats[0] if self.cats else None)
         except Exception as e:
             u["error"] = str(e)
             u["gaps"].append(self._gap(lens, market, wanted[0], note=f"research failed: {e}"))
@@ -620,6 +643,7 @@ class Researcher:
                                 for m in MEASURES[lens]],
                    "market": market, "subject_brand": brand, "comparators": comp_names,
                    "categories": [{"code": c, "name": self.leaf_names.get(c, c)} for c in self.cats],
+                   **({"category_described": self.category_words} if self.category_words else {}),
                    "sources": [{"source_id": s["sid"], "kind": "client_material" if s.get("material") else "web",
                                 "url": None if s.get("material") else s["url"], "publisher": s["publisher"],
                                 "title": s["title"], "published_at": s["published_at"], "excerpts": s["excerpts"]}
@@ -666,6 +690,8 @@ class Researcher:
         the document as a note and proposes its measure for a planner."""
         about = f.get("about")
         if about == "category":
+            if not self.cats:
+                return None  # no category is settled: nothing is filed about one (its benchmarks are skipped)
             leaf = f.get("category") or self.cats[0]
             if leaf not in self.cats:
                 return None
@@ -742,7 +768,10 @@ class Researcher:
                              "licence": by_sid[s].get("licence") or "open", "uri": by_sid[s]["url"]} for s in sources]}
 
     def _gap(self, lens, market, wanted, tried=None, note=None) -> dict:
-        entity = self.subject["ref"] if lens == "brands_positioning" and self.subject else "category/" + self.cats[0]
+        if self.subject and (lens == "brands_positioning" or not self.cats):
+            entity = self.subject["ref"]
+        else:
+            entity = "category/" + (self.cats[0] if self.cats else "unsettled")
         key = f"{LENS_NAMESPACE[lens]}.{wanted}"
         g = {"id": lid("gap_", self.doc, entity, key, market), "key": f"{entity}:{key}", "lens": lens,
              "market": market, "searched": f"{wanted.replace('_', ' ')} for {entity} in {market_list([market])}",

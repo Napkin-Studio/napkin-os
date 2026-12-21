@@ -5,7 +5,8 @@ The host sends `clan.upstream_ask` (the brief's ask) and
 `clan.workspace_client` (the manifest's client). start_campaign's identify
 proposes the brand and the client from them where the material names
 neither: origin proposed, citing `<brief id>#<path>` (upstream_refs) or the
-client id (workspace_ref). Never over the material, and always to confirm.
+client id (workspace_ref). The brand never over the material, and always to confirm; the client
+is the desk client's whatever name the material gives (UAT 2026-12-21).
 """
 
 from __future__ import annotations
@@ -115,6 +116,31 @@ def test_a_research_from_the_client_page_proposes_the_workspace_client(store):
     assert co["value"] == {"ref": "org/harbour-drinks", "name": "Harbour Drinks"}
     assert co["origin"] == "proposed" and co["workspace_ref"] == "cli_0c19a78e"
     _research_schema_validator().validate({"campaign": {"client_org": co}})
+
+
+def test_the_desk_client_is_the_client_whatever_the_material_names(store):
+    # UAT 2026-12-21: on Mastercard's desk, an RFP signed by the agency that received it gave "Client: Catapult
+    # (read from the material)". The desk client is the client; the material's name is a rejected option.
+    host = Host(LABELLED + "\n\nJo Byrne, Account Director, Catapult",
+                workspace={"id": "cli_5a2624c7", "name": "Mastercard"}, categories=TONIC)
+    job = start(store, host)
+    run_until_settled(job, host)
+    co = host.data["campaign"]["client_org"]
+    assert co["value"] == {"ref": "org/mastercard", "name": "Mastercard"}
+    assert co["origin"] == "proposed" and co["workspace_ref"] == "cli_5a2624c7"
+    idec = next(d for d in host.chain if "Settled" in (d.get("reasoning") or {}).get("decided", ""))
+    assert any("Catapult" in r["option"] for r in idec["reasoning"]["rejected"])
+    assert not any("Catapult" in m for m in host.messages())
+    _research_schema_validator().validate({"campaign": {"client_org": co}})
+
+
+def test_the_material_naming_the_desk_client_keeps_its_quote(store):
+    host = Host(LABELLED + "\n\nJo Byrne, Marketing Director, Harbour Drinks",
+                workspace={"id": "cli_0c19a78e", "name": "Harbour Drinks"}, categories=TONIC)
+    job = start(store, host)
+    run_until_settled(job, host)
+    co = host.data["campaign"]["client_org"]
+    assert co["value"]["ref"] == "org/harbour-drinks" and co["origin"] == "extracted" and co["source"]
 
 
 def test_a_client_name_with_digits_does_not_fail_identify(store):

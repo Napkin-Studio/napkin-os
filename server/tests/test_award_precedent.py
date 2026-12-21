@@ -84,7 +84,7 @@ def test_the_planners_output_is_read_safely():
 def test_the_review_list_is_what_it_says_it_is():
     """A reviewer needs the question, not only the answer: every row says why."""
     assert all(len(why) > 20 for _, why in clientcat.REVIEW.values())
-    assert len(clientcat.CLEAR) + len(clientcat.REVIEW) + len(clientcat.NONE) == 109
+    assert len(clientcat.CLEAR) + len(clientcat.REVIEW) + len(clientcat.NONE) == 111
 
 
 # ---- the drafters' requests ---------------------------------------------------------------------
