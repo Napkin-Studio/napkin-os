@@ -18,7 +18,7 @@ import { Parts, PartError } from '../kit/parts'
 import { cleanText } from '../text/clean'
 import type { Issue, Json } from '../types'
 import { runChecks } from './checks'
-import { DIR, GEN_KINDS, GEN_PARTS, ITEM_PARTS, MAX_PARTS, MAX_PARTS_PINNED, MAX_PIECES, REL_DIRS, RULE_KINDS, SIZE_KEYS, SWEEP_MARGIN, CAM_CLEAR } from './constants'
+import { DIR, DOOR_CLEAR, GEN_KINDS, GEN_PARTS, ITEM_PARTS, MAX_PARTS, MAX_PARTS_PINNED, MAX_PIECES, REL_DIRS, RULE_KINDS, SIZE_KEYS, SWEEP_MARGIN, CAM_CLEAR } from './constants'
 import type { Ctx } from './context'
 import * as G from './geom'
 import { alongRow } from './generators/along-row'
@@ -157,6 +157,9 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
     paths.set(it.id, p)
   }
 
+  // ── 1b. ground that is not a crowd: a labelled area and a keep-out (nothing is built; the checks and the quantities read them) ──
+  for (const it of all.filter((x) => x.kind === 'area' || x.kind === 'keep_out')) if (it.id && it.zone) { const poly = G.zonePoly(it.zone); items.set(it.id, { id: it.id, kind: it.kind, it, poly, area: G.polyArea(poly) }) }
+
   // ── placement helpers ──
   const pathOf = (ref: Json, who: Json) => { const p = paths.get(ref); if (!p) { const t = byId.get(ref); issue('unknown_ref', who, t ? `${Q(who)} refers to ${Q(ref)} as a path, but it is a ${t.kind.replace(/_/g, ' ')}` : `${Q(who)} refers to path ${Q(ref)}, which is not in the plan`, { ids: [who, ref] }) } return p }
   const nearestPath = (x: Json, z: Json) => { let best = null; for (const p of paths.values()) { const n = G.nearestOnPath(p.S, x, z); if (!best || n.d < best.n.d) best = { p, n } } return best }
@@ -206,6 +209,8 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
     rec.solids = (info.solids || info.foots.map((f: Json) => ({ ...f, y0: 0, y1: info.h }))).map((s: Json) => ({ ...worldFoot(s, x, z, yaw), y0: y0 + s.y0, y1: y0 + s.y1 }))
     if (it.closed) rec.closed = true
     if (info.posts && !prototype) rec.posts = info.posts.map((f: Json) => worldFoot(f, x, z, yaw))   // an open canopy (plan/shelter.ts)
+    // a walled tent's openings, each a strip DOOR_CLEAR either side of its wall, its width along the strip's own x (checks/opening.ts)
+    if (info.doors && !prototype) rec.doors = info.doors.map((o: Json) => { const [ox, oz] = G.rot(o.x, o.z, yaw); return { name: o.name, width: o.width, cx: x + ox, cz: z + oz, hw: o.width / 2, hd: DOOR_CLEAR, yaw: yaw + (o.along ? 0 : Math.PI / 2) } })
     if (info.opening) { const [ox, oz] = G.rot(info.opening.x, info.opening.z, yaw); rec.opening = { x: x + ox, z: z + oz, width: info.opening.width, yaw } }
     if (info.counters) rec.counters = info.counters.map((c: Json) => { const [ox, oz] = G.rot(c.x, c.z, yaw); return { x: x + ox, z: z + oz, yaw: yaw + (c.face || 0) } })
     if (it.boarding) rec.counters = [{ x: it.boarding[0], z: it.boarding[1], yaw: G.yawToward(it.boarding[0] - x, it.boarding[1] - z) }]

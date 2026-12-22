@@ -5,6 +5,7 @@
 // Each call to loadSetEngine() gives the same module, but every view is its own instance (the card's preview and the
 // open room never share scene state: rework risk "engine module state shared").
 
+import type { QuantityLine } from '../../../set-engine/src/plan/quantities'
 import type { Field } from './fields'
 import type { NewItem, Proposal, SetItem, SetSite, Vec2 } from './model'
 
@@ -63,9 +64,13 @@ export interface SetIssue {
   fix_words?: string
 }
 
+export type { QuantityLine }
+
 export interface Built {
   items: Map<string, BuiltItem>
   issues: SetIssue[]
+  /** What the plan needs, counted from the plan (set-engine plan/quantities.ts); absent from a build that did not count. */
+  quantities?: QuantityLine[]
   people: number
   ms: number
 }
@@ -141,11 +146,12 @@ export interface SetView {
 export interface SetEngine {
   /** Which engine answers ('set-engine'). */
   readonly name: string
-  /** Every kind, in the kit's order, with its catalog (ui-spec §3.2). */
-  kinds(): readonly { kind: string; catalog: string; label: string }[]
+  /** Every tile of the Kit, in the kit's order, with its catalog (ui-spec §3.2). `key` is what `defaults` takes: the
+   *  kind, or an entry of the production kit (a kind with the fields that make it that piece). */
+  kinds(): readonly { kind: string; catalog: string; label: string; key: string }[]
   /** A kind's whole field table (plan/schema.ts SCHEMAS[kind]), for the generated inspector. */
   schemaOf(kind: string): Record<string, Field> | null
-  /** A new item of a kind, with its defaults, at a place. */
+  /** A new item of a kind (or of a Kit tile's key), with its defaults, at a place. */
   defaults(kind: string, at: Vec2): NewItem
   /** One item's footprints alone, fast, for a drag's ghost and its live measurements (no checks). */
   outline(item: SetItem & { id: string }): BuiltItem

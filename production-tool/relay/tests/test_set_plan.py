@@ -399,7 +399,7 @@ def test_a_layout_step_says_what_it_may_add():
     port = Port({"proposal": {}, "words": "Paths."})
     setplan.SetPlanner(port).plan({"jobId": "j", "input": {"setPlan": inp("site", {"site": {"w": 100, "d": 80}, "items": {}})}})
     body = port.calls[0]["payload"]
-    assert body["stepAdds"] == ["path", "fence"] and body["set"] == {"site": {"w": 100, "d": 80}, "items": {}}
+    assert body["stepAdds"] == ["path", "fence", "area", "existing", "keep_out"] and body["set"] == {"site": {"w": 100, "d": 80}, "items": {}}
 
 
 def test_a_failed_call_carries_what_it_spent_and_its_model():
@@ -811,3 +811,97 @@ def test_the_prompt_says_open_questions_are_assumptions_to_flag_never_facts():
     text = setplan.system_prompt()
     assert "open_questions" in text and "never facts" in text and "assumption the person must confirm" in text
     assert "every line whole" in text and "`scope`" in text and "`pictures`" in text
+
+
+# ── production kinds and kit (features/set-production-kit.clan) ───────────────
+SITE_AS_IS = {"items": {
+    "lodge": {"kind": "existing", "at": [10, 10], "w": 20, "d": 12, "h": 8, "label": "Gate lodge", "rank": "a0"},
+    "car_park": {"kind": "area", "zone": {"at": [-40, 0], "w": 30, "d": 40}, "label": "Car park", "rank": "a1"},
+    "lawn": {"kind": "keep_out", "zone": {"at": [40, 0], "w": 20, "d": 20}, "rank": "a2"},
+    "tap": {"kind": "water_point", "at": [0, 0], "rank": "a3"},
+}}
+
+
+def settle_asked(proposal: dict, words: str | None = None):
+    more = {"words": words} if words is not None else {}
+    return setplan.settle({"proposal": proposal, "words": "w"}, inp("change", SITE_AS_IS, **more))
+
+
+def test_the_site_step_adds_the_ground_as_it_is_and_units_the_production_structures():
+    assert {"area", "existing", "keep_out"} <= set(setplan.STEP_KINDS["site"])
+    assert {"bridge", "truss", "portal", "generator", "water_point"} <= set(setplan.STEP_KINDS["units"])
+    added, dropped = settle({"add": [
+        {"id": "yard", "kind": "area", "zone": {"at": [0, 0], "w": 30, "d": 20}, "label": "Truck bay", "group": "Back of house"},
+        {"id": "hall_b", "kind": "existing", "at": [50, 0], "w": 20, "d": 12, "h": 8},
+        {"id": "beds", "kind": "keep_out", "zone": {"poly": [[0, 30], [10, 30], [10, 40]]}},
+        {"id": "road", "kind": "path", "points": [[0, 0], [50, 0]], "width": 3, "made_of": "trackway"},
+        {"id": "ring", "kind": "fence", "points": [[0, 0], [35, 0]], "panel": 3.5, "made_of": "fence_panel"},
+    ]}, step="site", plan={"items": {}})
+    assert dropped == []
+    assert [a["id"] for a in added["add"]] == ["yard", "hall_b", "beds", "road", "ring"]
+    _, none = settle({"add": [{"id": "g1", "kind": "generator", "at": [0, 0]}]}, step="site", plan={"items": {}})
+    assert any("this step adds" in d for d in none)
+
+
+def test_made_of_takes_only_the_units_its_kind_is_made_of_and_a_tent_its_forms():
+    added, dropped = settle({"add": [
+        {"id": "sail", "kind": "tent", "at": [0, 0], "w": 8, "d": 8, "h": 4, "form": "sail"},
+        {"id": "bad", "kind": "path", "points": [[0, 0], [9, 0]], "made_of": "fence_panel"},
+        {"id": "worse", "kind": "tent", "at": [20, 0], "form": "igloo"},
+        {"id": "stands", "kind": "row", "from": [0, 0], "to": [10, 0], "n": 3, "square": True},
+    ]}, plan={"items": {}})
+    assert [a["id"] for a in added["add"]] == ["sail", "stands"]
+    assert len(dropped) == 2 and all(d.startswith("the new ") for d in dropped)
+
+
+def test_an_existing_building_is_not_moved_resized_or_removed_unless_the_ask_names_it():
+    change = {"set": {"lodge": {"at": [30, 10], "h": 9, "note": "listed building"}}, "remove": ["lodge"]}
+    kept, dropped = settle_asked({"set": change["set"]})
+    assert kept["set"] == {"lodge": {"note": "listed building"}}
+    assert dropped == ['"lodge" is an existing building the ask does not name: the change to at, h']
+    kept, dropped = settle_asked({"remove": ["lodge"]}, "Clear the overlap near the gate")
+    assert kept["remove"] == []
+    assert dropped == ['the removal of "lodge": it is an existing building, and the ask does not name it']
+    # a turn is a move too
+    kept, dropped = settle_asked({"set": {"lodge": {"turn_cw": 30}}}, "Tidy the site")
+    assert "lodge" not in kept["set"] and any("existing building" in d for d in dropped)
+
+
+def test_an_existing_building_the_ask_names_may_be_changed():
+    for words in ('Move it 20 m east.\nAbout: "lodge"', "Shift the gate lodge 20 m east", "move lodge east"):
+        kept, dropped = settle_asked({"set": {"lodge": {"at": [30, 10]}}}, words)
+        assert kept["set"] == {"lodge": {"at": [30, 10]}} and dropped == [], words
+    # another item's name is not this one's, and an id inside a longer word is not the id
+    for words in ("Move the car park east", "the lodgers want shade"):
+        kept, _ = settle_asked({"set": {"lodge": {"at": [30, 10]}}}, words)
+        assert kept["set"] == {}, words
+    kept, dropped = settle_asked({"remove": ["lodge"]}, "Take out the Gate Lodge")
+    assert kept["remove"] == ["lodge"] and dropped == []
+
+
+def test_other_kinds_are_as_free_as_before_and_a_pin_still_holds_an_existing_building():
+    kept, dropped = settle_asked({"set": {"car_park": {"zone": {"at": [-45, 0], "w": 30, "d": 40}}, "tap": {"at": [2, 2]}}})
+    assert set(kept["set"]) == {"car_park", "tap"} and dropped == []
+    plan = copy.deepcopy(SITE_AS_IS)
+    plan["items"]["lodge"]["pinned"] = True
+    kept, dropped = setplan.settle({"proposal": {"set": {"lodge": {"at": [30, 10]}}}, "words": "w"},
+                                   inp("change", plan, words='Move it.\nAbout: "lodge"'))
+    assert kept["set"] == {} and dropped == ['"lodge" is pinned: the change to at']
+
+
+def test_the_kit_text_names_the_units_the_production_kit_and_the_new_kinds():
+    text = setplan.kit_text()
+    assert "- trackway: Trackway panel, 2.5 x 3 m, by area (made_of on: area, path)" in text
+    assert "- fence_panel: Temporary fence panel, 3.5 m, by run (made_of on: fence)" in text
+    assert "- crowd_barrier: Crowd barrier, 2.3 m, by run (made_of on: fence)" in text
+    assert '- Shade sail: tent {d: 8, form: "sail", h: 4, w: 8}' in text
+    for kind in ("area", "existing", "keep_out", "bridge", "truss", "portal", "generator", "water_point"):
+        assert f"\n- {kind} (" in text, kind
+    assert "group str <=80 chars" in text
+
+
+def test_the_prompt_tells_the_producer_what_the_new_kinds_are_for():
+    prompt = setplan.system_prompt()
+    for must in ("never a crowd_zone of 0 people", "An `existing` item stays where it is", "`keep_out`", "`made_of`",
+                 "`square`: true", "`group`"):
+        assert must in prompt, must

@@ -293,6 +293,10 @@ function kit(S) {
     proposal: S.PROPOSAL,
     issue: S.ISSUE,
     issue_levels: S.ISSUE_LEVEL,
+    units: S.UNITS,
+    made_of: S.MADE_OF,
+    tent_forms: S.TENT_FORMS,
+    production_kit: S.PRODUCTION_KIT,
     canon: S.CANON,
     colour_names: Object.fromEntries(Object.entries(S.CSS_NAMES).map(([k, n]) => [k, '#' + n.toString(16).padStart(6, '0')])),
   }

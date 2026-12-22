@@ -8,14 +8,15 @@ import type { SetItem, SetPatch, SetPlan, SetPlanInput, SetPlanResult, SetPropos
 
 /** What each layout step may add (relay/setplan.py STEP_KINDS). */
 export const SET_STEP_KINDS: Record<'site' | 'units' | 'people', readonly string[]> = {
-  site: ['path', 'fence'],
+  site: ['path', 'fence', 'area', 'existing', 'keep_out'],
   units: ['stage', 'arch', 'wheel', 'stall', 'shop', 'toilet_block', 'tent', 'led_wall', 'deck', 'prop', 'ride',
-    'line_array', 'giant_can', 'stall_grid', 'shop_row', 'stall_row', 'row'],
+    'line_array', 'giant_can', 'stall_grid', 'shop_row', 'stall_row', 'row', 'bridge', 'truss', 'portal', 'generator',
+    'water_point'],
   people: ['crowd_zone', 'queue', 'walk', 'seated', 'table_rule', 'tree_scatter', 'bunting', 'banner_row', 'pole_row',
     'banner', 'sign'],
 }
 const STEP_WORDS = {
-  site: 'the paths and the fences', units: 'the structures and the rows that place them',
+  site: 'the paths and the fences, and the ground as it is (areas, existing buildings, keep-outs)', units: 'the structures and the rows that place them',
   people: 'the crowds, queues, seating, trees and dressing',
 } as const
 

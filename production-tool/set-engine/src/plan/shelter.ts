@@ -18,3 +18,20 @@ export const underRoof = (t: Json, r: Json): boolean => t.kind === 'tent' && r.k
 export const holds = (t: Json, r: Json): boolean => t !== r && within(t, r.foots) && underRoof(t, r)
 /** What of a structure stands on the ground: an open canopy's posts, else its footprint. */
 export const groundFeet = (r: Json, foot: G.Foot): readonly G.Foot[] => r.posts ?? [foot]
+
+const COMPASS: Record<string, number> = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }
+/** Whether a row being added should be square to its own line (issue #580: a row inside a tent is square to its line
+ *  unless it says otherwise). True when it says neither `square` nor a `yaw` and both its ends are inside one tent
+ *  that stands at its own `at`, turned by a `yaw` or a compass `face` (a tent placed from another item, or facing a
+ *  point, is not read here). The engine never applies this to a row a plan already has: whoever adds the row asks. */
+export function squareInTent(row: Json, items: Iterable<Json>): boolean {
+  if (row?.kind !== 'row' || row.square != null || row.yaw != null || !Array.isArray(row.from) || !Array.isArray(row.to)) return false
+  for (const t of items) {
+    if (t?.kind !== 'tent' || !Array.isArray(t.at)) continue
+    const yaw = Number.isFinite(t.yaw) ? t.yaw * Math.PI / 180 : t.face == null ? 0 : typeof t.face === 'string' && t.face in COMPASS ? COMPASS[t.face] : null
+    if (yaw == null) continue
+    const foot: G.Foot = { cx: t.at[0], cz: t.at[1], hw: (t.w ?? 12) / 2, hd: (t.d ?? 8) / 2, yaw }
+    if (G.inBox(foot, row.from[0], row.from[1]) && G.inBox(foot, row.to[0], row.to[1])) return true
+  }
+  return false
+}

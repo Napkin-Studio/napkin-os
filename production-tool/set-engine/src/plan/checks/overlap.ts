@@ -16,7 +16,7 @@ function depthOf(a: Json, b: Json, fa: G.Foot, fb: G.Foot): number {
 }
 
 export function* overlaps(ctx: Ctx): Generator<void, void, void> {
-  const { issue, items, grid, stage, structs, unitOf, ok, mover, outsized, prototype } = ctx
+  const { issue, items, grid, stage, structs, unitOf, ok, mover, outsized, prototype, byId } = ctx
   // overlaps between structures (relations, declared hosts and overlap_ok are fine). One finding per pair of units.
   // candidates come from the footprint grid (not every pair), so a 2,000-stall plan stays fast. Two pieces of one
   // generated group (a grid whose pitch is narrower than its stalls) overlap too, and are reported on the group.
@@ -27,6 +27,7 @@ export function* overlaps(ctx: Ctx): Generator<void, void, void> {
     for (const e of grid.near(fa.cx, fa.cz, Math.hypot(fa.hw, fa.hd) + 0.5)) {
       const b = items.get(e.tag); if (!b?.foots || b === a || a.id > b.id) continue
       const ua = unitOf(a), ub = unitOf(b), fb = e.f
+      if (a.kind === 'existing' && b.kind === 'existing') continue   // two buildings that are already there are as they are
       if (a.it.overlap_ok || b.it.overlap_ok || a.it.inside === b.id || b.it.inside === a.id || ok(a.id, b.id) || ok(ua, ub)) continue
       const dep = prototype ? G.overlapDepth(fa, fb) : depthOf(a, b, fa, fb); if (!(dep > 0.05)) continue
       // wholly inside a tent and not held by it: it is taller than the roof (a tent in a tent is an
@@ -41,7 +42,10 @@ export function* overlaps(ctx: Ctx): Generator<void, void, void> {
   for (const v of pairs.values()) {
     const m = mover(v.a, v.b), o = m === v.a ? v.b : v.a, fx = m ? overlapFix(ctx, m, o) : undefined
     // (the ordinary words are the prototype's; a stand part way through a marquee's wall comes in, not out)
-    const fix = !m ? `Both are pinned: unpin one to move it` : outsized(m, o) ? `Unpin ${Q(o)} to move it: ${Q(m)} is far bigger and stays where it is`
+    // (an existing building is nobody's to unpin: a person moves the other, or the building itself, by hand)
+    const ex = [v.a, v.b].find((u) => byId.get(u)?.kind === 'existing')
+    const fix = !m ? (ex ? `${Q(ex)} is an existing building and ${Q(ex === v.a ? v.b : v.a)} can't be moved by a fix: move one by hand` : `Both are pinned: unpin one to move it`)
+      : outsized(m, o) ? (ex === o ? `${Q(o)} is an existing building: move ${Q(m)} by hand` : `Unpin ${Q(o)} to move it: ${Q(m)} is far bigger and stays where it is`)
       : fx?.into ? `Move ${Q(m)} ${fx.d.toFixed(1)} m so it stands inside ${Q(o)}` : `Move ${Q(m)} ${Math.ceil((v.depth + 0.3) * 10) / 10} m`
     issue('overlap', v.a, `${Q(v.a)} and ${Q(v.b)} overlap by ${v.depth.toFixed(2)} m`, { ids: [v.a, v.b], depth: +v.depth.toFixed(2), ...(fx?.patch && !outsized(m, o) ? { fix_patch: fx.patch } : {}), fix })
   }

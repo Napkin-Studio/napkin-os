@@ -246,3 +246,33 @@ test('the Set card moves on the canvas when dragged by its middle, like the othe
   await page.mouse.click(cx, cy)
   await expect(page.getByRole('toolbar', { name: 'Node actions' })).toBeVisible()
 })
+
+// features/set-production-kit.clan (issues #563, #553): the Kit's production tiles place what they say, the Quantities
+// tab counts them from the plan, and its CSV downloads.
+test('production kit: trackway and a keep-out from the Kit; Quantities counts the trackway in panels and downloads a CSV', async ({ page }) => {
+  await canvasWithSets(page)
+  await page.evaluate(() => window.__seed.set({ empty: true }))
+  await page.locator('.setcard-open').click()
+  const room = page.locator('[data-set-room]')
+  await room.getByRole('tab', { name: 'Quantities' }).click()
+  await expect(room.getByText(/Nothing to count yet/)).toBeVisible()
+  await room.getByRole('tab', { name: 'Kit' }).click()
+  await expect(room.locator('[data-kit="trackway"]')).toHaveText(/Trackway.*2\.5 × 3 m each/)
+  await room.locator('[data-kit="trackway"]').click()
+  await room.getByRole('tab', { name: 'Kit' }).click()
+  await room.locator('[data-kit="keep_out"]').click()
+  const kinds = async () => {
+    const sets = await page.evaluate(() => (window.__pt.doc.get() as unknown as { sets?: Record<string, { items: Record<string, { kind: string; made_of?: string }> }> }).sets ?? {})
+    return Object.values(sets).flatMap((s) => Object.values(s.items)).map((i) => `${i.kind}${i.made_of ? `:${i.made_of}` : ''}`).sort()
+  }
+  await expect.poll(kinds).toEqual(['keep_out', 'path:trackway'])
+  // a 40 m run of trackway 3 m wide: 120 m², 16 panels of 2.5 × 3 m, the panels under Assumptions
+  await room.getByRole('tab', { name: 'Quantities' }).click()
+  const measured = room.getByRole('region', { name: 'Measured' }), assumed = room.getByRole('region', { name: 'Assumptions' })
+  await expect(measured.locator('[data-quantity="Trackway"]').filter({ hasText: 'm²' })).toHaveText(/120 m²/)
+  await expect(measured.locator('[data-quantity="Keep-out"]')).toHaveText(/600 m²/)
+  await expect(assumed.locator('[data-quantity="Trackway panel (2.5 × 3 m)"] .sq-qty')).toHaveText('16')
+  await shots(page, 'set-quantities')
+  const [file] = await Promise.all([page.waitForEvent('download'), room.getByRole('button', { name: 'Download CSV' }).click()])
+  expect(file.suggestedFilename()).toMatch(/-quantities\.csv$/)
+})

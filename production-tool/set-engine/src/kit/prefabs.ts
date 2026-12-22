@@ -28,7 +28,11 @@ export interface PrefabInfo {
   hung?: boolean
   /** An open-sided tent's own ground: its corner posts and the cloth left at its sides (the rest of its edge is open). */
   posts?: LocalFoot[]
+  /** A walled tent's openings (checks/opening.ts): where each is in its wall, how wide, and what the plan calls it. */
+  doors?: Door[]
 }
+/** One opening of a tent, in its own frame: centred at (x, z) on a wall that runs along x (`along`) or along z. */
+export interface Door { name: string; x: number; z: number; width: number; along: boolean }
 /** The art a prefab draws on its surfaces: one handle per slot, and a led wall's tiles. */
 export type ArtFor = { [slot: string]: ArtRef | null | undefined } & { tiles?: (ArtRef | null | undefined)[] }
 export type Prefab = (P: Parts, o: Json, art: ArtFor | null, ctx?: { yaw?: number }) => PrefabInfo
@@ -167,15 +171,20 @@ type Side = 'front' | 'back' | 'left' | 'right'
 const POST = 0.1
 export const tent: Prefab = (P, o, _art, ctx = {}) => {
   const { w = 12, d = 8, h = 5, color = C.white } = o, wh = h * 0.55, t = 0.06
+  // a shade sail and a stretch tent are open on every side unless the plan says where they are closed
+  const sail = o.form === 'sail', open = sail || o.form === 'stretch'
+  const openings: Json[] = o.openings ?? (open ? ['front', 'back', 'left', 'right'].map((face) => ({ face, from: 0, to: 1 })) : [])
   // which wall each opening is in (a compass side is turned into the tent's own frame by how it stands), and where
   const yaw = ctx.yaw || 0, wallOf = (name: Json): Side | null => { const a = TENT_SIDE[name] ?? (COMPASS[name] != null ? COMPASS[name] - yaw : null); if (a == null) return null; const k = Math.round(((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (Math.PI / 2)) % 4; return (['front', 'left', 'back', 'right'] as const)[k] }
-  const cuts: Record<Side, [number, number][]> = { front: [], back: [], left: [], right: [] }
-  for (const op of o.openings || []) {
+  const cuts: Record<Side, [number, number][]> = { front: [], back: [], left: [], right: [] }, doors: Door[] = []
+  for (const op of openings) {
     const side = wallOf(typeof op === 'string' ? op : op.face ?? op.side); if (!side) continue
     const L = side === 'front' || side === 'back' ? w : d
     let a: number, b: number
     if (typeof op === 'object' && op.from != null && op.to != null) { const f = (v: number) => (Math.min(1, Math.max(0, v)) - 0.5) * L; a = f(Math.min(op.from, op.to)); b = f(Math.max(op.from, op.to)) } /* from / to: fractions along the wall, end to end */ else { const ow = typeof op === 'object' && op.w ? op.w : L * 0.6, c = typeof op === 'object' && op.at != null ? op.at : 0; a = c - ow / 2; b = c + ow / 2 }
     cuts[side].push([Math.max(-L / 2, a), Math.min(L / 2, b)])
+    const c0 = Math.max(-L / 2, a), c1 = Math.min(L / 2, b), sg = side === 'front' || side === 'left' ? 1 : -1, m = (c0 + c1) / 2
+    if (c1 - c0 > 0.01) doors.push(side === 'front' || side === 'back' ? { name: String(typeof op === 'string' ? op : op.face ?? op.side), x: m, z: sg * d / 2, width: c1 - c0, along: true } : { name: String(typeof op === 'string' ? op : op.face ?? op.side), x: sg * w / 2, z: m, width: c1 - c0, along: false })
   }
   // the four walls, each left open where it is cut, then the roof
   const cloth: LocalFoot[] = []; let openSides = 0
@@ -186,17 +195,24 @@ export const tent: Prefab = (P, o, _art, ctx = {}) => {
     for (const [a, b] of iv) { wall(at, a); at = Math.max(at, b) }
     wall(at, L / 2); if (kept <= L / 2 + 0.01) openSides++
   }
-  P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0)
+  if (sail) { // four posts, two high and two low, and one sheet slung between them
+    for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.member([x * (w / 2 - POST), 0, z * (d / 2 - POST)], [x * (w / 2 - POST), z < 0 ? h : h * 0.8, z * (d / 2 - POST)], 0.06)
+    P.box(w, 0.05, Math.hypot(d, h * 0.2), 0, h * 0.9, 0, 'cloth', color, 0, Math.atan2(h * 0.2, d))
+  } else {
+    if (o.form === 'stretch') for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.member([x * (w / 2 - POST), 0, z * (d / 2 - POST)], [x * (w / 2 - POST), wh, z * (d / 2 - POST)], 0.06)
+    P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0)
+  }
   // an open tent is seen into: its roof is two sloped sheets (a stair of thin boxes, each slope's band at its height),
   // not a block, so a camera standing under the ridge is in the air inside, and one outside sees the roof through
   // an opening
   let solids: LocalSolid[] | undefined
-  if (o.openings?.length) {
+  if (sail) solids = [{ x: 0, z: 0, hw: w / 2, hd: d / 2, y0: h * 0.8, y1: h }]
+  else if (openings.length) {
     solids = []; const N = 6, dh = (h - wh) / N, at = (y: number) => (w / 2) * (1 - (y - wh) / (h - wh))
     for (let k = 0; k < N; k++) { const y0 = wh + k * dh, y1 = y0 + dh, a = at(y1), b = at(y0) + t; for (const s of [-1, 1]) solids.push({ x: s * (a + b) / 2, z: 0, hw: (b - a) / 2, hd: d / 2, y0, y1: y1 + t }) }
   }
   const posts = openSides < 3 ? undefined : [...cloth, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => ({ x: x * (w / 2 - POST), z: z * (d / 2 - POST), hw: POST, hd: POST }))]
-  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, solids, ...(posts ? { posts } : {}) }
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, solids, ...(posts ? { posts } : doors.length ? { doors } : {}) }
 }
 
 export const ledWall: Prefab = (P, o, art) => {
@@ -228,4 +244,59 @@ export const giantCan: Prefab = (P, o, art) => {
   return { foots: [{ x: 0, z: 0, hw: r, hd: r }], h: h + 0.1, surfaces: { label: [2 * Math.PI * r, h - 2 * rim] } }
 }
 
-export const STRUCTURES: Record<string, Prefab> = { stage, arch, wheel, stall, shop, toilet_block: toilets, tent, led_wall: ledWall, banner, sign: banner, deck, prop, ride, line_array: lineArray, giant_can: giantCan }
+
+// ── what is already there, and the production kit (features/set-production-kit.clan) ──
+
+/** An existing building: a plain block of its footprint and height (its coping is inside the height). */
+export const existing: Prefab = (P, o) => {
+  const { w = 20, d = 12, h = 8 } = o, cap = Math.min(0.25, h * 0.1)
+  P.box(w, h - cap, d, 0, (h - cap) / 2, 0, 'matte', o.color ?? 0xb9b4aa); P.box(w, cap, d, 0, h - cap / 2, 0, 'matte', 0x8f8a82)
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, closed: true }
+}
+/** A temporary bridge: a deck `span` long (along its own z) and `w` wide, `h` above the ground, a ramp at each end
+ *  (1 in 8 for people, 1 in 6 for vehicles) and a rail each side. Its footprint is the deck and both ramps. */
+export const bridge: Prefab = (P, o) => {
+  const { span = 10, w = o.use === 'vehicle' ? 4 : 2, h = 1.2 } = o, run = h * (o.use === 'vehicle' ? 6 : 8), slope = Math.atan2(h, run), t = 0.2
+  P.box(w, t, span, 0, h - t / 2, 0, 'deck', 0x6b6f76)
+  for (const s of [-1, 1]) {
+    P.box(w, t, Math.hypot(run, h), 0, h / 2 - t / 2, s * (span / 2 + run / 2), 'deck', 0x6b6f76, 0, s * slope)
+    for (const z of [-span / 2 + 0.2, span / 2 - 0.2]) P.box(0.2, h - t, 0.2, s * (w / 2 - 0.1), (h - t) / 2, z, 'metal', C.truss)
+    P.member([s * w / 2, h + 1.1, -span / 2], [s * w / 2, h + 1.1, span / 2], 0.04); for (const z of [-span / 2, 0, span / 2]) P.member([s * w / 2, h, z], [s * w / 2, h + 1.1, z], 0.04)
+  }
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: span / 2 + run }], h: h + 1.1, solids: [{ x: 0, z: 0, hw: w / 2, hd: span / 2 + run, y0: 0, y1: h }] }
+}
+/** A length of truss: flown at `lift` on a leg at each end, or lying on the ground when lift is 0. */
+export const trussRun: Prefab = (P, o) => {
+  const { span = 12, lift = 0, s = 0.5 } = o, half = span / 2
+  if (lift <= 0.3) { truss(P, [-half, s / 2, 0], [half, s / 2, 0], s); return { foots: [{ x: 0, z: 0, hw: half, hd: s / 2 }], h: s } }
+  for (const x of [-half, half]) truss(P, [x, 0, 0], [x, lift, 0], s)
+  truss(P, [-half, lift + s / 2, 0], [half, lift + s / 2, 0], s)
+  const solids: LocalSolid[] = [...[-half, half].map((x) => ({ x, z: 0, hw: s, hd: s, y0: 0, y1: lift })), { x: 0, z: 0, hw: half + s / 2, hd: s / 2 + 0.05, y0: lift, y1: lift + s }]
+  return { foots: [{ x: -half, z: 0, hw: s, hd: s }, { x: half, z: 0, hw: s, hd: s }], h: lift + s, over: true, solids }
+}
+/** A signage portal frame: two truss legs, a flat truss beam and a banner under it. People walk through it. */
+export const portal: Prefab = (P, o, art) => {
+  const { span = 8, h = 5, s = 0.5 } = o, half = span / 2
+  for (const x of [-half, half]) truss(P, [x, 0, 0], [x, h - s, 0], s)
+  truss(P, [-half - s / 2, h - s / 2, 0], [half + s / 2, h - s / 2, 0], s)
+  const bw = Math.max(0.5, span - 2 * s - 0.4), bh = Math.max(0.6, Math.min(1.6, h * 0.25))
+  if (art?.banner) P.plane(bw, bh, 0, h - s - bh / 2 - 0.1, s / 2 + 0.05, 'surface', 0xffffff, art.banner)
+  const solids: LocalSolid[] = [...[-half, half].map((x) => ({ x, z: 0, hw: s, hd: s, y0: 0, y1: h - s })), { x: 0, z: 0, hw: half + s, hd: s / 2 + 0.05, y0: h - s, y1: h }]
+  return { foots: [{ x: -half, z: 0, hw: s, hd: s }, { x: half, z: 0, hw: s, hd: s }], h, over: true, solids, opening: { x: 0, z: 0, width: span - 2 * s }, surfaces: { banner: [bw, bh] } }
+}
+/** A generator set: a closed canopy on a skid, with its exhaust. */
+export const generator: Prefab = (P, o) => {
+  const { w = 3, d = 1.2, h = 1.8 } = o, skid = Math.min(0.2, h * 0.15)
+  P.box(w, skid, d, 0, skid / 2, 0, 'metal', C.dark); P.box(w * 0.96, h - skid - 0.1, d * 0.96, 0, skid + (h - skid - 0.1) / 2, 0, 'matte', 0x4b6455)
+  P.box(0.15, 0.1, 0.15, w * 0.35, h - 0.05, 0, 'metal', C.truss)
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, closed: true }
+}
+/** A water point: a trough with a tap post. */
+export const waterPoint: Prefab = (P, o) => {
+  const { w = 1.2, d = 0.6, h = 1.2 } = o, n = Math.max(1, o.taps ?? 2)
+  P.box(w, h * 0.7, d, 0, h * 0.35, 0, 'matte', 0x7d8a94); P.box(w * 0.9, 0.04, d * 0.8, 0, h * 0.7 + 0.02, 0, 'metal', 0x3f7fb5)
+  for (let i = 0; i < n; i++) P.box(0.06, h * 0.3, 0.06, -w / 2 + w * (i + 0.5) / n, h * 0.85, -d * 0.3, 'metal', C.truss)
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, small: true }
+}
+
+export const STRUCTURES: Record<string, Prefab> = { stage, arch, wheel, stall, shop, toilet_block: toilets, tent, led_wall: ledWall, banner, sign: banner, deck, prop, ride, line_array: lineArray, giant_can: giantCan, existing, bridge, truss: trussRun, portal, generator, water_point: waterPoint }

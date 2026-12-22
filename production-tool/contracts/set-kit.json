@@ -170,6 +170,10 @@
   },
   "common": {
     "meta": {
+      "group": {
+        "max": 80,
+        "t": "str"
+      },
       "label": {
         "max": 200,
         "t": "str"
@@ -350,9 +354,11 @@
     "invalid_number": "error",
     "invalid_site": "error",
     "invalid_size": "error",
+    "keep_out": "warn",
     "low_clearance": "warn",
     "motion_envelope": "warn",
     "near_clip": "warn",
+    "opening_blocked": "warn",
     "out_of_site": "warn",
     "overlap": "warn",
     "path_narrowed": "info",
@@ -416,6 +422,35 @@
       "takes": [
         "meta",
         "place"
+      ]
+    },
+    "area": {
+      "fields": {
+        "color": {
+          "t": "color"
+        },
+        "made_of": {
+          "t": "enum",
+          "vals": [
+            "trackway",
+            "ground_mat"
+          ]
+        },
+        "zone": {
+          "use": "zone"
+        }
+      },
+      "group": "rule",
+      "needs": [
+        {
+          "all": [
+            "zone"
+          ],
+          "msg": "needs zone"
+        }
+      ],
+      "takes": [
+        "meta"
       ]
     },
     "banner": {
@@ -515,6 +550,40 @@
       ],
       "takes": [
         "meta"
+      ]
+    },
+    "bridge": {
+      "fields": {
+        "h": {
+          "hi": 20,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "span": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "use": {
+          "t": "enum",
+          "vals": [
+            "vehicle",
+            "pedestrian"
+          ]
+        },
+        "w": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "takes": [
+        "meta",
+        "place"
       ]
     },
     "bunting": {
@@ -672,6 +741,42 @@
           "t": "num",
           "unit": "m"
         },
+        "made_of": {
+          "t": "enum",
+          "vals": [
+            "stage_deck"
+          ]
+        },
+        "w": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "takes": [
+        "meta",
+        "place"
+      ]
+    },
+    "existing": {
+      "fields": {
+        "color": {
+          "t": "color"
+        },
+        "d": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "h": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
         "w": {
           "hi": 100000,
           "size": true,
@@ -706,6 +811,13 @@
         },
         "loop": {
           "t": "bool"
+        },
+        "made_of": {
+          "t": "enum",
+          "vals": [
+            "fence_panel",
+            "crowd_barrier"
+          ]
         },
         "on_path_ok": {
           "t": "bool"
@@ -764,6 +876,38 @@
         "meta"
       ]
     },
+    "generator": {
+      "fields": {
+        "d": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "h": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "kva": {
+          "hi": 5000,
+          "lo": 1,
+          "t": "num"
+        },
+        "w": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "takes": [
+        "meta",
+        "place"
+      ]
+    },
     "giant_can": {
       "fields": {
         "art": {
@@ -797,6 +941,25 @@
       "takes": [
         "meta",
         "place"
+      ]
+    },
+    "keep_out": {
+      "fields": {
+        "zone": {
+          "use": "zone"
+        }
+      },
+      "group": "rule",
+      "needs": [
+        {
+          "all": [
+            "zone"
+          ],
+          "msg": "needs zone"
+        }
+      ],
+      "takes": [
+        "meta"
       ]
     },
     "led_wall": {
@@ -894,6 +1057,13 @@
         },
         "loop": {
           "t": "bool"
+        },
+        "made_of": {
+          "t": "enum",
+          "vals": [
+            "trackway",
+            "ground_mat"
+          ]
         },
         "points": {
           "max": 5000,
@@ -1121,6 +1291,44 @@
         "meta"
       ]
     },
+    "portal": {
+      "fields": {
+        "art": {
+          "fields": {
+            "banner": {
+              "use": "artSlot"
+            }
+          },
+          "t": "obj"
+        },
+        "h": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "s": {
+          "hi": 2,
+          "lo": 0.2,
+          "t": "num",
+          "unit": "m"
+        },
+        "span": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "slots": [
+        "banner"
+      ],
+      "takes": [
+        "meta",
+        "place"
+      ]
+    },
     "prop": {
       "fields": {
         "color": {
@@ -1334,7 +1542,13 @@
             "ride",
             "line_array",
             "giant_can",
-            "sign"
+            "sign",
+            "existing",
+            "bridge",
+            "truss",
+            "portal",
+            "generator",
+            "water_point"
           ]
         },
         "size": {
@@ -1353,6 +1567,9 @@
               "unit": "m"
             }
           ]
+        },
+        "square": {
+          "t": "bool"
         },
         "storeys": {
           "count": true,
@@ -2066,6 +2283,15 @@
           "t": "num",
           "unit": "m"
         },
+        "form": {
+          "t": "enum",
+          "vals": [
+            "marquee",
+            "sail",
+            "stretch",
+            "pagoda"
+          ]
+        },
         "h": {
           "hi": 100000,
           "size": true,
@@ -2278,6 +2504,33 @@
         "meta"
       ]
     },
+    "truss": {
+      "fields": {
+        "lift": {
+          "hi": 200,
+          "lo": 0,
+          "t": "num",
+          "unit": "m"
+        },
+        "s": {
+          "hi": 2,
+          "lo": 0.2,
+          "t": "num",
+          "unit": "m"
+        },
+        "span": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "takes": [
+        "meta",
+        "place"
+      ]
+    },
     "walk": {
       "fields": {
         "along": {
@@ -2302,6 +2555,40 @@
       ],
       "takes": [
         "meta"
+      ]
+    },
+    "water_point": {
+      "fields": {
+        "d": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "h": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "taps": {
+          "count": true,
+          "hi": 50,
+          "int": true,
+          "lo": 1,
+          "t": "num"
+        },
+        "w": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "takes": [
+        "meta",
+        "place"
       ]
     },
     "wheel": {
@@ -2369,6 +2656,23 @@
     "pathSeconds": 600,
     "siteMax": 20000,
     "textChars": 100000
+  },
+  "made_of": {
+    "area": [
+      "trackway",
+      "ground_mat"
+    ],
+    "deck": [
+      "stage_deck"
+    ],
+    "fence": [
+      "fence_panel",
+      "crowd_barrier"
+    ],
+    "path": [
+      "trackway",
+      "ground_mat"
+    ]
   },
   "map_limits": {
     "camera_paths": 100,
@@ -2491,7 +2795,8 @@
       "label",
       "note",
       "title",
-      "mood"
+      "mood",
+      "group"
     ],
     "parts": [
       "pos",
@@ -2527,6 +2832,189 @@
       "gaps"
     ]
   },
+  "production_kit": [
+    {
+      "catalog": "Site",
+      "fields": {},
+      "id": "area",
+      "kind": "area",
+      "label": "Area"
+    },
+    {
+      "catalog": "Site",
+      "fields": {
+        "d": 12,
+        "h": 8,
+        "w": 20
+      },
+      "id": "existing",
+      "kind": "existing",
+      "label": "Existing building"
+    },
+    {
+      "catalog": "Site",
+      "fields": {},
+      "id": "keep_out",
+      "kind": "keep_out",
+      "label": "Keep-out"
+    },
+    {
+      "catalog": "Ground & fencing",
+      "fields": {
+        "made_of": "trackway",
+        "width": 3
+      },
+      "id": "trackway",
+      "kind": "path",
+      "label": "Trackway"
+    },
+    {
+      "catalog": "Ground & fencing",
+      "fields": {
+        "made_of": "ground_mat"
+      },
+      "id": "ground_mat",
+      "kind": "area",
+      "label": "Ground mats"
+    },
+    {
+      "catalog": "Ground & fencing",
+      "fields": {
+        "made_of": "fence_panel",
+        "panel": 3.5
+      },
+      "id": "fence_panel",
+      "kind": "fence",
+      "label": "Fence panels"
+    },
+    {
+      "catalog": "Ground & fencing",
+      "fields": {
+        "made_of": "crowd_barrier",
+        "panel": 2.3
+      },
+      "id": "crowd_barrier",
+      "kind": "fence",
+      "label": "Crowd barrier"
+    },
+    {
+      "catalog": "Ground & fencing",
+      "fields": {
+        "h": 1.2,
+        "span": 12,
+        "use": "vehicle",
+        "w": 4
+      },
+      "id": "vehicle_bridge",
+      "kind": "bridge",
+      "label": "Vehicle bridge"
+    },
+    {
+      "catalog": "Ground & fencing",
+      "fields": {
+        "h": 1.2,
+        "span": 10,
+        "use": "pedestrian",
+        "w": 2
+      },
+      "id": "pedestrian_bridge",
+      "kind": "bridge",
+      "label": "Pedestrian bridge"
+    },
+    {
+      "catalog": "Structures & power",
+      "fields": {
+        "d": 6,
+        "h": 1,
+        "made_of": "stage_deck",
+        "w": 8
+      },
+      "id": "stage_deck",
+      "kind": "deck",
+      "label": "Stage deck"
+    },
+    {
+      "catalog": "Structures & power",
+      "fields": {
+        "lift": 6,
+        "span": 12
+      },
+      "id": "truss",
+      "kind": "truss",
+      "label": "Truss"
+    },
+    {
+      "catalog": "Structures & power",
+      "fields": {
+        "h": 5,
+        "span": 8
+      },
+      "id": "portal",
+      "kind": "portal",
+      "label": "Signage portal"
+    },
+    {
+      "catalog": "Structures & power",
+      "fields": {
+        "d": 1.2,
+        "h": 1.8,
+        "w": 3
+      },
+      "id": "generator",
+      "kind": "generator",
+      "label": "Generator"
+    },
+    {
+      "catalog": "Structures & power",
+      "fields": {
+        "d": 0.6,
+        "h": 1.2,
+        "w": 1.2
+      },
+      "id": "water_point",
+      "kind": "water_point",
+      "label": "Water point"
+    },
+    {
+      "catalog": "Tents & cover",
+      "fields": {
+        "d": 8,
+        "form": "sail",
+        "h": 4,
+        "w": 8
+      },
+      "id": "shade_sail",
+      "kind": "tent",
+      "label": "Shade sail"
+    },
+    {
+      "catalog": "Tents & cover",
+      "fields": {
+        "d": 10,
+        "form": "stretch",
+        "h": 5,
+        "w": 15
+      },
+      "id": "stretch_tent",
+      "kind": "tent",
+      "label": "Stretch tent"
+    },
+    {
+      "catalog": "Tents & cover",
+      "fields": {
+        "d": 5,
+        "form": "pagoda",
+        "h": 5,
+        "openings": [
+          "front"
+        ],
+        "w": 5
+      },
+      "id": "pagoda",
+      "kind": "tent",
+      "label": "Pagoda kiosk"
+    }
+  ],
   "proposal": {
     "maxAdd": 1000,
     "maxRemove": 1000,
@@ -3386,6 +3874,12 @@
     "use": "site"
   },
   "stand_max_side": 30,
+  "tent_forms": [
+    "marquee",
+    "sail",
+    "stretch",
+    "pagoda"
+  ],
   "top": {
     "name": {
       "max": 200,
@@ -3409,6 +3903,36 @@
       "int": true,
       "lo": 0,
       "t": "num"
+    }
+  },
+  "units": {
+    "crowd_barrier": {
+      "by": "run",
+      "l": 2.3,
+      "label": "Crowd barrier"
+    },
+    "fence_panel": {
+      "by": "run",
+      "l": 3.5,
+      "label": "Temporary fence panel"
+    },
+    "ground_mat": {
+      "by": "area",
+      "l": 1.2,
+      "label": "Ground mat",
+      "w": 2.4
+    },
+    "stage_deck": {
+      "by": "area",
+      "l": 1,
+      "label": "Stage deck",
+      "w": 2
+    },
+    "trackway": {
+      "by": "area",
+      "l": 3,
+      "label": "Trackway panel",
+      "w": 2.5
     }
   }
 }
