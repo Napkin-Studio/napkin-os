@@ -37,7 +37,7 @@ function valueOf(items: readonly SetItem[], name: string): unknown {
   return items.every((it) => same(it[name], first)) ? first : MIXED
 }
 
-function NumberInput({ value, field, unit, label, onCommit, invalid, describedBy }: {
+export function NumberInput({ value, field, unit, label, onCommit, invalid, describedBy }: {
   value: unknown; field: Field; unit?: string; label: string; onCommit(v: number | undefined): void; invalid?: boolean; describedBy?: string
 }) {
   const shown = value === MIXED ? '' : typeof value === 'number' ? String(Math.round(value * 100) / 100) : ''

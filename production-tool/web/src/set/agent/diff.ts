@@ -7,7 +7,7 @@
 import { rankBetween } from '../../../../clan-store/src/rank'
 import { REFS } from '../../../../set-engine/src/plan/refs'
 import type { SetIssue, PlanIn } from '../engine'
-import { fmt, itemName, itemsInOrder, type Proposal, type SetEntity, type SetItem, type Vec2 } from '../model'
+import { fmt, itemName, itemsInOrder, planSite, type Proposal, type SetEntity, type SetItem, type Vec2 } from '../model'
 
 /** A set's plan as the rounds see it: its items keyed by id (with their ranks), and its version (the set's `v`). */
 export interface DocPlan {
@@ -20,7 +20,7 @@ export interface DocPlan {
 
 /** The set as a plan copy (nothing shared with the document). */
 export function planOf(set: SetEntity): DocPlan {
-  return structuredClone({ name: set.name, version: set.v, site: set.site, items: set.items, ...(set.cameras ? { cameras: set.cameras } : {}) })
+  return structuredClone({ name: set.name, version: set.v, site: planSite(set.site), items: set.items, ...(set.cameras ? { cameras: set.cameras } : {}) })
 }
 
 /** The plan in the engine's list form (model.toPlan's shape) for compile and accept. */

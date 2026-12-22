@@ -65,7 +65,7 @@ export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: strin
 export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>, picks?: RefPicks): Promise<NonNullable<SetPlanInput['refs']>> {
   const { send } = refsToSend(d, setId, picks)
   const out = await Promise.all(send.map(async (r) => {
-    try { return { role: r.role, name: r.name, asset: await upload(r.sha) } } catch { return undefined }
+    try { return { role: r.role, name: r.name, asset: await upload(r.sha), ...(r.sitePlan ? { sitePlan: r.sitePlan } : {}) } } catch { return undefined }
   }))
   return out.filter((r): r is NonNullable<typeof r> => !!r)
 }

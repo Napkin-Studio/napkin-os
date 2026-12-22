@@ -2006,7 +2006,7 @@
         },
         "setPlan": {
           "type": "object",
-          "description": "set_plan (features/set-contracts.clan): what the Set agent is asked. step: site, units or people (the three layout steps of a whole site, each its own proposal, so one call fits the Lambda) or change (a person's ask, or a fix round on the engine's issues). plan: the set as it is (set-plan.schema.json), base_version its v. issues: the last build's findings, capped. views: stills from the set's cameras, uploaded first. refs: the pictures linked into the set, by role. The relay validates shapes only and never builds the set; the browser applies the proposal, builds and checks. Added 2026-12-19 (additive).",
+          "description": "set_plan (features/set-contracts.clan): what the Set agent is asked. step: site, units or people (the three layout steps of a whole site, each its own proposal, so one call fits the Lambda) or change (a person's ask, or a fix round on the engine's issues). plan: the set as it is (set-plan.schema.json), base_version its v. issues: the last build's findings, capped. views: stills from the set's cameras, uploaded first. refs: the pictures linked into the set, by role; the one under the plan carries sitePlan. The relay validates shapes only and never builds the set; the browser applies the proposal, builds and checks. Added 2026-12-19 (additive).",
           "properties": {
             "step": { "enum": ["site", "units", "people", "change"] },
             "base_version": { "type": "integer", "minimum": 0 },
@@ -2022,7 +2022,20 @@
                 "properties": {
                   "role": { "$ref": "common.schema.json#/$defs/refRole" },
                   "name": { "type": "string", "minLength": 1, "maxLength": 80 },
-                  "asset": { "$ref": "common.schema.json#/$defs/assetRef" }
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+                  "sitePlan": {
+                    "type": "object",
+                    "description": "This picture is the drawing under the set's plan (features/set-underlay.clan; the set's site.underlay): where it lies on the ground. mPerPx: metres of ground per pixel; px: its width and height in pixels; at: its middle on the site [x, z] in metres; yaw: its turn in degrees, as an item's; calibrated: a person set the scale from a known length. At most one ref carries it. Added 2026-12-22 (additive).",
+                    "properties": {
+                      "mPerPx": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+                      "px": { "type": "array", "prefixItems": [{ "type": "integer", "minimum": 1, "maximum": 100000 }, { "type": "integer", "minimum": 1, "maximum": 100000 }], "minItems": 2, "maxItems": 2 },
+                      "at": { "type": "array", "prefixItems": [{ "type": "number", "minimum": -100000, "maximum": 100000 }, { "type": "number", "minimum": -100000, "maximum": 100000 }], "minItems": 2, "maxItems": 2 },
+                      "yaw": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+                      "calibrated": { "type": "boolean" }
+                    },
+                    "required": ["mPerPx", "px", "at"],
+                    "additionalProperties": false
+                  }
                 },
                 "required": ["role", "asset"],
                 "additionalProperties": false

@@ -4586,6 +4586,143 @@
           "maximum": 20000,
           "type": "number"
         },
+        "underlay": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "description": "needs ref, px, m_per_px and at",
+              "required": [
+                "ref",
+                "px",
+                "m_per_px",
+                "at"
+              ]
+            }
+          ],
+          "properties": {
+            "at": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                },
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "cal": {
+              "additionalProperties": false,
+              "allOf": [
+                {
+                  "description": "needs both points and the length between them",
+                  "required": [
+                    "a",
+                    "b",
+                    "m"
+                  ]
+                }
+              ],
+              "properties": {
+                "a": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    },
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "b": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    },
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "m": {
+                  "description": "metres",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "m_per_px": {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "type": "number"
+            },
+            "opacity": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "px": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 100000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 100000,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "ref": {
+              "maxLength": 40,
+              "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            },
+            "yaw": {
+              "description": "degrees",
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            }
+          },
+          "type": "object"
+        },
         "use": {
           "enum": [
             "outdoor",

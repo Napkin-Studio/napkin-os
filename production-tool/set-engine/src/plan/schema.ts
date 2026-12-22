@@ -373,9 +373,24 @@ export const LOOK_FIELDS = ['art', 'sign', 'names', 'color', 'colors', 'tint', '
 
 // ── the site, cameras and camera moves ──
 
-/** The site: both sides in metres. use: an outdoor site (lanes 4 m) or a stand at a show (aisles 1.2 m). */
+/** A reference picture's id in the document (`ref_…`). */
+export const REF_ID = '^ref_[0-9A-HJKMNP-TV-Z]{26}$'
+/** A drawing under the plan (features/set-underlay.clan): one of the set's reference pictures laid on the ground in
+ *  the room's Plan view, for tracing. ref: the picture; px: its size in pixels when it was picked; m_per_px: metres of
+ *  ground per pixel; at: where its middle is on the site; yaw: its turn (as an item's: a bigger yaw is anticlockwise
+ *  on the plan). cal: the two points clicked (in the picture's pixels) and the real length between them, when a
+ *  person set the scale so. opacity, hidden and locked are how the room shows it. The engine reads none of it: it is
+ *  never built, never in a still, and no proposal changes it. */
+export const UNDERLAY: ObjField = obj({
+  ref: str(40, REF_ID), px: tuple(count(100000, 1), count(100000, 1)), m_per_px: num({ size: true, hi: 1000, unit: 'm' }), at: pair(), yaw: angle(),
+  opacity: num({ lo: 0, hi: 1 }), hidden: bool(), locked: bool(),
+  cal: obj({ a: tuple(num({ lo: -1e6, hi: 1e6 }), num({ lo: -1e6, hi: 1e6 })), b: tuple(num({ lo: -1e6, hi: 1e6 }), num({ lo: -1e6, hi: 1e6 })), m: size() }, { needs: [{ all: ['a', 'b', 'm'], msg: 'needs both points and the length between them' }] }),
+}, { needs: [{ all: ['ref', 'px', 'm_per_px', 'at'], msg: 'needs ref, px, m_per_px and at' }] })
+
+/** The site: both sides in metres. use: an outdoor site (lanes 4 m) or a stand at a show (aisles 1.2 m). underlay: a
+ *  drawing under the plan, for the room only. */
 export const SITE: ObjField = obj({
-  w: size(LIMITS.siteMax), d: size(LIMITS.siteMax), use: en('outdoor', 'stand'),
+  w: size(LIMITS.siteMax), d: size(LIMITS.siteMax), use: en('outdoor', 'stand'), underlay: UNDERLAY,
 }, { def: 'site', needs: [{ all: ['w', 'd'], msg: `must be { w, d } in metres up to ${LIMITS.siteMax / 1000} km` }] })
 /** A site whose use is not said is a stand when its longer side is at most this, else outdoor. */
 export const STAND_MAX_SIDE = 30

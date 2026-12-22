@@ -314,16 +314,16 @@ var pattern162 = new RegExp("^media_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern167 = new RegExp("^bclan_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern171 = new RegExp("^brief_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern178 = new RegExp("^final_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern237 = new RegExp("^text_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern239 = new RegExp("^text_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern185 = new RegExp("^fset_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern60 = new RegExp("^size_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern280 = new RegExp("^check_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern289 = new RegExp("^q_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern302 = new RegExp("^sug_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern311 = new RegExp("^spin_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern282 = new RegExp("^check_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern291 = new RegExp("^q_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern304 = new RegExp("^sug_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern313 = new RegExp("^spin_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern36 = new RegExp("^job_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern347 = new RegExp("^stale_[0-9A-HJKMNP-TV-Z]{26}$", "u");
-var pattern350 = new RegExp("^exp_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern349 = new RegExp("^stale_[0-9A-HJKMNP-TV-Z]{26}$", "u");
+var pattern352 = new RegExp("^exp_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var pattern47 = new RegExp("^sha256:[0-9a-f]{64}$", "u");
 var formats0 = require_formats().fullFormats["date-time"];
 var schema36 = { "type": "object", "description": "An art board: an Excalidraw frame with a purpose (ui-behaviour 3.2).", "properties": { "id": { "type": "string", "pattern": "^board_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "title": { "type": "string", "maxLength": 80, "minLength": 1 }, "purpose": { "enum": ["script", "character", "location", "reference", "product", "storyboard", "video", "sketches", "brand", "formats", "none"] }, "rank": { "$ref": "common.schema.json#/$defs/rank" }, "name_prefix": { "$ref": "common.schema.json#/$defs/key" }, "source": { "type": "object", "description": "A Brand board made from a brand book: the Document it reads.", "properties": { "document_id": { "type": "string", "pattern": "^doc_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["document_id"], "additionalProperties": false }, "library": { "$ref": "#/$defs/libraryCopy" } }, "required": ["id", "v", "field_v", "title", "purpose", "rank"], "additionalProperties": false };
@@ -18137,7 +18137,7 @@ function validate101(data, { instancePath = "", parentData, parentDataProperty, 
 validate101.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var pattern188 = new RegExp("^set_[0-9A-HJKMNP-TV-Z]{26}$", "u");
 var schema220 = { "type": "object", "description": "A Set: its name, the engine's form numbers, the site, its items, cameras and moves, the stills its cameras made, and the last Claude proposal applied. Its v is the version a proposal names as base_version. Integrity (clan-store integrity.ts, check.py): every ref_ an item names exists, every camera's attach names an item, and every view's ref exists.", "properties": { "id": { "$ref": "#/$defs/setId" }, "v": { "type": "integer", "minimum": 1 }, "field_v": { "$ref": "#/$defs/field_v" }, "name": { "type": "string", "minLength": 1, "maxLength": 120 }, "engine": { "type": "object", "description": "The engine's form numbers when it last wrote the set (set-kit.json forms): set-engine moves an older form once, when the document opens (plan/migrate.ts).", "properties": { "plan_form": { "type": "integer", "minimum": 1 }, "kit": { "type": "integer", "minimum": 1 } }, "required": ["plan_form", "kit"], "additionalProperties": false }, "site": { "$ref": "set-plan.schema.json#/$defs/site" }, "items": { "type": "object", "description": "The items, keyed by id and ordered by rank (set-plan.schema.json $defs.item). An item's art names its pictures by ref (image: ref_\u2026).", "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" }, "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/item" }, "maxProperties": 1e3 }, "cameras": { "type": "object", "description": "The cameras, keyed by id and ordered by rank.", "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" }, "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/cameraEntry" }, "maxProperties": 100 }, "camera_paths": { "type": "object", "description": "The camera moves, keyed by id and ordered by rank.", "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" }, "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/moveEntry" }, "maxProperties": 100 }, "views": { "type": "object", "description": "The stills a camera made that became refs (role layout), keyed by the camera's id: what a set sends to the storyboard or shot it was made for.", "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" }, "additionalProperties": { "type": "object", "properties": { "ref": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "at": { "type": "string", "format": "date-time", "description": "When the still was made." } }, "required": ["ref", "at"], "additionalProperties": false }, "maxProperties": 100 }, "made_by": { "type": "object", "description": "The last Claude proposal applied to the set: the set_plan job it came from.", "properties": { "job": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" } }, "required": ["job"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "name", "engine", "site", "items"], "additionalProperties": false };
-var schema315 = { "additionalProperties": false, "allOf": [{ "description": "must be { w, d } in metres up to 20 km", "required": ["w", "d"] }], "properties": { "d": { "description": "metres", "exclusiveMinimum": 0, "maximum": 2e4, "type": "number" }, "use": { "enum": ["outdoor", "stand"] }, "w": { "description": "metres", "exclusiveMinimum": 0, "maximum": 2e4, "type": "number" } }, "type": "object" };
+var schema315 = { "additionalProperties": false, "allOf": [{ "description": "must be { w, d } in metres up to 20 km", "required": ["w", "d"] }], "properties": { "d": { "description": "metres", "exclusiveMinimum": 0, "maximum": 2e4, "type": "number" }, "underlay": { "additionalProperties": false, "allOf": [{ "description": "needs ref, px, m_per_px and at", "required": ["ref", "px", "m_per_px", "at"] }], "properties": { "at": { "maxItems": 2, "minItems": 2, "prefixItems": [{ "description": "metres", "maximum": 1e5, "minimum": -1e5, "type": "number" }, { "description": "metres", "maximum": 1e5, "minimum": -1e5, "type": "number" }], "type": "array" }, "cal": { "additionalProperties": false, "allOf": [{ "description": "needs both points and the length between them", "required": ["a", "b", "m"] }], "properties": { "a": { "maxItems": 2, "minItems": 2, "prefixItems": [{ "maximum": 1e6, "minimum": -1e6, "type": "number" }, { "maximum": 1e6, "minimum": -1e6, "type": "number" }], "type": "array" }, "b": { "maxItems": 2, "minItems": 2, "prefixItems": [{ "maximum": 1e6, "minimum": -1e6, "type": "number" }, { "maximum": 1e6, "minimum": -1e6, "type": "number" }], "type": "array" }, "m": { "description": "metres", "exclusiveMinimum": 0, "maximum": 1e5, "type": "number" } }, "type": "object" }, "hidden": { "type": "boolean" }, "locked": { "type": "boolean" }, "m_per_px": { "description": "metres", "exclusiveMinimum": 0, "maximum": 1e3, "type": "number" }, "opacity": { "maximum": 1, "minimum": 0, "type": "number" }, "px": { "maxItems": 2, "minItems": 2, "prefixItems": [{ "maximum": 1e5, "minimum": 1, "type": "integer" }, { "maximum": 1e5, "minimum": 1, "type": "integer" }], "type": "array" }, "ref": { "maxLength": 40, "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$", "type": "string" }, "yaw": { "description": "degrees", "maximum": 1e9, "minimum": -1e9, "type": "number" } }, "type": "object" }, "use": { "enum": ["outdoor", "stand"] }, "w": { "description": "metres", "exclusiveMinimum": 0, "maximum": 2e4, "type": "number" } }, "type": "object" };
 var pattern191 = new RegExp("^[A-Za-z0-9_]{1,64}$", "u");
 var schema313 = { "enum": ["stage", "arch", "wheel", "stall", "shop", "toilet_block", "tent", "led_wall", "banner", "deck", "prop", "ride", "line_array", "giant_can", "sign", "existing", "bridge", "truss", "portal", "generator", "water_point", "stall_grid", "shop_row", "stall_row", "row", "pole_row", "fence", "banner_row", "bunting", "path", "crowd_zone", "queue", "walk", "seated", "table_rule", "tree_scatter", "area", "keep_out"] };
 var schema235 = { "anyOf": [{ "type": "boolean" }, { "items": { "enum": ["pos", "at", "rot", "rot_deg", "yaw", "size"] }, "minItems": 1, "type": "array" }], "description": "false, true (locks all but its look) or what is locked. Only a person pins." };
@@ -37730,7 +37730,7 @@ function validate105(data, { instancePath = "", parentData, parentDataProperty, 
       }
       if (data8 && typeof data8 == "object" && !Array.isArray(data8)) {
         for (const key4 in data8) {
-          if (!(key4 === "d" || key4 === "use" || key4 === "w")) {
+          if (!(key4 === "d" || key4 === "underlay" || key4 === "use" || key4 === "w")) {
             const err32 = { instancePath: instancePath + "/site", schemaPath: "set-plan.schema.json#/$defs/site/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key4 }, message: "must NOT have additional properties" };
             if (vErrors === null) {
               vErrors = [err32];
@@ -37771,23 +37771,20 @@ function validate105(data, { instancePath = "", parentData, parentDataProperty, 
             errors++;
           }
         }
-        if (data8.use !== void 0) {
-          let data10 = data8.use;
-          if (!(data10 === "outdoor" || data10 === "stand")) {
-            const err36 = { instancePath: instancePath + "/site/use", schemaPath: "set-plan.schema.json#/$defs/site/properties/use/enum", keyword: "enum", params: { allowedValues: schema315.properties.use.enum }, message: "must be equal to one of the allowed values" };
-            if (vErrors === null) {
-              vErrors = [err36];
-            } else {
-              vErrors.push(err36);
+        if (data8.underlay !== void 0) {
+          let data10 = data8.underlay;
+          if (data10 && typeof data10 == "object" && !Array.isArray(data10)) {
+            if (data10.ref === void 0) {
+              const err36 = { instancePath: instancePath + "/site/underlay", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/allOf/0/required", keyword: "required", params: { missingProperty: "ref" }, message: "must have required property 'ref'" };
+              if (vErrors === null) {
+                vErrors = [err36];
+              } else {
+                vErrors.push(err36);
+              }
+              errors++;
             }
-            errors++;
-          }
-        }
-        if (data8.w !== void 0) {
-          let data11 = data8.w;
-          if (typeof data11 == "number") {
-            if (data11 > 2e4 || isNaN(data11)) {
-              const err37 = { instancePath: instancePath + "/site/w", schemaPath: "set-plan.schema.json#/$defs/site/properties/w/maximum", keyword: "maximum", params: { comparison: "<=", limit: 2e4 }, message: "must be <= 20000" };
+            if (data10.px === void 0) {
+              const err37 = { instancePath: instancePath + "/site/underlay", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/allOf/0/required", keyword: "required", params: { missingProperty: "px" }, message: "must have required property 'px'" };
               if (vErrors === null) {
                 vErrors = [err37];
               } else {
@@ -37795,8 +37792,8 @@ function validate105(data, { instancePath = "", parentData, parentDataProperty, 
               }
               errors++;
             }
-            if (data11 <= 0 || isNaN(data11)) {
-              const err38 = { instancePath: instancePath + "/site/w", schemaPath: "set-plan.schema.json#/$defs/site/properties/w/exclusiveMinimum", keyword: "exclusiveMinimum", params: { comparison: ">", limit: 0 }, message: "must be > 0" };
+            if (data10.m_per_px === void 0) {
+              const err38 = { instancePath: instancePath + "/site/underlay", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/allOf/0/required", keyword: "required", params: { missingProperty: "m_per_px" }, message: "must have required property 'm_per_px'" };
               if (vErrors === null) {
                 vErrors = [err38];
               } else {
@@ -37804,407 +37801,1080 @@ function validate105(data, { instancePath = "", parentData, parentDataProperty, 
               }
               errors++;
             }
+            if (data10.at === void 0) {
+              const err39 = { instancePath: instancePath + "/site/underlay", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/allOf/0/required", keyword: "required", params: { missingProperty: "at" }, message: "must have required property 'at'" };
+              if (vErrors === null) {
+                vErrors = [err39];
+              } else {
+                vErrors.push(err39);
+              }
+              errors++;
+            }
+          }
+          if (data10 && typeof data10 == "object" && !Array.isArray(data10)) {
+            for (const key5 in data10) {
+              if (!func1.call(schema315.properties.underlay.properties, key5)) {
+                const err40 = { instancePath: instancePath + "/site/underlay", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key5 }, message: "must NOT have additional properties" };
+                if (vErrors === null) {
+                  vErrors = [err40];
+                } else {
+                  vErrors.push(err40);
+                }
+                errors++;
+              }
+            }
+            if (data10.at !== void 0) {
+              let data11 = data10.at;
+              if (Array.isArray(data11)) {
+                if (data11.length > 2) {
+                  const err41 = { instancePath: instancePath + "/site/underlay/at", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
+                  if (vErrors === null) {
+                    vErrors = [err41];
+                  } else {
+                    vErrors.push(err41);
+                  }
+                  errors++;
+                }
+                if (data11.length < 2) {
+                  const err42 = { instancePath: instancePath + "/site/underlay/at", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/minItems", keyword: "minItems", params: { limit: 2 }, message: "must NOT have fewer than 2 items" };
+                  if (vErrors === null) {
+                    vErrors = [err42];
+                  } else {
+                    vErrors.push(err42);
+                  }
+                  errors++;
+                }
+                const len0 = data11.length;
+                if (len0 > 0) {
+                  let data12 = data11[0];
+                  if (typeof data12 == "number") {
+                    if (data12 > 1e5 || isNaN(data12)) {
+                      const err43 = { instancePath: instancePath + "/site/underlay/at/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/prefixItems/0/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e5 }, message: "must be <= 100000" };
+                      if (vErrors === null) {
+                        vErrors = [err43];
+                      } else {
+                        vErrors.push(err43);
+                      }
+                      errors++;
+                    }
+                    if (data12 < -1e5 || isNaN(data12)) {
+                      const err44 = { instancePath: instancePath + "/site/underlay/at/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/prefixItems/0/minimum", keyword: "minimum", params: { comparison: ">=", limit: -1e5 }, message: "must be >= -100000" };
+                      if (vErrors === null) {
+                        vErrors = [err44];
+                      } else {
+                        vErrors.push(err44);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err45 = { instancePath: instancePath + "/site/underlay/at/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/prefixItems/0/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                    if (vErrors === null) {
+                      vErrors = [err45];
+                    } else {
+                      vErrors.push(err45);
+                    }
+                    errors++;
+                  }
+                }
+                if (len0 > 1) {
+                  let data13 = data11[1];
+                  if (typeof data13 == "number") {
+                    if (data13 > 1e5 || isNaN(data13)) {
+                      const err46 = { instancePath: instancePath + "/site/underlay/at/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/prefixItems/1/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e5 }, message: "must be <= 100000" };
+                      if (vErrors === null) {
+                        vErrors = [err46];
+                      } else {
+                        vErrors.push(err46);
+                      }
+                      errors++;
+                    }
+                    if (data13 < -1e5 || isNaN(data13)) {
+                      const err47 = { instancePath: instancePath + "/site/underlay/at/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/prefixItems/1/minimum", keyword: "minimum", params: { comparison: ">=", limit: -1e5 }, message: "must be >= -100000" };
+                      if (vErrors === null) {
+                        vErrors = [err47];
+                      } else {
+                        vErrors.push(err47);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err48 = { instancePath: instancePath + "/site/underlay/at/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/prefixItems/1/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                    if (vErrors === null) {
+                      vErrors = [err48];
+                    } else {
+                      vErrors.push(err48);
+                    }
+                    errors++;
+                  }
+                }
+              } else {
+                const err49 = { instancePath: instancePath + "/site/underlay/at", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/at/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                  vErrors = [err49];
+                } else {
+                  vErrors.push(err49);
+                }
+                errors++;
+              }
+            }
+            if (data10.cal !== void 0) {
+              let data14 = data10.cal;
+              if (data14 && typeof data14 == "object" && !Array.isArray(data14)) {
+                if (data14.a === void 0) {
+                  const err50 = { instancePath: instancePath + "/site/underlay/cal", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/allOf/0/required", keyword: "required", params: { missingProperty: "a" }, message: "must have required property 'a'" };
+                  if (vErrors === null) {
+                    vErrors = [err50];
+                  } else {
+                    vErrors.push(err50);
+                  }
+                  errors++;
+                }
+                if (data14.b === void 0) {
+                  const err51 = { instancePath: instancePath + "/site/underlay/cal", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/allOf/0/required", keyword: "required", params: { missingProperty: "b" }, message: "must have required property 'b'" };
+                  if (vErrors === null) {
+                    vErrors = [err51];
+                  } else {
+                    vErrors.push(err51);
+                  }
+                  errors++;
+                }
+                if (data14.m === void 0) {
+                  const err52 = { instancePath: instancePath + "/site/underlay/cal", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/allOf/0/required", keyword: "required", params: { missingProperty: "m" }, message: "must have required property 'm'" };
+                  if (vErrors === null) {
+                    vErrors = [err52];
+                  } else {
+                    vErrors.push(err52);
+                  }
+                  errors++;
+                }
+              }
+              if (data14 && typeof data14 == "object" && !Array.isArray(data14)) {
+                for (const key6 in data14) {
+                  if (!(key6 === "a" || key6 === "b" || key6 === "m")) {
+                    const err53 = { instancePath: instancePath + "/site/underlay/cal", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key6 }, message: "must NOT have additional properties" };
+                    if (vErrors === null) {
+                      vErrors = [err53];
+                    } else {
+                      vErrors.push(err53);
+                    }
+                    errors++;
+                  }
+                }
+                if (data14.a !== void 0) {
+                  let data15 = data14.a;
+                  if (Array.isArray(data15)) {
+                    if (data15.length > 2) {
+                      const err54 = { instancePath: instancePath + "/site/underlay/cal/a", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
+                      if (vErrors === null) {
+                        vErrors = [err54];
+                      } else {
+                        vErrors.push(err54);
+                      }
+                      errors++;
+                    }
+                    if (data15.length < 2) {
+                      const err55 = { instancePath: instancePath + "/site/underlay/cal/a", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/minItems", keyword: "minItems", params: { limit: 2 }, message: "must NOT have fewer than 2 items" };
+                      if (vErrors === null) {
+                        vErrors = [err55];
+                      } else {
+                        vErrors.push(err55);
+                      }
+                      errors++;
+                    }
+                    const len1 = data15.length;
+                    if (len1 > 0) {
+                      let data16 = data15[0];
+                      if (typeof data16 == "number") {
+                        if (data16 > 1e6 || isNaN(data16)) {
+                          const err56 = { instancePath: instancePath + "/site/underlay/cal/a/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/prefixItems/0/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e6 }, message: "must be <= 1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err56];
+                          } else {
+                            vErrors.push(err56);
+                          }
+                          errors++;
+                        }
+                        if (data16 < -1e6 || isNaN(data16)) {
+                          const err57 = { instancePath: instancePath + "/site/underlay/cal/a/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/prefixItems/0/minimum", keyword: "minimum", params: { comparison: ">=", limit: -1e6 }, message: "must be >= -1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err57];
+                          } else {
+                            vErrors.push(err57);
+                          }
+                          errors++;
+                        }
+                      } else {
+                        const err58 = { instancePath: instancePath + "/site/underlay/cal/a/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/prefixItems/0/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                        if (vErrors === null) {
+                          vErrors = [err58];
+                        } else {
+                          vErrors.push(err58);
+                        }
+                        errors++;
+                      }
+                    }
+                    if (len1 > 1) {
+                      let data17 = data15[1];
+                      if (typeof data17 == "number") {
+                        if (data17 > 1e6 || isNaN(data17)) {
+                          const err59 = { instancePath: instancePath + "/site/underlay/cal/a/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/prefixItems/1/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e6 }, message: "must be <= 1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err59];
+                          } else {
+                            vErrors.push(err59);
+                          }
+                          errors++;
+                        }
+                        if (data17 < -1e6 || isNaN(data17)) {
+                          const err60 = { instancePath: instancePath + "/site/underlay/cal/a/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/prefixItems/1/minimum", keyword: "minimum", params: { comparison: ">=", limit: -1e6 }, message: "must be >= -1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err60];
+                          } else {
+                            vErrors.push(err60);
+                          }
+                          errors++;
+                        }
+                      } else {
+                        const err61 = { instancePath: instancePath + "/site/underlay/cal/a/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/prefixItems/1/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                        if (vErrors === null) {
+                          vErrors = [err61];
+                        } else {
+                          vErrors.push(err61);
+                        }
+                        errors++;
+                      }
+                    }
+                  } else {
+                    const err62 = { instancePath: instancePath + "/site/underlay/cal/a", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/a/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                    if (vErrors === null) {
+                      vErrors = [err62];
+                    } else {
+                      vErrors.push(err62);
+                    }
+                    errors++;
+                  }
+                }
+                if (data14.b !== void 0) {
+                  let data18 = data14.b;
+                  if (Array.isArray(data18)) {
+                    if (data18.length > 2) {
+                      const err63 = { instancePath: instancePath + "/site/underlay/cal/b", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
+                      if (vErrors === null) {
+                        vErrors = [err63];
+                      } else {
+                        vErrors.push(err63);
+                      }
+                      errors++;
+                    }
+                    if (data18.length < 2) {
+                      const err64 = { instancePath: instancePath + "/site/underlay/cal/b", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/minItems", keyword: "minItems", params: { limit: 2 }, message: "must NOT have fewer than 2 items" };
+                      if (vErrors === null) {
+                        vErrors = [err64];
+                      } else {
+                        vErrors.push(err64);
+                      }
+                      errors++;
+                    }
+                    const len2 = data18.length;
+                    if (len2 > 0) {
+                      let data19 = data18[0];
+                      if (typeof data19 == "number") {
+                        if (data19 > 1e6 || isNaN(data19)) {
+                          const err65 = { instancePath: instancePath + "/site/underlay/cal/b/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/prefixItems/0/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e6 }, message: "must be <= 1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err65];
+                          } else {
+                            vErrors.push(err65);
+                          }
+                          errors++;
+                        }
+                        if (data19 < -1e6 || isNaN(data19)) {
+                          const err66 = { instancePath: instancePath + "/site/underlay/cal/b/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/prefixItems/0/minimum", keyword: "minimum", params: { comparison: ">=", limit: -1e6 }, message: "must be >= -1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err66];
+                          } else {
+                            vErrors.push(err66);
+                          }
+                          errors++;
+                        }
+                      } else {
+                        const err67 = { instancePath: instancePath + "/site/underlay/cal/b/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/prefixItems/0/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                        if (vErrors === null) {
+                          vErrors = [err67];
+                        } else {
+                          vErrors.push(err67);
+                        }
+                        errors++;
+                      }
+                    }
+                    if (len2 > 1) {
+                      let data20 = data18[1];
+                      if (typeof data20 == "number") {
+                        if (data20 > 1e6 || isNaN(data20)) {
+                          const err68 = { instancePath: instancePath + "/site/underlay/cal/b/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/prefixItems/1/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e6 }, message: "must be <= 1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err68];
+                          } else {
+                            vErrors.push(err68);
+                          }
+                          errors++;
+                        }
+                        if (data20 < -1e6 || isNaN(data20)) {
+                          const err69 = { instancePath: instancePath + "/site/underlay/cal/b/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/prefixItems/1/minimum", keyword: "minimum", params: { comparison: ">=", limit: -1e6 }, message: "must be >= -1000000" };
+                          if (vErrors === null) {
+                            vErrors = [err69];
+                          } else {
+                            vErrors.push(err69);
+                          }
+                          errors++;
+                        }
+                      } else {
+                        const err70 = { instancePath: instancePath + "/site/underlay/cal/b/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/prefixItems/1/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                        if (vErrors === null) {
+                          vErrors = [err70];
+                        } else {
+                          vErrors.push(err70);
+                        }
+                        errors++;
+                      }
+                    }
+                  } else {
+                    const err71 = { instancePath: instancePath + "/site/underlay/cal/b", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/b/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                    if (vErrors === null) {
+                      vErrors = [err71];
+                    } else {
+                      vErrors.push(err71);
+                    }
+                    errors++;
+                  }
+                }
+                if (data14.m !== void 0) {
+                  let data21 = data14.m;
+                  if (typeof data21 == "number") {
+                    if (data21 > 1e5 || isNaN(data21)) {
+                      const err72 = { instancePath: instancePath + "/site/underlay/cal/m", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/m/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e5 }, message: "must be <= 100000" };
+                      if (vErrors === null) {
+                        vErrors = [err72];
+                      } else {
+                        vErrors.push(err72);
+                      }
+                      errors++;
+                    }
+                    if (data21 <= 0 || isNaN(data21)) {
+                      const err73 = { instancePath: instancePath + "/site/underlay/cal/m", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/m/exclusiveMinimum", keyword: "exclusiveMinimum", params: { comparison: ">", limit: 0 }, message: "must be > 0" };
+                      if (vErrors === null) {
+                        vErrors = [err73];
+                      } else {
+                        vErrors.push(err73);
+                      }
+                      errors++;
+                    }
+                  } else {
+                    const err74 = { instancePath: instancePath + "/site/underlay/cal/m", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/properties/m/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                    if (vErrors === null) {
+                      vErrors = [err74];
+                    } else {
+                      vErrors.push(err74);
+                    }
+                    errors++;
+                  }
+                }
+              } else {
+                const err75 = { instancePath: instancePath + "/site/underlay/cal", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/cal/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+                if (vErrors === null) {
+                  vErrors = [err75];
+                } else {
+                  vErrors.push(err75);
+                }
+                errors++;
+              }
+            }
+            if (data10.hidden !== void 0) {
+              if (typeof data10.hidden !== "boolean") {
+                const err76 = { instancePath: instancePath + "/site/underlay/hidden", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/hidden/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" };
+                if (vErrors === null) {
+                  vErrors = [err76];
+                } else {
+                  vErrors.push(err76);
+                }
+                errors++;
+              }
+            }
+            if (data10.locked !== void 0) {
+              if (typeof data10.locked !== "boolean") {
+                const err77 = { instancePath: instancePath + "/site/underlay/locked", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/locked/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" };
+                if (vErrors === null) {
+                  vErrors = [err77];
+                } else {
+                  vErrors.push(err77);
+                }
+                errors++;
+              }
+            }
+            if (data10.m_per_px !== void 0) {
+              let data24 = data10.m_per_px;
+              if (typeof data24 == "number") {
+                if (data24 > 1e3 || isNaN(data24)) {
+                  const err78 = { instancePath: instancePath + "/site/underlay/m_per_px", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/m_per_px/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e3 }, message: "must be <= 1000" };
+                  if (vErrors === null) {
+                    vErrors = [err78];
+                  } else {
+                    vErrors.push(err78);
+                  }
+                  errors++;
+                }
+                if (data24 <= 0 || isNaN(data24)) {
+                  const err79 = { instancePath: instancePath + "/site/underlay/m_per_px", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/m_per_px/exclusiveMinimum", keyword: "exclusiveMinimum", params: { comparison: ">", limit: 0 }, message: "must be > 0" };
+                  if (vErrors === null) {
+                    vErrors = [err79];
+                  } else {
+                    vErrors.push(err79);
+                  }
+                  errors++;
+                }
+              } else {
+                const err80 = { instancePath: instancePath + "/site/underlay/m_per_px", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/m_per_px/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                if (vErrors === null) {
+                  vErrors = [err80];
+                } else {
+                  vErrors.push(err80);
+                }
+                errors++;
+              }
+            }
+            if (data10.opacity !== void 0) {
+              let data25 = data10.opacity;
+              if (typeof data25 == "number") {
+                if (data25 > 1 || isNaN(data25)) {
+                  const err81 = { instancePath: instancePath + "/site/underlay/opacity", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/opacity/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1 }, message: "must be <= 1" };
+                  if (vErrors === null) {
+                    vErrors = [err81];
+                  } else {
+                    vErrors.push(err81);
+                  }
+                  errors++;
+                }
+                if (data25 < 0 || isNaN(data25)) {
+                  const err82 = { instancePath: instancePath + "/site/underlay/opacity", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/opacity/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+                  if (vErrors === null) {
+                    vErrors = [err82];
+                  } else {
+                    vErrors.push(err82);
+                  }
+                  errors++;
+                }
+              } else {
+                const err83 = { instancePath: instancePath + "/site/underlay/opacity", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/opacity/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                if (vErrors === null) {
+                  vErrors = [err83];
+                } else {
+                  vErrors.push(err83);
+                }
+                errors++;
+              }
+            }
+            if (data10.px !== void 0) {
+              let data26 = data10.px;
+              if (Array.isArray(data26)) {
+                if (data26.length > 2) {
+                  const err84 = { instancePath: instancePath + "/site/underlay/px", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
+                  if (vErrors === null) {
+                    vErrors = [err84];
+                  } else {
+                    vErrors.push(err84);
+                  }
+                  errors++;
+                }
+                if (data26.length < 2) {
+                  const err85 = { instancePath: instancePath + "/site/underlay/px", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/minItems", keyword: "minItems", params: { limit: 2 }, message: "must NOT have fewer than 2 items" };
+                  if (vErrors === null) {
+                    vErrors = [err85];
+                  } else {
+                    vErrors.push(err85);
+                  }
+                  errors++;
+                }
+                const len3 = data26.length;
+                if (len3 > 0) {
+                  let data27 = data26[0];
+                  if (!(typeof data27 == "number" && (!(data27 % 1) && !isNaN(data27)))) {
+                    const err86 = { instancePath: instancePath + "/site/underlay/px/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/prefixItems/0/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err86];
+                    } else {
+                      vErrors.push(err86);
+                    }
+                    errors++;
+                  }
+                  if (typeof data27 == "number") {
+                    if (data27 > 1e5 || isNaN(data27)) {
+                      const err87 = { instancePath: instancePath + "/site/underlay/px/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/prefixItems/0/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e5 }, message: "must be <= 100000" };
+                      if (vErrors === null) {
+                        vErrors = [err87];
+                      } else {
+                        vErrors.push(err87);
+                      }
+                      errors++;
+                    }
+                    if (data27 < 1 || isNaN(data27)) {
+                      const err88 = { instancePath: instancePath + "/site/underlay/px/0", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/prefixItems/0/minimum", keyword: "minimum", params: { comparison: ">=", limit: 1 }, message: "must be >= 1" };
+                      if (vErrors === null) {
+                        vErrors = [err88];
+                      } else {
+                        vErrors.push(err88);
+                      }
+                      errors++;
+                    }
+                  }
+                }
+                if (len3 > 1) {
+                  let data28 = data26[1];
+                  if (!(typeof data28 == "number" && (!(data28 % 1) && !isNaN(data28)))) {
+                    const err89 = { instancePath: instancePath + "/site/underlay/px/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/prefixItems/1/type", keyword: "type", params: { type: "integer" }, message: "must be integer" };
+                    if (vErrors === null) {
+                      vErrors = [err89];
+                    } else {
+                      vErrors.push(err89);
+                    }
+                    errors++;
+                  }
+                  if (typeof data28 == "number") {
+                    if (data28 > 1e5 || isNaN(data28)) {
+                      const err90 = { instancePath: instancePath + "/site/underlay/px/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/prefixItems/1/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e5 }, message: "must be <= 100000" };
+                      if (vErrors === null) {
+                        vErrors = [err90];
+                      } else {
+                        vErrors.push(err90);
+                      }
+                      errors++;
+                    }
+                    if (data28 < 1 || isNaN(data28)) {
+                      const err91 = { instancePath: instancePath + "/site/underlay/px/1", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/prefixItems/1/minimum", keyword: "minimum", params: { comparison: ">=", limit: 1 }, message: "must be >= 1" };
+                      if (vErrors === null) {
+                        vErrors = [err91];
+                      } else {
+                        vErrors.push(err91);
+                      }
+                      errors++;
+                    }
+                  }
+                }
+              } else {
+                const err92 = { instancePath: instancePath + "/site/underlay/px", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/px/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+                if (vErrors === null) {
+                  vErrors = [err92];
+                } else {
+                  vErrors.push(err92);
+                }
+                errors++;
+              }
+            }
+            if (data10.ref !== void 0) {
+              let data29 = data10.ref;
+              if (typeof data29 === "string") {
+                if (func2(data29) > 40) {
+                  const err93 = { instancePath: instancePath + "/site/underlay/ref", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/ref/maxLength", keyword: "maxLength", params: { limit: 40 }, message: "must NOT have more than 40 characters" };
+                  if (vErrors === null) {
+                    vErrors = [err93];
+                  } else {
+                    vErrors.push(err93);
+                  }
+                  errors++;
+                }
+                if (!pattern45.test(data29)) {
+                  const err94 = { instancePath: instancePath + "/site/underlay/ref", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/ref/pattern", keyword: "pattern", params: { pattern: "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^ref_[0-9A-HJKMNP-TV-Z]{26}$"' };
+                  if (vErrors === null) {
+                    vErrors = [err94];
+                  } else {
+                    vErrors.push(err94);
+                  }
+                  errors++;
+                }
+              } else {
+                const err95 = { instancePath: instancePath + "/site/underlay/ref", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/ref/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                if (vErrors === null) {
+                  vErrors = [err95];
+                } else {
+                  vErrors.push(err95);
+                }
+                errors++;
+              }
+            }
+            if (data10.yaw !== void 0) {
+              let data30 = data10.yaw;
+              if (typeof data30 == "number") {
+                if (data30 > 1e9 || isNaN(data30)) {
+                  const err96 = { instancePath: instancePath + "/site/underlay/yaw", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/yaw/maximum", keyword: "maximum", params: { comparison: "<=", limit: 1e9 }, message: "must be <= 1000000000" };
+                  if (vErrors === null) {
+                    vErrors = [err96];
+                  } else {
+                    vErrors.push(err96);
+                  }
+                  errors++;
+                }
+                if (data30 < -1e9 || isNaN(data30)) {
+                  const err97 = { instancePath: instancePath + "/site/underlay/yaw", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/yaw/minimum", keyword: "minimum", params: { comparison: ">=", limit: -1e9 }, message: "must be >= -1000000000" };
+                  if (vErrors === null) {
+                    vErrors = [err97];
+                  } else {
+                    vErrors.push(err97);
+                  }
+                  errors++;
+                }
+              } else {
+                const err98 = { instancePath: instancePath + "/site/underlay/yaw", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/properties/yaw/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+                if (vErrors === null) {
+                  vErrors = [err98];
+                } else {
+                  vErrors.push(err98);
+                }
+                errors++;
+              }
+            }
           } else {
-            const err39 = { instancePath: instancePath + "/site/w", schemaPath: "set-plan.schema.json#/$defs/site/properties/w/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+            const err99 = { instancePath: instancePath + "/site/underlay", schemaPath: "set-plan.schema.json#/$defs/site/properties/underlay/type", keyword: "type", params: { type: "object" }, message: "must be object" };
             if (vErrors === null) {
-              vErrors = [err39];
+              vErrors = [err99];
             } else {
-              vErrors.push(err39);
+              vErrors.push(err99);
+            }
+            errors++;
+          }
+        }
+        if (data8.use !== void 0) {
+          let data31 = data8.use;
+          if (!(data31 === "outdoor" || data31 === "stand")) {
+            const err100 = { instancePath: instancePath + "/site/use", schemaPath: "set-plan.schema.json#/$defs/site/properties/use/enum", keyword: "enum", params: { allowedValues: schema315.properties.use.enum }, message: "must be equal to one of the allowed values" };
+            if (vErrors === null) {
+              vErrors = [err100];
+            } else {
+              vErrors.push(err100);
+            }
+            errors++;
+          }
+        }
+        if (data8.w !== void 0) {
+          let data32 = data8.w;
+          if (typeof data32 == "number") {
+            if (data32 > 2e4 || isNaN(data32)) {
+              const err101 = { instancePath: instancePath + "/site/w", schemaPath: "set-plan.schema.json#/$defs/site/properties/w/maximum", keyword: "maximum", params: { comparison: "<=", limit: 2e4 }, message: "must be <= 20000" };
+              if (vErrors === null) {
+                vErrors = [err101];
+              } else {
+                vErrors.push(err101);
+              }
+              errors++;
+            }
+            if (data32 <= 0 || isNaN(data32)) {
+              const err102 = { instancePath: instancePath + "/site/w", schemaPath: "set-plan.schema.json#/$defs/site/properties/w/exclusiveMinimum", keyword: "exclusiveMinimum", params: { comparison: ">", limit: 0 }, message: "must be > 0" };
+              if (vErrors === null) {
+                vErrors = [err102];
+              } else {
+                vErrors.push(err102);
+              }
+              errors++;
+            }
+          } else {
+            const err103 = { instancePath: instancePath + "/site/w", schemaPath: "set-plan.schema.json#/$defs/site/properties/w/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+            if (vErrors === null) {
+              vErrors = [err103];
+            } else {
+              vErrors.push(err103);
             }
             errors++;
           }
         }
       } else {
-        const err40 = { instancePath: instancePath + "/site", schemaPath: "set-plan.schema.json#/$defs/site/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        const err104 = { instancePath: instancePath + "/site", schemaPath: "set-plan.schema.json#/$defs/site/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err40];
+          vErrors = [err104];
         } else {
-          vErrors.push(err40);
+          vErrors.push(err104);
         }
         errors++;
       }
     }
     if (data.items !== void 0) {
-      let data12 = data.items;
-      if (data12 && typeof data12 == "object" && !Array.isArray(data12)) {
-        if (Object.keys(data12).length > 1e3) {
-          const err41 = { instancePath: instancePath + "/items", schemaPath: "#/properties/items/maxProperties", keyword: "maxProperties", params: { limit: 1e3 }, message: "must NOT have more than 1000 properties" };
+      let data33 = data.items;
+      if (data33 && typeof data33 == "object" && !Array.isArray(data33)) {
+        if (Object.keys(data33).length > 1e3) {
+          const err105 = { instancePath: instancePath + "/items", schemaPath: "#/properties/items/maxProperties", keyword: "maxProperties", params: { limit: 1e3 }, message: "must NOT have more than 1000 properties" };
           if (vErrors === null) {
-            vErrors = [err41];
+            vErrors = [err105];
           } else {
-            vErrors.push(err41);
+            vErrors.push(err105);
           }
           errors++;
         }
-        for (const key5 in data12) {
-          const _errs35 = errors;
-          if (typeof key5 === "string") {
-            if (!pattern191.test(key5)) {
-              const err42 = { instancePath: instancePath + "/items", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key5 };
+        for (const key7 in data33) {
+          const _errs81 = errors;
+          if (typeof key7 === "string") {
+            if (!pattern191.test(key7)) {
+              const err106 = { instancePath: instancePath + "/items", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key7 };
               if (vErrors === null) {
-                vErrors = [err42];
+                vErrors = [err106];
               } else {
-                vErrors.push(err42);
+                vErrors.push(err106);
               }
               errors++;
             }
           } else {
-            const err43 = { instancePath: instancePath + "/items", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key5 };
+            const err107 = { instancePath: instancePath + "/items", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key7 };
             if (vErrors === null) {
-              vErrors = [err43];
+              vErrors = [err107];
             } else {
-              vErrors.push(err43);
+              vErrors.push(err107);
             }
             errors++;
           }
-          var valid9 = _errs35 === errors;
-          if (!valid9) {
-            const err44 = { instancePath: instancePath + "/items", schemaPath: "#/properties/items/propertyNames", keyword: "propertyNames", params: { propertyName: key5 }, message: "property name must be valid" };
+          var valid17 = _errs81 === errors;
+          if (!valid17) {
+            const err108 = { instancePath: instancePath + "/items", schemaPath: "#/properties/items/propertyNames", keyword: "propertyNames", params: { propertyName: key7 }, message: "property name must be valid" };
             if (vErrors === null) {
-              vErrors = [err44];
+              vErrors = [err108];
             } else {
-              vErrors.push(err44);
+              vErrors.push(err108);
             }
             errors++;
           }
         }
-        for (const key6 in data12) {
-          if (!validate303(data12[key6], { instancePath: instancePath + "/items/" + key6.replace(/~/g, "~0").replace(/\//g, "~1"), parentData: data12, parentDataProperty: key6, rootData, dynamicAnchors })) {
+        for (const key8 in data33) {
+          if (!validate303(data33[key8], { instancePath: instancePath + "/items/" + key8.replace(/~/g, "~0").replace(/\//g, "~1"), parentData: data33, parentDataProperty: key8, rootData, dynamicAnchors })) {
             vErrors = vErrors === null ? validate303.errors : vErrors.concat(validate303.errors);
             errors = vErrors.length;
           }
         }
       } else {
-        const err45 = { instancePath: instancePath + "/items", schemaPath: "#/properties/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        const err109 = { instancePath: instancePath + "/items", schemaPath: "#/properties/items/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err45];
+          vErrors = [err109];
         } else {
-          vErrors.push(err45);
+          vErrors.push(err109);
         }
         errors++;
       }
     }
     if (data.cameras !== void 0) {
-      let data14 = data.cameras;
-      if (data14 && typeof data14 == "object" && !Array.isArray(data14)) {
-        if (Object.keys(data14).length > 100) {
-          const err46 = { instancePath: instancePath + "/cameras", schemaPath: "#/properties/cameras/maxProperties", keyword: "maxProperties", params: { limit: 100 }, message: "must NOT have more than 100 properties" };
+      let data35 = data.cameras;
+      if (data35 && typeof data35 == "object" && !Array.isArray(data35)) {
+        if (Object.keys(data35).length > 100) {
+          const err110 = { instancePath: instancePath + "/cameras", schemaPath: "#/properties/cameras/maxProperties", keyword: "maxProperties", params: { limit: 100 }, message: "must NOT have more than 100 properties" };
           if (vErrors === null) {
-            vErrors = [err46];
+            vErrors = [err110];
           } else {
-            vErrors.push(err46);
+            vErrors.push(err110);
           }
           errors++;
         }
-        for (const key7 in data14) {
-          const _errs42 = errors;
-          if (typeof key7 === "string") {
-            if (!pattern191.test(key7)) {
-              const err47 = { instancePath: instancePath + "/cameras", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key7 };
+        for (const key9 in data35) {
+          const _errs88 = errors;
+          if (typeof key9 === "string") {
+            if (!pattern191.test(key9)) {
+              const err111 = { instancePath: instancePath + "/cameras", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key9 };
               if (vErrors === null) {
-                vErrors = [err47];
+                vErrors = [err111];
               } else {
-                vErrors.push(err47);
+                vErrors.push(err111);
               }
               errors++;
             }
           } else {
-            const err48 = { instancePath: instancePath + "/cameras", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key7 };
+            const err112 = { instancePath: instancePath + "/cameras", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key9 };
             if (vErrors === null) {
-              vErrors = [err48];
+              vErrors = [err112];
             } else {
-              vErrors.push(err48);
+              vErrors.push(err112);
             }
             errors++;
           }
-          var valid12 = _errs42 === errors;
-          if (!valid12) {
-            const err49 = { instancePath: instancePath + "/cameras", schemaPath: "#/properties/cameras/propertyNames", keyword: "propertyNames", params: { propertyName: key7 }, message: "property name must be valid" };
+          var valid20 = _errs88 === errors;
+          if (!valid20) {
+            const err113 = { instancePath: instancePath + "/cameras", schemaPath: "#/properties/cameras/propertyNames", keyword: "propertyNames", params: { propertyName: key9 }, message: "property name must be valid" };
             if (vErrors === null) {
-              vErrors = [err49];
+              vErrors = [err113];
             } else {
-              vErrors.push(err49);
+              vErrors.push(err113);
             }
             errors++;
           }
         }
-        for (const key8 in data14) {
-          if (!validate343(data14[key8], { instancePath: instancePath + "/cameras/" + key8.replace(/~/g, "~0").replace(/\//g, "~1"), parentData: data14, parentDataProperty: key8, rootData, dynamicAnchors })) {
+        for (const key10 in data35) {
+          if (!validate343(data35[key10], { instancePath: instancePath + "/cameras/" + key10.replace(/~/g, "~0").replace(/\//g, "~1"), parentData: data35, parentDataProperty: key10, rootData, dynamicAnchors })) {
             vErrors = vErrors === null ? validate343.errors : vErrors.concat(validate343.errors);
             errors = vErrors.length;
           }
         }
       } else {
-        const err50 = { instancePath: instancePath + "/cameras", schemaPath: "#/properties/cameras/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        const err114 = { instancePath: instancePath + "/cameras", schemaPath: "#/properties/cameras/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err50];
+          vErrors = [err114];
         } else {
-          vErrors.push(err50);
+          vErrors.push(err114);
         }
         errors++;
       }
     }
     if (data.camera_paths !== void 0) {
-      let data16 = data.camera_paths;
-      if (data16 && typeof data16 == "object" && !Array.isArray(data16)) {
-        if (Object.keys(data16).length > 100) {
-          const err51 = { instancePath: instancePath + "/camera_paths", schemaPath: "#/properties/camera_paths/maxProperties", keyword: "maxProperties", params: { limit: 100 }, message: "must NOT have more than 100 properties" };
+      let data37 = data.camera_paths;
+      if (data37 && typeof data37 == "object" && !Array.isArray(data37)) {
+        if (Object.keys(data37).length > 100) {
+          const err115 = { instancePath: instancePath + "/camera_paths", schemaPath: "#/properties/camera_paths/maxProperties", keyword: "maxProperties", params: { limit: 100 }, message: "must NOT have more than 100 properties" };
           if (vErrors === null) {
-            vErrors = [err51];
+            vErrors = [err115];
           } else {
-            vErrors.push(err51);
+            vErrors.push(err115);
           }
           errors++;
         }
-        for (const key9 in data16) {
-          const _errs49 = errors;
-          if (typeof key9 === "string") {
-            if (!pattern191.test(key9)) {
-              const err52 = { instancePath: instancePath + "/camera_paths", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key9 };
+        for (const key11 in data37) {
+          const _errs95 = errors;
+          if (typeof key11 === "string") {
+            if (!pattern191.test(key11)) {
+              const err116 = { instancePath: instancePath + "/camera_paths", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key11 };
               if (vErrors === null) {
-                vErrors = [err52];
+                vErrors = [err116];
               } else {
-                vErrors.push(err52);
+                vErrors.push(err116);
               }
               errors++;
             }
           } else {
-            const err53 = { instancePath: instancePath + "/camera_paths", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key9 };
+            const err117 = { instancePath: instancePath + "/camera_paths", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key11 };
             if (vErrors === null) {
-              vErrors = [err53];
+              vErrors = [err117];
             } else {
-              vErrors.push(err53);
+              vErrors.push(err117);
             }
             errors++;
           }
-          var valid15 = _errs49 === errors;
-          if (!valid15) {
-            const err54 = { instancePath: instancePath + "/camera_paths", schemaPath: "#/properties/camera_paths/propertyNames", keyword: "propertyNames", params: { propertyName: key9 }, message: "property name must be valid" };
+          var valid23 = _errs95 === errors;
+          if (!valid23) {
+            const err118 = { instancePath: instancePath + "/camera_paths", schemaPath: "#/properties/camera_paths/propertyNames", keyword: "propertyNames", params: { propertyName: key11 }, message: "property name must be valid" };
             if (vErrors === null) {
-              vErrors = [err54];
+              vErrors = [err118];
             } else {
-              vErrors.push(err54);
+              vErrors.push(err118);
             }
             errors++;
           }
         }
-        for (const key10 in data16) {
-          if (!validate345(data16[key10], { instancePath: instancePath + "/camera_paths/" + key10.replace(/~/g, "~0").replace(/\//g, "~1"), parentData: data16, parentDataProperty: key10, rootData, dynamicAnchors })) {
+        for (const key12 in data37) {
+          if (!validate345(data37[key12], { instancePath: instancePath + "/camera_paths/" + key12.replace(/~/g, "~0").replace(/\//g, "~1"), parentData: data37, parentDataProperty: key12, rootData, dynamicAnchors })) {
             vErrors = vErrors === null ? validate345.errors : vErrors.concat(validate345.errors);
             errors = vErrors.length;
           }
         }
       } else {
-        const err55 = { instancePath: instancePath + "/camera_paths", schemaPath: "#/properties/camera_paths/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        const err119 = { instancePath: instancePath + "/camera_paths", schemaPath: "#/properties/camera_paths/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err55];
+          vErrors = [err119];
         } else {
-          vErrors.push(err55);
+          vErrors.push(err119);
         }
         errors++;
       }
     }
     if (data.views !== void 0) {
-      let data18 = data.views;
-      if (data18 && typeof data18 == "object" && !Array.isArray(data18)) {
-        if (Object.keys(data18).length > 100) {
-          const err56 = { instancePath: instancePath + "/views", schemaPath: "#/properties/views/maxProperties", keyword: "maxProperties", params: { limit: 100 }, message: "must NOT have more than 100 properties" };
+      let data39 = data.views;
+      if (data39 && typeof data39 == "object" && !Array.isArray(data39)) {
+        if (Object.keys(data39).length > 100) {
+          const err120 = { instancePath: instancePath + "/views", schemaPath: "#/properties/views/maxProperties", keyword: "maxProperties", params: { limit: 100 }, message: "must NOT have more than 100 properties" };
           if (vErrors === null) {
-            vErrors = [err56];
+            vErrors = [err120];
           } else {
-            vErrors.push(err56);
+            vErrors.push(err120);
           }
           errors++;
         }
-        for (const key11 in data18) {
-          const _errs56 = errors;
-          if (typeof key11 === "string") {
-            if (!pattern191.test(key11)) {
-              const err57 = { instancePath: instancePath + "/views", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key11 };
+        for (const key13 in data39) {
+          const _errs102 = errors;
+          if (typeof key13 === "string") {
+            if (!pattern191.test(key13)) {
+              const err121 = { instancePath: instancePath + "/views", schemaPath: "set-plan.schema.json#/$defs/itemId/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_]{1,64}$" }, message: 'must match pattern "^[A-Za-z0-9_]{1,64}$"', propertyName: key13 };
               if (vErrors === null) {
-                vErrors = [err57];
+                vErrors = [err121];
               } else {
-                vErrors.push(err57);
+                vErrors.push(err121);
               }
               errors++;
             }
           } else {
-            const err58 = { instancePath: instancePath + "/views", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key11 };
+            const err122 = { instancePath: instancePath + "/views", schemaPath: "set-plan.schema.json#/$defs/itemId/type", keyword: "type", params: { type: "string" }, message: "must be string", propertyName: key13 };
             if (vErrors === null) {
-              vErrors = [err58];
+              vErrors = [err122];
             } else {
-              vErrors.push(err58);
+              vErrors.push(err122);
             }
             errors++;
           }
-          var valid18 = _errs56 === errors;
-          if (!valid18) {
-            const err59 = { instancePath: instancePath + "/views", schemaPath: "#/properties/views/propertyNames", keyword: "propertyNames", params: { propertyName: key11 }, message: "property name must be valid" };
+          var valid26 = _errs102 === errors;
+          if (!valid26) {
+            const err123 = { instancePath: instancePath + "/views", schemaPath: "#/properties/views/propertyNames", keyword: "propertyNames", params: { propertyName: key13 }, message: "property name must be valid" };
             if (vErrors === null) {
-              vErrors = [err59];
+              vErrors = [err123];
             } else {
-              vErrors.push(err59);
+              vErrors.push(err123);
             }
             errors++;
           }
         }
-        for (const key12 in data18) {
-          let data19 = data18[key12];
-          if (data19 && typeof data19 == "object" && !Array.isArray(data19)) {
-            if (data19.ref === void 0) {
-              const err60 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/required", keyword: "required", params: { missingProperty: "ref" }, message: "must have required property 'ref'" };
+        for (const key14 in data39) {
+          let data40 = data39[key14];
+          if (data40 && typeof data40 == "object" && !Array.isArray(data40)) {
+            if (data40.ref === void 0) {
+              const err124 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/required", keyword: "required", params: { missingProperty: "ref" }, message: "must have required property 'ref'" };
               if (vErrors === null) {
-                vErrors = [err60];
+                vErrors = [err124];
               } else {
-                vErrors.push(err60);
+                vErrors.push(err124);
               }
               errors++;
             }
-            if (data19.at === void 0) {
-              const err61 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/required", keyword: "required", params: { missingProperty: "at" }, message: "must have required property 'at'" };
+            if (data40.at === void 0) {
+              const err125 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/required", keyword: "required", params: { missingProperty: "at" }, message: "must have required property 'at'" };
               if (vErrors === null) {
-                vErrors = [err61];
+                vErrors = [err125];
               } else {
-                vErrors.push(err61);
+                vErrors.push(err125);
               }
               errors++;
             }
-            for (const key13 in data19) {
-              if (!(key13 === "ref" || key13 === "at")) {
-                const err62 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key13 }, message: "must NOT have additional properties" };
+            for (const key15 in data40) {
+              if (!(key15 === "ref" || key15 === "at")) {
+                const err126 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key15 }, message: "must NOT have additional properties" };
                 if (vErrors === null) {
-                  vErrors = [err62];
+                  vErrors = [err126];
                 } else {
-                  vErrors.push(err62);
+                  vErrors.push(err126);
                 }
                 errors++;
               }
             }
-            if (data19.ref !== void 0) {
-              let data20 = data19.ref;
-              if (typeof data20 === "string") {
-                if (!pattern45.test(data20)) {
-                  const err63 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1") + "/ref", schemaPath: "#/properties/views/additionalProperties/properties/ref/pattern", keyword: "pattern", params: { pattern: "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^ref_[0-9A-HJKMNP-TV-Z]{26}$"' };
+            if (data40.ref !== void 0) {
+              let data41 = data40.ref;
+              if (typeof data41 === "string") {
+                if (!pattern45.test(data41)) {
+                  const err127 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1") + "/ref", schemaPath: "#/properties/views/additionalProperties/properties/ref/pattern", keyword: "pattern", params: { pattern: "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^ref_[0-9A-HJKMNP-TV-Z]{26}$"' };
                   if (vErrors === null) {
-                    vErrors = [err63];
+                    vErrors = [err127];
                   } else {
-                    vErrors.push(err63);
+                    vErrors.push(err127);
                   }
                   errors++;
                 }
               } else {
-                const err64 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1") + "/ref", schemaPath: "#/properties/views/additionalProperties/properties/ref/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err128 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1") + "/ref", schemaPath: "#/properties/views/additionalProperties/properties/ref/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
-                  vErrors = [err64];
+                  vErrors = [err128];
                 } else {
-                  vErrors.push(err64);
+                  vErrors.push(err128);
                 }
                 errors++;
               }
             }
-            if (data19.at !== void 0) {
-              let data21 = data19.at;
-              if (typeof data21 === "string") {
-                if (!formats0.validate(data21)) {
-                  const err65 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1") + "/at", schemaPath: "#/properties/views/additionalProperties/properties/at/format", keyword: "format", params: { format: "date-time" }, message: 'must match format "date-time"' };
+            if (data40.at !== void 0) {
+              let data42 = data40.at;
+              if (typeof data42 === "string") {
+                if (!formats0.validate(data42)) {
+                  const err129 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1") + "/at", schemaPath: "#/properties/views/additionalProperties/properties/at/format", keyword: "format", params: { format: "date-time" }, message: 'must match format "date-time"' };
                   if (vErrors === null) {
-                    vErrors = [err65];
+                    vErrors = [err129];
                   } else {
-                    vErrors.push(err65);
+                    vErrors.push(err129);
                   }
                   errors++;
                 }
               } else {
-                const err66 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1") + "/at", schemaPath: "#/properties/views/additionalProperties/properties/at/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+                const err130 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1") + "/at", schemaPath: "#/properties/views/additionalProperties/properties/at/type", keyword: "type", params: { type: "string" }, message: "must be string" };
                 if (vErrors === null) {
-                  vErrors = [err66];
+                  vErrors = [err130];
                 } else {
-                  vErrors.push(err66);
+                  vErrors.push(err130);
                 }
                 errors++;
               }
             }
           } else {
-            const err67 = { instancePath: instancePath + "/views/" + key12.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+            const err131 = { instancePath: instancePath + "/views/" + key14.replace(/~/g, "~0").replace(/\//g, "~1"), schemaPath: "#/properties/views/additionalProperties/type", keyword: "type", params: { type: "object" }, message: "must be object" };
             if (vErrors === null) {
-              vErrors = [err67];
+              vErrors = [err131];
             } else {
-              vErrors.push(err67);
+              vErrors.push(err131);
             }
             errors++;
           }
         }
       } else {
-        const err68 = { instancePath: instancePath + "/views", schemaPath: "#/properties/views/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        const err132 = { instancePath: instancePath + "/views", schemaPath: "#/properties/views/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err68];
+          vErrors = [err132];
         } else {
-          vErrors.push(err68);
+          vErrors.push(err132);
         }
         errors++;
       }
     }
     if (data.made_by !== void 0) {
-      let data22 = data.made_by;
-      if (data22 && typeof data22 == "object" && !Array.isArray(data22)) {
-        if (data22.job === void 0) {
-          const err69 = { instancePath: instancePath + "/made_by", schemaPath: "#/properties/made_by/required", keyword: "required", params: { missingProperty: "job" }, message: "must have required property 'job'" };
+      let data43 = data.made_by;
+      if (data43 && typeof data43 == "object" && !Array.isArray(data43)) {
+        if (data43.job === void 0) {
+          const err133 = { instancePath: instancePath + "/made_by", schemaPath: "#/properties/made_by/required", keyword: "required", params: { missingProperty: "job" }, message: "must have required property 'job'" };
           if (vErrors === null) {
-            vErrors = [err69];
+            vErrors = [err133];
           } else {
-            vErrors.push(err69);
+            vErrors.push(err133);
           }
           errors++;
         }
-        for (const key14 in data22) {
-          if (!(key14 === "job")) {
-            const err70 = { instancePath: instancePath + "/made_by", schemaPath: "#/properties/made_by/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key14 }, message: "must NOT have additional properties" };
+        for (const key16 in data43) {
+          if (!(key16 === "job")) {
+            const err134 = { instancePath: instancePath + "/made_by", schemaPath: "#/properties/made_by/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key16 }, message: "must NOT have additional properties" };
             if (vErrors === null) {
-              vErrors = [err70];
+              vErrors = [err134];
             } else {
-              vErrors.push(err70);
+              vErrors.push(err134);
             }
             errors++;
           }
         }
-        if (data22.job !== void 0) {
-          let data23 = data22.job;
-          if (typeof data23 === "string") {
-            if (!pattern36.test(data23)) {
-              const err71 = { instancePath: instancePath + "/made_by/job", schemaPath: "#/properties/made_by/properties/job/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
+        if (data43.job !== void 0) {
+          let data44 = data43.job;
+          if (typeof data44 === "string") {
+            if (!pattern36.test(data44)) {
+              const err135 = { instancePath: instancePath + "/made_by/job", schemaPath: "#/properties/made_by/properties/job/pattern", keyword: "pattern", params: { pattern: "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^job_[0-9A-HJKMNP-TV-Z]{26}$"' };
               if (vErrors === null) {
-                vErrors = [err71];
+                vErrors = [err135];
               } else {
-                vErrors.push(err71);
+                vErrors.push(err135);
               }
               errors++;
             }
           } else {
-            const err72 = { instancePath: instancePath + "/made_by/job", schemaPath: "#/properties/made_by/properties/job/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+            const err136 = { instancePath: instancePath + "/made_by/job", schemaPath: "#/properties/made_by/properties/job/type", keyword: "type", params: { type: "string" }, message: "must be string" };
             if (vErrors === null) {
-              vErrors = [err72];
+              vErrors = [err136];
             } else {
-              vErrors.push(err72);
+              vErrors.push(err136);
             }
             errors++;
           }
         }
       } else {
-        const err73 = { instancePath: instancePath + "/made_by", schemaPath: "#/properties/made_by/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        const err137 = { instancePath: instancePath + "/made_by", schemaPath: "#/properties/made_by/type", keyword: "type", params: { type: "object" }, message: "must be object" };
         if (vErrors === null) {
-          vErrors = [err73];
+          vErrors = [err137];
         } else {
-          vErrors.push(err73);
+          vErrors.push(err137);
         }
         errors++;
       }
     }
   } else {
-    const err74 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    const err138 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
     if (vErrors === null) {
-      vErrors = [err74];
+      vErrors = [err138];
     } else {
-      vErrors.push(err74);
+      vErrors.push(err138);
     }
     errors++;
   }
@@ -39627,7 +40297,7 @@ function validate354(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern237.test(data0)) {
+        if (!pattern239.test(data0)) {
           const err6 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^text_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err6];
@@ -39806,7 +40476,7 @@ function validate354(data, { instancePath = "", parentData, parentDataProperty, 
 validate354.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var schema337 = { "type": "object", "description": "A Format set: a master adapted to every format of a pack or a campaign plan (ui-behaviour 3.19; features/campaign-formats.clan). It shows on the canvas as a Campaign board. Its sizes are their own entities.", "properties": { "id": { "type": "string", "pattern": "^fset_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "master": { "type": "object", "properties": { "kind": { "enum": ["frame", "ref", "render", "video", "picture"] }, "id": { "type": "string", "pattern": "^[A-Za-z0-9_-]{6,64}$", "description": "The entity's id, or for a picture the canvas node's id (common id or sceneId)." }, "asset": { "$ref": "common.schema.json#/$defs/sha256" }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 }, "stack_id": { "$ref": "layer-stack.schema.json#/$defs/stackId", "description": "The master split into layers (features/delayering.clan): the stack every relaid size (Size.placed) reads. Added 2026-12-06 (additive)." } }, "required": ["kind", "id"], "additionalProperties": false, "description": "What every size is made from. picture: a picture on the canvas (its id is the canvas node's id). asset, w and h: the master's picture when the set was made (a video's: its render); protect and crop boxes are in these pixels, and a size made from another asset is out of date." }, "pack": { "type": "object", "properties": { "pack_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "pack_version": { "type": "string", "maxLength": 40, "minLength": 1 }, "client_id": { "type": "string", "maxLength": 64 } }, "required": ["pack_id", "pack_version"], "additionalProperties": false }, "plan": { "type": "object", "description": "What was asked for in Make all sizes: one pack (kind pack, its pack id) or a campaign plan (kind plan, format-packs.json plans), with the film lengths asked for (30 \u2192 15 and 6 by default).", "properties": { "kind": { "enum": ["pack", "plan"] }, "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9.-]{0,63}$" }, "lengths_s": { "type": "array", "maxItems": 8, "items": { "type": "integer", "minimum": 1, "maximum": 600 } } }, "required": ["kind", "id"], "additionalProperties": false }, "protect": { "type": "object", "description": "What must stay in every size, asked once per master (Wren: 'What must stay in every size?'). boxes: a still master's, in its pixels. generations: a film's, per generation (keyed by its id), in its pixels. keep_middle: the person chose no box; crops keep the middle. Changing it puts the crop sizes out of date, nothing else.", "properties": { "boxes": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } }, "generations": { "type": "object", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "additionalProperties": { "type": "array", "maxItems": 8, "items": { "$ref": "common.schema.json#/$defs/protectBox" } } }, "keep_middle": { "type": "boolean" } }, "additionalProperties": false }, "copy": { "type": "object", "description": "The words every size lays out as type layers (Edit type): the brand line, legal and the supers. Drawn by the relay and stitch, never sent to a model. A size's own words are in its layers.", "properties": { "line": { "type": "string", "maxLength": 200 }, "legal": { "type": "string", "maxLength": 600 }, "supers": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 200 } } }, "additionalProperties": false }, "planner": { "enum": ["opus", "fable"], "description": "The size planner the person chose for this set (features/art-director.clan, owner 2026-12-06, decision A): opus, Claude Opus 5.5 on the EU route; fable, Claude Fable 5.2 on the global route, chosen only after its warning (the master, the brief and the linked context may be processed outside the EU). Absent: the agency's default (config director.sizePlanner, else opus). Added 2026-12-06 (additive)." }, "reframes": { "type": "object", "description": "A film's shots made again for a shape (phase 6), keyed <generation id>@<w>x<h> (the size's shape): Aleph 2's outpaint of the generation (new edges, at the nearest of its ratios; 4:5 at 3:4), or Remake for vertical (the shot made again at the shape on a model that carries its characters). Each is its own paid job; every size of that shape that keeps the shot uses it. Added 2026-10-16 (additive).", "propertyNames": { "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$" }, "maxProperties": 200, "additionalProperties": { "type": "object", "properties": { "generation_id": { "type": "string", "pattern": "^gen_[0-9A-HJKMNP-TV-Z]{26}$" }, "shot_id": { "type": "string", "pattern": "^shot_[0-9A-HJKMNP-TV-Z]{26}$" }, "aspect": { "$ref": "common.schema.json#/$defs/aspect" }, "method": { "enum": ["outpaint", "remake"] }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "model": { "type": "string", "maxLength": 64 }, "asset": { "$ref": "common.schema.json#/$defs/sha256", "description": "The clip it made, once landed." }, "size": { "$ref": "common.schema.json#/$defs/aspect", "description": "The clip's pixels." } }, "required": ["generation_id", "shot_id", "aspect", "method", "job_id"], "additionalProperties": false } } }, "required": ["id", "v", "field_v", "master", "pack"], "additionalProperties": false };
 var schema342 = { "type": "object", "description": "What must stay in every size (Wren's ask 'What must stay in every size?'): a subject or a product, as a box in the master's pixels. The logo and the words are never boxes: they are type layers from the Brand board.", "properties": { "role": { "enum": ["subject", "product", "other"] }, "label": { "type": "string", "minLength": 1, "maxLength": 40 }, "x": { "type": "number", "minimum": 0 }, "y": { "type": "number", "minimum": 0 }, "w": { "type": "number", "exclusiveMinimum": 0 }, "h": { "type": "number", "exclusiveMinimum": 0 } }, "required": ["role", "x", "y", "w", "h"], "additionalProperties": false };
-var pattern250 = new RegExp("^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$", "u");
+var pattern252 = new RegExp("^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$", "u");
 function validate356(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -41078,7 +41748,7 @@ function validate356(data, { instancePath = "", parentData, parentDataProperty, 
         for (const key12 in data45) {
           const _errs106 = errors;
           if (typeof key12 === "string") {
-            if (!pattern250.test(key12)) {
+            if (!pattern252.test(key12)) {
               const err116 = { instancePath: instancePath + "/reframes", schemaPath: "#/properties/reframes/propertyNames/pattern", keyword: "pattern", params: { pattern: "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$" }, message: 'must match pattern "^gen_[0-9A-HJKMNP-TV-Z]{26}@[1-9][0-9]{0,4}x[1-9][0-9]{0,4}$"', propertyName: key12 };
               if (vErrors === null) {
                 vErrors = [err116];
@@ -41532,7 +42202,7 @@ var schema368 = { "type": "object", "description": "Where the size planner puts 
 var schema376 = { "enum": ["line", "logo", "supers", "legal", "captions"], "description": "The type laid out on every size from the Brand board and the format's safe area (features/campaign-formats.clan): the brand line, the logo, supers (on-screen words) and legal. captions (a film's spoken lines, burnt in for sound off; on by default on the social shapes 9:16, 4:5 and 1:1, CF9; added 2026-10-16, additive): one layer per line, timed by fromS and toS. Rendered by the relay (stills) and stitch (video); never sent to a model." };
 var schema384 = { "enum": ["subject_safe", "logo_safe", "clear_space", "type_size", "ooh_words", "line_present", "end_card", "sound_off", "brand_first_3s", "logo_present", "look_match"], "description": "Jude's per-format checks (features/campaign-formats.clan); they never block. subject_safe: every protected box inside the safe area. logo_safe: the logo inside the safe area. clear_space: the logo's clear space is free of type. type_size: type at least the format's minimum size. ooh_words: an out-of-home line is 7 words or fewer. line_present: the brand line is on the size. end_card: a film ends on its end card. sound_off: social video carries supers or captions. brand_first_3s: social video shows the brand in its first 3 s. logo_present: the Brand board has a logo and it is drawn on the size (added 2026-11-03, additive). look_match: the size's colour and tone are close to the master's (added 2026-11-03, additive). A check's result is pass, flag, or unverified (Jude cannot measure it, e.g. what must stay in a regenerated picture)." };
 var schema359 = { "type": "object", "description": "Size.placed: how one size shows its master's stack (method relayout). Per layer, a box in the size's own pixels and whether it is hidden on this size; by says whose it is: Update sizes rewrites plan placements and keeps a person's (person > plan > rule, as Size.layers type overrides). A layer the map leaves out is placed by the rule.", "properties": { "stack_id": { "$ref": "#/$defs/stackId" }, "layers": { "type": "object", "propertyNames": { "$ref": "#/$defs/layerId" }, "maxProperties": 24, "additionalProperties": { "type": "object", "properties": { "box": { "$ref": "#/$defs/layerBox" }, "hidden": { "type": "boolean" }, "by": { "enum": ["plan", "person"] } }, "required": ["by"], "additionalProperties": false } }, "background": { "$ref": "common.schema.json#/$defs/sha256", "description": "The size's own background, remade at its shape from the stack's background layer." }, "fill": { "type": "string", "pattern": "^#[0-9A-F]{6}$", "description": "The size's plain background colour (the plan's background method plain): the relay draws the size on it instead of white paper. Added 2026-12-07 (additive)." } }, "required": ["stack_id", "layers"], "additionalProperties": false };
-var pattern267 = new RegExp("^#[0-9A-F]{6}$", "u");
+var pattern269 = new RegExp("^#[0-9A-F]{6}$", "u");
 function validate360(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -41914,7 +42584,7 @@ function validate360(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.fill !== void 0) {
       let data11 = data.fill;
       if (typeof data11 === "string") {
-        if (!pattern267.test(data11)) {
+        if (!pattern269.test(data11)) {
           const err35 = { instancePath: instancePath + "/fill", schemaPath: "#/properties/fill/pattern", keyword: "pattern", params: { pattern: "^#[0-9A-F]{6}$" }, message: 'must match pattern "^#[0-9A-F]{6}$"' };
           if (vErrors === null) {
             vErrors = [err35];
@@ -42723,7 +43393,7 @@ function validate364(data, { instancePath = "", parentData, parentDataProperty, 
         if (data8.colour !== void 0) {
           let data11 = data8.colour;
           if (typeof data11 === "string") {
-            if (!pattern267.test(data11)) {
+            if (!pattern269.test(data11)) {
               const err34 = { instancePath: instancePath + "/background/colour", schemaPath: "#/properties/background/properties/colour/pattern", keyword: "pattern", params: { pattern: "^#[0-9A-F]{6}$" }, message: 'must match pattern "^#[0-9A-F]{6}$"' };
               if (vErrors === null) {
                 vErrors = [err34];
@@ -46056,7 +46726,7 @@ function validate358(data, { instancePath = "", parentData, parentDataProperty, 
 }
 validate358.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var schema386 = { "type": "object", "description": "Jude's check of a result against the shot, the brand rules or a linked brief's mandatories and don'ts. Brand rules and brief flags never block; Ignore is recorded here.", "properties": { "id": { "type": "string", "pattern": "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "target": { "$ref": "#/$defs/target" }, "crew": { "const": "jude" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "result": { "enum": ["pass", "flag"] }, "reason_code": { "type": "string", "pattern": "^[a-z][a-z0-9_]{1,63}$" }, "rule_ref": { "type": "string", "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$" }, "brief_id": { "type": "string", "pattern": "^brief_[0-9A-HJKMNP-TV-Z]{26}$", "description": "A flag against a linked brief (features/brief-node.clan): reason_code brief_mandatory or brief_dont, the note naming the line. It never blocks or asks: it shows in Decisions and as an amber mark on its target." }, "note": { "type": "string", "maxLength": 300 }, "ignored": { "type": "object", "properties": { "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false } }, "required": ["id", "v", "field_v", "target", "crew", "result", "reason_code", "note"], "additionalProperties": false };
-var pattern285 = new RegExp("^[a-z][a-z0-9_]{1,63}$", "u");
+var pattern287 = new RegExp("^[a-z][a-z0-9_]{1,63}$", "u");
 var schema389 = { "type": "object", "properties": { "kind": { "enum": ["ref", "frame", "generation", "render", "video", "shot", "scene", "beat", "script", "storyboard", "size", "format_set", "sketch", "document", "board", "key", "brief"] }, "id": { "$ref": "common.schema.json#/$defs/id" } }, "required": ["kind", "id"], "additionalProperties": false };
 function validate370(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
@@ -46242,7 +46912,7 @@ function validate369(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern280.test(data0)) {
+        if (!pattern282.test(data0)) {
           const err9 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^check_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err9];
@@ -46416,7 +47086,7 @@ function validate369(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.reason_code !== void 0) {
       let data8 = data.reason_code;
       if (typeof data8 === "string") {
-        if (!pattern285.test(data8)) {
+        if (!pattern287.test(data8)) {
           const err24 = { instancePath: instancePath + "/reason_code", schemaPath: "#/properties/reason_code/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{1,63}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{1,63}$"' };
           if (vErrors === null) {
             vErrors = [err24];
@@ -46601,11 +47271,11 @@ function validate369(data, { instancePath = "", parentData, parentDataProperty, 
 }
 validate369.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var schema392 = { "type": "object", "description": "An agent's question on a node (ui-behaviour 3.17). Its key is question.id; a job's ask copies Job.question (minted by the relay), and the relay decides which answer won. kind is question.kind.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "v": { "$ref": "#/$defs/v" }, "field_v": { "$ref": "#/$defs/field_v" }, "question": { "$ref": "common.schema.json#/$defs/question" }, "node": { "$ref": "common.schema.json#/$defs/linkEndpoint" }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "crew": { "$ref": "common.schema.json#/$defs/crewId" }, "state": { "enum": ["open", "answered", "withdrawn"] }, "answers": { "type": "array", "items": { "type": "object", "description": "Every answer in order: the first settled it; a later one is a Change.", "properties": { "option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "text": { "type": "string", "maxLength": 1e3, "minLength": 1 }, "by": { "$ref": "common.schema.json#/$defs/personRef" }, "at": { "type": "string", "format": "date-time" } }, "required": ["by", "at"], "additionalProperties": false, "oneOf": [{ "required": ["option_id"], "not": { "required": ["text"] } }, { "required": ["text"], "not": { "required": ["option_id"] } }] }, "maxItems": 16 } }, "required": ["id", "v", "field_v", "question", "node", "crew", "state", "answers"], "additionalProperties": false };
-var pattern293 = new RegExp("^[a-z][a-z0-9_]{0,31}$", "u");
+var pattern295 = new RegExp("^[a-z][a-z0-9_]{0,31}$", "u");
 var schema395 = { "type": "object", "description": "What an agent asks instead of guessing (ui-behaviour 3.17), the Research tool's question with three additions: kind, recommended_option_id and per-option detail and cost. block: no option proceeds until one is done. nudge: at least one proceeds; one may be recommended. ambiguity: the words could mean two things; nothing is recommended. recast: a change to a frame would swap who is in the picture, which an edit cannot do; options redraw and edit, redraw recommended (features/frame-edit-or-redraw.clan). A job's question id is minted by the relay.", "properties": { "id": { "type": "string", "pattern": "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, "kind": { "enum": ["block", "nudge", "ambiguity", "recast"] }, "text": { "type": "string", "minLength": 1, "maxLength": 200 }, "why": { "type": "string", "maxLength": 300 }, "options": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/questionOption" } }, "allow_text": { "type": "boolean" }, "recommended_option_id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "address": { "$ref": "#/$defs/address", "description": "The field the answer settles, when it settles one." } }, "required": ["id", "kind", "text", "options", "allow_text"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "kind": { "const": "ambiguity" } } }, "then": { "not": { "required": ["recommended_option_id"] } } }, { "if": { "properties": { "options": { "maxItems": 0 } } }, "then": { "properties": { "allow_text": { "const": true } } } }, { "if": { "properties": { "options": { "contains": { "not": { "required": ["value"] } } } } }, "then": { "properties": { "allow_text": { "const": true } } } }] };
-var pattern298 = new RegExp("^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$", "u");
+var pattern300 = new RegExp("^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$", "u");
 var schema396 = { "type": "object", "description": "One button under a question (the Research tool's question_option, app/templates/campaign-research/schema.json). With a value it proceeds with that value; without one it is the escape that opens the text box, and the answer is sent as text. detail and cost are said under the label ('6 shots \xB7 about $1.20 for frames').", "properties": { "id": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" }, "label": { "type": "string", "minLength": 1, "maxLength": 80 }, "value": { "anyOf": [{ "$ref": "#/$defs/routeValue" }, { "type": ["string", "number", "boolean"] }, { "type": "object", "not": { "required": ["route"] } }, { "type": "array" }] }, "detail": { "type": "string", "maxLength": 120 }, "cost": { "type": "object", "properties": { "estimate": { "type": "number", "minimum": 0 }, "currency": { "const": "USD" } }, "required": ["estimate", "currency"], "additionalProperties": false } }, "required": ["id", "label"], "additionalProperties": false };
-var pattern294 = new RegExp("^[a-z][a-z0-9_]{1,40}$", "u");
+var pattern296 = new RegExp("^[a-z][a-z0-9_]{1,40}$", "u");
 function validate377(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -46822,7 +47492,7 @@ function validate376(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.route !== void 0) {
       let data0 = data.route;
       if (typeof data0 === "string") {
-        if (!pattern294.test(data0)) {
+        if (!pattern296.test(data0)) {
           const err2 = { instancePath: instancePath + "/route", schemaPath: "#/properties/route/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{1,40}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{1,40}$"' };
           if (vErrors === null) {
             vErrors = [err2];
@@ -46903,7 +47573,7 @@ function validate375(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern293.test(data0)) {
+        if (!pattern295.test(data0)) {
           const err3 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{0,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{0,31}$"' };
           if (vErrors === null) {
             vErrors = [err3];
@@ -47488,7 +48158,7 @@ function validate374(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data6 = data.id;
       if (typeof data6 === "string") {
-        if (!pattern289.test(data6)) {
+        if (!pattern291.test(data6)) {
           const err18 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err18];
@@ -47615,7 +48285,7 @@ function validate374(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.recommended_option_id !== void 0) {
       let data13 = data.recommended_option_id;
       if (typeof data13 === "string") {
-        if (!pattern293.test(data13)) {
+        if (!pattern295.test(data13)) {
           const err29 = { instancePath: instancePath + "/recommended_option_id", schemaPath: "#/properties/recommended_option_id/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{0,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{0,31}$"' };
           if (vErrors === null) {
             vErrors = [err29];
@@ -47646,7 +48316,7 @@ function validate374(data, { instancePath = "", parentData, parentDataProperty, 
           }
           errors++;
         }
-        if (!pattern298.test(data14)) {
+        if (!pattern300.test(data14)) {
           const err32 = { instancePath: instancePath + "/address", schemaPath: "#/$defs/address/pattern", keyword: "pattern", params: { pattern: "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$" }, message: 'must match pattern "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$"' };
           if (vErrors === null) {
             vErrors = [err32];
@@ -47775,7 +48445,7 @@ function validate373(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern289.test(data0)) {
+        if (!pattern291.test(data0)) {
           const err9 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err9];
@@ -48127,7 +48797,7 @@ function validate373(data, { instancePath = "", parentData, parentDataProperty, 
             if (data10.option_id !== void 0) {
               let data11 = data10.option_id;
               if (typeof data11 === "string") {
-                if (!pattern293.test(data11)) {
+                if (!pattern295.test(data11)) {
                   const err35 = { instancePath: instancePath + "/answers/" + i0 + "/option_id", schemaPath: "#/properties/answers/items/properties/option_id/pattern", keyword: "pattern", params: { pattern: "^[a-z][a-z0-9_]{0,31}$" }, message: 'must match pattern "^[a-z][a-z0-9_]{0,31}$"' };
                   if (vErrors === null) {
                     vErrors = [err35];
@@ -48379,7 +49049,7 @@ function validate384(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern302.test(data0)) {
+        if (!pattern304.test(data0)) {
           const err12 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^sug_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err12];
@@ -49247,7 +49917,7 @@ function validate386(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern311.test(data0)) {
+        if (!pattern313.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^spin_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -49674,9 +50344,9 @@ var schema419 = { "type": "object", "description": "One job, written at submit a
 var schema422 = { "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read", "delayer", "set_plan"], "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan), or a media file (input.media, features/pt-media-inputs.clan): a video's stills and card, an audio file's length. delayer: Rhea splits a flat picture into layers (input.delayer step split, paid, on Seedream layers) and names them (step read, free; features/delayering.clan). set_plan: the Set agent proposes a set's layout or a change to it (input.setPlan; no provider, quota text; features/set-contracts.clan). Ops with no builder yet answer 422 capability_missing." };
 var schema423 = { "enum": ["queued", "submitting", "submitted", "fetching", "validating", "needs_input", "completed", "failed", "cancelled", "uncertain"], "description": "needs_input: an agent asked (Job.question) and the job waits, uncharged and never timing out into a guess, until someone answers or stops it. uncertain: the provider may have accepted the job with no id recorded; reconciled by querying, never by paying again." };
 var schema470 = { "type": "object", "properties": { "code": { "enum": ["invalid_input", "unauthorised", "blocked", "flag_off", "quota_exhausted", "spend_stop", "limit_reached", "not_allowed", "queue_full", "capability_missing", "moderated", "provider_failed", "provider_unavailable", "timeout", "uncertain", "conflict", "internal"] }, "message": { "type": "string", "description": "One line a person can read in the node." }, "retryable": { "type": "boolean" }, "retryAfterS": { "type": "integer", "minimum": 0 }, "providerCode": { "type": "string", "description": "The provider's own code, for logs." } }, "required": ["code", "message", "retryable"], "additionalProperties": false };
-var pattern320 = new RegExp("^[A-Za-z0-9_-]{8,64}$", "u");
+var pattern322 = new RegExp("^[A-Za-z0-9_-]{8,64}$", "u");
 var schema467 = { "type": "object", "description": "Logged with every job and written into the CLAN entry, so a job can be re-run against a newer prompt and diffed.", "properties": { "model": { "type": "string" }, "promptVersion": { "type": "string", "pattern": "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check|media_read|set_plan)\\.v[0-9]+(\\.[0-9]+)?$", "description": "director.vN (Dex's frames and clips), skye.vN (Skye's words) or cutter.vN (Dex's cutdown plans, features/campaign-formats.clan; added 2026-10-16, additive) or size_plan.vN (the size planner, features/art-director.clan; added 2026-12-05, additive) or edit_plan.vN (the multi-mask edit planner) or doc_read.vN (Nell reading a document; both features/claude-layer.clan, added 2026-12-06, additive) or layer_read.vN (Rhea naming a split's layers, features/delayering.clan; added 2026-12-06, additive) or picture_check.vN (Dex checking one picture against what it should show, features/pt-producer.clan; added 2026-12-10, additive) or media_read.vN (Nell's look at a video file's stills, features/pt-media-inputs.clan; added 2026-12-11, additive) or set_plan.vN (the Set agent's proposal for a set, features/set-contracts.clan; added 2026-12-19, additive)." }, "output": { "type": "object" }, "rationale": { "type": "string" }, "latencyMs": { "type": "integer" }, "usage": { "type": "object", "description": "The director call's token counts, as the model reported them (features/pt-canvas-r4.clan; before, only the relay's log line had them). Absent on the passthrough and when the model reported none. Added 2026-11-21 (additive).", "properties": { "inputTokens": { "type": "integer", "minimum": 0 }, "outputTokens": { "type": "integer", "minimum": 0 }, "cacheReadTokens": { "type": "integer", "minimum": 0 }, "cacheWriteTokens": { "type": "integer", "minimum": 0 } }, "additionalProperties": false }, "input": { "type": "object", "description": "What the director received for this job: its input after the relay's own cuts (the brief and the context per op, wire tags, cards), kept small for the job record (relay/director/record.py): asset urls dropped (the sha256 names the picture), strings cut to 400 characters, lists to 16 items, at most about 16 KB with the biggest fields summarised past that, the brief and the context last (16 KB since features/pt-context-budgets.clan). Absent on the passthrough and on blocks written before 2026-11-21. Added 2026-11-21 (features/pt-canvas-r1.clan, additive)." }, "fallback": { "type": "object", "description": "The job went to the model on the passthrough (the director's answer could not be used, or Claude could not be reached): reason, in the error's own words; unavailable, true when Claude itself gave no answer (a usage limit, an outage), false when its answer failed a check or ran out of the request's time. Added 2026-12-11 (features/pt-producer.clan, additive).", "properties": { "reason": { "type": "string", "maxLength": 300 }, "unavailable": { "type": "boolean" } }, "required": ["reason", "unavailable"], "additionalProperties": false }, "cards": { "type": "array", "maxItems": 14, "description": "The character cards the director was given (features/character-cards.clan): for each ref it was told about, what one vision call saw in the picture. Absent when no ref had a card.", "items": { "type": "object", "properties": { "tag": { "type": "string", "description": "The ref's wire tag in this job (relay/names.py)." }, "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["character", "object", "setting", "style", "other"] }, "card": { "type": "string", "maxLength": 800, "description": "2-4 short factual lines: who or what, shape, colours, clothing or markings, style, pose or view." } }, "required": ["tag", "sha256", "kind", "card"], "additionalProperties": false } } }, "required": ["model", "promptVersion", "output", "rationale"], "additionalProperties": false };
-var pattern343 = new RegExp("^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check|media_read|set_plan)\\.v[0-9]+(\\.[0-9]+)?$", "u");
+var pattern345 = new RegExp("^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check|media_read|set_plan)\\.v[0-9]+(\\.[0-9]+)?$", "u");
 function validate408(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -49749,7 +50419,7 @@ function validate408(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.promptVersion !== void 0) {
       let data1 = data.promptVersion;
       if (typeof data1 === "string") {
-        if (!pattern343.test(data1)) {
+        if (!pattern345.test(data1)) {
           const err6 = { instancePath: instancePath + "/promptVersion", schemaPath: "#/properties/promptVersion/pattern", keyword: "pattern", params: { pattern: "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check|media_read|set_plan)\\.v[0-9]+(\\.[0-9]+)?$" }, message: 'must match pattern "^(director|skye|cutter|size_plan|edit_plan|doc_read|layer_read|picture_check|media_read|set_plan)\\.v[0-9]+(\\.[0-9]+)?$"' };
           if (vErrors === null) {
             vErrors = [err6];
@@ -50530,7 +51200,7 @@ function validate388(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.nonce !== void 0) {
       let data10 = data.nonce;
       if (typeof data10 === "string") {
-        if (!pattern320.test(data10)) {
+        if (!pattern322.test(data10)) {
           const err33 = { instancePath: instancePath + "/nonce", schemaPath: "#/properties/nonce/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]{8,64}$" }, message: 'must match pattern "^[A-Za-z0-9_-]{8,64}$"' };
           if (vErrors === null) {
             vErrors = [err33];
@@ -51020,7 +51690,7 @@ function validate388(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.ask_id !== void 0) {
       let data29 = data.ask_id;
       if (typeof data29 === "string") {
-        if (!pattern289.test(data29)) {
+        if (!pattern291.test(data29)) {
           const err79 = { instancePath: instancePath + "/ask_id", schemaPath: "#/properties/ask_id/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err79];
@@ -51675,7 +52345,7 @@ function validate411(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern347.test(data0)) {
+        if (!pattern349.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^stale_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -51944,7 +52614,7 @@ function validate415(data, { instancePath = "", parentData, parentDataProperty, 
     if (data.id !== void 0) {
       let data0 = data.id;
       if (typeof data0 === "string") {
-        if (!pattern350.test(data0)) {
+        if (!pattern352.test(data0)) {
           const err7 = { instancePath: instancePath + "/id", schemaPath: "#/properties/id/pattern", keyword: "pattern", params: { pattern: "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^exp_[0-9A-HJKMNP-TV-Z]{26}$"' };
           if (vErrors === null) {
             vErrors = [err7];
@@ -52157,8 +52827,8 @@ function validate415(data, { instancePath = "", parentData, parentDataProperty, 
 validate415.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": false };
 var schema481 = { "type": "object", "description": "One file the project uses, keyed by its hash. Bytes are never inline.", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "kind": { "enum": ["image", "video", "audio", "document", "font", "vector"] }, "mime": { "$ref": "common.schema.json#/$defs/mime" }, "bytes": { "type": "integer", "minimum": 0 }, "w": { "type": "integer", "minimum": 1 }, "h": { "type": "integer", "minimum": 1 }, "duration_s": { "type": "number", "minimum": 0 }, "poster": { "$ref": "common.schema.json#/$defs/sha256", "description": "Optional JPEG still asset for a video." }, "poster_of": { "$ref": "common.schema.json#/$defs/sha256", "description": "Video hash this poster image was extracted from." }, "pages": { "type": "integer", "minimum": 1 }, "origin": { "enum": ["uploaded", "drawn", "generated", "mock", "edited", "extracted"] }, "rights": { "enum": ["generated", "own", "licensed", "unknown"], "description": "Whether the agency may show it to a client (features/prod-assets-route.clan, 2026-11-19): generated (a provider made it for the agency: Runway's outputs land with it), own (the agency's: a drawing, or a person said so), licensed (a person said it is licensed), unknown (an upload until a person says; the Deck treats it as rights to supply). Absent: not stated (made before it, an edit, a mock); readers infer from origin." }, "job_id": { "type": "string", "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$" }, "locations": { "type": "array", "items": { "type": "string", "pattern": "^(idb|s3|https)://" }, "maxItems": 8, "description": "Never written, ignored on read (features/production-in-library.clan): the bytes are found by sha256 alone, in this browser, then at the session's media base, then by the relay's by-hash route. Old documents may still carry it." }, "thumb": { "type": "string", "pattern": "^data:image/webp;base64,", "maxLength": 5500 } }, "required": ["sha256", "kind", "mime", "origin"], "allOf": [{ "if": { "properties": { "poster": {} }, "required": ["poster"] }, "then": { "properties": { "kind": { "const": "video" } } } }, { "if": { "properties": { "poster_of": {} }, "required": ["poster_of"] }, "then": { "properties": { "kind": { "const": "image" }, "mime": { "enum": ["image/jpeg", "image/png"] } } } }], "additionalProperties": false };
 var schema483 = { "enum": ["image/png", "image/jpeg", "image/webp", "image/svg+xml", "video/mp4", "audio/mpeg", "audio/wav", "audio/mp4", "application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "font/woff2", "font/ttf", "font/otf", "text/plain", "application/zip"], "description": "The kinds of file the tool keeps: pictures (SVG for logos), clips, audio (MP3, WAV, M4A as audio/mp4), brand books (PDF), documents (DOCX), fonts, Fountain or plain text, and zips." };
-var pattern360 = new RegExp("^(idb|s3|https)://", "u");
-var pattern361 = new RegExp("^data:image/webp;base64,", "u");
+var pattern362 = new RegExp("^(idb|s3|https)://", "u");
+var pattern363 = new RegExp("^data:image/webp;base64,", "u");
 function validate417(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -52616,7 +53286,7 @@ function validate417(data, { instancePath = "", parentData, parentDataProperty, 
         for (let i0 = 0; i0 < len0; i0++) {
           let data17 = data16[i0];
           if (typeof data17 === "string") {
-            if (!pattern360.test(data17)) {
+            if (!pattern362.test(data17)) {
               const err35 = { instancePath: instancePath + "/locations/" + i0, schemaPath: "#/properties/locations/items/pattern", keyword: "pattern", params: { pattern: "^(idb|s3|https)://" }, message: 'must match pattern "^(idb|s3|https)://"' };
               if (vErrors === null) {
                 vErrors = [err35];
@@ -52657,7 +53327,7 @@ function validate417(data, { instancePath = "", parentData, parentDataProperty, 
           }
           errors++;
         }
-        if (!pattern361.test(data18)) {
+        if (!pattern363.test(data18)) {
           const err39 = { instancePath: instancePath + "/thumb", schemaPath: "#/properties/thumb/pattern", keyword: "pattern", params: { pattern: "^data:image/webp;base64," }, message: 'must match pattern "^data:image/webp;base64,"' };
           if (vErrors === null) {
             vErrors = [err39];
@@ -54315,7 +54985,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key43 in data55) {
           const _errs134 = errors;
           if (typeof key43 === "string") {
-            if (!pattern237.test(key43)) {
+            if (!pattern239.test(key43)) {
               const err136 = { instancePath: instancePath + "/texts", schemaPath: "#/properties/texts/propertyNames/pattern", keyword: "pattern", params: { pattern: "^text_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^text_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key43 };
               if (vErrors === null) {
                 vErrors = [err136];
@@ -54471,7 +55141,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key49 in data61) {
           const _errs149 = errors;
           if (typeof key49 === "string") {
-            if (!pattern280.test(key49)) {
+            if (!pattern282.test(key49)) {
               const err148 = { instancePath: instancePath + "/checks", schemaPath: "#/properties/checks/propertyNames/pattern", keyword: "pattern", params: { pattern: "^check_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^check_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key49 };
               if (vErrors === null) {
                 vErrors = [err148];
@@ -54523,7 +55193,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key51 in data63) {
           const _errs154 = errors;
           if (typeof key51 === "string") {
-            if (!pattern289.test(key51)) {
+            if (!pattern291.test(key51)) {
               const err152 = { instancePath: instancePath + "/asks", schemaPath: "#/properties/asks/propertyNames/pattern", keyword: "pattern", params: { pattern: "^q_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^q_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key51 };
               if (vErrors === null) {
                 vErrors = [err152];
@@ -54575,7 +55245,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key53 in data65) {
           const _errs159 = errors;
           if (typeof key53 === "string") {
-            if (!pattern302.test(key53)) {
+            if (!pattern304.test(key53)) {
               const err156 = { instancePath: instancePath + "/suggestions", schemaPath: "#/properties/suggestions/propertyNames/pattern", keyword: "pattern", params: { pattern: "^sug_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^sug_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key53 };
               if (vErrors === null) {
                 vErrors = [err156];
@@ -54627,7 +55297,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key55 in data67) {
           const _errs164 = errors;
           if (typeof key55 === "string") {
-            if (!pattern311.test(key55)) {
+            if (!pattern313.test(key55)) {
               const err160 = { instancePath: instancePath + "/spin_ins", schemaPath: "#/properties/spin_ins/propertyNames/pattern", keyword: "pattern", params: { pattern: "^spin_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^spin_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key55 };
               if (vErrors === null) {
                 vErrors = [err160];
@@ -54731,7 +55401,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key59 in data71) {
           const _errs174 = errors;
           if (typeof key59 === "string") {
-            if (!pattern347.test(key59)) {
+            if (!pattern349.test(key59)) {
               const err168 = { instancePath: instancePath + "/stale", schemaPath: "#/properties/stale/propertyNames/pattern", keyword: "pattern", params: { pattern: "^stale_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^stale_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key59 };
               if (vErrors === null) {
                 vErrors = [err168];
@@ -54783,7 +55453,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
         for (const key61 in data73) {
           const _errs179 = errors;
           if (typeof key61 === "string") {
-            if (!pattern350.test(key61)) {
+            if (!pattern352.test(key61)) {
               const err172 = { instancePath: instancePath + "/exports", schemaPath: "#/properties/exports/propertyNames/pattern", keyword: "pattern", params: { pattern: "^exp_[0-9A-HJKMNP-TV-Z]{26}$" }, message: 'must match pattern "^exp_[0-9A-HJKMNP-TV-Z]{26}$"', propertyName: key61 };
               if (vErrors === null) {
                 vErrors = [err172];
@@ -54896,7 +55566,7 @@ validate20.evaluated = { "props": true, "dynamicProps": false, "dynamicItems": f
 var validatePatchBatch = validate420;
 var schema488 = { "type": "object", "properties": { "op": { "enum": ["create", "set", "delete"] }, "entity": { "$ref": "#/$defs/entity" }, "id": { "type": "string", "minLength": 1, "maxLength": 80 }, "path": { "$ref": "#/$defs/path" }, "value": { "description": "create: the whole entity (its id, v and field_v are filled by the bus). set: the leaf's new value; null removes an optional leaf." }, "base_version": { "type": "integer", "minimum": 0, "description": "The entity's v the writer saw (0 for a create). A set conflicts when its leaf's field_v is newer." } }, "required": ["op", "entity", "id", "base_version"], "additionalProperties": false, "allOf": [{ "if": { "properties": { "op": { "const": "create" } } }, "then": { "required": ["value"], "not": { "required": ["path"] } } }, { "if": { "properties": { "op": { "const": "set" } } }, "then": { "required": ["path", "value"] } }, { "if": { "properties": { "op": { "const": "delete" } } }, "then": { "not": { "anyOf": [{ "required": ["path"] }, { "required": ["value"] }] } } }] };
 var schema489 = { "enum": ["project", "assets", "boards", "sketches", "scripts", "scenes", "storyboards", "shots", "beats", "frames", "videos", "generations", "renders", "reviews", "links", "keys", "refs", "documents", "texts", "briefs", "brand_clans", "finals", "format_sets", "sizes", "checks", "asks", "suggestions", "spin_ins", "jobs", "stale", "exports", "layer_stacks", "stack_layers", "media", "sets"], "description": "A map of document.schema.json (project: the root object, its id is project.id). upstream is never patched." };
-var pattern362 = new RegExp("^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$", "u");
+var pattern364 = new RegExp("^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$", "u");
 function validate421(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -55274,7 +55944,7 @@ function validate421(data, { instancePath = "", parentData, parentDataProperty, 
           }
           errors++;
         }
-        if (!pattern362.test(data6)) {
+        if (!pattern364.test(data6)) {
           const err26 = { instancePath: instancePath + "/path", schemaPath: "#/$defs/path/pattern", keyword: "pattern", params: { pattern: "^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$" }, message: 'must match pattern "^[a-z_][a-z0-9_]*(/[A-Za-z0-9_:]+)*$"' };
           if (vErrors === null) {
             vErrors = [err26];
@@ -55397,7 +56067,7 @@ function validate424(data, { instancePath = "", parentData, parentDataProperty, 
   return errors === 0;
 }
 validate424.evaluated = { "dynamicProps": false, "dynamicItems": false };
-var pattern365 = new RegExp("^d_[0-9A-Za-z]{10,40}$", "u");
+var pattern367 = new RegExp("^d_[0-9A-Za-z]{10,40}$", "u");
 function validate423(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null;
   let errors = 0;
@@ -55528,7 +56198,7 @@ function validate423(data, { instancePath = "", parentData, parentDataProperty, 
               }
               errors++;
             }
-            if (!pattern298.test(data5)) {
+            if (!pattern300.test(data5)) {
               const err10 = { instancePath: instancePath + "/cites/" + i0, schemaPath: "common.schema.json#/$defs/address/pattern", keyword: "pattern", params: { pattern: "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$" }, message: 'must match pattern "^[^#\\s]+#[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*(\\.[A-Za-z_][A-Za-z0-9_]*(\\[[^\\].\\[#\\s]+\\])*)*$"' };
               if (vErrors === null) {
                 vErrors = [err10];
@@ -55550,7 +56220,7 @@ function validate423(data, { instancePath = "", parentData, parentDataProperty, 
           valid3 = valid3 || _valid0;
           const _errs16 = errors;
           if (typeof data5 === "string") {
-            if (!pattern365.test(data5)) {
+            if (!pattern367.test(data5)) {
               const err12 = { instancePath: instancePath + "/cites/" + i0, schemaPath: "common.schema.json#/$defs/decisionId/pattern", keyword: "pattern", params: { pattern: "^d_[0-9A-Za-z]{10,40}$" }, message: 'must match pattern "^d_[0-9A-Za-z]{10,40}$"' };
               if (vErrors === null) {
                 vErrors = [err12];

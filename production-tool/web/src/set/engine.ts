@@ -7,6 +7,7 @@
 
 import type { QuantityLine } from '../../../set-engine/src/plan/quantities'
 import type { Field } from './fields'
+import type { SetUnderlay } from '../contracts/types'
 import type { NewItem, Proposal, SetItem, SetSite, Vec2 } from './model'
 
 /** A footprint on the ground: centre, half sizes, turn in radians (the engine's geom.js `foot`). */
@@ -101,6 +102,9 @@ export interface ViewState {
   dark: boolean
   /** "Show finished" off in Layout: boxes only (ui-spec §1.2). */
   boxes: boolean
+  /** The drawing under the plan (features/set-underlay.clan), loaded and shown: the Plan view draws it over the ground
+   *  and under the items. Room state only: a snapshot and the 3D views never draw it. */
+  underlay?: { image: CanvasImageSource; u: SetUnderlay } | null
 }
 
 export interface ViewStats { fps: number; calls: number; tris: number; mb: number }

@@ -270,3 +270,32 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 /* The room stops above the frame's 28px line, as the Script editor does (frameLine.css .se): the closed checks line
    sat under it (UAT 2026-12-20). */
 .ov.setroom { bottom: 28px; }
+
+/* The drawing under the plan (features/set-underlay.clan): its panel in the Refs tab, and the scale steps over the view. */
+.sl-refunder { align-self: flex-start; min-height: 24px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--card); color: var(--ink); font: 11px var(--font-ui); cursor: pointer; }
+.sl-refunder:hover { border-color: var(--tool); }
+.sl-refunder.on { border-color: transparent; background: color-mix(in srgb, var(--ag-act) 14%, transparent); color: var(--ink); cursor: default; }
+@media (pointer: coarse) { .sl-refunder { min-height: 44px; padding: 2px 12px; } }
+.su { display: flex; flex-direction: column; gap: 8px; padding: 0 0 12px; margin-bottom: 8px; border-bottom: 1px solid var(--line); }
+.su-head { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.su-pic { flex: none; width: 56px; aspect-ratio: 4 / 3; border-radius: 8px; overflow: hidden; background: var(--paper-2, var(--soft)); border: 1px solid var(--line); }
+.su-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.su-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.su-what b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.su-what .pt-mono { font-size: 11px; }
+.su-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.su-note.todo { color: var(--ink); }
+.su .btn { align-self: flex-start; }
+.su .si-row { grid-template-columns: 56px 1fr; }
+.su .si-num { padding: 0 6px; }
+.su-range { flex: 1; min-width: 0; accent-color: var(--ag-act); }
+.su-pct { width: 36px; text-align: right; font-size: 11px; }
+.su-switch { display: flex; align-items: center; gap: 10px; font-size: 12.5px; min-height: var(--set-ctl); }
+.su-remove { color: var(--muted); }
+.sv[data-set-cal] .sv-canvas { cursor: crosshair; }
+.sv-calline { stroke: var(--ag-act); stroke-width: 2; stroke-dasharray: 6 4; }
+.sv-calpoint { fill: var(--ag-act); stroke: var(--card); stroke-width: 2; }
+.sv-cal { position: absolute; left: 50%; top: 100px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--card); color: var(--ink); font-size: 13px; box-shadow: var(--shadow-pill); max-width: calc(100% - 24px); }
+.sv-cal form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sv-cal .si-num { flex: none; width: 96px; }
+.sv-cal .si-err { grid-column: auto; flex-basis: 100%; }
