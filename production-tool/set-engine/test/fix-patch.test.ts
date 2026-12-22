@@ -29,4 +29,4 @@ test('fuzz plans: fix patches make their issues go', () => {
   console.log(`fix patches: ${fixed} of ${tried} fixed`, failed.slice(0, 15))
   expect(tried).toBeGreaterThan(20)
   expect(fixed / tried).toBeGreaterThan(0.9)
-})
+}, 60_000)   // about 20 s of work: over the 20 s the push check gives each test
