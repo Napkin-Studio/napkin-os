@@ -16,7 +16,8 @@ import { idbPut } from '../lib/idb'
 import { mentions, nameOf, nameProblem, refByName } from '../lib/names'
 import { newId } from '../lib/ulid'
 import { systemUpdate } from '../doc/store'
-import { markStale } from '../doc/remove'
+import { deleteFrom, markStale, removeRef } from '../doc/remove'
+import { moveLink, rekindLinks, setKeyRole } from './naming'
 import { assetRef } from '../jobs/assets'
 import { namedInput, unnamedInput } from '../jobs/select'
 import { candidateInputs, inputFields, jobCandidates, OFFER_MAX, type Candidate } from '../jobs/candidates'
@@ -884,9 +885,9 @@ export class CanvasController {
   /**
    * Name an image node key_variant. A name another image has moves to this one (the
    * frames and clips made from the old picture are marked out of date). A new key gets
-   * `role` (character by default).
+   * `role` (character by default); one in use keeps its own, unless `rekind`: then the key and all its pictures take `role`.
    */
-  name(nodeId: string, key: Key, variant: Variant, role: RefRole = 'character', payload?: BrandPayload) {
+  name(nodeId: string, key: Key, variant: Variant, role: RefRole = 'character', payload?: BrandPayload, rekind = false) {
     const problem = nameProblem(key, variant)
     if (problem) throw new Error(problem)
     const img = imageOf(this.nodeEl(nodeId))
@@ -909,14 +910,20 @@ export class CanvasController {
       if (other) {
         // The name moves here: one image per name.
         if (other.asset && other.asset !== asset) markStale(d, other.asset, { kind: 'ref', id: other.id }, `@${name} now shows another image.`, now)
-        if (mine) delete d.refs[mine.id]
+        // What this picture fed under its old name, it feeds under this one: a link left on the old one would not save.
+        if (mine) {
+          for (const l of Object.values(d.links ?? {})) if (l.from.kind === 'ref' && l.from.id === mine.id) moveLink(d, l, { kind: 'ref', id: other.id }, l.role)
+          delete d.refs[mine.id]
+        }
         Object.assign(other, { asset, node: nodeId, named_at: now }, held)
       } else if (mine) {
+        rekindLinks(d, { kind: 'ref', id: mine.id }, mine.role, k.role)
         Object.assign(mine, { key, variant, role: k.role, named_at: now }, held)
       } else {
         const id = newId('ref')
         d.refs[id] = { id, v: 1, field_v: {}, key, variant, role: k.role, asset, node: nodeId, named_at: now, ...held }
       }
+      if (rekind) setKeyRole(d, key, role)
       dropUnusedKeys(d)
     }
     // To its role's board first, with the document as the name will leave it, so the key-group reaction
@@ -972,21 +979,19 @@ export class CanvasController {
     this.canvas.transact((all) => withFields(this.canvas, all, r.before), { undoable: true })
   }
 
-  /** Take the name off a node. The key goes too when nothing else uses it and it was never published. */
-  unname(nodeId: string) {
-    systemUpdate(this.s.doc, (d) => {
-      for (const r of Object.values(d.refs)) if (r.node === nodeId) delete d.refs[r.id]
-      dropUnusedKeys(d)
-    }, 'name')
+  /**
+   * Take the name off a node, as this person's own step (Undo puts it back): its links go with it, since only a named
+   * picture feeds anything, and its key when nothing else uses it and it was never published. The links used to stay,
+   * pointing at a reference that was gone, so the .clan refused the change (UAT 2026-12-21, #552). Throws, saying why,
+   * while a set shows the picture.
+   */
+  async unname(nodeId: string): Promise<void> {
+    for (const r of Object.values(this.s.doc.get().refs).filter((x) => x.node === nodeId)) await deleteFrom(this.s.doc, (d) => removeRef(d, r.id))
   }
 
-  /** A key's role, and its refs' with it. */
+  /** A key's role, and its refs' and their links' with it. */
   setRole(key: Key, role: RefRole) {
-    const write = (d: ProductionDocument) => {
-      const k = keyNamed(d, key)
-      if (k) k.role = role
-      for (const r of Object.values(d.refs)) if (r.key === key) r.role = role
-    }
+    const write = (d: ProductionDocument) => setKeyRole(d, key, role)
     const after = structuredClone(this.doc())
     write(after)
     this.routeNamed(Object.values(after.refs).filter((r) => r.key === key && r.node).map((r) => r.node!), after)
@@ -1257,12 +1262,13 @@ export class CanvasController {
     this.reveal([el.id])
   }
 
-  /** Bring a node into view with `rightPx` screen pixels clear on its right (the Producer's box docks bottom right). */
-  revealClear(end: LinkEndpoint, rightPx: number) {
+  /** Bring a node into view with `rightPx` screen pixels clear on its right (the Producer's box docks bottom right; a plan's
+   *  question stands there). `animate` false: at once (Show on a question: its card must be in view to take the focus). */
+  revealClear(end: LinkEndpoint, rightPx: number, animate = true) {
     const el = elementOfEnd(this.els(), this.doc(), end)
     if (!el || this.canvas.engine !== 'own') return
     const b = bounds([el])
-    bringIntoView(this.canvas, b, this.inset, true, Math.max(rightPx, boxColumn.get()))
+    bringIntoView(this.canvas, b, this.inset, animate, Math.max(rightPx, boxColumn.get()))
   }
 
   /** Is this node (a picture's own id) on the canvas now? */
@@ -1583,10 +1589,14 @@ function libraryCopy(entry: LibraryEntry) {
   return { shelf: entry.shelf, key: entry.key, ver: entry.ver, by: entry.by, at: entry.at }
 }
 
-/** Keys no ref uses and never published go. */
+/** Keys no ref uses and never published go, with the links from them. */
 function dropUnusedKeys(d: ProductionDocument) {
   const used = new Set(Object.values(d.refs).map((r) => r.key))
-  for (const k of Object.values(d.keys)) if (!used.has(k.key) && !k.library) delete d.keys[k.id]
+  for (const k of Object.values(d.keys)) {
+    if (used.has(k.key) || k.library) continue
+    delete d.keys[k.id]
+    for (const l of Object.values(d.links ?? {})) if (l.from.kind === 'key' && l.from.id === k.id) delete d.links[l.id]
+  }
 }
 
 /** A node's size on the canvas at this shape: 300 wide (as before), at most 400 tall. */

@@ -107,6 +107,9 @@ export function nameProblem(key: string, variant: string): string | null {
   return null
 }
 
+/** The view a file's name starts on: a character's or a product's front leads it, a place is seen wide. */
+const baseView = (role: RefRole): Variant => (VIEW_ROLES.has(role) ? 'front' : role === 'location' ? 'wide' : DEFAULT_VIEW)
+
 const STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'with', 'and', 'for', 'to', 'by', 'from', 'our', 'my', 'some', 'two', 'one'])
 
 /**
@@ -129,6 +132,45 @@ export function suggestName(d: ProductionDocument, words: string, role: RefRole,
   let variant = base
   for (let n = 2; taken.has(`${key}_${variant}`); n++) variant = `${base}${n}`
   return { key, variant }
+}
+
+/** Words a camera, a phone or a browser puts in a file's name: they say nothing of the picture. */
+const FILE_WORDS = new Set(['img', 'image', 'images', 'pic', 'picture', 'photo', 'photograph', 'screenshot', 'screen', 'shot', 'capture', 'scan', 'dsc', 'dscn', 'dscf', 'pxl', 'mvimg',
+  'whatsapp', 'untitled', 'unnamed', 'download', 'pasted', 'clipboard', 'file', 'copy', 'jpg', 'jpeg', 'png', 'webp', 'gif'])
+/** A run of a hash or an id: letters and digits mixed, long, or hex alone. */
+const isCode = (w: string) => /^[0-9a-f]{8,}$/.test(w) || (w.length > 9 && (w.match(/[0-9](?=[a-z])|[a-z](?=[0-9])/g) ?? []).length > 2)
+
+/** A file name's telling words: "01_Site-Plan-2026 (1).png" is site, plan, 2026; none for "IMG_4521.jpg". */
+export function fileWords(fileName: string): string[] {
+  const stem = fileName.replace(/^.*[/\\]/, '').replace(/\.[a-z0-9]{1,5}$/i, '').replace(/\s*\(\d+\)$/, '')
+  const words = (stem.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .filter((w) => !STOP.has(w) && !FILE_WORDS.has(w) && !isCode(w))
+  // A name starts with a letter: a number in front ("01") goes.
+  while (words.length && !/^[a-z]/.test(words[0])) words.shift()
+  return words.some((w) => /[a-z]{3}/.test(w)) ? words : []
+}
+
+/**
+ * A picture's name from the file it came in (UAT 2026-12-21, #552: nine drawings came in as @picture_main to
+ * @picture9_main): site-plan-2026.png is @siteplan2026_main, what does not fit the 24 letters goes into the view. Its key
+ * is its own, numbered when taken, so two files never become two views of one thing. Null for a file name that says
+ * nothing (IMG_4521.jpg, a pasted image.png). `roleFor`: its kind, from the words.
+ */
+export function nameFromFile(d: ProductionDocument, fileName: string, roleFor: (words: string) => RefRole): PictureName | null {
+  const words = fileWords(fileName)
+  if (!words.length) return null
+  const role = roleFor(words.join(' '))
+  let stem = words[0].slice(0, 24)
+  let used = 1
+  while (used < words.length && (stem + words[used]).length <= 24) stem += words[used++]
+  const taken = (k: string) => !!keyNamed(d, k) || refsList(d).some((r) => r.key === k)
+  let key = stem
+  for (let n = 2; taken(key); n++) {
+    // After a digit an x, so the second siteplan2026 never reads as 20262.
+    const end = /\d$/.test(stem) ? `x${n}` : String(n)
+    key = `${stem.slice(0, 24 - end.length)}${end}`
+  }
+  return { key, variant: (VIEW_ROLES.has(role) ? '' : cleanVariant(words.slice(used).join('-'))) || baseView(role), role }
 }
 
 /** A name as nameAsset and a link's naming take it. */

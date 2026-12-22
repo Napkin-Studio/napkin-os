@@ -18,6 +18,15 @@ describe('the role a new name starts on', () => {
     expect(guessRole('hero', 'product')).toBe('product')
     expect(guessRole('kitchen', 'location')).toBe('location')
   })
+  it('a plan or a drawing is never a character (UAT 2026-12-21, #552): site plan, food area plan, bridge drawing', () => {
+    for (const w of ['siteplan', 'site plan 2026', 'siteplan2026', 'sitemap', 'masterplan']) expect(guessRole(w, undefined), w).toBe('site_map')
+    for (const w of ['foodareaplan', 'pedestrianbridge1drawing', 'layout', 'north elevation']) expect(guessRole(w, undefined), w).toBe('layout')
+    expect(guessRole('planet', undefined)).toBe('character')
+  })
+  it('what nothing says is what the caller gives: other for a dropped file, unless it is on a Characters board', () => {
+    expect(guessRole('bridge', undefined, 'other')).toBe('other')
+    expect(guessRole('maya', 'character', 'other')).toBe('character')
+  })
   it('anywhere else, a character as before', () => {
     expect(guessRole('maya', undefined)).toBe('character')
     expect(guessRole('maya', 'character')).toBe('character')

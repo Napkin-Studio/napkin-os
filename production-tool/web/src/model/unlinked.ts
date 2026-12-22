@@ -8,6 +8,7 @@ import { isActive } from '../jobs/runner'
 import { castFor } from '../jobs/briefBrand'
 import { keptFromFirst } from '../jobs/cast'
 import { MENTION } from '../lib/names'
+import { linkedIntoSet } from '../set/pictureRole'
 
 export interface Unlinked {
   /** One picture per @key, the first of its views: what "Link it" links. A key with any view in scope is not listed. */
@@ -26,14 +27,15 @@ export interface Unlinked {
  * linked (a frame or a clip asks for it, jobs/candidates.ts), and when their plan casts it (jobs/briefBrand.ts castFor:
  * every named picture for a storyboard with no brief, else the linked ones and those the brief or script name) while a
  * plan is still to come: a Script's, or a storyboard with no shots yet. The Brief counts when the project has one and none
- * is in the node's scope.
+ * is in the node's scope. A picture that feeds a set is the set's reference, not one this node lost: it is not listed (UAT
+ * 2026-12-21, #552: dropped drawings now take their files' names, and every node would have named all of them).
  */
 export function unlinkedFor(d: ProductionDocument, nodeId: Id): Unlinked {
   const reach = reachedKeys(d, nodeId)
   const seen = new Set<string>()
   const refs: NamedRef[] = []
   for (const r of refsList(d)) {
-    if (seen.has(r.key) || reach(r)) continue
+    if (seen.has(r.key) || reach(r) || linkedIntoSet(d, r.id)) continue
     seen.add(r.key)
     refs.push(r)
   }
