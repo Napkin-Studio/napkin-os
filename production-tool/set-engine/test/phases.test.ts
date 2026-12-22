@@ -215,3 +215,15 @@ test('the production kinds take phases and scale like any other (features/set-pr
   expect(r.plan.items.tap.at).toEqual([150, -100])
   expect(prepare(r.plan).issues.filter((i) => i.level === 'error')).toEqual([])
 })
+
+test('a new site size keeps the drawing under the plan; a scale takes it along (features/set-underlay.clan)', () => {
+  const under = { ref: 'ref_01J0000000000000000000000A', px: [1000, 800], m_per_px: 0.5, at: [10, -20], yaw: 15, opacity: 0.6, cal: { a: [10, 10], b: [160, 10], m: 75 } }
+  const p = small(); p.site.underlay = under
+  const sized = applyProposal(p, { base_version: 0, site: { w: 150, d: 120 } })
+  expect(sized.plan.site).toEqual({ w: 150, d: 120, underlay: under })
+  expect(sized.changes.scaled).toBeUndefined()
+  const r = applyProposal(p, { base_version: 0, scale: { by: 2, about: [0, 0] } })
+  expect(r.changes.scaled).toEqual({ by: 2, about: [0, 0] })
+  expect(r.plan.site.underlay).toEqual({ ...under, m_per_px: 1, at: [20, -40], cal: { ...under.cal, m: 150 } })
+  expect(applyProposal(p, { base_version: 0, site: { underlay: null } }).issues[0].id).toBe('site')
+})

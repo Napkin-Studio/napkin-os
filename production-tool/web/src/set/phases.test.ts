@@ -172,3 +172,20 @@ describe('the engine\'s accept, and the one write', () => {
     expect(build.items.has('hall')).toBe(false)
   })
 })
+
+describe('the drawing under the plan (features/set-underlay.clan)', () => {
+  const under = { ref: 'ref_01J0000000000000000000000A', px: [1000, 800] as [number, number], m_per_px: 0.5, at: [10, -20] as [number, number], yaw: 15, locked: true }
+  it('a new site size leaves it as it is; a scale takes it along with the plan', async () => {
+    const s = site(); s.site = { ...s.site, underlay: under }
+    const store = storeWith(s)
+    const sized = await setEngine.accept(toPlan(s), { site: { w: 150 } })
+    await writeAccepted(store, s.id, sized.accepted, 'resize')
+    expect(setOf(store.get(), s.id)!.site).toEqual({ w: 150, d: 80, use: 'outdoor', underlay: under })
+    const { accepted } = await setEngine.accept(toPlan(setOf(store.get(), s.id)!), { scale: { by: 2, about: [0, 0] } })
+    expect(accepted.scaled).toEqual({ by: 2, about: [0, 0] })
+    await writeAccepted(store, s.id, accepted, 'scale')
+    const now = setOf(store.get(), s.id)!
+    expect(now.site.underlay).toEqual({ ...under, m_per_px: 1, at: [20, -40] })
+    expect(now.site.w).toBe(300)
+  })
+})
