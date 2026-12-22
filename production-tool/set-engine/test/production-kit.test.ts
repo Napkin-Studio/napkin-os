@@ -41,12 +41,14 @@ describe('area, existing and keep_out (#563)', () => {
     expect(C.issues).toEqual([])
     expect(C.plan.items[0]).toMatchObject({ id: 'car_park', kind: 'crowd_zone', n: 0 })
   })
-  test('a structure, a piece of a row, a fence and a crowd area in a keep-out each warn; an existing building does not', () => {
+  test('a structure, a piece of a row, a path, a fence and a crowd area in a keep-out each warn; an existing building does not', () => {
     const p = plan({
       lawn: { kind: 'keep_out', zone: { at: [0, 0], w: 40, d: 30 } },
       bar: { kind: 'stall', at: [0, 0], w: 4, d: 3, h: 3 },
       row: { kind: 'row', from: [-30, 10], to: [-10, 10], n: 4, size: [3, 3], h: 3, yaw: 0 },
       rail: { kind: 'fence', points: [[-40, -5], [40, -5]] },
+      road: { kind: 'path', points: [[-60, 13], [60, 13]], width: 4, made_of: 'trackway' },   // its edge is 2 m inside the lawn
+      lane: { kind: 'path', points: [[-60, 20], [60, 20]], width: 4 },                         // 3 m clear of it
       fans: { kind: 'crowd_zone', zone: { at: [15, 10], w: 10, d: 10 }, n: 20 },
       empty: { kind: 'crowd_zone', zone: { at: [15, -10], w: 5, d: 5 }, n: 0 },
       oak: { kind: 'existing', at: [-10, -8], w: 6, d: 6, h: 10 },
@@ -54,7 +56,8 @@ describe('area, existing and keep_out (#563)', () => {
       beside: { kind: 'stall', at: [22, 0], w: 4, d: 3, h: 3 },
     })
     const found = of(p, 'keep_out')
-    expect(found.map((i) => i.id).sort()).toEqual(['bar', 'fans', 'rail', 'row'])
+    expect(found.map((i) => i.id).sort()).toEqual(['bar', 'fans', 'rail', 'road', 'row'])
+    expect(found.find((i) => i.id === 'road').msg).toBe('The path "road" runs through the keep-out "lawn"')
     expect(found.every((i) => i.level === 'warn' && i.ids.includes('lawn'))).toBe(true)
     expect(found.find((i) => i.id === 'bar').msg).toBe('"bar" stands in the keep-out "lawn"')
   })
@@ -83,6 +86,14 @@ describe('area, existing and keep_out (#563)', () => {
     const held = plan({ lodge: { kind: 'existing', at: [0, 0], w: 4, d: 4, h: 6 }, tap: { kind: 'prop', at: [2.5, 0], w: 2, d: 2, h: 1, pinned: true } }), [k] = of(held, 'overlap')
     expect(k.fix_patch).toBeUndefined()
     expect(k.fix).toBe('"lodge" is an existing building and "tap" can\'t be moved by a fix: move one by hand')
+  })
+  test('a narrow lane beside an existing building moves the other item, never the building', () => {
+    const p = plan({ lodge: { kind: 'existing', at: [0, 0], w: 6, d: 20, h: 6 }, hut: { kind: 'stall', at: [6, 0], w: 4, d: 20, h: 3 } }), lanes = of(p, 'fire_lane')
+    expect(lanes.length).toBe(1)
+    expect(Object.keys(lanes[0].fix_patch.set)).toEqual(['hut'])
+    const held = plan({ lodge: { kind: 'existing', at: [0, 0], w: 6, d: 20, h: 6 }, hut: { kind: 'stall', at: [6, 0], w: 4, d: 20, h: 3, pinned: true } }), [l] = of(held, 'fire_lane')
+    expect(l.fix_patch).toBeUndefined()
+    expect(l.fix).toContain('"lodge" is an existing building')
   })
   test('two existing buildings that touch are as they are', () => {
     expect(of(plan({ a: { kind: 'existing', at: [0, 0], w: 10, d: 10, h: 6 }, b: { kind: 'existing', at: [8, 0], w: 10, d: 10, h: 9 } }), 'overlap')).toEqual([])

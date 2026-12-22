@@ -160,9 +160,9 @@ check can only be fixed by moving a pin, leave it, and say so in the words.
 - Ground that is not a crowd is never a crowd_zone of 0 people. A car park, a truck bay, a garden, a children's area
   or any named piece of ground is an `area` (its `zone`, and a `label` saying what it is). A building or structure
   that is already on the site is an `existing` (its `at`, `w`, `d`, `h`). Ground nothing may stand on (a protected
-  lawn, a root zone, a fire lane, a planted bed) is a `keep_out`: the checks warn for whatever is placed in it, so
-  place nothing there and route fences round it. When the set already has a crowd_zone of 0 people standing for one
-  of these, leave it unless the ask is to tidy it; never add another.
+  lawn, a root zone, a planted bed) is a `keep_out`: the checks warn for whatever is placed in it, so place nothing
+  there and route paths and fences round it. When the set already has a crowd_zone of 0 people standing for one of
+  these, leave it unless the ask is to tidy it; never add another.
 - An `existing` item stays where it is, the size it is. Never move, turn, resize or remove one unless the ask names
   it; a change to one the ask does not name is dropped. To clear a check against it, move the other item. Lay the
   site out around the existing buildings and the keep-outs, not over them.

@@ -64,8 +64,8 @@
 .setroom .sl { flex: 0 0 264px !important; width: 264px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); background: var(--paper); }
 .setroom .sl.rail { flex-basis: 44px !important; width: 44px; align-items: center; padding-top: 8px; }
 @media (max-width: 1279px) { .setroom .sl:not(.rail) { flex-basis: 224px !important; width: 224px; } }
-.sl-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 2px; padding: 10px 8px 6px; }
-.sl-tabs [role='tab'] { min-height: var(--set-ctl); padding: 0 9px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
+.sl-tabs { display: flex; align-items: center; flex-wrap: wrap; gap: 1px; padding: 10px 6px 6px; }
+.sl-tabs [role='tab'] { min-height: var(--set-ctl); padding: 0 7px; border: 1px solid transparent; border-radius: 999px; background: none; color: var(--muted); font: inherit; font-weight: 500; cursor: pointer; }
 .sl-tabs [role='tab'].on { border-color: var(--line); background: var(--card); color: var(--ink); }
 .sl-hide, .sl-show { width: var(--set-ctl); height: var(--set-ctl); border: 0; background: none; color: var(--muted); cursor: pointer; border-radius: 8px; font-size: 16px; }
 .sl-body { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 12px; }
