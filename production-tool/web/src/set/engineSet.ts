@@ -5,6 +5,8 @@
 
 import { compileAsync, type Compiled } from '../../../set-engine/src/plan/compile'
 import { applyProposalAsync } from '../../../set-engine/src/plan/proposal'
+import { quantities } from '../../../set-engine/src/plan/quantities'
+import { squareInTent } from '../../../set-engine/src/plan/shelter'
 import { SCHEMAS } from '../../../set-engine/src/plan/schema'
 import type { Built, BuiltItem, Foot, PlanIn, SetEngine, SetIssue } from './engine'
 import { buildItem, defaultItem, KIT, PlanView } from './planView'
@@ -97,7 +99,7 @@ export const setEngine: SetEngine = {
       const words = fixWords(x)
       return words ? { ...x, fix_words: words } : x
     })
-    return { items, issues, people: C.spots.length, ms: C.ms }
+    return { items, issues, quantities: quantities(C), people: C.spots.length, ms: C.ms }
   },
   async accept(plan, patch) {
     // The engine's pin-checked path (owner O6): a pinned part never moves, by any route; each refusal says why.
@@ -112,7 +114,9 @@ export const setEngine: SetEngine = {
       const keep = Object.fromEntries(Object.entries(fields).filter(([k, v]) => (v === null ? !(k in now) : sameValue(now[k], v))))
       if (Object.keys(keep).length) set[id] = keep
     }
-    const add = (patch.add ?? []).filter((a) => !before.has(a.id) && after.has(a.id))
+    // (a row added inside a tent is square to its own line unless it says otherwise: issue #580. Rows the set
+    // already has are never touched.)
+    const add = (patch.add ?? []).filter((a) => !before.has(a.id) && after.has(a.id)).map((a) => (squareInTent(a, plan.items) ? { ...a, square: true } : a))
     const remove = (patch.remove ?? []).filter((id) => before.has(id) && !after.has(id))
     const refused = (r.issues as { id: string; msg: string; level: string }[]).filter((i) => i.level === 'error').map((i) => ({ id: i.id, why: i.msg }))
     const why = Object.fromEntries(Object.entries(patch.why ?? {}).filter(([id]) => set[id] || add.some((a) => a.id === id) || remove.includes(id)))

@@ -23,6 +23,7 @@ import { ViewBoundary } from './SetBoundary'
 import { autoPinOn, useSetEngine } from './useSetEngine'
 import { Inspector, PinGlyph, type InspectorActions } from './Inspector'
 import { Kit, Outliner, Refs, type LeftTab } from './LeftPanel'
+import { Quantities } from './Quantities'
 import { linkedRefs } from './refs'
 import { laneOf } from './measure'
 import {
@@ -285,11 +286,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       </header>
 
       <div className="booth-row setroom-row">
-        <aside className={`sl ${leftOpen ? '' : 'rail'}`} aria-label="Items, kit and refs">
+        <aside className={`sl ${leftOpen ? '' : 'rail'}`} aria-label="Items, kit, refs and quantities">
           {leftOpen && workspace === 'shots' ? <div className="sl-body">{shotsUi.panel}</div> : leftOpen ? (
             <>
               <div className="sl-tabs" role="tablist">
-                {([['items', 'Items'], ['kit', 'Kit'], ['refs', 'Refs']] as const).map(([id, label]) => (
+                {([['items', 'Items'], ['kit', 'Kit'], ['refs', 'Refs'], ['quantities', 'Quantities']] as const).map(([id, label]) => (
                   <button key={id} type="button" role="tab" aria-selected={left === id} className={left === id ? 'on' : ''} onClick={() => setLeft(id)}>
                     {label}{id === 'refs' && refs.length > 0 && <span className="pt-mono faint"> {refs.length}</span>}
                   </button>
@@ -305,6 +306,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                   }} />}
                 {left === 'kit' && engine && <Kit engine={engine} onPlace={(k) => void placeKind(k)} />}
                 {left === 'refs' && <Refs doc={doc} setId={set.id} />}
+                {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} />}
               </div>
             </>
           ) : <button type="button" className="sl-show" aria-label="Show the panel ([)" title="Show the panel ([)" onClick={() => setLeftOpen(true)}>›</button>}

@@ -3,11 +3,15 @@
 // plan drawn on a 2D canvas from what the engine built. No three: the 3D view (Orbit, Fly, Walk) is set-views'.
 
 import type { Built, BuiltItem, Foot, ItemGroup, PlanIn, SetView, ViewMode, ViewState, ViewStats } from './engine'
-import { fmt, type NewItem, type SetItem, type SetSite, type Vec2 } from './model'
+import { PRODUCTION_KIT, UNITS } from '../../../set-engine/src/plan/schema'
+import { fmt, itemName, type NewItem, type SetItem, type SetSite, type Vec2 } from './model'
 
 // ── the kind table: plan/schema.ts, the single source (PLAN D5) ─────────────────────────────────────────────
 
-export const KIT: readonly { kind: string; catalog: string; label: string }[] = [
+/** One tile of the Kit. `key` is what a tile places: a kind, or an entry of the engine's production kit (a kind with
+ *  the fields that make it that piece: a path made of trackway, a tent that is a shade sail). */
+export interface KitTile { kind: string; catalog: string; label: string; key: string }
+const KINDS_KIT: readonly { kind: string; catalog: string; label: string }[] = [
   { kind: 'stage', catalog: 'Stages & screens', label: 'Stage' },
   { kind: 'arch', catalog: 'Stages & screens', label: 'Arch' },
   { kind: 'led_wall', catalog: 'Stages & screens', label: 'LED wall' },
@@ -24,15 +28,34 @@ export const KIT: readonly { kind: string; catalog: string; label: string }[] = 
   { kind: 'prop', catalog: 'Dressing', label: 'Prop' },
   { kind: 'giant_can', catalog: 'Dressing', label: 'Giant can' },
 ]
+/** The Kit: a tile a kind, then the production kit (plan/schema.ts PRODUCTION_KIT; features/set-production-kit.clan). */
+export const KIT: readonly KitTile[] = [
+  ...KINDS_KIT.map((k) => ({ ...k, key: k.kind })),
+  ...PRODUCTION_KIT.map((e) => ({ kind: e.kind, catalog: e.catalog, label: e.label, key: e.id })),
+]
+/** What a Kit tile says under its name: the unit a run or a cover is counted in, when it has one. */
+export function unitWords(item: { made_of?: unknown }): string {
+  const u = typeof item.made_of === 'string' ? UNITS[item.made_of] : undefined
+  return u ? (u.by === 'area' ? `${u.w} × ${u.l} m each` : `${u.l} m each`) : ''
+}
 
 /** Default sizes (w, d, h) by kind, the prototype's kit defaults. */
 const DEFAULT: Record<string, [number, number, number]> = {
   stage: [26, 15, 14], arch: [18, 2, 9], tent: [18, 10, 6], stall: [3, 3, 3], shop: [6, 5, 4], toilet_block: [10, 2.5, 2.6],
   led_wall: [8, 0.5, 5], deck: [6, 6, 1], prop: [2, 2, 2], giant_can: [4, 4, 8], wheel: [28, 6, 30],
+  existing: [20, 12, 8], generator: [3, 1.2, 1.8], water_point: [1.2, 0.6, 1.2], bridge: [2, 10, 1.2], truss: [12, 0.5, 0.5], portal: [8, 1, 5],
 }
 
 /** A new item of a kind with its defaults, at a place (the Kit's tiles). */
-export function defaultItem(kind: string, at: Vec2): NewItem {
+export function defaultItem(key: string, at: Vec2): NewItem {
+  // a tile of the production kit: its kind where it is placed, with the fields that make it that piece
+  const entry = PRODUCTION_KIT.find((e) => e.id === key)
+  if (entry) {
+    const k = entry.kind, line = { points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]] }
+    const place = k === 'path' || k === 'fence' ? line : k === 'area' || k === 'keep_out' ? { zone: { at, w: 30, d: 20 } } : { at }
+    return { kind: k, ...place, ...structuredClone(entry.fields) } as NewItem
+  }
+  const kind = key
   const [w, d, h] = DEFAULT[kind] ?? [4, 4, 3]
   if (kind === 'path') return { kind, points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]], width: 6 }
   if (kind === 'fence') return { kind, points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]] }
@@ -46,7 +69,7 @@ export function defaultItem(kind: string, at: Vec2): NewItem {
 
 export const GROUP_OF = (kind: string): ItemGroup =>
   kind === 'stall_grid' || kind.endsWith('_row') || kind === 'row' ? 'rows'
-    : kind === 'path' || kind === 'fence' ? 'paths'
+    : kind === 'path' || kind === 'fence' || kind === 'area' || kind === 'keep_out' ? 'paths'
       : kind === 'crowd_zone' || kind === 'queue' || kind === 'walk' || kind === 'seated' ? 'people'
         : kind === 'tree_scatter' || kind === 'table_rule' || kind === 'bunting' || kind === 'deck' || kind === 'prop' || kind === 'giant_can' ? 'dressing'
           : 'structures'
@@ -94,6 +117,10 @@ export function buildItem(it: SetItem & { id: string }): BuiltItem {
     const area = poly ? polyArea(poly) : 0
     return { ...base, ...(poly ? { poly } : {}), people, area, density: area > 0 ? people / area : 0, h: 1.7, facts: people.toLocaleString('en') }
   }
+  if (it.kind === 'area' || it.kind === 'keep_out') {
+    const poly = zonePoly(it.zone), area = poly ? polyArea(poly) : 0
+    return { ...base, ...(poly ? { poly } : {}), area, facts: `${fmt(area, 0)} m²` }
+  }
   if (it.kind === 'stall_grid' && it.at) {
     const [sw, sd] = Array.isArray(it.stall) ? [n(it.stall[0], 3), n(it.stall[1], 3)] : [3, 3]
     const cols = Math.max(1, Math.round(n(it.cols, 4))), rows = Math.max(1, Math.round(n(it.rows, 2)))
@@ -113,13 +140,15 @@ export function buildItem(it: SetItem & { id: string }): BuiltItem {
   if (!it.at) return base
   const [dw, dd, dh] = DEFAULT[it.kind] ?? [4, 4, 3]
   let w = n(it.w, dw), d = n(it.d, dd)
-  if (it.kind === 'arch') w = n(it.span, dw)
+  if (it.kind === 'arch' || it.kind === 'truss' || it.kind === 'portal') w = n(it.span, dw)
+  // (a bridge's ground is its span and a ramp at each end: 1 in 6 for vehicles, 1 in 8 for people)
+  if (it.kind === 'bridge') { w = n(it.w, it.use === 'vehicle' ? 4 : 2); d = n(it.span, dd) + 2 * n(it.h, 1.2) * (it.use === 'vehicle' ? 6 : 8) }
   if (it.kind === 'wheel') { w = 2 * n(it.r, dw / 2); d = 6 }
   if (it.kind === 'giant_can') { w = 2 * n(it.r, 2); d = w }
   if (it.kind === 'toilet_block' && it.w === undefined) w = Math.max(2.4, n(it.n, 8) * 1.25)
   const h = it.kind === 'wheel' ? 2 * n(it.r, 14) + 2 : n(it.h, dh)
   const foot: Foot = { cx: it.at[0], cz: it.at[1], hw: w / 2, hd: d / 2, yaw: yawOf(it) }
-  const facts = it.kind === 'wheel' ? `r ${fmt(n(it.r, 14))}` : it.kind === 'arch' ? `span ${fmt(w)}` : `${fmt(w)}×${fmt(d)}`
+  const facts = it.kind === 'wheel' ? `r ${fmt(n(it.r, 14))}` : it.kind === 'arch' || it.kind === 'truss' || it.kind === 'portal' ? `span ${fmt(w)}` : it.kind === 'bridge' ? `span ${fmt(n(it.span, dd))}` : `${fmt(w)}×${fmt(d)}`
   return { ...base, foots: [foot], h, facts }
 }
 
@@ -288,13 +317,28 @@ export class PlanView implements SetView {
           ctx.beginPath()
           x.poly.forEach(([px, pz], i) => { const p = this.screen(px, pz); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y) })
           ctx.closePath()
-          ctx.fillStyle = state.dark ? 'rgba(200,190,180,0.22)' : 'rgba(120,108,96,0.22)'
+          // a crowd is grey; a labelled area takes its own colour (else a ground green) and its name; a keep-out is red
+          const it = x.kind === 'area' || x.kind === 'keep_out' ? plan.items.find((i) => i.id === x.id) : undefined
+          const tint = typeof it?.color === 'number' ? `#${(it.color & 0xffffff).toString(16).padStart(6, '0')}` : typeof it?.color === 'string' ? it.color : '#5f7f45'
+          ctx.fillStyle = x.kind === 'keep_out' ? alert : x.kind === 'area' ? tint : state.dark ? 'rgba(200,190,180,0.22)' : 'rgba(120,108,96,0.22)'
+          if (x.kind === 'keep_out' || x.kind === 'area') ctx.globalAlpha = x.kind === 'keep_out' ? 0.14 : 0.25
           ctx.fill()
-          ctx.strokeStyle = edge ?? muted
+          ctx.globalAlpha = 1
+          ctx.strokeStyle = edge ?? (x.kind === 'keep_out' ? alert : muted)
           ctx.lineWidth = edge ? 2 : 1
-          ctx.setLineDash(edge ? [] : [4, 3])
+          ctx.setLineDash(edge || x.kind === 'area' ? [] : x.kind === 'keep_out' ? [8, 4] : [4, 3])
           ctx.stroke()
           ctx.setLineDash([])
+          if (it) {
+            const B = bounds(x.poly), a0 = this.screen(B[0]!, B[1]!), b0 = this.screen(B[2]!, B[3]!)
+            if (b0.x - a0.x > 56 && b0.y - a0.y > 16) {
+              ctx.fillStyle = x.kind === 'keep_out' ? alert : ink
+              ctx.font = '500 11px system-ui, sans-serif'
+              ctx.textAlign = 'center'
+              ctx.fillText(x.kind === 'keep_out' && !it.label && !it.name ? 'Keep out' : itemName(x.id, it), (a0.x + b0.x) / 2, (a0.y + b0.y) / 2 + 4)
+              ctx.textAlign = 'left'
+            }
+          }
           calls++
         }
         if (x.line && x.line.length > 1) {
@@ -321,7 +365,7 @@ export class PlanView implements SetView {
           ctx.beginPath()
           cs.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
           ctx.closePath()
-          ctx.fillStyle = GROUP_FILL[x.group]
+          ctx.fillStyle = x.kind === 'existing' ? (state.dark ? '#8d8b86' : '#6f6d68') : GROUP_FILL[x.group]   // (what is already there is drawn in stone, not in the build's colours)
           // (a tent is drawn roof off: what stands inside it shows through; issue #558)
           ctx.globalAlpha = x.kind === 'tent' ? 0.35 : ghost?.has(x.id) ? 0.75 : 1
           ctx.fill()

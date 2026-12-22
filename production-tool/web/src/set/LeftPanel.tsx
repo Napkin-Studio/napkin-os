@@ -7,10 +7,11 @@ import type { ProductionDocument } from '../contracts/types'
 import { useBlobUrl } from '../ui/hooks'
 import { GROUPS, type Built, type ItemGroup, type SetEngine } from './engine'
 import { PinGlyph } from './Inspector'
+import { unitWords } from './planView'
 import { linkedRefs } from './refs'
 import { itemName, itemsInOrder, isPinned, siteWords, type SetEntity } from './model'
 
-export type LeftTab = 'items' | 'kit' | 'refs'
+export type LeftTab = 'items' | 'kit' | 'refs' | 'quantities'
 type Filter = 'all' | 'structures' | 'people' | 'pinned' | 'checks'
 const FILTERS: readonly { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'structures', label: 'Structures' }, { id: 'people', label: 'People' }, { id: 'pinned', label: 'Pinned' }, { id: 'checks', label: 'With checks' },
@@ -133,12 +134,12 @@ export function Kit({ engine, onPlace }: { engine: SetEngine; onPlace(kind: stri
           <div className="sl-ghead static"><span>{c}</span></div>
           <div className="sl-tiles">
             {kinds.filter((k) => k.catalog === c).map((k) => {
-              const d = engine.defaults(k.kind, [0, 0])
-              const dims = typeof d.w === 'number' && typeof d.d === 'number' ? `${d.w}×${d.d}${typeof d.h === 'number' ? `×${d.h}` : ''} m` : typeof d.r === 'number' ? `r ${d.r} m` : typeof d.span === 'number' ? `span ${d.span} m` : ''
+              const d = engine.defaults(k.key, [0, 0])
+              const dims = unitWords(d) ? unitWords(d) : typeof d.w === 'number' && typeof d.d === 'number' ? `${d.w}×${d.d}${typeof d.h === 'number' ? `×${d.h}` : ''} m` : typeof d.r === 'number' ? `r ${d.r} m` : typeof d.span === 'number' ? `span ${d.span} m` : ''
               return (
-                <button key={k.kind} type="button" className="sl-tile" onClick={() => onPlace(k.kind)} title={`Place a ${k.label.toLowerCase()} in the middle of the view, or drag it where it goes`}
-                  draggable data-kit={k.kind}
-                  onDragStart={(e) => { kitDrag.kind = k.kind; e.dataTransfer.setData(KIT_TYPE, k.kind); e.dataTransfer.effectAllowed = 'copy' }}
+                <button key={k.key} type="button" className="sl-tile" onClick={() => onPlace(k.key)} title={`${k.label}: click to place it in the middle of the view, or drag it where it goes`}
+                  draggable data-kit={k.key}
+                  onDragStart={(e) => { kitDrag.kind = k.key; e.dataTransfer.setData(KIT_TYPE, k.key); e.dataTransfer.effectAllowed = 'copy' }}
                   onDragEnd={() => { kitDrag.kind = null }}>
                   <b>{k.label}</b><span className="pt-mono faint">{dims}</span>
                 </button>
