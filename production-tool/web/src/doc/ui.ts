@@ -103,6 +103,8 @@ export interface ProjectUi {
   boxModels?: Record<string, Record<string, ModelChoice>>
   /** "Update what follows" is under way (jobs/follow.ts). */
   following?: FollowRun
+  /** What the last update made, said in the update bar until the person says OK or starts another (#544). */
+  updated?: string
   /** "Make it for me" on a Film (Pro mode; jobs/producer.ts): the Producer's run, from Go to its report. */
   producer?: ProducerRun
   /** The last run, closed (Done, Close, Continue to clips): its report and flags stay until a new run starts, and the Film

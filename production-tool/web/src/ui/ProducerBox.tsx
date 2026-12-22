@@ -203,7 +203,7 @@ function Box({ onMinimise }: { onMinimise: () => void }) {
     body = (
       <>
         <ol className="pb-plan">{v.rows.map((r) => <Row key={r.key} r={r} />)}</ol>
-        {ask && <div className="pb-ask" role="group" aria-label={`The ${waiting!.agent} agent asks about ${waiting!.about}`}><AskCard key={ask.id} ask={ask} docked /></div>}
+        {ask && <div className="pb-ask" role="group" aria-label={`The ${waiting!.agent} agent asks about ${waiting!.about}`}><AskCard key={ask.id} ask={ask} /></div>}
         <div className="pb-stopline">{run.cancel ? 'Stopping after the job running now.' : <StopLine run={run} />}</div>
         {err}
         <div className="row wrap pb-acts">

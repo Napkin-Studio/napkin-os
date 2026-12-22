@@ -448,6 +448,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .remakebar .remake-error { color: var(--danger); font-weight: 600; font-size: 12px; }
 .remakebar .remake-sep { width: 1px; height: 18px; background: var(--line); }
 .remakebar .remake-what.notmade { color: var(--ink2); }
+.remakebar .remake-done { font-size: 13px; font-weight: 600; color: var(--success); }
 
 /* One to one updates (features/one-to-one-updates.clan): a split button (ui/SplitButton.tsx), the quiet
    continuity note, the shot row's "Frame 3 uses the old words", and the plan in the update box. */

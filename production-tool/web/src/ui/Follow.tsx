@@ -5,7 +5,7 @@
 // runs for one item, or for it and those after (useUpdate, ui/useUpdate.ts).
 
 import { useState } from 'react'
-import { useJobsTick } from '../app/context'
+import { useJobsTick, useServices, useUi } from '../app/context'
 import { planSize, planWords, type FollowScope } from '../jobs/follow'
 import { behindCount, notMadeCount } from './behind'
 import { SplitButton } from './SplitButton'
@@ -16,6 +16,8 @@ import { useUpdate } from './useUpdate'
  *  floated over the top bar there and hid Picture | Sound, 2026-10-15). */
 export function RemakeBar({ dock = 'bottom' }: { dock?: 'bottom' | 'inline' } = {}) {
   const update = useUpdate()
+  const { ui: uiStore } = useServices()
+  const { updated } = useUi()
   useJobsTick()
   const [error, setError] = useState<string | null>(null)
   if (update.running) return null
@@ -24,7 +26,7 @@ export function RemakeBar({ dock = 'bottom' }: { dock?: 'bottom' | 'inline' } = 
   const carry = update.size({ kind: 'carry' })
   const missing = update.plan({ kind: 'missing' })
   const m = planSize(missing)
-  if (!n && !m) return null
+  if (!n && !m && !updated) return null
   const go = async (scope: FollowScope) => {
     setError(null)
     try {
@@ -35,6 +37,13 @@ export function RemakeBar({ dock = 'bottom' }: { dock?: 'bottom' | 'inline' } = 
   }
   return (
     <div className={`remakebar ${dock === 'inline' ? 'inline' : ''}`} role="region" aria-label="Update" onClick={(e) => e.stopPropagation()}>
+      {updated && (
+        <>
+          <span className="remake-done" role="status">{updated}</span>
+          <button type="button" className="btn sm ghost" onClick={() => uiStore.update((u) => { u.updated = undefined })}>OK</button>
+          {(n > 0 || m > 0) && <span className="remake-sep" aria-hidden="true" />}
+        </>
+      )}
       {n > 0 && (
         <>
           <span className="dot" aria-hidden="true" />

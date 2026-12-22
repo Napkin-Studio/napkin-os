@@ -27,7 +27,7 @@ import { oldWordsLine } from '../ui/behind'
 import { clipBehind, frameStale } from '../jobs/stale'
 import { useUpdate } from '../ui/useUpdate'
 import { AgentFigure } from '../ui/agents/AgentFigure'
-import { sayer, whoIsWorking, workOf } from '../ui/agents/cast'
+import { castOf, sayer, whoIsWorking, workOf } from '../ui/agents/cast'
 import { Thumbs } from '../dogfood/Dogfood'
 import { errorShown } from '../dogfood/recorder'
 import { useProjectName } from '../ui/useDownload'
@@ -41,7 +41,7 @@ import { useChain } from '../ui/booth/hooks'
 import { currentFrame, currentTake, framesOf, jobsList, mainStoryboard, openAsks, openStoryboard, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardSeconds, takesOf } from '../model/selectors'
 import { canvasActions } from '../canvas/chrome/actions'
 import { marksNow } from './marksNow'
-import { titleOf } from './shotTitle'
+import { titleAmong } from './shotTitle'
 import { jobCtx, LOCAL_PERSON } from '../jobs/runner'
 import { addShot, answerShotAsk, claudeDecides, clipsBehindLine, setClaudeDecides, setRatio, setShotCount, setTarget } from './storyboardEdits'
 import { ShotsPicker } from './ShotsPicker'
@@ -491,7 +491,7 @@ function LiftedCard({ shot, index }: { shot: Shot; index: number }) {
       <header className="sb-cardhead">
         <span className="sb-handle">⋮⋮</span>
         <span className="sb-num">{index + 1}</span>
-        <b className="sb-title">{titleOf(shot)}</b>
+        <b className="sb-title">{titleAmong(shot, shotsOf(doc, shot.storyboard_id))}</b>
         <span className="pt-mono sb-dur">{shot.duration_s.toFixed(1)} s</span>
       </header>
       <div className="sb-frame" style={{ aspectRatio: String(aspect) }}>
@@ -546,7 +546,6 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, lifted, line, dragging, moving } = useShotSort(shot.id, !store || confirming)
   const frames = framesOf(doc, shot.id)
   const current = currentFrame(doc, shot) ?? frames.at(-1)
-  const idx = current ? frames.indexOf(current) : -1
   const url = useBlobUrl(current?.asset)
   const asset = current ? doc.assets[current.asset] : undefined
   const ratio = doc.storyboards[shot.storyboard_id]?.ratio ?? mainStoryboard(doc)?.ratio ?? '16:9'
@@ -565,8 +564,11 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   // shot's Booth (placed here, so the dock under the bar does not show it twice).
   const recast = recastAsk(doc, change)
   const frameAsk = frameJob && doc.jobs[frameJob]?.state === 'needs_input' ? askOf(doc, frameJob) : undefined
-  const waits = (recast ?? (frameAsk?.state === 'open' ? frameAsk : undefined))
-  const waitId = !selected ? waits?.id : undefined
+  const asks = frameAsk?.state === 'open' ? frameAsk : undefined
+  const waits = recast ?? asks
+  // A question about the drawing itself is not placed here: the tile is too small to hold it (#541: its answers were cut off
+  // and the run waited unseen), so the dock under the bar shows it whole until the shot is selected (then its Booth does).
+  const waitId = !selected ? recast?.id : undefined
   useEffect(() => (waitId ? placeAsk(waitId) : undefined), [waitId])
   const [error, setError] = useState<string | null>(null)
   const [gap, setGap] = useState(false)
@@ -636,13 +638,21 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
       <header className="sb-cardhead">
         <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} className="sb-handle" aria-label={`Move shot ${index + 1}`} title="Drag to move this shot (or Space, then the arrow keys)" disabled={!store}>⋮⋮</button>
         <span className="sb-num">{index + 1}</span>
-        <b className="sb-title">{titleOf(shot)}</b>
+        <b className="sb-title">{titleAmong(shot, shotsOf(doc, shot.storyboard_id))}</b>
         <span className="pt-mono sb-dur">{shot.duration_s.toFixed(1)} s</span>
       </header>
       {waits && <button type="button" className="tagcall" onClick={onSelect}>Needs your call</button>}
       <div className="sb-frame" style={{ aspectRatio: String(aspect) }}>
         {url && !drawing && <img src={url} alt={`Frame ${index + 1}`} />}
-        {frameJob && drawing && <div className="sb-framejob"><JobSlot jobId={frameJob} compact /></div>}
+        {frameJob && drawing && (asks
+          ? (
+            <div className="sb-framejob sb-frameask" role="group" aria-label={`Shot ${index + 1}: waiting for your answer`}>
+              <AgentFigure agent={castOf(asks.crew)} state="needs-you" size={40} decorative />
+              <b>Waiting for your answer</b>
+              <button type="button" className="btn xs primary" onClick={onSelect}>Answer</button>
+            </div>
+          )
+          : <div className="sb-framejob"><JobSlot jobId={frameJob} compact /></div>)}
         {!current && !drawing && !frameFailed && !needsFrame(shot) && (() => {
           // The end card is typeset in the render from its words, so it needs no picture (jobs/frames.ts needsFrame).
           const card = storyboardEndCard(doc, shot.storyboard_id)
@@ -671,7 +681,7 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
             </span>
           </div>
         )}
-        {current && <span className="sb-vtag">v{idx + 1}</span>}
+        {current && <span className="sb-vtag">v{current.version}</span>}
         {current && mark && <FrameMarkTag mark={mark} />}
         {badge && <span className="sb-badgewrap">{badge}</span>}
         {current && !drawing && <button type="button" className="sb-openie" onClick={onOpen}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>Open in image editor</button>}
