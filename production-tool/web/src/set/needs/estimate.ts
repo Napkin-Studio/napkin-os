@@ -4,7 +4,7 @@
 // before is free, so a second run costs less than this says.
 import type { SetPlanInput } from '../../contracts/types'
 import type { SetEntity } from '../model'
-import type { LimitHit, Limits, Spend } from './limits'
+import type { LimitHit, Limits } from './limits'
 import { inOrder } from './list'
 import type { Source } from './sources'
 import { PART_CHARS, PICTURES_A_READ } from './sources'
@@ -67,11 +67,10 @@ export function worstCost(input: SetPlanInput): number {
   return usd(BIG, ASKED_TWICE * (PROMPT_TOKENS + JSON.stringify(rest).length / 3 + (refs?.length ?? 0) * REF_TOKENS), ANSWER_MOST[kind])
 }
 
-/** Why a build stopped at a hard cap. */
+/** Why a build stopped at a hard cap. No price: the card shows one, the estimate before it starts (noPrices.test.ts); what a
+ *  build cost is in Decisions, job by job. */
 export const limitWords = (which: LimitHit['which'], l: Limits): string => ({
   calls: `It took ${l.callsHard} steps, the most one build may take.`,
   lost: `${l.lostHard} steps came back unfinished, so it stopped rather than spend more.`,
-  usd: `The next step could have passed $${l.usdHard.toFixed(2)}, the most one build may cost.`,
+  usd: 'The next step could have gone past the most one build may cost.',
 })[which]
-/** What it came to: "This build cost about $1.40." */
-export const spentWords = (s: Spend): string => `This build cost about $${(Math.ceil(s.usd * 100) / 100).toFixed(2)}.${s.estimated ? ' Some of that is an estimate, on the high side, for steps that never came back.' : ''}`

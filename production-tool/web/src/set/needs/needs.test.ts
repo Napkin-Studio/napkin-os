@@ -163,6 +163,29 @@ describe('reading', () => {
     const r = await go([text('A', 'a'), text('B', 'b')], deps(async (i) => { if (i.step === 'merge') throw new Error('no'); return ok([{ what: `From ${i.reading!.name}`, type: 'need', stage: 'site', basis: 'stated' }]) }))
     expect(Object.values(r.needs).map((x) => x.what).sort()).toEqual(['From A', 'From B'])
   })
+  it('a drawing too much to read at once is read again in quarters, once, and what still fails is said', async () => {
+    const cuts: (readonly number[] | undefined)[] = [], parts: string[] = []
+    const d: ReadDeps = {
+      picture: async (_p, cut) => { cuts.push(cut); return { asset: { sha256: `sha256:${String(cuts.length).padStart(64, '0')}`, url: 'https://cdn.example/x.jpg', mime: 'image/jpeg' }, w: 600, h: 450 } },   // small enough to go whole, with no closer cuts
+      pdf: async () => { throw new Error('no') },
+      send: async (i) => {
+        if (i.step === 'merge') return { words: '', by: 'claude' }
+        parts.push(i.reading!.part ?? 'whole')
+        if (i.refs!.length === 1 || /quarter 2 /.test(i.reading!.part ?? '')) throw Object.assign(new Error('slow'), { code: 'timeout' })
+        return ok([{ what: `Gate in ${i.reading!.part}`, type: 'need', stage: 'site', basis: 'stated' }])
+      },
+    }
+    const r = await go([{ name: 'Site plan', kind: 'drawing', pictures: [{ name: 'Site plan', role: 'site_map', sha: 'x' }] }], d)
+    expect(parts).toEqual(['whole', 'the whole, quarter 1 of 4', 'the whole, quarter 2 of 4', 'the whole, quarter 3 of 4', 'the whole, quarter 4 of 4'])
+    // four overlapping quarters that cover the whole
+    const q = cuts.filter(Boolean) as number[][]
+    expect(q).toHaveLength(4)
+    expect(Math.min(...q.map((c) => c[0]!))).toBe(0); expect(Math.max(...q.map((c) => c[2]!))).toBe(1)
+    expect(Math.min(...q.map((c) => c[1]!))).toBe(0); expect(Math.max(...q.map((c) => c[3]!))).toBe(1)
+    // the quarter that still failed is not cut again: it is said
+    expect(r.reading.sources[0]).toMatchObject({ state: 'part', why: expect.stringContaining('too much to read') })
+    expect(Object.values(r.needs)).toHaveLength(3)
+  })
   it('Stop ends it at once', async () => {
     const c = new AbortController()
     let n = 0

@@ -69,12 +69,16 @@ export class Budget {
   }
 }
 
-/** How much goes in one part: smaller after a part that went past a soft cap, half after one that was lost. */
+/** How much goes in one part: smaller after a part that went past a soft cap, half after one that was lost, and a quarter
+ *  bigger again after one that came back within the soft caps, never past where it started: a relay that hung up three
+ *  times must not leave every later part one line long (limits.test.ts, the replay of the UAT run). */
 export class Size {
   now: number
   private readonly least: number
-  constructor(now: number, least = 1) { this.now = now; this.least = least }
+  private readonly most: number
+  constructor(now: number, least = 1) { this.now = now; this.least = least; this.most = now }
   over(was: number): void { this.now = Math.max(this.least, Math.min(this.now, was * 0.75)) }
+  ok(): void { this.now = Math.min(this.most, this.now * 1.25) }
   lost(was: number): void { this.now = Math.max(this.least, Math.min(this.now, was / 2)) }
   halve(): void { this.lost(this.now) }
 }

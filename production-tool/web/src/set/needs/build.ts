@@ -150,7 +150,7 @@ export async function buildAll(deps: BuildDeps, signal: AbortSignal, onProgress:
           if (!task.lines.length) queue.shift()
           continue
         }
-        if (answer.over && part.length > 1) kind.over(load(part))
+        if (answer.over) { if (part.length > 1) kind.over(load(part)) } else kind.ok()
         const leftOut = [...(answer.dropped ?? [])]
         if (answer.proposal && changeCount(answer.proposal as Proposal) && answer.proposal.base_version === copy.version) {
           const { accepted, refused: no } = await deps.accept(copy, answer.proposal as Proposal)
@@ -244,7 +244,7 @@ export async function judge(deps: Pick<BuildDeps, 'now' | 'build' | 'note'>, sen
       else left = left.slice(1)   // it stays "not checked", which is what the list says of it
       continue
     }
-    if (a.over && some.length > 1) size.over(some.length)
+    if (a.over) { if (some.length > 1) size.over(some.length) } else size.ok()
     left = left.slice(some.length)
     await deps.note((n) => {
       for (const j of a.judged ?? []) if (n[j.id]) {

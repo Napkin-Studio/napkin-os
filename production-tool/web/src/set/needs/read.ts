@@ -2,10 +2,10 @@
 // the relay (set_plan step read), a few at a time, then one call groups what they said (step merge). The relay keeps each
 // reading by what went in, so a run that was stopped or failed starts again for free where it left off.
 //
-// Nothing is cut in silence. A part that runs out of time is halved and asked again; what still cannot be read is said on
-// its source, `part` or `not_read`, with why, and the list says so too.
+// Nothing is cut in silence. A part that runs out of time is halved and asked again, and a part of a drawing is read again
+// in quarters, once; what still cannot be read is said on its source, `part` or `not_read`, with why, and the list says so too.
 import type { AssetRef, RefRole, SetGroup, SetPlanInput, SetPlanResult, SetReading, SetSitePlan, SetSourceRead } from '../../contracts/types'
-import { cutPlan, cutsOf, factsOf } from './ground'
+import { cutPlan, cutsOf, factsOf, quarters } from './ground'
 import { factWords, makeList, onceEach, type Found, type Needs } from './list'
 import { PICTURES_A_READ, textParts, type Source, type SourcePicture } from './sources'
 
@@ -26,8 +26,11 @@ export interface ReadDeps {
 export interface ReadProgress { done: number; of: number; now: string }
 export interface ReadResult { needs: Needs; reading: SetReading; found: Found[] }
 
-type Shown = { asset: AssetRef; role: RefRole; name: string; sitePlan?: SetSitePlan; of: string }
-interface Call { source: number; reading: NonNullable<SetPlanInput['reading']>; shown: Shown[] }
+type Cut = readonly [number, number, number, number]
+/** A picture as sent: `pic` and `cut` say what it was made from, so a part of a drawing can be cut again. */
+type Shown = { asset: AssetRef; role: RefRole; name: string; sitePlan?: SetSitePlan; of: string; pic: SourcePicture; cut?: Cut }
+/** `quartered`: a call already cut in quarters, never cut again (each cut is a paid call). */
+interface Call { source: number; reading: NonNullable<SetPlanInput['reading']>; shown: Shown[]; quartered?: boolean }
 
 const EMPTY = { step: 'read' as const, base_version: 0, plan: { site: { w: 1, d: 1 }, items: {} } }
 const isTimeout = (e: unknown) => (e as { code?: unknown } | null)?.code === 'timeout'
@@ -51,11 +54,7 @@ async function callsFor(s: Source, i: number, deps: ReadDeps): Promise<Call[]> {
     return parts.map((text, k) => ({ source: i, reading: { ...base, ...(parts.length > 1 ? { part: `part ${k + 1} of ${parts.length}` } : {}), text }, shown: [] }))
   }
   if (!s.pictures?.length) return []
-  const shown = async (p: SourcePicture, cut?: readonly [number, number, number, number], n?: string): Promise<Shown & { w: number; h: number }> => {
-    const { asset, w, h } = await deps.picture(p, cut)
-    const sitePlan = p.sitePlan && (cut ? cutPlan(p.sitePlan, cut) : p.sitePlan)
-    return { asset, role: p.role, name: `${p.name}${n ? ` (${n})` : ''}`.slice(-80), of: p.name, ...(sitePlan ? { sitePlan } : {}), w, h }
-  }
+  const shown = (p: SourcePicture, cut?: Cut, n?: string) => show(deps, p, cut, n)
   if (s.kind !== 'drawing') return [{ source: i, reading: base, shown: await Promise.all(s.pictures.map((p) => shown(p))) }]
   const p = s.pictures[0]!
   const whole = await shown(p)
@@ -68,6 +67,13 @@ async function callsFor(s: Source, i: number, deps: ReadDeps): Promise<Call[]> {
   const out: Call[] = []
   for (let k = 0; k < each.length; k += size) out.push({ source: i, reading: { ...base, part: `the whole, and closer cuts ${k + 1} to ${Math.min(each.length, k + size)} of ${each.length}` }, shown: [whole, ...each.slice(k, k + size)] })
   return out
+}
+
+/** A picture of a source, whole or a cut of it, ready to send, with the size of the whole. */
+async function show(deps: ReadDeps, p: SourcePicture, cut?: Cut, n?: string): Promise<Shown & { w: number; h: number }> {
+  const { asset, w, h } = await deps.picture(p, cut)
+  const sitePlan = p.sitePlan && (cut ? cutPlan(p.sitePlan, cut) : p.sitePlan)
+  return { asset, role: p.role, name: `${p.name}${n ? ` (${n})` : ''}`.slice(-80), of: p.name, pic: p, ...(cut ? { cut } : {}), ...(sitePlan ? { sitePlan } : {}), w, h }
 }
 
 /** Run `fn` over a list, a few at a time, in order of starting. */
@@ -127,6 +133,20 @@ export async function readAll(all: readonly Source[], deps: ReadDeps, before: Ne
           st.tried--
           for (const cut of c.shown.slice(1)) await one({ ...c, shown: [c.shown[0]!, cut] }, k)
           return
+        }
+        if (isTimeout(e) && c.reading.kind === 'drawing' && !c.quartered && c.shown.length) {
+          // the whole, or the whole with one cut, still too much: the part it was about, in four overlapping quarters
+          const whole = c.shown[0]!, at = c.shown.at(-1)!
+          const parts = quarters(at.cut ?? [0, 0, 1, 1])
+          if (parts.length) {
+            st.tried--
+            for (const [n, q] of parts.entries()) {
+              stop()
+              const name = `${at.cut ? at.name.replace(/^.*\(|\)$/g, '') : 'the whole'}, quarter ${n + 1} of 4`
+              await one({ ...c, quartered: true, reading: { ...c.reading, part: name.slice(0, 80) }, shown: [whole, await show(deps, at.pic, q, name)] }, k)
+            }
+            return
+          }
         }
         if ((e as { code?: unknown }).code !== 'internal') throw e
         answer = await deps.send(input, signal)   // an answer that could not be read is worth one more try
