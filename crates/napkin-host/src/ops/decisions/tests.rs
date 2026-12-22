@@ -1658,3 +1658,84 @@ fn approvals_count_only_approve_decisions_on_this_document() {
     let none = doc_with(&[]);
     assert_eq!(decisions(&none).unwrap().approvals(), 0);
 }
+
+/// A brief whose agents' decisions are `chain` (newest first) and whose data is `data`.
+fn drafted(chain: &str, data: &str) -> DecisionsView {
+    let schema = r#"{"type":"object","x-clan-drafted":{"task":"draft_brief","parts":["client","insight","objectives.commercial"]}}"#;
+    decisions(&doc_with(&[
+        (CHAIN_PATH, &format!("decisions:\n{chain}")),
+        ("shared/data.yaml", data),
+        (SCHEMA_PATH, schema),
+    ]))
+    .unwrap()
+}
+
+fn step(id: &str, agent: &str, action: &str, target: &str, more: &str) -> String {
+    format!(
+        "- {{id: {id}, kind: edit, agent: {agent}, action: {action}, rationale: r, timestamp: '2026-12-21T10:00:00Z', targets: ['{DOC}#{target}']{more}}}\n"
+    )
+}
+
+#[test]
+fn a_draft_that_was_cut_short_cannot_lock_and_says_how_much_is_empty() {
+    let captured = step("d_1", "draft_brief@1.0/extract", "capture", "client", "");
+    let v = drafted(
+        &captured,
+        "client: Zestcrate\nobjectives: {commercial: ' '}\n",
+    );
+    let a: Vec<_> = v
+        .attention
+        .iter()
+        .filter(|a| a.code == UNFINISHED_DRAFT)
+        .collect();
+    assert_eq!(a.len(), 1, "one item for the document, not one per part");
+    assert_eq!(
+        a[0].text,
+        "2 parts are still empty: the agents stopped before they finished."
+    );
+    assert!(a[0].blocks_lock && a[0].address.is_none());
+    assert!(!v.lock.can_lock);
+    // The listing cannot tell it from a draft still being written, so it does not call a person.
+    assert_eq!(crate::library::recent_state_of(&v).unwrap().needs_you, 0);
+
+    // Once the rest is written, by hand or by the agents, nothing holds it.
+    let v = drafted(
+        &captured,
+        "client: Zestcrate\ninsight: i\nobjectives: {commercial: c}\n",
+    );
+    assert!(v.lock.can_lock, "{:?}", v.attention);
+}
+
+#[test]
+fn only_an_unfinished_draft_is_held_for_its_empty_parts() {
+    let captured = step("d_1", "draft_brief@1.0/extract", "capture", "client", "");
+    let review =
+        |more: &str| step("d_2", "draft_brief@1.0/judge", "review", "review", more) + &captured;
+    let half = "client: Zestcrate\nobjectives: {commercial: c}\n";
+    // A run that reached its review wrote what it was going to write (a brief from before a part existed).
+    assert!(drafted(&review(""), half).lock.can_lock);
+    // Unless the review says parts are still empty (the service failed part way).
+    assert!(!drafted(&review(", incomplete: true"), half).lock.can_lock);
+    // The run that finishes it answers that.
+    let finished = step("d_3", "draft_brief@1.0/judge", "review", "review", "")
+        + &review(", incomplete: true");
+    assert!(drafted(&finished, half).lock.can_lock);
+    // A brief written by hand, or with one part redrafted, never had a draft to finish.
+    let by_hand = step("d_1", "human", "edit", "client", "");
+    assert!(drafted(&by_hand, half).lock.can_lock);
+    let redrafted = step("d_1", "regenerate_field@1.0/drafter", "draft", "client", "");
+    assert!(drafted(&redrafted, half).lock.can_lock);
+    // A part a person emptied is theirs.
+    let emptied = step("d_4", "human", "edit", "insight", "") + &captured;
+    assert!(drafted(&emptied, half).lock.can_lock);
+}
+
+#[test]
+fn a_locked_document_is_never_reopened_for_an_old_unfinished_draft() {
+    let locked = format!(
+        "- {{id: d_9, kind: approve, agent: human, actor: 'human:tia', action: lock, rationale: r, timestamp: '2026-12-21T11:00:00Z', targets: ['{DOC}']}}\n"
+    ) + &step("d_1", "draft_brief@1.0/extract", "capture", "client", "");
+    let v = drafted(&locked, "client: Zestcrate\n");
+    assert!(v.lock.locked);
+    assert!(v.attention.iter().all(|a| a.code != UNFINISHED_DRAFT));
+}

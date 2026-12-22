@@ -939,7 +939,7 @@ not reach a brief; and the data flag let a view lock around the lock list.
 
 ### 10.1 Input
 
-`draft_brief`: `{ "prompt"?, "attachments": [...], "intake"?, "redraft"? }`.
+`draft_brief`: `{ "prompt"?, "attachments": [...], "intake"?, "redraft"?, "only_empty"? }`.
 
 - `prompt` — the planner's typed ask (`data.brief_input`). It is a material
   (`kind: prompt`, sha256 of its UTF-8 bytes).
@@ -966,6 +966,12 @@ not reach a brief; and the data flag let a view lock around the lock list.
   capped, and `by`: `person` or `agent`, from its last writer). Locked parts are
   never in it, and the holder rule is unchanged: a part a person wrote last is
   proposed, not written.
+- `only_empty` — optional boolean, false when absent (*added 2026-12-22*,
+  brief-lost-drafts). `true` is Finish the brief, after a run that was cut short:
+  every part that holds words is `kept`, as a locked one is, and the plan and the
+  draft are asked for the empty parts only, reading the written ones as `brief`.
+  `open_questions` stays open, so the new parts can add theirs. It runs in place
+  (`job.redraft` is true). `400 invalid_input` when no part is empty.
 
 The drafters also read `clan.facts` and `clan.findings` (§1) — in a brief
 spun off from research, the pins and findings it carried (§10.13); capture
@@ -1072,14 +1078,16 @@ never asked, and an answered question is never asked again.
 - **The wait has a clock** (additive, WP07). While `needs_input`, the job also carries
   `job.questions_left_s` (seconds left on the wait) and `job.questions_can_extend`.
   `answer_question` with `{ job_id, questions_id, extend: true }` adds one wait (to a
-  ceiling of three) and leaves the questions open. `draft_brief` input may carry
+  ceiling of three, and never past 30 minutes in all, so at the default wait there is
+  nothing to add) and leaves the questions open. `draft_brief` input may carry
   `client` (the desk's client name): intake does not ask which client it is for.
   A `draft_brief` job's reply carries `job.redraft` (true for a draft in place).
-- **The wait is bounded** (`settings.brief_intake_wait`, 600 seconds; 0 turns
+- **The wait is bounded** (`settings.brief_intake_wait`, 1800 seconds; 0 turns
   intake off). When it runs out the job goes on exactly as if every question
   were skipped, and says so; `cancel_job` ends the wait at once
   (`cancelled`, from `needs_input` as from `running`). The 60-minute stage
-  limit never ends it.
+  limit never ends it. A job that waits holds one idle thread and its document
+  (one draft at a time), nothing else: no model call is open.
 - **An answer is the client's word, as the planner gave it.** It lands as one
   material (`kind: other`, name `Intake answers`, text `Q: … A: …`, sha256 of
   that text) and one capture item per answer (`status: fact`, `quote` the answer

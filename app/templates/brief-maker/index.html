@@ -911,6 +911,7 @@
   .lk-acc label{display:grid;gap:4px;font-size:12px}
   .lk-why{width:100%;box-sizing:border-box;min-height:4.6em;resize:vertical;font:inherit;font-size:13px;line-height:1.45;padding:8px 10px;border:1px solid var(--line,#d8d2c6);border-radius:8px;background:var(--bg);color:var(--text)}
   .lk-left{margin:0;font-size:12.5px;line-height:1.45;color:var(--text)}
+  .b-gate-un{margin:0 0 8px;font-size:13px;line-height:1.45}
   .b-gate-oq{margin:8px 0 0;font-size:12px}
   .b-gate-l{list-style:none;display:grid;gap:3px;margin:0;padding:0}
   .b-gate-l button{all:unset;cursor:pointer;text-align:left;color:var(--nd-ink-soft);font:400 13px/1.4 var(--font-ui);text-decoration:underline;text-decoration-color:var(--nd-line);text-underline-offset:3px}
@@ -2950,17 +2951,24 @@
   // What the agents read: the text the host extracts (crates/napkin-host/src/ops/mod.rs extract_text), and
   // pictures, which they look at. Anything else is kept with the brief but not read, and the person is told
   // when they add it, before a run is paid for (owner, 2026-11-12, UAT round 7).
-  var READ_EXT=/^(txt|text|md|markdown|csv|tsv|json|ya?ml|log|pdf|docx|pptx|png|jpe?g|gif|webp)$/;
+  var READ_EXT=/^(txt|text|md|markdown|csv|tsv|json|ya?ml|log|pdf|docx|pptx|xlsx|png|jpe?g|gif|webp)$/;
   function unreadNote(names){
     if(!names.length) return '';
     var exts=[]; names.forEach(function(n){ var e=(n.split('.').length>1?n.split('.').pop():'').toLowerCase(); if(exts.indexOf(e)===-1) exts.push(e); });
     var what=exts.map(function(e){ return e?'.'+e:'files without a type'; }).join(' or ');
     return names.join(', ')+(names.length===1?' is':' are')+' added, but the agents can’t read '+what+(exts.length===1&&exts[0]?' files':'')
-      +'. They read PDF, Word, PowerPoint, pictures and text.';
+      +'. They read PDF, Word, PowerPoint, Excel, pictures and text.'
+      +(exts.indexOf('xls')!==-1?' Save an .xls file as .xlsx and add it again.':'');
+  }
+  // A sheet the host found no rows in (extracted_chars 0): empty, damaged, or locked with a password.
+  function noRowsNote(names){
+    if(!names.length) return '';
+    var one=names.length===1;
+    return names.join(', ')+(one?' is':' are')+' added, but the agents found nothing to read in '+(one?'it':'them')+'. If '+(one?'it has':'they have')+' a password, save a copy without one and add that.';
   }
   function uploadList(list, statusEl, done){
     var files=Array.prototype.slice.call(list||[]); if(!files.length) return;
-    var failed=[], unread=[];
+    var failed=[], unread=[], noRows=[];
     UPLOADING++; genOff();
     if(statusEl){ statusEl.classList.remove('err'); statusEl.textContent='Adding '+files.length+' '+(files.length===1?'file':'files')+'…'; }
     files.reduce(function(p,file,i){return p.then(function(){
@@ -2972,6 +2980,7 @@
             .then(function(r){return r.json().catch(function(){ return {error:'the studio answered '+r.status}; });}).then(function(res){
               if(!(res&&res.internal_path)){ failed.push(file.name+' ('+upWhy(res, file)+')'); return; }
               if(!READ_EXT.test(ext)) unread.push(file.name);
+              else if(/^(xlsx|csv|tsv)$/.test(ext)&&res.extracted_chars===0) noRows.push(file.name);
               var n=(data().reference_assets||[]).slice();n.push({type:type,name:name,path:res.internal_path,label:file.name,sha256:h,media_type:mediaTypeOf(file.name,file.type)});
               return Promise.resolve(patch('reference_assets',n)).then(function(){
                 // Tell the shell a file is stored (it asks, once, whether a brand bible is a Brand Clan): contract middleware-api.md, brand section.
@@ -2982,7 +2991,7 @@
     });},Promise.resolve()).then(function(){
       UPLOADING=Math.max(0,UPLOADING-1); genOff();
       if(statusEl){
-        statusEl.textContent=[failed.length?'Could not add '+failed.join(', ')+'.':'', unreadNote(unread)].filter(Boolean).join(' ');
+        statusEl.textContent=[failed.length?'Could not add '+failed.join(', ')+'.':'', unreadNote(unread), noRowsNote(noRows)].filter(Boolean).join(' ');
         statusEl.classList.toggle('err', !!failed.length);
       }
       if(done) done();
@@ -3350,11 +3359,15 @@
     $('tilesSum').textContent='Parts written: '+written+' of '+FIELDS.length;
     // Stop: a person may cancel it at any stage (cancel_job); what the crew already sent stays.
     var acts=$('procActs'), canStop=live&&j.id&&j.state!=='checking';
-    acts.innerHTML=j.interrupted&&!live?'<button type="button" class="sp-btn" id="procAgain">Run it again</button>':canStop?(j.stopAsk?'<span class="stopq">Stop the draft? What’s written so far stays.</span><button type="button" class="sp-btn" id="procStopYes"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Yes, stop it')+'</button><button type="button" class="sp-btn" id="procStopNo"'+(j.stopping?' disabled':'')+'>Keep going</button>'
+    // Stopped with the brief part written: finishing it keeps what is there. With nothing written, it is run again.
+    var part=!live&&j.state!=='done'&&hasContent()&&emptyParts().length>0;
+    if(part&&j.interrupted) l2.textContent='The service restarted before the agents finished. What they wrote is kept.';
+    acts.innerHTML=part?'<button type="button" class="sp-btn" id="procFinish">Finish the brief</button>':j.interrupted&&!live?'<button type="button" class="sp-btn" id="procAgain">Run it again</button>':canStop?(j.stopAsk?'<span class="stopq">Stop the draft? What’s written so far stays.</span><button type="button" class="sp-btn" id="procStopYes"'+(j.stopping?' disabled':'')+'>'+(j.stopping?'Stopping…':'Yes, stop it')+'</button><button type="button" class="sp-btn" id="procStopNo"'+(j.stopping?' disabled':'')+'>Keep going</button>'
       :'<button type="button" class="sp-btn" id="procStop">Stop</button>'):'';
     var stp=$('procStop'); if(stp) stp.addEventListener('click',function(){ j.stopAsk=true; renderProc(); var y=$('procStopYes'); if(y) y.focus(); });
     var sno=$('procStopNo'); if(sno) sno.addEventListener('click',function(){ j.stopAsk=false; renderProc(); });
     var syes=$('procStopYes'); if(syes) syes.addEventListener('click',function(){ cancelJob(j); });
+    var fin=$('procFinish'); if(fin) fin.addEventListener('click',function(){ if(DRAFT===j) DRAFT=null; forceIntake=false; setPhase('doc'); render(); finishBrief(); });
     var again=$('procAgain'); if(again) again.addEventListener('click',function(){ if(DRAFT===j) DRAFT=null; draftNow(''); });
     clockLine(j); syncHead(); sendBar();
   }
@@ -3443,7 +3456,7 @@
       box.hidden=false;
       try{ box.focus({preventScroll:true}); }catch(e){}
     }
-    box.querySelectorAll('button').forEach(function(el){ el.disabled=!!j.answering||(el.id==='askWait'&&(j.extending||j.canExtend===false)); });
+    box.querySelectorAll('button').forEach(function(el){ el.disabled=!!j.answering||(el.id==='askWait'&&!!j.extending); if(el.id==='askWait') el.hidden=j.canExtend===false; });   // nothing left to add: no button
     tickAsk(j);
     return true;
   }
@@ -3460,7 +3473,9 @@
     var el=$('askClock'), qs=j&&j.state==='needs_input'?j.questions:null;
     if(!el||!qs||!j.askEnd) return;
     var left=Math.max(0, Math.round((j.askEnd-Date.now())/1000));
-    el.textContent=left>0?'Answer in the next '+clock(left)+', or '+WRITER+' drafts without them and marks the gaps for you to confirm.'
+    // Half an hour (the server's, and as long as it ever waits): time to look at the drawings first. The seconds only count down at the end.
+    el.textContent=left>300?'Take your time: this waits '+Math.round(left/60)+' minutes for you. After that '+WRITER+' drafts without these answers and marks the gaps for you to confirm.'
+      :left>0?'Answer in the next '+clock(left)+', or '+WRITER+' drafts without them and marks the gaps for you to confirm.'
       :'Time is up. '+WRITER+' is drafting without these answers.';
     if(left<=4&&!j.answering&&!j.autoSent){
       var out=typedAnswers(j, qs);
@@ -3490,7 +3505,8 @@
   // is in the side panel (sideAgent), and the agents ask nothing (intake false: their defaults apply).
   // The client the desk already names rides with the draft, so intake does not ask who the brief is for.
   function withClient(input){ var c=clientName(); if(c) input.client=c; return input; }
-  function startDraft(prompt, atts, resumeId, inPlace){
+  // `onlyEmpty`: Finish the brief. The same run in place, which writes the empty parts and keeps every written one.
+  function startDraft(prompt, atts, resumeId, inPlace, onlyEmpty){
     var j=DRAFT={task:'draft_brief', fields:{}, inPlace:!!inPlace, onUpdate:inPlace?draftInPlace:renderProc, onEnd:function(j){
       linkRunEnded(j);
       if(j.inPlace){
@@ -3507,7 +3523,7 @@
     if(!resumeId) j.sent={words:!!String(prompt||'').trim(), files:arr(atts).length};
     if(inPlace){
       if(resumeId){ j.id=resumeId; j.state='checking'; j.delay=900; pollJob(j); }
-      else runJob(j, withClient({prompt:prompt, attachments:atts, intake:false, redraft:true}));
+      else { var input={prompt:prompt, attachments:atts, intake:false, redraft:true}; if(onlyEmpty) input.only_empty=true; runJob(j, withClient(input)); }
       draftInPlace(j); return;
     }
     setPhase('proc'); window.scrollTo(0,0);
@@ -3565,7 +3581,8 @@
     if(given) return given;
     var e=(/\.([a-z0-9]+)$/i.exec(name||'')||[])[1]||'';
     return {pdf:'application/pdf', txt:'text/plain', md:'text/markdown', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp',
-      docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[e.toLowerCase()]||'application/octet-stream';
+      docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', csv:'text/csv'}[e.toLowerCase()]||'application/octet-stream';
   }
   // In a brief started from research, the client's files that came with it
   // go too: they are the client's words, and capture reads them
@@ -3585,7 +3602,7 @@
   // client's files, the ones that came with the research included.
   // `inPlace`: Draft it again on the sheet (startDraft). A first draft from the ask goes to the Agents screen.
   var STARTING=false;   // set on the click, until the files are read and the run is sent
-  function draftNow(prompt, inPlace){
+  function draftNow(prompt, inPlace, onlyEmpty){
     var typed=!!prompt, ask=prompt||String(get('brief_input')||'').trim()||(isResearchFed()?upPrompt():'');
     if(!window.clan){ $('intakeStatus').textContent='No host bridge — open this inside the studio.'; return; }
     if(draftLive()){ if(!DRAFT.inPlace){ setPhase('proc'); renderProc(); } return; }   // one draft at a time: back to the crew at work, or the sheet it is writing
@@ -3597,7 +3614,7 @@
     var why=typed||!isResearchFed()?'The ask, in the planner’s words':'The ask that started the research “'+(upTitle()||'it')+'”, in the planner’s words';
     var ready=(ask&&ask!==get('brief_input'))?Promise.resolve(patch('brief_input',ask,{actor:'human',pinned:false,action:'edit brief_input',rationale:why})):Promise.resolve();
     STARTING=true; $('genBtn').disabled=true;
-    ready.then(attachmentsFor).then(function(atts){ STARTING=false; genOff(); startDraft(ask, atts, null, !!inPlace&&phase==='doc'); })
+    ready.then(attachmentsFor).then(function(atts){ STARTING=false; genOff(); startDraft(ask, atts, null, !!inPlace&&phase==='doc', !!onlyEmpty); })
       .catch(function(e){ STARTING=false; genOff(); $('intakeStatus').textContent='Could not read the attachments: '+(e&&e.message||e); $('intakeStatus').classList.add('err'); });
   }
   $('genBtn').addEventListener('click',function(){ draftNow($('prompt').value.trim()); });
@@ -4192,17 +4209,36 @@
   function endEdit(){ EDIT=null; if(phase==='doc') renderStructured(); }
   function cancelEdit(){ if(!EDIT||EDIT.saving) return; draftPut(EDIT.f,null); endEdit(); }
   // Done. -> false only when it cannot go yet (a reopened part with no reason): the edit stays open.
+  // What a hand edit still rests on (UAT 2026-12-21: adding one line dropped every citation). A cite tied to a sentence
+  // (the writer's claims) stays while that sentence stands; one given for the whole part stays while any sentence
+  // or line of it does. A finding turned down or replaced and a pin marked wrong never ride along: editing is how a person
+  // stops resting on them. New words cite nothing.
+  function keptCites(key, was, now){
+    var flat=function(t){ return String(t==null?'':t).replace(/^\s*To confirm:\s*/i,'').replace(/\s+/g,' ').trim().toLowerCase(); };
+    var units=function(v){ return [].concat.apply([], (Array.isArray(v)?v:[v]).map(function(t){ return String(t==null?'':t).split(/\n+|[.!?]+(?=\s|$)/); })).map(flat).filter(Boolean); };
+    var text=(Array.isArray(now)?now:[now]).map(flat).join('\n'), stands=function(t){ t=flat(t).replace(/[.!?]+$/,''); return !!t&&text.indexOf(t)!==-1; };
+    var some=units(was).some(stands), claims=arr((decisionsFor(key).map(claimDecision).filter(function(d){ return d&&arr(d.claims).length; })[0]||{}).claims);
+    var fnd=(get('projection')||{}).findings||{};
+    return partCites(key).filter(function(id){
+      if(!/^(f|fi|src|mat|cap|psg)_[A-Za-z0-9_-]+$/.test(id)) return false;
+      if(/^(rejected|superseded)$/.test(String((fnd[id]||{}).status||''))) return false;
+      var tied=claims.filter(function(c){ return arr(c&&c.cites).indexOf(id)!==-1; });
+      return tied.length?tied.some(function(c){ return stands(c.text); }):some;
+    }).slice(0,64);
+  }
+  function citing(write, cites){ if(cites.length) write.cites=cites; return write; }
   function commitEdit(){
     if(!EDIT) return true; if(EDIT.saving) return true;
     var E=EDIT, f=E.f, value=editValue(f, editText(E.el)), oldText=valToText(shown(get(f.key)),f.type), newText=valToText(value,f.type), why=String(E.reason||'').trim();
     if(oldText===newText){ draftPut(f,null); endEdit(); return true; }
     if(E.marked&&hasVal(value)) value=confirmMarked(value);
     if(E.reo&&!why){ E.err='Say why you are changing it.'; renderSelPart(); var rt=$('spRat'); if(rt) rt.focus(); return false; }
+    var cites=keptCites(f.key, shown(get(f.key)), value);
     E.saving=true; E.err=''; E.el.contentEditable='false'; renderSelPart();
     var fail=function(m){ E.saving=false; E.err=m; if(EDIT===E){ canType(E.el); renderSelPart(); } };
     var done=function(){ draftPut(f,null); if(EDIT===E) endEdit(); savedTick(); };
     if(E.reo){
-      hostPost('/edit',{path:f.key, value:value, rationale:why, answers:E.answers}).then(function(res){
+      hostPost('/edit',citing({path:f.key, value:value, rationale:why, answers:E.answers}, cites)).then(function(res){
         if(res&&res.ok){ done(); toast('Saved. Lock the brief again when it’s ready.'); var F=OSF(); if(F) F.reload(); return; }
         fail('That did not save. '+hostErrText(res));
       },function(){ fail('That did not go through. Check your connection and try again.'); });
@@ -4210,7 +4246,7 @@
     }
     // Keep as is is the one flag for "hold this part" (the old per-edit pin was the same flag): it rides along.
     var rationale=why||('Changed from "'+short(oldText)+'" to "'+short(newText)+'"');
-    Promise.resolve(window.clan.patchData(f.key,value,{actor:'human',pinned:isLocked(f.key),action:'edit '+f.key,rationale:rationale})).then(function(res){
+    Promise.resolve(window.clan.patchData(f.key,value,citing({actor:'human',pinned:isLocked(f.key),action:'edit '+f.key,rationale:rationale},cites))).then(function(res){
       if(res&&res.ok===false){ fail('That did not save. '+hostErrText(res)); return; }
       if(f.key==='project_name'&&value&&shortName(value)) window.clan.setTitle(shortName(value));
       done();
@@ -4663,7 +4699,7 @@
         if(fs.state!=='failed'||!hasVal(v)) return res();
         rejected.push(f.label);
         if(m===v) return res();
-        Promise.resolve(patch(k,m,{actor:'human',pinned:false,action:'mark '+k+' to confirm',rationale:REV_+' rejected the part the export wrote, so it is marked to confirm.'})).then(function(){ res(); },function(){ res(); }); }); }); }); }, Promise.resolve())
+        Promise.resolve(patch(k,m,citing({actor:'human',pinned:false,action:'mark '+k+' to confirm',rationale:REV_+' rejected the part the export wrote, so it is marked to confirm.'},keptCites(k,v,m)))).then(function(){ res(); },function(){ res(); }); }); }); }); }, Promise.resolve())
       .then(function(){ return rejected; });
   }
   // The parts with the most words, longest first: what the export tightens when no part has a limit to break.
@@ -4839,7 +4875,7 @@
   function lockItems(){
     var v=osView(), seen={}; if(!v) return [];
     return arr(v.attention).filter(function(a){
-      if(!a||!a.blocks_lock) return false;
+      if(!a||!a.blocks_lock||a.code==='unfinished_draft') return false;   // not a call to settle: said on its own, with Finish the brief
       var k=a.code+'|'+(a.address||a.decision||a.text); if(seen[k]) return false; seen[k]=1; return true;
     }).map(function(a){
       return {code:a.code, text:a.text||'', label:a.label||'', address:a.address||'', decision:a.decision||'', ref:refOfAddress(a.address), field:fieldOfAddress(a.address)};
@@ -4948,11 +4984,11 @@
     // lock is unknown: Lock waits (UAT round 11: Needs you showed only the open questions for a few seconds, then
     // three Review agent items arrived).
     var again=A&&re.length>0, rows=needsRows(), n=rows.length, busy=draftLive(), unknown=!l&&!L,
-      wait=unknown||(!!l&&!l.can_lock)||n>0||busy;
+      un=again?null:unfinished(), wait=unknown||(!!l&&!l.can_lock)||n>0||busy||!!un;
     lb.classList.toggle('locked', L&&!again);
     // One needs indicator (owner, 9 Nov 2026): the count is Decisions'. The
     // button carries no badge of its own; why it waits is said in words.
-    var why=busy?'The agents are still writing. Lock when they finish.':wait?lockWhy(n):'';
+    var why=busy?'The agents are still writing. Lock when they finish.':un?'Finish the brief, then lock.':wait?lockWhy(n):'';
     if(again){ lb.hidden=false; lb.disabled=wait; lb.textContent='Lock the brief again'; lb.title=why; }
     else if(A){ lb.hidden=true; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock the brief to change it. Locking it again makes a new version.'; }   // Unlock: the OS bar
     else if(L){ lb.hidden=false; lb.disabled=false; lb.textContent='Unlock'; lb.title='Unlock this brief'; }   // a brief locked before /approve
@@ -4968,11 +5004,12 @@
     // The last call settled while a part is selected: a one-line nudge under the crumb (Lock is out of view).
     if(NEEDS_N!==null&&NEEDS_N>0&&rows.length===0&&SEL&&!wait) READY_NUDGE=true;
     NEEDS_N=rows.length;
-    var el=$('lockList'), oq=(!L||again)?openQsLine():'', show=(!L||again)&&(rows.length>0||!!oq);
+    var el=$('lockList'), oq=(!L||again)?openQsLine():'', show=(!L||again)&&(rows.length>0||!!oq||!!un);
     el.hidden=!show; if(!show){ el.innerHTML=''; return; }
     var kept=el.querySelector('.lk-why'), keptV=kept?kept.value:null;
-    el.innerHTML=(rows.length?lockListHtml(rows,!busy&&!unknown):'')+(oq?'<p class="b-gate-oq muted">'+esc(oq)+'</p>':'');
+    el.innerHTML=(un?unfinishedHtml(un):'')+(rows.length?lockListHtml(rows,!busy&&!unknown):'')+(oq?'<p class="b-gate-oq muted">'+esc(oq)+'</p>':'');
     bindLkItems(el);
+    var fb=un&&el.querySelector('.b-finish'); if(fb) fb.addEventListener('click',finishBrief);
     var rw=el.querySelector('.lk-why'); if(rw&&keptV!==null) rw.value=keptV;
     var ac=el.querySelector('.lk-accept'); if(ac) ac.addEventListener('click',function(){ var r=el.querySelector('.lk-why'); acceptAndLock(r?r.value:''); });
   }
@@ -5836,6 +5873,7 @@
   function briefStatus(s){
     if(s.locked&&s.reopened) return {label:'Reopened', tone:'warn', locked:false};
     if(s.locked) return {label:'Locked', tone:'ok', locked:true};
+    if(s.unfinished) return {label:'Incomplete', tone:'warn', locked:false};
     // What needs a call is counted once, on the OS's Decisions (owner, 9 Nov
     // 2026: one needs indicator): the pill says only where the brief is.
     if(s.canLock&&!s.needs) return {label:'Ready to lock', tone:'ok', locked:false};
@@ -5847,11 +5885,31 @@
     // the host's lock says (it has nothing to block on yet).
     // The pill agrees with Lock: both read Needs you (the host's lock list and the open questions).
     var n=needsRows().length;
-    return briefStatus({locked:docLocked(), reopened:approveLocked()&&arr(l&&l.reopened).length>0, needs:n, canLock:!!(l&&l.can_lock)&&n===0&&!DRAFT&&hasContent()});
+    return briefStatus({locked:docLocked(), reopened:approveLocked()&&arr(l&&l.reopened).length>0, needs:n, unfinished:!!unfinished(), canLock:!!(l&&l.can_lock)&&n===0&&!DRAFT&&hasContent()});
   }
   function renderPill(){
     var p=$('statusPill'); if(!p) return; var s=statusNow();
     p.textContent=s.label; p.className='pill'+(s.tone?' '+s.tone:'');
+  }
+
+  // ---------- a draft that stopped before every part was written (UAT 2026-12-21) ----------
+  // The host says so (its lock list, code unfinished_draft) and refuses the lock; while the agents are still writing it
+  // is only a draft. -> the host's item, or null.
+  function unfinished(){
+    if(DRAFT||docLocked()) return null;
+    return arr((osView()||{}).attention).filter(function(a){ return a&&a.code==='unfinished_draft'; })[0]||null;
+  }
+  // The parts with nothing in them, open questions aside (a brief may have none).
+  function emptyParts(){ return FIELDS.filter(function(f){ return f.key!=='open_questions'&&!hasVal(get(f.key)); }); }
+  function finishBrief(){
+    if(docLocked()||draftLive()) return;
+    if(EDIT&&!commitEdit()) return;
+    draftNow('', true, true);
+  }
+  function unfinishedHtml(u){
+    return '<div class="b-gate-h">This brief is not finished</div><p class="b-gate-un">'+esc(u.text)+(noMiddleware()?' Write them by hand, then lock.':'')+'</p>'
+      +(noMiddleware()?'':'<button type="button" class="btn-primary b-finish"'+(STARTING?' disabled':'')+'>Finish the brief</button>'
+        +'<p class="b-gate-oq muted">The agents write only the empty parts. What is written stays as it is.</p>');
   }
 
   // ---------- one handler per action: the side tab's controls and the OS bar's buttons ----------

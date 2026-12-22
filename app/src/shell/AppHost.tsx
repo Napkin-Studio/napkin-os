@@ -133,7 +133,8 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
   // The needs-your-call count, from the one selector the drawer lists from,
   // less what this person set aside (it still blocks the lock).
   const aside = useSetAside(docPath)
-  const needs = useMemo(() => splitAside(needsOf(decisions.view), aside.keys).open.length, [decisions.view, aside.keys])
+  const atWork = run?.state === 'working' || run?.state === 'waiting'
+  const needs = useMemo(() => splitAside(needsOf(decisions.view, atWork), aside.keys).open.length, [decisions.view, aside.keys, atWork])
   // The medallion (the mock's headerMark): working during this document's run, done once a run
   // ended here with nothing open, needs when it needs you, else awake (or asleep before you engage).
   const runState = run?.state ?? null
@@ -587,7 +588,7 @@ export default function AppHost({ running, onHome, onTrashed, onOpenFile, onSave
               key: docPath,
               title: barTitle,
               noun,
-              calls: needsOf(decisions.view),
+              calls: needsOf(decisions.view, atWork),
               aside: aside.keys,
               onToggleAside: aside.toggle,
               locked: !!decisions.view?.lock.locked && !decisions.view.lock.reopened?.length,

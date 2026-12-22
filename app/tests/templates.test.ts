@@ -2167,6 +2167,7 @@ test('a part the Review agent rejected is exported as to confirm, and the export
     FIELDS, REV: 'the Review agent', REV_: 'The Review agent', hasVal, confirmMarked: mark, get: (k: string) => data[k],
     patch: (k: string, v: unknown) => { patched.push([k, v]); data[k] = v; return Promise.resolve({ ok: true }) },
     regenField: (f: { key: string }, _g: unknown, _r: unknown, done: (j: unknown) => void) => done({ fields: { [f.key]: { state: state[f.key] } } }),
+    keptCites: () => ['f_1'], citing: (w: unknown) => w,
   }
   const fill = lift<{ fillParts(keys: string[]): Promise<string[]> }>(BM, ['fillParts'], env)
   assert.deepEqual(await fill.fillParts(['audience', 'insight']), ['The insight'])
@@ -3137,7 +3138,7 @@ test('brief: a file that cannot be added is named, and Write waits for the uploa
   const env = { $: el, UPLOADING: 0, noMiddleware: () => false, data: () => ({ reference_assets: assets }), clanScheme: 'clan://localhost',
     patch: (_k: string, v: unknown[]) => { assets.splice(0, assets.length, ...v) }, fileType: () => 'doc', mediaTypeOf: () => 'application/pdf',
     sha256Hex: () => Promise.resolve('0'.repeat(64)), fetch, READ_EXT: /^(pdf|zip)$/ }
-  const f = lift<{ uploadList(l: unknown[], s: unknown, d?: () => void): void }>(BM, ['genOff', 'upWhy', 'unreadNote', 'uploadList'], env)
+  const f = lift<{ uploadList(l: unknown[], s: unknown, d?: () => void): void }>(BM, ['genOff', 'upWhy', 'unreadNote', 'noRowsNote', 'uploadList'], env)
   const file = (name: string, size: number) => ({ name, size, type: '', arrayBuffer: () => Promise.resolve(new ArrayBuffer(size)) })
   let finished = false
   f.uploadList([file('notes.pdf', 10), file('bad.zip', 10), file('empty.pdf', 0)], el('intakeStatus'), () => { finished = true })
@@ -3162,17 +3163,79 @@ test('brief: a file the agents cannot read is added, and the person is told so',
     patch: (_k: string, v: unknown[]) => { assets.splice(0, assets.length, ...v) }, fileType: () => 'doc', mediaTypeOf: () => '',
     sha256Hex: () => Promise.resolve('0'.repeat(64)),
     fetch: () => Promise.resolve({ status: 200, json: () => Promise.resolve({ internal_path: 'human/assets/x' }) }),
-    READ_EXT: /^(txt|text|md|markdown|csv|tsv|json|ya?ml|log|pdf|docx|pptx|png|jpe?g|gif|webp)$/ }
-  const f = lift<{ uploadList(l: unknown[], s: unknown, d?: () => void): void; unreadNote(n: string[]): string }>(BM, ['genOff', 'upWhy', 'unreadNote', 'uploadList'], env)
+    READ_EXT: /^(txt|text|md|markdown|csv|tsv|json|ya?ml|log|pdf|docx|pptx|xlsx|png|jpe?g|gif|webp)$/ }
+  const f = lift<{ uploadList(l: unknown[], s: unknown, d?: () => void): void; unreadNote(n: string[]): string }>(BM, ['genOff', 'upWhy', 'unreadNote', 'noRowsNote', 'uploadList'], env)
   const file = (name: string) => ({ name, size: 10, type: '', arrayBuffer: () => Promise.resolve(new ArrayBuffer(10)) })
   let finished = false
   f.uploadList([file('kestrel-archive.zip'), file('kestrel-shelf.png'), file('notes.txt')], el('intakeStatus'), () => { finished = true })
   for (let i = 0; i < 50 && !finished; i++) await new Promise(r => setTimeout(r, 0))
   assert.equal(assets.length, 3, 'all three are kept with the brief')
-  assert.equal(el('intakeStatus').textContent, 'kestrel-archive.zip is added, but the agents can’t read .zip files. They read PDF, Word, PowerPoint, pictures and text.')
+  assert.equal(el('intakeStatus').textContent, 'kestrel-archive.zip is added, but the agents can’t read .zip files. They read PDF, Word, PowerPoint, Excel, pictures and text.')
   assert.ok(!el('intakeStatus').cls.has('err'), 'a note, not an error')
-  assert.equal(f.unreadNote(['a.zip', 'b.key']), 'a.zip, b.key are added, but the agents can’t read .zip or .key. They read PDF, Word, PowerPoint, pictures and text.')
-  assert.match(BM, /var READ_EXT=\/\^\(txt\|text\|md\|markdown\|csv\|tsv\|json\|ya\?ml\|log\|pdf\|docx\|pptx\|png\|jpe\?g\|gif\|webp\)\$\/;/, 'the same list as the test')
+  assert.equal(f.unreadNote(['a.zip', 'b.key']), 'a.zip, b.key are added, but the agents can’t read .zip or .key. They read PDF, Word, PowerPoint, Excel, pictures and text.')
+  assert.match(f.unreadNote(['rates.xls']), /can’t read \.xls files\..* Save an \.xls file as \.xlsx and add it again\.$/)
+  assert.match(BM, /var READ_EXT=\/\^\(txt\|text\|md\|markdown\|csv\|tsv\|json\|ya\?ml\|log\|pdf\|docx\|pptx\|xlsx\|png\|jpe\?g\|gif\|webp\)\$\/;/, 'the same list as the test')
+})
+
+// UAT 2026-12-21: a spreadsheet was accepted onto the desk and only the agents said, later, that they could not read it.
+test('brief: a sheet with nothing the agents can read in it is said at once, one with rows is not', async () => {
+  const st = { textContent: '', classList: { remove() {}, toggle() {} } }
+  const chars: Record<string, number> = { 'rates.xlsx': 812, 'locked.xlsx': 0, 'scan.pdf': 0 }
+  let name = ''
+  const env = { $: () => ({}), UPLOADING: 0, noMiddleware: () => false, data: () => ({ reference_assets: [] }), clanScheme: 'clan://localhost',
+    patch: () => {}, fileType: () => 'document', mediaTypeOf: () => '', sha256Hex: () => Promise.resolve('0'.repeat(64)),
+    fetch: () => Promise.resolve({ status: 200, json: () => Promise.resolve({ internal_path: 'human/assets/x', extracted_chars: chars[name] }) }),
+    READ_EXT: /^(pdf|xlsx)$/ }
+  const f = lift<{ uploadList(l: unknown[], s: unknown, d: () => void): void; noRowsNote(n: string[]): string }>(BM, ['genOff', 'upWhy', 'unreadNote', 'noRowsNote', 'uploadList'], env)
+  const files = Object.keys(chars).map(n => ({ name: n, size: 10, type: '', arrayBuffer: () => { name = n; return Promise.resolve(new ArrayBuffer(10)) } }))
+  await new Promise<void>(r => f.uploadList(files, st, r))
+  assert.equal(st.textContent, 'locked.xlsx is added, but the agents found nothing to read in it. If it has a password, save a copy without one and add that.',
+    'a scanned PDF has no text either, and the agents read its pages')
+})
+
+// UAT 2026-12-21: a service restart cut a run short with 17 parts empty, and the brief said Ready to lock.
+const CUT = { code: 'unfinished_draft', blocks_lock: true, text: '17 parts are still empty: the agents stopped before they finished.' }
+test('brief: a draft cut short reads Incomplete, holds the lock and offers to finish it', () => {
+  const page = (o: { draft?: unknown; mw?: boolean; attention?: unknown[] } = {}) => {
+    const els: Record<string, Record<string, unknown>> = {}
+    const el = (id: string) => els[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} }, querySelector: () => null }
+    const env = { $: el, arr, esc, lockState: () => ({ can_lock: false, reopened: [] }), osView: () => ({ attention: o.attention ?? [CUT] }), approveLocked: () => false, docLocked: () => false,
+      get: () => false, DRAFT: o.draft ?? null, draftLive: () => !!o.draft, STARTING: false, noMiddleware: () => o.mw === false, hasContent: () => true, refOfAddress: () => '', fieldOfAddress: () => null,
+      renderStateLine() {}, docVersion: () => 'v1', SEL: null, NEEDS_N: null, READY_NUDGE: false, openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0, finishBrief() {} }
+    const f = lift<{ renderLockBtn(): void; statusNow(): { label: string; tone: string | null } }>(BM,
+      ['lockItems', 'needsRows', 'lockWhy', 'nextRow', 'lockListHtml', 'unfinished', 'unfinishedHtml', 'briefStatus', 'statusNow', 'renderLockBtn'], env)
+    f.renderLockBtn()
+    return { status: f.statusNow(), lock: el('lockBtn').disabled, why: el('lockWhy').textContent, list: String(el('lockList').innerHTML), shown: !el('lockList').hidden }
+  }
+  const cut = page()
+  assert.deepEqual(cut.status, { label: 'Incomplete', tone: 'warn', locked: false })
+  assert.equal(cut.lock, true)
+  assert.equal(cut.why, 'Finish the brief, then lock.')
+  assert.ok(cut.shown)
+  assert.match(cut.list, /17 parts are still empty: the agents stopped before they finished\./)
+  assert.match(cut.list, /<button type="button" class="btn-primary b-finish">Finish the brief<\/button>/)
+  assert.doesNotMatch(cut.list, /Needs you/, 'not a call to settle')
+  // the agents still at work on it: a draft, as before
+  const live = page({ draft: { state: 'running' } })
+  assert.equal(live.status.label, 'Draft')
+  assert.equal(live.why, 'The agents are still writing. Lock when they finish.')
+  assert.doesNotMatch(live.list, /Finish the brief/)
+  // no agents in this workspace: by hand
+  const hand = page({ mw: false })
+  assert.match(hand.list, /Write them by hand, then lock\./)
+  assert.doesNotMatch(hand.list, /b-finish/)
+})
+
+test('brief: Finish the brief runs in place and asks for the empty parts only', () => {
+  const p = redraftPage()
+  p.f.startDraft('the ask', [], null, true, true)
+  assert.deepEqual(p.phases, [], 'the sheet stays')
+  assert.deepEqual(p.runs[0].input, { prompt: 'the ask', attachments: [], intake: false, redraft: true, only_empty: true })
+  assert.match(fn(BM, 'finishBrief'), /draftNow\('', true, true\)/)
+  // a run that stopped with part of the brief written offers that, not a second run over what is there
+  const rp = fn(BM, 'renderProc')
+  assert.match(rp, /var part=!live&&j\.state!=='done'&&hasContent\(\)&&emptyParts\(\)\.length>0;/)
+  assert.match(rp, /acts\.innerHTML=part\?'<button type="button" class="sp-btn" id="procFinish">Finish the brief<\/button>':j\.interrupted/)
 })
 
 // UAT round 9 (client-review journey): Lock the brief was on while Needs you still held the open questions, because
@@ -3183,7 +3246,7 @@ test('brief: Lock waits until Needs you is empty, open questions included', () =
   const run = (rows: unknown[], canLock = true) => {
     const env = { $: el, arr, lockState: () => ({ can_lock: canLock, reopened: [] }), approveLocked: () => false, get: () => false,
       draftLive: () => false, needsRows: () => rows, renderStateLine() {}, docVersion: () => 'v1', SEL: null, NEEDS_N: null, READY_NUDGE: false,
-      lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }
+      lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0, unfinished: () => null }
     lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'nextRow', 'renderLockBtn'], env).renderLockBtn()
     return { disabled: el('lockBtn').disabled, why: el('lockWhy').textContent }
   }
@@ -3203,7 +3266,7 @@ test('brief: Lock waits until Needs you is empty, open questions included', () =
   const el2 = (id: string) => els2[id] ||= { hidden: false, disabled: false, textContent: '', title: '', innerHTML: '', classList: { toggle() {} }, querySelector: () => null }
   lift<{ renderLockBtn(): void }>(BM, ['lockWhy', 'nextRow', 'renderLockBtn'], { $: el2, arr, lockState: () => null, approveLocked: () => false, get: () => false,
     draftLive: () => false, needsRows: () => [], renderStateLine() {}, docVersion: () => 'v1', SEL: null, NEEDS_N: null, READY_NUDGE: false,
-    lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0 }).renderLockBtn()
+    lockListHtml: () => '', openQsLine: () => '', bindLkItems() {}, boothAsk() {}, boothWaiting: () => 0, unfinished: () => null }).renderLockBtn()
   assert.equal(el2('lockBtn').disabled, true, 'the lock list not loaded yet: Lock waits')
 })
 
@@ -3211,7 +3274,7 @@ test('brief: Lock waits until Needs you is empty, open questions included', () =
 test('brief: the status pill agrees with Lock about Needs you', () => {
   const seen: Record<string, unknown>[] = []
   const f = lift<{ statusNow(): unknown }>(BM, ['statusNow'], { arr, lockState: () => ({ can_lock: true, reopened: [] }), docLocked: () => false,
-    approveLocked: () => false, lockItems: () => [], needsRows: () => [{ code: 'open_question' }], DRAFT: null, hasContent: () => true,
+    approveLocked: () => false, lockItems: () => [], needsRows: () => [{ code: 'open_question' }], DRAFT: null, hasContent: () => true, unfinished: () => null,
     briefStatus: (o: Record<string, unknown>) => { seen.push(o); return o } })
   f.statusNow()
   assert.equal(seen[0].needs, 1, 'the open question counts')
@@ -5667,7 +5730,7 @@ test('Draft it again runs in place: the sheet stays, intake is off, and the serv
   assert.equal('redraft' in q.runs[0].input, false)
   // the bar's Draft it again and the linked-research notice both run it in place; one at a time
   assert.match(fn(BM, 'draftNow'), /if\(draftLive\(\)\)\{ if\(!DRAFT\.inPlace\)\{ setPhase\('proc'\); renderProc\(\); \} return; \}/)
-  assert.match(fn(BM, 'draftNow'), /startDraft\(ask, atts, null, !!inPlace&&phase==='doc'\)/)
+  assert.match(fn(BM, 'draftNow'), /startDraft\(ask, atts, null, !!inPlace&&phase==='doc', !!onlyEmpty\)/)
   assert.match(fn(BM, 'redraftClick'), /if\(draftLive\(\)\) return;/)
   assert.match(fn(BM, 'barItems'), /label:REDRAFT_ARMED\?'Click again to redraft':'Draft it again', stays:!REDRAFT_ARMED, disabled:draftLive\(\)/, 'off while it runs; the first press keeps a menu open (A7)')
   assert.match(fn(BM, 'linkNoteHtml'), /if\(phase!=='doc'\|\|approveLocked\(\)\|\|draftLive\(\)\|\|LINK\.run\) return '';/, 'the notice is hidden while it runs')
