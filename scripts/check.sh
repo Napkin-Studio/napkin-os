@@ -8,8 +8,8 @@
 #   scripts/check.sh --all             every suite
 #   scripts/check.sh --only rust,wasm  just these suites
 #   scripts/check.sh --list            say which suites would run, run nothing
-#   scripts/check.sh --browser         also the Production Tool's browser specs and 3D acceptance rounds (about 20 minutes
-#                                      more). GitHub runs them on every push (production-tool-split.yml), so they are off here.
+#   scripts/check.sh --quick           while you work: leaves out the Production Tool's browser specs and 3D rounds. The
+#                                      push hook never uses it: a push runs everything.
 # It says which tools are missing before it runs anything, and takes a free port for the browser specs.
 #
 # Suites: rust wasm conformance frontend desktop engine middleware mock-backend terraform production-tool image licences
@@ -59,7 +59,7 @@ ALL=(rust wasm conformance frontend desktop engine middleware mock-backend terra
 # Suites that only run when named; never part of --all or of what a change reaches.
 OPTIONAL=(e2e deck-flags-on)
 
-base="" range="" only="" list=0 all=0 browser="${NAPKIN_CHECK_BROWSER:-0}"
+base="" range="" only="" list=0 all=0 browser=1
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --base)  base="$2"; shift 2 ;;
@@ -67,7 +67,7 @@ while [[ $# -gt 0 ]]; do
     --only)  only="$2"; shift 2 ;;
     --all)   all=1; shift ;;
     --list)  list=1; shift ;;
-    --browser) browser=1; shift ;;
+    --quick) browser=0; shift ;;
     -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "check.sh: unknown option $1" >&2; exit 2 ;;
   esac
@@ -372,40 +372,66 @@ suite_production-tool() {
     if wait "$p"; then echo "   $name: pass"; else echo "   $name: FAIL"; tail -n 30 "$d/$name.log"; rc=1; fi
   done
   [[ $rc -eq 0 ]] || return 1
-  # The browser half (the web app's e2e specs and the Set engine's acceptance rounds) is 20 of this suite's 25 minutes and
-  # GitHub runs it on every push, split over several machines. Here it runs with --browser (or NAPKIN_CHECK_BROWSER=1).
   if [[ "$browser" != 1 ]]; then
-    echo "   browser specs and Set acceptance: left to GitHub (scripts/check.sh --browser runs them here)"
+    echo "   browser specs and Set acceptance: left out (--quick)"
     return 0
   fi
-  # The PR bench on the seed-1 G3 scene (byte, memory and draw-time checks; features/engine-ci.clan), alone.
-  # In CI only (owner, 2026-11-19): its draw-time budgets failed pushes on a loaded machine (4.8 ms
-  # against 2 ms). CI's canvas-engine job still runs `npm run bench`, bytes and memory included.
-  :
-  # The e2e specs (production-tool/web/e2e/README.md), alone after the rest: real pointer events on the
-  # dev server and its in-browser mock. A system Chromium stands in for Playwright's download when there is one.
+  # The browser half, after the rest: the web app's e2e specs (production-tool/web/e2e/README.md: real pointer events on
+  # the dev server and its in-browser mock) and the Set engine's acceptance suite (production-tool/set-engine/acceptance/
+  # README.md: the eight frozen red-team rounds and the fuzzer, on SwiftShader). They run side by side, each as wide as
+  # this machine has cores for; one after the other they were 20 of this suite's 25 minutes. A system Chromium stands in
+  # for Playwright's download when there is one. The two timing checks run alone at the end.
+  if [[ -z "${E2E_CHROMIUM:-}" ]]; then
+    for b in chromium chromium-browser google-chrome-stable; do
+      command -v "$b" >/dev/null && { export E2E_CHROMIUM="$(command -v "$b")"; break; }
+    done
+  fi
+  # A free port, so two checks on one machine never meet on 5199.
+  export E2E_PORT="${E2E_PORT:-$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")}"
+  local cores specs rounds
+  cores=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)
+  specs="${E2E_WORKERS:-$(( cores / 5 < 1 ? 1 : cores / 5 ))}"          # 20 cores: 4 · 8 cores: 1
+  rounds="${SET_ACCEPTANCE_JOBS:-$(( cores / 4 < 2 ? 2 : cores / 4 ))}"  # 20 cores: 5 · 8 cores: 2
+  declare -A half=()
   if [[ -f production-tool/web/package.json ]]; then
-    if [[ -z "${E2E_CHROMIUM:-}" ]]; then
-      for b in chromium chromium-browser google-chrome-stable; do
-        command -v "$b" >/dev/null && { export E2E_CHROMIUM="$(command -v "$b")"; break; }
-      done
-    fi
-    # A free port, so two checks on one machine never meet on 5199.
-    export E2E_PORT="${E2E_PORT:-$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")}"
-    # The image editor's perf spec runs in CI only (owner, 2026-11-19): under load it failed pushes that
-    # were fine, one in three. CI's job runs `npm run e2e` without E2E_SKIP_PERF.
-    ( cd production-tool/web && E2E_SKIP_PERF=1 npm run -s e2e ) || return 1
+    ( cd production-tool/web && E2E_SKIP_PERF=1 npm run -s e2e -- --workers="$specs" ) >"$d/e2e.log" 2>&1 & half[e2e]=$!
   fi
-  # The Set engine's browser acceptance suite (production-tool/set-engine/acceptance/README.md), alone after the
-  # rest: the eight frozen red-team rounds and the fuzzer on SwiftShader. Timing rows are quarantined here as in
-  # CI (reported, never failing the check); SET_ACCEPTANCE_JOBS sets how many suites run at once (default 2).
   if [[ -f production-tool/set-engine/package.json ]]; then
-    ( cd production-tool/set-engine && node --test acceptance/frozen.test.mjs >"$d/set-frozen.log" 2>&1 && node acceptance/run.mjs --jobs "${SET_ACCEPTANCE_JOBS:-2}" --out "$d/set-acceptance" ) || return 1
+    ( cd production-tool/set-engine && node --test acceptance/frozen.test.mjs &&
+      node acceptance/run.mjs --only round1,round2,round3,round4,round5,round6,round7,round8 --jobs "$rounds" --out "$d/set-acceptance" ) >"$d/set-rounds.log" 2>&1 & half[set-rounds]=$!
+    # the fuzzer's seeds, dealt out: 20 cores in 4, 10 cores in 2, fewer in 1 (every seed runs either way)
+    local parts=$(( cores / 5 < 1 ? 1 : cores / 5 > 4 ? 4 : cores / 5 )) k
+    for ((k = 1; k <= parts; k++)); do
+      ( cd production-tool/set-engine && SET_FUZZ_SHARD="$k/$parts" node acceptance/run.mjs --only fuzz --out "$d/set-fuzz-$k" ) >"$d/set-fuzz-$k.log" 2>&1 & half[set-fuzz-$k]=$!
+    done
   fi
+  for name in "${!half[@]}"; do
+    if wait "${half[$name]}"; then echo "   $name: pass"; else echo "   $name: FAIL"; tail -n 40 "$d/$name.log"; rc=1; fi
+  done
+  [[ $rc -eq 0 ]] || return 1
+  # The two checks that measure time, alone now that nothing else of ours runs, and with a second go: beside other work
+  # they failed pushes with nothing wrong (4.8 ms against 2 ms, 2026-11-19), which is why they were CI only until
+  # 2026-12-22. One busy moment passes the second time; a real slowdown fails both.
+  if [[ -f production-tool/web/package.json ]]; then
+    timed "image editor timing" "$d/e2e-perf.log" production-tool/web npm run -s e2e -- e2e/image-editor/perf.spec.ts --workers=1 || rc=1
+  fi
+  timed "canvas bench" "$d/canvas-bench.log" production-tool/canvas-engine npm run -s bench || rc=1
+  [[ $rc -eq 0 ]] || return 1
   # Quarantined perf budget (web vite.config.ts): reported, never failing the check.
   if [[ -f production-tool/web/package.json ]] && ! ( cd production-tool/web && npm run -s test:perf >"$d/perf.log" 2>&1 ); then
     echo "   web perf budget (quarantined): over budget this run; not failing the check. Log: $d/perf.log"
   fi
+}
+
+# timed <name> <log> <folder> <command…>: a check that measures time, with a second go.
+timed() {
+  local name=$1 log=$2 dir=$3 go; shift 3
+  for go in 1 2; do
+    if ( cd "$dir" && "$@" ) >"$log" 2>&1; then
+      echo "   $name: pass$([[ $go -eq 2 ]] && echo ' (second go)')"; return 0
+    fi
+  done
+  echo "   $name: FAIL (twice)"; tail -n 40 "$log"; return 1
 }
 
 suite_licences() {
