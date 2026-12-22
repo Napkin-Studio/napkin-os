@@ -29,11 +29,13 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
   // and tables, and only a band along its walls (`wall` m in from its edge) is kept clear (UAT 2026-12-21 R36: a
   // 9.5 × 9 m terrace canopy with its diner zone inside gave "0 m² clear", 24 diners left out). Whatever stands inside
   // it (a stage, a bar, an LED wall) has its own footprint and stays solid; every other structure is solid throughout.
+  // An open-sided canopy has no walls to keep clear of, inside or out: only its posts (rec.posts, plan/shelter.ts).
   const solidAt = (x: number, z: number, margin: number, wall = TENT_WALL): string | null => {
     const tag = grid.hit(x, z, margin)
     if (!tag || prototype || !WALK_IN.has(items.get(tag)?.kind)) return tag
     for (const e of grid.near(x, z, margin)) {
-      if (WALK_IN.has(items.get(e.tag)?.kind) && G.inBox(e.f, x, z, -wall)) continue
+      const r = items.get(e.tag)
+      if (r?.posts ? r.posts.every((p: G.Foot) => G.distToBox(p, x, z) >= wall) : WALK_IN.has(r?.kind) && G.inBox(e.f, x, z, -wall)) continue
       return e.tag
     }
     return null

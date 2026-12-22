@@ -26,6 +26,8 @@ export interface PrefabInfo {
   platform?: boolean
   small?: boolean
   hung?: boolean
+  /** An open-sided tent's own ground: its corner posts and the cloth left at its sides (the rest of its edge is open). */
+  posts?: LocalFoot[]
 }
 /** The art a prefab draws on its surfaces: one handle per slot, and a led wall's tiles. */
 export type ArtFor = { [slot: string]: ArtRef | null | undefined } & { tiles?: (ArtRef | null | undefined)[] }
@@ -161,6 +163,8 @@ export const ride: Prefab = (P, o) => {
 const TENT_SIDE: Record<string, number> = { front: 0, back: Math.PI, left: Math.PI / 2, right: -Math.PI / 2 }
 const COMPASS: Record<string, number> = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }
 type Side = 'front' | 'back' | 'left' | 'right'
+/** Half the ground a tent's post or its cloth takes (m). */
+const POST = 0.1
 export const tent: Prefab = (P, o, _art, ctx = {}) => {
   const { w = 12, d = 8, h = 5, color = C.white } = o, wh = h * 0.55, t = 0.06
   // which wall each opening is in (a compass side is turned into the tent's own frame by how it stands), and where
@@ -174,12 +178,13 @@ export const tent: Prefab = (P, o, _art, ctx = {}) => {
     cuts[side].push([Math.max(-L / 2, a), Math.min(L / 2, b)])
   }
   // the four walls, each left open where it is cut, then the roof
+  const cloth: LocalFoot[] = []; let openSides = 0
   for (const side of ['front', 'back', 'left', 'right'] as const) {
-    const along = side === 'front' || side === 'back', L = along ? w : d, sgn = side === 'front' || side === 'left' ? 1 : -1
+    const along = side === 'front' || side === 'back', L = along ? w : d, sgn = side === 'front' || side === 'left' ? 1 : -1; let kept = 0
     const iv = cuts[side].filter(([a, b]) => b > a).sort((p, q) => p[0] - q[0]); let at = -L / 2
-    const wall = (a: number, b: number) => { if (b - a < 0.01) return; const m = (a + b) / 2; if (along) P.box(b - a, wh, t, m, wh / 2, sgn * (d / 2 - t / 2), 'cloth', color); else P.box(t, wh, b - a, sgn * (w / 2 - t / 2), wh / 2, m, 'cloth', color) }
+    const wall = (a: number, b: number) => { if (b - a < 0.01) return; const m = (a + b) / 2; kept += b - a; cloth.push(along ? { x: m, z: sgn * (d / 2 - POST), hw: (b - a) / 2, hd: POST } : { x: sgn * (w / 2 - POST), z: m, hw: POST, hd: (b - a) / 2 }); if (along) P.box(b - a, wh, t, m, wh / 2, sgn * (d / 2 - t / 2), 'cloth', color); else P.box(t, wh, b - a, sgn * (w / 2 - t / 2), wh / 2, m, 'cloth', color) }
     for (const [a, b] of iv) { wall(at, a); at = Math.max(at, b) }
-    wall(at, L / 2)
+    wall(at, L / 2); if (kept <= L / 2 + 0.01) openSides++
   }
   P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0)
   // an open tent is seen into: its roof is two sloped sheets (a stair of thin boxes, each slope's band at its height),
@@ -190,7 +195,8 @@ export const tent: Prefab = (P, o, _art, ctx = {}) => {
     solids = []; const N = 6, dh = (h - wh) / N, at = (y: number) => (w / 2) * (1 - (y - wh) / (h - wh))
     for (let k = 0; k < N; k++) { const y0 = wh + k * dh, y1 = y0 + dh, a = at(y1), b = at(y0) + t; for (const s of [-1, 1]) solids.push({ x: s * (a + b) / 2, z: 0, hw: (b - a) / 2, hd: d / 2, y0, y1: y1 + t }) }
   }
-  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, solids }
+  const posts = openSides < 3 ? undefined : [...cloth, ...[[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([x, z]) => ({ x: x * (w / 2 - POST), z: z * (d / 2 - POST), hw: POST, hd: POST }))]
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, solids, ...(posts ? { posts } : {}) }
 }
 
 export const ledWall: Prefab = (P, o, art) => {

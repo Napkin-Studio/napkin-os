@@ -2,12 +2,13 @@
 import type { Json } from '../../types'
 import type { Ctx } from '../context'
 import * as G from '../geom'
+import { groundFeet, within } from '../shelter'
 import { Q } from '../words'
 
 /** Shops or stalls along a path. Checks frontage first; skips slots that would sit on any path (its own
  *  included, where it loops or crosses itself) or on an earlier slot, and says how many it placed. */
 export function* alongRow(ctx: Ctx, it: Json, piece: Json): Generator<void, void, void> {
-  const { issue, items, grid, tooMany, pathOf, placeStructure, paths } = ctx
+  const { issue, items, grid, tooMany, pathOf, placeStructure, paths, prototype } = ctx
   const p = pathOf(it.along, it.id); if (!p) return
   const [w, d] = it.size || (piece === 'shop' ? [7, 6] : [4, 3]), L = p.S[p.S.length - 1].s
   const from = it.from ?? 0, to = it.to != null ? (it.to < 0 ? L + it.to : Math.min(it.to, L)) : L, avail = to - from
@@ -33,7 +34,10 @@ export function* alongRow(ctx: Ctx, it: Json, piece: Json): Generator<void, void
     const foot = { cx: x, cz: z, hw: w / 2, hd: d / 2, yaw }
     const onPath = [...paths.values()].find((pp) => G.distToPolyline(pp.pts, x, z) < pp.width / 2 + Math.hypot(w, d) / 2 && pp.S.some((s: Json) => G.distToBox(foot, s.x, s.z) < pp.width / 2 - 0.05))
     const onSlot = mine.find((f) => G.overlapDepth(f, foot) > 0.05)
-    const onThing = grid.near(x, z, Math.hypot(w, d) / 2).find((e: Json) => G.overlapDepth(e.f, foot) > 0.05)
+    const onThing = grid.near(x, z, Math.hypot(w, d) / 2).find((e: Json) => {
+      const r = prototype ? null : items.get(e.tag)   // (a tent it stands in, or an open canopy's roof, is not in its way)
+      return r ? !within(r, [foot]) && groundFeet(r, e.f).some((f) => G.overlapDepth(f, foot) > 0.05) : G.overlapDepth(e.f, foot) > 0.05
+    })
     if (it.avoid_paths !== false && (onPath || onSlot || onThing)) { skipped.push(id); skipWhy.push([id, onPath ? `path ${Q(onPath.id)}` : onSlot ? 'the slot before it' : Q(onThing.tag)]); k++; continue }
     const name = names.length ? names[k % names.length] : `${piece === 'shop' ? 'Pop-up' : 'Stall'} ${String(k + 1).padStart(2, '0')}`
     placeStructure({ kind: piece, id, w, d, h: it.h, storeys: it.storeys, flags: it.flags, color: it.colors ? it.colors[k % it.colors.length] : undefined, awning: it.awnings ? it.awnings[k % it.awnings.length] : undefined, art: it.sign ? { fascia: { ...it.sign, text: name } } : undefined }, x, z, yaw, { group: it.id, along: p.id, slotS: from + step * (i + 0.5) })
