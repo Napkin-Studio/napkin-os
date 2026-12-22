@@ -163,6 +163,25 @@ All six records are `building`, approved by Shreyansh Soni.
     "updated once"; the brief's own version (its lock number) is what every place says (`app/src/frame/portalsModel.ts`,
     `app/src/components/updateSteps.ts`, Lineage `app/src/shell/nui/drawerData.ts`). A kit still says its own versions.
   - Needs both deploys, the relay first: a relay from before refuses a spine with the new parts or longer lines.
+- **Fixed 2026-12-22 (UAT: the Set agent says and does what was asked):**
+  - **Turns (#554).** The plan's yaw runs anticlockwise as the plan shows it (0 south, 90 east, 180 north). The
+    Producer now answers `turn_cw` (degrees clockwise from how the item stands) and the relay makes the yaw, the turned
+    area or the turned line (`relay/setplan.py` turned). The card says "turned 40° clockwise", never a raw yaw.
+  - **Sizes (#560).** A crowd check gave the free ground left in an area as if it were the area's size. It now gives
+    both (`set-engine/src/plan/people.ts`). New areas show their size on the card, and a size the ask gives that
+    nothing on the plan has is said (`web/src/set/agent/heed.ts`).
+  - **Words (#556, #557).** "As you asked" is taken out of the Producer's words, and "everything stays clear" goes when
+    the changes add a check of the ground (`loop.ts` ownWords, checkedWords). The relay says whose checks a round carries
+    (`issuesAre`): a first round's were read as the last answer's to fix. The card names the changes the added checks are
+    about, and any path, fence or structure of 20 m or more it moves.
+  - **Notes of several points (#528).** A list of 4 points or more goes in up to 4 parts, each a call on the set the part
+    before left; the fix rounds follow once. A part that runs out of time is halved; after 3 such calls the points left
+    are named as not done and the rest is kept (`web/src/set/agent/note.ts`, `loop.ts`).
+  - **Names (#539).** The label always went with the item; the prompt never said what it was. The relay now sends
+    `names`, and the view names a prop, deck or can somebody named.
+  - **Focus (#533)** and **areas in the diff (#527).** The chip says "Focus, not a limit", the card counts the changes
+    outside it, and a changed area reads "moved 6 m north · 43 → 60 m²".
+  - Needs both deploys, in either order: the relay (turn_cw, names, issuesAre, the prompt) and the web (the rest).
 - **Not run here:**
   - the image suite: this container cannot reach Debian's mirror, so CI builds the image;
   - B6 timing rows on a fixed machine;

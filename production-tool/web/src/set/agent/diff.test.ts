@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { SetIssue } from '../engine'
 import type { SetItem } from '../model'
-import { applyPatch, changeCount, checkDelta, deltaWords, missingNeed, moveWords, pick, planDiff, rowsOf, tick, type DocPlan } from './diff'
+import { corners } from '../../../../set-engine/src/plan/geom'
+import { applyPatch, causesOf, changeCount, checkDelta, deltaWords, missingNeed, moveWords, pick, planDiff, rowsOf, tick, turnWords, type DocPlan } from './diff'
 
 const plan = (items: Record<string, Partial<SetItem>>, version = 4): DocPlan => ({
   name: 'Fest', version, site: { w: 300, d: 220 },
@@ -96,5 +97,50 @@ describe('the checks if applied', () => {
     expect(d.added.map((x) => x.id)).toEqual(['cam1'])
     expect(deltaWords(d)).toBe('fixes 1 lane, 1 overlap  ·  adds 1 camera occluded warning')
     expect(deltaWords({ fixed: [], added: [] })).toBe('changes no checks')
+  })
+})
+
+describe('turns, areas and lines in words (UAT 2026-12-21)', () => {
+  const words = (was: Partial<SetItem>, ch: Record<string, unknown>) => rowsOf({ set: { x: ch } }, plan({ x: was }))[0]!.words
+
+  it('a turn is said as the plan shows it: the engine draws a bigger yaw anticlockwise', () => {
+    // the engine's own footprint: the south-east corner (right, below) of a box turned a little by a bigger yaw goes up
+    // the page (north, -z), as a hand going from four o'clock to three does: anticlockwise
+    const se = (yaw: number) => corners({ cx: 0, cz: 0, hw: 10, hd: 5, yaw: (yaw * Math.PI) / 180 })[2]!
+    expect(se(0)).toEqual([10, 5])
+    expect(se(10)[1]).toBeLessThan(5)
+    expect(turnWords(0, 40)).toBe('turned 40° anticlockwise')
+    expect(turnWords(0, 320)).toBe('turned 40° clockwise')
+    expect(turnWords(350, 10)).toBe('turned 20° anticlockwise')
+    expect(turnWords(90, 270)).toBe('turned 180°')
+    expect(turnWords(10, 370)).toBe('')
+  })
+  it('a turn from a side the item faced leaves the side out; one from a path it faced says the angle', () => {
+    expect(words({ kind: 'tent', at: [0, 0], face: 'east' }, { yaw: 50, face: null })).toBe('turned 40° clockwise')
+    expect(words({ kind: 'stall', at: [0, 0], face: 'path' }, { yaw: 50 })).toBe('yaw 50°')
+  })
+  it('a moved and resized area says how far and how big, never "changed → changed"', () => {
+    expect(words({ kind: 'crowd_zone', zone: { at: [0, 0], w: 9, d: 4.8 } }, { zone: { at: [0, -6], w: 10, d: 6 } })).toBe('moved 6 m north · 9 × 4.8 → 10 × 6 m (43 → 60 m²)')
+    expect(words({ kind: 'crowd_zone', zone: { at: [0, 0], w: 9, d: 5 } }, { zone: { at: [0, 0], w: 9, d: 5, yaw: 330 } })).toBe('turned 30° clockwise')
+    const poly = (dx: number, w: number) => ({ poly: [[dx, 0], [dx + w, 0], [dx + w, 5], [dx, 5]] })
+    expect(words({ kind: 'crowd_zone', zone: poly(0, 10) }, { zone: poly(4, 10) })).toBe('moved 4 m east')
+    expect(words({ kind: 'crowd_zone', zone: poly(0, 10) }, { zone: poly(-2, 14) })).toBe('50 → 70 m²')
+  })
+  it('a new area says its size', () => {
+    expect(rowsOf({ add: [{ id: 'b', kind: 'crowd_zone', zone: { at: [0, 0], w: 14, d: 8 }, n: 110 }] }, base)[0]!.words).toBe('110 people · over 14 × 8 m (112 m²)')
+  })
+  it('a line moved whole says how far; a changed one its length before and after', () => {
+    expect(words({ kind: 'path', points: [[0, 0], [126, 0]] }, { points: [[0, -3], [126, -3]] })).toBe('moved 3 m north (126 m long)')
+    expect(words({ kind: 'path', points: [[0, 0], [126, 0]] }, { points: [[0, 0], [130, 0]] })).toBe('its line 126 → 130 m')
+  })
+  it('two values that read the same are said once', () => {
+    expect(words({ kind: 'stage', art: { led: { text: 'A' } } }, { art: { led: { text: 'B' } } })).toBe('art changed')
+  })
+  it('names the changes the added checks are about, the one with the most first', () => {
+    const w = (id: string, ids?: string[]): SetIssue => ({ check: 'overlap', id, level: 'warn', msg: 'x', ...(ids ? { ids } : {}) })
+    const p = { set: { hall: { yaw: 40 }, bar: { at: [6, 5] as [number, number] } }, add: [{ id: 'grid', kind: 'stall_grid' }] }
+    const rows = rowsOf(p, plan({ hall: { kind: 'tent', at: [0, 0], label: 'Food hall' }, bar: { kind: 'tent', at: [5, 5] } }))
+    expect(causesOf([w('track', ['track', 'hall']), w('hall', ['hall', 'fence']), w('grid/3')], rows)).toBe('“Food hall” (turned 40° anticlockwise), “grid” (added)')
+    expect(causesOf([w('elsewhere')], rows)).toBe('')
   })
 })

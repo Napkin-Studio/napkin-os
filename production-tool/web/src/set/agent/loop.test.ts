@@ -3,7 +3,7 @@ import type { SetPlanInput, SetPlanResult } from '../../contracts/types'
 import type { SetIssue } from '../engine'
 import type { Proposal, SetItem } from '../model'
 import type { DocPlan } from './diff'
-import { checkedWords, fixWords, issuesToSend, leftOutWords, MAX_ISSUES, MAX_ROUNDS, MAX_WORDS, mustFix, placementFailed, repairWords, roundWords, runRounds, stepsFor, type LoopDeps } from './loop'
+import { checkedWords, fixWords, MAX_TIMEOUTS, ownWords, issuesToSend, leftOutWords, MAX_ISSUES, MAX_ROUNDS, MAX_WORDS, mustFix, placementFailed, repairWords, roundWords, runRounds, stepsFor, type LoopDeps } from './loop'
 
 const empty: DocPlan = { name: 'Fest', version: 7, site: { w: 300, d: 220 }, items: {} }
 const err = (id: string): SetIssue => ({ check: 'overlap', id, level: 'error', msg: `"${id}" overlaps` })
@@ -246,3 +246,101 @@ describe('changes the relay left out (UAT 2026-12-21: eight sign moves left out,
 })
 
 const changeTotal = (p: Proposal) => Object.keys(p.set ?? {}).length + (p.add?.length ?? 0) + (p.remove?.length ?? 0)
+
+describe('a note of several points (UAT 2026-12-21 R33: it ran out of time and nothing was kept)', () => {
+  const plan: DocPlan = { ...empty, items: { a: { rank: 'a0', kind: 'stage', at: [0, 0] } as SetItem } }
+  const FIVE = ['Consent point at the arrival', 'Booking desk by the door', 'Terrace 9 m wide', 'A shorter queue', 'Warmer wood on the bar'].map((x) => `- ${x}`).join('\n')
+  const ranOut = () => { throw Object.assign(new Error('The Set agent ran out of time on this step.'), { code: 'timeout' }) }
+
+  it('goes in parts, each on the set the part before left, as one proposal with every part\'s words', async () => {
+    const { deps, sent } = fake([adds('consent', 'desk'), adds('terrace', 'queue'), adds('wood')])
+    const r = await runRounds({ plan, words: FIVE, scope: ['a'], checks: [] }, deps)
+    expect(sent.map((s) => [s.step, s.base_version, Object.keys(s.plan.items).length])).toEqual([['change', 7, 1], ['change', 8, 3], ['change', 9, 5]])
+    expect(sent[1]!.words).toMatch(/^Do only this part of a longer note now:\n- Terrace 9 m wide\n- A shorter queue\n/)
+    expect(sent.every((s) => s.words!.endsWith('About: "a".') && s.words!.length <= MAX_WORDS)).toBe(true)
+    expect(r.proposal.base_version).toBe(7)
+    expect(r.proposal.add!.map((a) => a.id)).toEqual(['consent', 'desk', 'terrace', 'queue', 'wood'])
+    expect(r.words).toBe('added consent, desk added terrace, queue added wood')
+    expect(r.rounds.map(roundWords)[0]).toBe('Round 1 · “Consent point at the arrival” +1 · 2 changes · no errors')
+    expect([r.stop, r.undone]).toEqual(['clean', undefined])
+  })
+
+  it('a part that runs out of time is halved; what cannot be done is named and the rest is kept', async () => {
+    const { deps, sent } = fake([adds('consent', 'desk'), ranOut, adds('terrace'), ranOut, adds('wood')])
+    const r = await runRounds({ plan, words: FIVE, checks: [] }, deps)
+    expect(sent).toHaveLength(5)
+    expect(r.proposal.add!.map((a) => a.id)).toEqual(['consent', 'desk', 'terrace', 'wood'])
+    expect(r.undone).toEqual(['A shorter queue'])
+    expect(r.error).toBeUndefined()
+  })
+
+  it('a note in running sentences goes whole first, and in halves once it runs out of time', async () => {
+    const { deps, sent } = fake([ranOut, adds('b'), adds('c')])
+    const r = await runRounds({ plan, words: 'Move the desk. Widen the terrace. Warm up the bar.', checks: [] }, deps)
+    expect(sent[0]!.words).toBe('Move the desk. Widen the terrace. Warm up the bar.')
+    expect(sent[1]!.words).toContain('- Move the desk.\n- Widen the terrace.\n')
+    expect(changeTotal(r.proposal)).toBe(2)
+    expect(r.error).toBeUndefined()
+  })
+
+  it('gives up after a few calls that ran out of time, keeps what was done, and fails plainly when nothing was', async () => {
+    const some = fake([adds('consent'), ranOut, ranOut, ranOut, adds('never')])
+    const r = await runRounds({ plan, words: FIVE, checks: [] }, some.deps)
+    expect(some.sent).toHaveLength(1 + MAX_TIMEOUTS)
+    expect(r.undone).toEqual(['Terrace 9 m wide', 'A shorter queue', 'Warmer wood on the bar'])
+    expect(changeTotal(r.proposal)).toBe(1)
+    const none = fake([ranOut, ranOut, ranOut, adds('never')])
+    const f = await runRounds({ plan, words: FIVE, checks: [] }, none.deps)
+    expect(none.sent).toHaveLength(MAX_TIMEOUTS)
+    expect([f.stop, f.error, f.undone]).toEqual(['failed', 'The Set agent ran out of time on this step.', undefined])
+  })
+
+  it('one point that runs out of time is not asked again, and another failure ends the run with what was kept', async () => {
+    const one = fake([ranOut, adds('never')])
+    expect((await runRounds({ plan, words: 'Widen the terrace', checks: [] }, one.deps)).stop).toBe('failed')
+    expect(one.sent).toHaveLength(1)
+    const { deps } = fake([adds('consent'), () => { throw new Error('The budget is used up.') }])
+    const r = await runRounds({ plan, words: FIVE, checks: [] }, deps)
+    expect([r.stop, r.error, changeTotal(r.proposal)]).toEqual(['failed', 'The budget is used up.', 1])
+    expect(r.undone).toEqual(['Terrace 9 m wide', 'A shorter queue', 'Warmer wood on the bar'])
+  })
+
+  it('the fix rounds come once, after every part, and do not ask for the whole note again', async () => {
+    const { deps, sent } = fake([adds('b'), adds('c'), adds('d'), adds('e'), adds('f'), adds('never')], [[err('b')], [err('b')], [err('b')], [err('b')], [err('b')]])
+    const r = await runRounds({ plan, words: FIVE, checks: [] }, deps)
+    expect(sent).toHaveLength(3 + MAX_ROUNDS - 1)
+    expect(sent[3]!.words).toBe('Round 4: fix the 1 error the checks found, without moving anything pinned.')
+    expect(r.stop).toBe('rounds')
+  })
+
+  it('names the focus as the person sees it, beside its id', async () => {
+    const named: DocPlan = { ...empty, items: { prop_1: { rank: 'a0', kind: 'prop', at: [0, 0], label: 'AC plant + backup generator' } as SetItem } }
+    const { deps, sent } = fake([adds('b')])
+    await runRounds({ plan: named, words: 'Move it 2 m', scope: ['prop_1'], checks: [] }, deps)
+    expect(sent[0]!.words).toBe('Move it 2 m\n\nAbout: "prop_1" (AC plant + backup generator).')
+    // the name a person gave goes with the item itself too (UAT 2026-12-21: prop_1 with no name)
+    expect(sent[0]!.plan.items.prop_1).toMatchObject({ label: 'AC plant + backup generator' })
+  })
+})
+
+describe('the words say only what the person asked and what the checks show (UAT 2026-12-21)', () => {
+  it('"as you asked" is taken out, wherever it stands; the rest of the sentence stays', () => {
+    const ask = 'Move the bar 5 m east'
+    expect(ownWords('Moved the bar 5 m east. As you asked, I left the two picnic-table warnings alone.', ask)).toBe('Moved the bar 5 m east. I left the two picnic-table warnings alone.')
+    expect(ownWords('The bar moves 5 m east, as requested.', ask)).toBe('The bar moves 5 m east.')
+    expect(ownWords('I kept the tap where it is (as you asked) and moved the bar.', ask)).toBe('I kept the tap where it is and moved the bar.')
+    expect(ownWords('At your request, the hall stays.', ask)).toBe('The hall stays.')
+    expect(ownWords('The deck is as wide as you asked the builder for.', ask)).toBe('The deck is as wide as you asked the builder for.')
+  })
+  it('a sentence of what "you asked" stays when the ask has it and goes when it does not', () => {
+    expect(ownWords('You asked for 110 seats; 92 fit. Moved the bar.', 'Benches for 110 seated')).toBe('You asked for 110 seats; 92 fit. Moved the bar.')
+    expect(ownWords('You asked me to leave the picnic warnings alone. Moved the bar.', 'Move the bar east')).toBe('Moved the bar.')
+  })
+  it('a claim that the ground stays clear goes when the changes add a blocked path', () => {
+    const blocked: SetIssue = { check: 'blocked_path', id: 'tap', level: 'warn', msg: 'x', count: 2 }
+    expect(checkedWords('The north trackway moves 3 m. Everything stays clear.', [], [blocked])).toBe('The north trackway moves 3 m. Checked by the engine: applied whole, it adds 2 blocked path warnings.')
+    expect(checkedWords('The bar moves. Everything stays clear.', [], [])).toBe('The bar moves. Everything stays clear.')
+    const soft: SetIssue = { check: 'crowd_density', id: 'c', level: 'warn', msg: 'x' }
+    expect(checkedWords('The bar moves. Everything stays clear.', [], [soft])).toBe('The bar moves. Everything stays clear.')
+  })
+})

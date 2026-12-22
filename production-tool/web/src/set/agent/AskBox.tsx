@@ -1,5 +1,5 @@
 // The Ask box at the foot of the room's Booth (ui-spec §6.1; the Booth's box pattern): "Tell Claude what to change…",
-// the selection as scope chips, what the Set agent will send, and Ask (Enter). `/` focuses it from anywhere in the room.
+// the selection as chips (the focus, not a limit), what the Set agent will send, and Ask (Enter). `/` focuses it from anywhere in the room.
 // A new ask while a proposal waits asks first: "Replace the waiting proposal?".
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -64,6 +64,7 @@ export function AskBox({ agent, set, selected, issues, onDeselect }: {
       <BoothBox placeholder="Tell the Producer what to change…" button="Ask" busy={running}
         scope={scope.length ? (
           <span className="sa-scopes">
+            <span className="faint" title="The Producer starts from what is selected. It may change other items when the ask needs it; the proposal says how many.">Focus, not a limit:</span>
             {scope.slice(0, 3).map((id) => <ScopeChip key={id} label={itemName(id, set.items[id])} on onClear={() => onDeselect(id)} clearLabel={`Leave out “${itemName(id, set.items[id])}”`} />)}
             {scope.length > 3 && <span className="faint">+{scope.length - 3}</span>}
           </span>

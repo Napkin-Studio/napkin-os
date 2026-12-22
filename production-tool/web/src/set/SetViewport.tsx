@@ -13,7 +13,7 @@ import { dragOffset, gapWords, laneOf, moveWords, nearestGaps, snap, snapAngle }
 import { KIT_TYPE, kitDrag } from './kitDrag'
 import { handleOf } from './orbitMath'
 import { corners } from './planView'
-import { fmt, isPinned, itemName, toPlan, type SetEntity, type SetItem, type Vec2 } from './model'
+import { fmt, isPinned, itemName, namedInView, toPlan, type SetEntity, type SetItem, type Vec2 } from './model'
 
 export type Tool = 'select' | 'move' | 'rotate' | 'size'
 
@@ -270,9 +270,9 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     const out: { id: string; x: number; y: number; name: string; facts: string; pinned: boolean; on: boolean; b: BuiltItem }[] = []
     for (const b of built.items.values()) {
       if (state.hidden.has(b.id) || b.group === 'paths') continue
-      // Dressing (trees, lights, bunting) is named only when selected: its labels would bury the structures'.
-      if (b.group === 'dressing' && !state.selected.includes(b.id)) continue
       const it = set.items[b.id]
+      // Dressing is named when selected, or when it is a single thing somebody named (model.namedInView).
+      if (!state.selected.includes(b.id) && !namedInView(b.group, it)) continue
       const g = ghost?.get(b.id)
       const at = (g?.at as Vec2 | undefined) ?? centreOf(b)
       if (!at) continue

@@ -141,9 +141,9 @@ export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number
     o.items ? { key: 'set', label: `The set: ${n(o.items, 'item', 'items')}`, detail: 'its site, items and cameras, and what is pinned (the Producer never moves it)' }
       : { key: 'set', label: 'The empty site', detail: 'its size; the Producer lays it out in three steps: paths, then units, then people' },
     ...(o.checks ? [{ key: 'checks', label: n(o.checks, 'check', 'checks'), detail: 'errors first, at most 40 a round' }] : []),
-    ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}` }] : []),
+    ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}`, detail: 'the focus to start from, not a limit: the Producer may change other items when the ask needs it' }] : []),
     ...picturesRow(d, setId, o.picks),
-    { key: 'rounds', label: o.layout ? 'Up to 3 rounds a step' : 'Up to 3 rounds', detail: 'each round sends the set as the last one left it, with its checks; Stop ends it' },
+    { key: 'rounds', label: o.layout ? 'Up to 3 rounds a step' : 'Up to 3 rounds', detail: `each round sends the set as the last one left it, with its checks; ${o.layout ? '' : 'a note of 4 points or more goes in up to 4 parts, a round each; '}Stop ends it` },
   ]
   return sendRows(d, setId, what, 'Ask', 'set_plan', 'Nothing goes until you press Ask. Nothing changes in the set until you apply the proposal.')
 }
