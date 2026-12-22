@@ -27,6 +27,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - name: BREAK ON PURPOSE (trial only)
+        run: |
+          printf 'def test_break():\n    assert False\n' > production-tool/relay/tests/test_zz_break.py
       - uses: astral-sh/setup-uv@v6
       # The tests encode with the same static ffmpeg the stitch Lambda's layer carries (version, URL and
       # sha256 read from build-layer.sh, so they cannot drift), not Ubuntu's apt build: 7.x differs from 6.1
@@ -69,6 +72,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: BREAK ON PURPOSE (trial only)
+        run: |
+          printf "import { expect, it } from 'vitest'\nit('break', () => expect(1).toBe(2))\n" > production-tool/clan-store/test/zz-break.test.ts
       - name: Install Rust toolchain (wasm32)
         uses: dtolnay/rust-toolchain@stable
         with:
@@ -106,6 +112,7 @@ jobs:
           npm test
       # built once here; the web app and the browser specs take it
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: split-napkin-wasm
           path: production-tool/clan-store/src/wasm
@@ -118,6 +125,9 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: BREAK ON PURPOSE (trial only)
+        run: |
+          printf "import { expect, it } from 'vitest'\nit('break', () => expect(1).toBe(2))\n" > production-tool/set-engine/test/zz-break.test.ts
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -159,6 +169,9 @@ jobs:
           - { name: c, only: 'round8,fuzz' }
     steps:
       - uses: actions/checkout@v4
+      - name: BREAK ON PURPOSE (trial only)
+        run: |
+          echo "throw new Error('break')" >> production-tool/set-engine/src/index.ts
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -199,10 +212,14 @@ jobs:
   web:
     name: "Split: web app"
     needs: store
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: BREAK ON PURPOSE (trial only)
+        run: |
+          printf "import { expect, it } from 'vitest'\nit('break', () => expect(1).toBe(2))\n" > production-tool/web/src/zz-break.test.ts
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -228,6 +245,7 @@ jobs:
   e2e:
     name: "Split: browser specs ${{ matrix.shard }} of 3"
     needs: store
+    if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -236,6 +254,9 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
+      - name: BREAK ON PURPOSE (trial only)
+        run: |
+          for i in 1 2 3 4 5 6 7 8 9; do for p in a zz; do printf "import { expect, test } from '@playwright/test'\ntest('break', () => expect(1).toBe(2))\n" > production-tool/web/e2e/$p-break-$i.spec.ts; done; done; printf "import { expect, test } from '@playwright/test'\ntest('break', () => expect(1).toBe(2))\n" > production-tool/web/e2e/image-editor/a-break.spec.ts
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
