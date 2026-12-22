@@ -385,9 +385,9 @@ suite_production-tool() {
     for b in chromium chromium-browser google-chrome-stable "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
       command -v "$b" >/dev/null && { export E2E_CHROMIUM="$(command -v "$b")"; break; }
     done
-    # none on this machine: Playwright's own, downloaded once
-    [[ -n "${E2E_CHROMIUM:-}" ]] || ( cd production-tool/web && npx playwright install chromium ) || return 1
   fi
+  # The Set rounds always use Playwright's own Chromium: fetched once, and nothing to do when it is there.
+  ( cd production-tool/web && npx playwright install chromium ) >"$d/chromium.log" 2>&1 || { echo "   Playwright's Chromium: could not be fetched"; tail -n 10 "$d/chromium.log"; return 1; }
   # A free port, so two checks on one machine never meet on 5199.
   export E2E_PORT="${E2E_PORT:-$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")}"
   local cores specs rounds
