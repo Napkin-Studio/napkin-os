@@ -62,11 +62,11 @@ export function UnderlayPanel({ under, scaling, plan, actions }: {
         <div className="si-ctl"><NumberInput value={underlaySize(u)[0]} field={WIDTH} unit="m" label="Width of the drawing on the ground"
           onCommit={(v) => { const next = v ? withWidth(u, v) : null; if (next) actions.change(next, 'set the width of the drawing') }} /></div>
       </div>
-      <div className="si-row"><span className="si-label" title="Where the middle of the drawing is on the site">Middle</span>
+      <div className="si-row"><span className="si-label" title="Where the middle of the drawing is on the site, in metres (X east, Z south)">Middle</span>
         <div className="si-ctl si-pair">
-          <span className="si-pairpart"><i className="si-axis">X</i><NumberInput value={u.at[0]} field={COORD} unit="m" label="Drawing middle X"
+          <span className="si-pairpart"><i className="si-axis">X</i><NumberInput value={u.at[0]} field={COORD} label="Drawing middle X, in metres"
             onCommit={(v) => v !== undefined && actions.change({ ...u, at: [v, u.at[1]] }, 'move the drawing')} /></span>
-          <span className="si-pairpart"><i className="si-axis">Z</i><NumberInput value={u.at[1]} field={COORD} unit="m" label="Drawing middle Z"
+          <span className="si-pairpart"><i className="si-axis">Z</i><NumberInput value={u.at[1]} field={COORD} label="Drawing middle Z, in metres"
             onCommit={(v) => v !== undefined && actions.change({ ...u, at: [u.at[0], v] }, 'move the drawing')} /></span>
         </div>
       </div>

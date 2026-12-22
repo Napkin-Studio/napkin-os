@@ -164,15 +164,15 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     [saved?.u, saved?.asset, saved?.name, opacityDraft])
   const changeUnder = (next: SetUnderlay, words: string) => void changeUnderlay(store, set.id, next, words)
   const putUnder = async (r: { id: string; asset: string; name: string }) => {
+    // The picture's own pixels, read from its bytes (the Plan view draws those); the asset's record when they are not here.
+    let px: Vec2 | null = null
+    try {
+      const blob = await getBlob(r.asset)
+      const bmp = blob ? await createImageBitmap(blob) : null
+      if (bmp) { px = [bmp.width, bmp.height]; bmp.close() }
+    } catch { px = null }
     const a = doc.assets?.[r.asset]
-    let px: Vec2 | null = a?.w && a?.h ? [a.w, a.h] : null
-    if (!px) {
-      try {
-        const blob = await getBlob(r.asset)
-        const bmp = blob ? await createImageBitmap(blob) : null
-        if (bmp) { px = [bmp.width, bmp.height]; bmp.close() }
-      } catch { px = null }
-    }
+    if (!px && a?.w && a?.h) px = [a.w, a.h]
     if (!px) { say(`“${r.name}” can’t go under the plan: it is not a picture this browser can open.`); return }
     await putUnderlay(store, set.id, fitUnderlay(r.id, px, set.site))
     setMode('plan')
@@ -193,6 +193,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     say(`Scale set: the drawing is ${Math.round(next.px[0] * next.m_per_px * 10) / 10} m wide. Move it into place, then lock it.`)
     return true
   }
+
+  // The scale is set in Layout's Plan view only (the drawing is drawn nowhere else).
+  const calOn = workspace === 'layout' && mode === 'plan' && saved ? cal : null
 
   const view_w = () => root.current?.querySelector('.sv')?.clientWidth ?? 800
   const view_h = () => root.current?.querySelector('.sv')?.clientHeight ?? 500
@@ -351,7 +354,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                     toggleHide: (id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n }),
                   }} />}
                 {left === 'kit' && engine && <Kit engine={engine} onPlace={(k) => void placeKind(k)} />}
-                {left === 'refs' && under && <UnderlayPanel under={under} scaling={!!cal} plan={mode === 'plan'}
+                {left === 'refs' && under && <UnderlayPanel under={under} scaling={!!calOn} plan={mode === 'plan'}
                   actions={{ change: changeUnder, remove: () => { setCal(null); void removeUnderlay(store, set.id) }, scale: scaleUnder, previewOpacity: setOpacityDraft }} />}
                 {left === 'refs' && <Refs doc={doc} setId={set.id} under={{ ref: saved?.u.ref ?? null, put: (r) => void putUnder(r) }} />}
                 {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} />}
@@ -366,7 +369,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
               <ViewBoundary key={mode} what={`The Set's ${mode} view`} report={(e) => services.relay.log(e)}
                 back={mode === 'orbit' ? { label: 'Go to Plan', go: () => setMode('plan') } : undefined}>
                 <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
-                  underlay={workspace === 'layout' ? under : null} cal={mode === 'plan' && saved ? cal : null}
+                  underlay={workspace === 'layout' ? under : null} cal={calOn}
                   actions={{
                     select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at),
                     underlayMove: (at) => { if (saved) changeUnder({ ...saved.u, at }, 'move the drawing') },
@@ -411,7 +414,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 </div>
               </div>
             )}
-            {cal && saved && mode === 'plan' && <ScaleSteps points={cal.length} onSet={setScale} onCancel={() => setCal(null)} />}
+            {calOn && <ScaleSteps points={calOn.length} onSet={setScale} onCancel={() => setCal(null)} />}
             {keysOpen && (
               <div className="sv-hints pt-panel" role="note">
                 {mode === 'orbit'

@@ -286,7 +286,8 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .su-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .su-note.todo { color: var(--ink); }
 .su .btn { align-self: flex-start; }
-.su .si-row { grid-template-columns: 64px 1fr; }
+.su .si-row { grid-template-columns: 56px 1fr; }
+.su .si-num { padding: 0 6px; }
 .su-range { flex: 1; min-width: 0; accent-color: var(--ag-act); }
 .su-pct { width: 36px; text-align: right; font-size: 11px; }
 .su-switch { display: flex; align-items: center; gap: 10px; font-size: 12.5px; min-height: var(--set-ctl); }
