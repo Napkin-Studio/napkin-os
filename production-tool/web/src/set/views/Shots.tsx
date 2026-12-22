@@ -1,7 +1,7 @@
 // The Shots workspace (features/set-views.clan; ui-spec §8.1, §8.2, §8.4): the shot list on the left (one camera per
 // shot, in the order the views go out), + Shot from this view (C), the shot's inspector in the Booth (lens in mm on a
 // 36 mm filmback, height in words and metres, aspect, note), Look through (Numpad 0 or a double-click: the viewport
-// becomes the camera, masked to its aspect with thirds and title-safe guides; dragging moves the camera; Esc steps
+// becomes the camera, masked to its aspect with thirds and title-safe guides; dragging and W A S D move it; Esc steps
 // out), and Send to Storyboard under the list and on the band's ⋯. The room mounts it through useShots (a few lines in SetRoom).
 //
 // Camera controls in v1 (set-views decision): Plan (the room's) and the look-through moves (turn, orbit about what it
@@ -12,10 +12,11 @@ import { useDoc } from '../../app/context'
 import { Float } from '../../ui/Float'
 import { useBlobUrl } from '../../ui/hooks'
 import { fmt, type SetEntity } from '../model'
+import { isWalkKey, useWalk } from '../walk'
 import { artImages, planKey, studioPlan } from './plan'
 import { defaultStoryboard, loadStudio } from './send'
 import {
-  aimed, ASPECTS, aspectId, atHeight, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, orbit, sentCount, shotFacts, truck, turn, type CamPose, type Shot, type Vec3,
+  aimed, ASPECTS, aspectId, atHeight, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, moveBy, orbit, RUN_MPS, sentCount, settled, shotFacts, stride, truck, turn, WALK_MPS, type CamPose, type Shot, type Vec3,
 } from './shots'
 import { shotTargets, storyboardTargets, type SendTarget } from './views'
 import './views.css'
@@ -386,9 +387,24 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
   useEffect(() => { if (state === 'ready' && size) void draw() }, [state, size, draw, built])
 
   // moves: drag turns; Alt-drag orbits what it looks at; right- or Shift-drag moves sideways and up; the wheel moves
-  // forward. The camera is written once, when a move ends (one undo step).
+  // forward; W A S D walk at the camera's height. The camera is written once, when a move ends (one undo step).
   const drag = useRef<{ x: number; y: number; from: CamPose; how: 'turn' | 'orbit' | 'truck' } | null>(null)
   const wheelEnd = useRef<number | null>(null)
+  const walking = useRef(false)
+  /** The camera this last saved (its camKey): a move already under way goes on from there. */
+  const sent = useRef<string | null>(null)
+  const moved = useRef(onMoved)
+  useEffect(() => { moved.current = onMoved })
+  const unwait = () => { if (wheelEnd.current !== null) window.clearTimeout(wheelEnd.current); wheelEnd.current = null }
+  const save = useCallback(() => {
+    unwait()
+    if (!live.current) return
+    const p = settled(live.current)
+    sent.current = JSON.stringify([p.pos, p.look, shot.cam.fov])
+    moved.current(p)
+  }, [shot.cam.fov])
+  // the wheel and the keys come in bursts: one save when they have stopped
+  const saveSoon = () => { unwait(); wheelEnd.current = window.setTimeout(save, 350) }
   const perPx = (from: CamPose) => {
     const d = Math.hypot(from.look[0] - from.pos[0], from.look[1] - from.pos[1], from.look[2] - from.pos[2])
     return Math.max(0.02, d / Math.max(200, size?.w ?? 800))
@@ -396,6 +412,7 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
   const onDown = (e: React.PointerEvent) => {
     if (!stored || shot.kind !== 'eye' || state !== 'ready') return
     e.preventDefault()
+    unwait()
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
     drag.current = { x: e.clientX, y: e.clientY, from: live.current ?? stored, how: e.button === 2 || e.shiftKey ? 'truck' : e.altKey ? 'orbit' : 'turn' }
   }
@@ -411,7 +428,7 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
   const onUp = () => {
     const g = drag.current
     drag.current = null
-    if (g && live.current) onMoved(live.current)
+    if (g && !walking.current) save()
   }
   const onWheel = (e: React.WheelEvent) => {
     if (!stored || shot.kind !== 'eye' || state !== 'ready') return
@@ -419,13 +436,42 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
     const step = -Math.sign(e.deltaY) * Math.max(0.5, perPx(from) * 40)
     live.current = dolly(from, step)
     void draw()
-    if (wheelEnd.current) window.clearTimeout(wheelEnd.current)
-    wheelEnd.current = window.setTimeout(() => { if (live.current) onMoved(live.current) }, 350)
+    if (!walking.current) saveSoon()
   }
+  useWalk(!!stored && shot.kind === 'eye' && state === 'ready', shot.id, {
+    step(right, forward, fast) {
+      const from = live.current ?? stored
+      if (!from) return
+      unwait()
+      walking.current = true
+      const v = fast ? RUN_MPS : WALK_MPS, by = stride(from, right * v, forward * v)
+      live.current = moveBy(from, by)
+      // a drag at the same time turns from where the walk has got to
+      if (drag.current) drag.current.from = moveBy(drag.current.from, by)
+      void draw()
+    },
+    end() {
+      walking.current = false
+      if (!drag.current) saveSoon()
+    },
+  })
+  // What is waiting is saved before anything else the person does: another key (undo, Esc), or stepping out.
+  const saving = useRef(save)
+  useEffect(() => { saving.current = save })
+  useEffect(() => {
+    const flush = () => { if (wheelEnd.current !== null) saving.current() }
+    const key = (e: KeyboardEvent) => { if (!isWalkKey(e.code) && e.key !== 'Shift') flush() }
+    window.addEventListener('keydown', key, true)
+    return () => { window.removeEventListener('keydown', key, true); flush() }
+  }, [])
   // a stored camera that changed (undo, the inspector) wins over the move in hand. Keyed on its values: a re-render
   // that only gives `draw` or the camera arrays a new identity (any document update) must not drop a move mid-drag.
   const camKey = JSON.stringify([shot.cam.pos, shot.cam.look, shot.cam.fov])
-  useEffect(() => { live.current = null }, [camKey])
+  useEffect(() => {
+    const ours = sent.current === camKey
+    sent.current = null
+    if (!ours || !(walking.current || drag.current)) live.current = null
+  }, [camKey])
   useEffect(() => { if (state === 'ready') void draw() }, [camKey, state, draw])
 
   const guides = size && (
@@ -460,7 +506,7 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
           )}
         </div>
       )}
-      <div className="vw-hints" aria-hidden="true">{shot.kind === 'eye' ? <>Drag to turn · <kbd>Alt</kbd>-drag to orbit · Right- or <kbd>Shift</kbd>-drag to move · Wheel to go forward · <kbd>Esc</kbd> to step out</> : 'This camera moves with its own rules: change it in the plan.'}</div>
+      <div className="vw-hints" aria-hidden="true">{shot.kind === 'eye' ? <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Shift</kbd> faster · Drag to turn · <kbd>Alt</kbd>-drag to orbit · Right- or <kbd>Shift</kbd>-drag to move · Wheel to go forward · <kbd>Esc</kbd> to step out</> : 'This camera moves with its own rules: change it in the plan.'}</div>
     </div>
   )
 }

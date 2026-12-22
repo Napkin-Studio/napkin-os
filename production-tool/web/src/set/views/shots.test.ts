@@ -7,7 +7,7 @@ import { addSetEntity, newSet, setOf, type SetEntity } from '../model'
 import { studioPlan } from './plan'
 import {
   aimed, AIM_Y, addShot, aspectId, aspectOf, atHeight, cameraFromPlan, changeShot, deleteShot, dolly, drawnCamera, fovOf, freeShot, heightWords,
-  mmOf, moveShot, orbit, sentCount, shotFacts, shotsOf, stillSize, truck, turn, type CamPose, type Vec3,
+  mmOf, moveBy, moveShot, orbit, sentCount, settled, shotFacts, shotsOf, stillSize, stride, truck, turn, type CamPose, type Vec3,
 } from './shots'
 
 const cams: SetEntity['cameras'] = {
@@ -88,6 +88,18 @@ describe('look-through moves', () => {
     expect(o.look).toEqual(c.look)
     expect(o.pos[2]).toBeCloseTo(-10, 1)
     expect(orbit(c, 0, -3).pos[1]).toBeGreaterThanOrEqual(0.3)
+  })
+  it('a walk keeps the camera’s height and its aim, the way it faces, tilted or not', () => {
+    // facing east and down: forward is east over the ground, right is south
+    const east: CamPose = { pos: [0, 1.7, 0], look: [10, 0, 0] }
+    expect(settled(moveBy(east, stride(east, 0, 3)))).toEqual({ pos: [3, 1.7, 0], look: [13, 0, 0] })
+    expect(settled(moveBy(east, stride(east, 3, 0)))).toEqual({ pos: [0, 1.7, 3], look: [10, 0, 3] })
+    // straight down still walks
+    expect(settled(moveBy({ pos: [0, 9, 0], look: [0, 0, 0] }, stride({ pos: [0, 9, 0], look: [0, 0, 0] }, 0, 2)))).toEqual({ pos: [0, 9, -2], look: [0, 0, -2] })
+    // many small steps come to the same as one
+    let c1 = east
+    for (let i = 0; i < 144; i++) c1 = moveBy(c1, stride(c1, 0, 3 / 144))
+    expect(settled(c1)).toEqual({ pos: [3, 1.7, 0], look: [13, 0, 0] })
   })
   it('truck and dolly move both ends together', () => {
     const t = truck(c, 2, 1)

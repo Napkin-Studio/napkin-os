@@ -38,18 +38,15 @@ import { useSetAgent } from './agent/useSetAgent'
 import { briefOf } from '../brief/model'
 import { SetViewport, type Tool } from './SetViewport'
 import { useShots } from './views/useShots'
+import { overlayOutside, useWalk } from './walk'
 import './set.css'
 
-const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; icon: string }[] = [
-  { id: 'select', label: 'Select', key: 'Q', alias: '', icon: 'M5 3l14 8-6 2-2 6z' },
-  { id: 'move', label: 'Move', key: 'W', alias: 'G', icon: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3' },
-  { id: 'rotate', label: 'Turn', key: 'E', alias: '', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4' },
-  { id: 'size', label: 'Size', key: 'R', alias: 'S', icon: 'M4 20l16-16M4 20v-6M4 20h6M20 4v6M20 4h-6' },
+const TOOLS: readonly { id: Tool; label: string; key: string; icon: string }[] = [
+  { id: 'select', label: 'Select', key: 'Q', icon: 'M5 3l14 8-6 2-2 6z' },
+  { id: 'move', label: 'Move', key: 'G', icon: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3' },
+  { id: 'rotate', label: 'Turn', key: 'E', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4' },
+  { id: 'size', label: 'Size', key: 'R', icon: 'M4 20l16-16M4 20v-6M4 20h6M20 4v6M20 4h-6' },
 ]
-
-const OVERLAY = '.float, [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-escape-holds]'
-/** A menu, popover or dialog open outside the room (ui/chrome/escapeBack.ts overlayOpen, less the room's own parts). */
-const overlayOutside = (room: Element | null) => [...document.querySelectorAll(OVERLAY)].some((x) => x !== room && !room?.contains(x))
 
 const noStats = () => () => {}
 
@@ -183,7 +180,10 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setSheet.setWorkspace(set.id, w)
   }
 
-  // ── keys (ui-spec §13.1); ignored while a text field has focus ─────────────────────────────────────
+  // W A S D move the view (walk.ts), Shift three times as fast; Look through walks its own camera.
+  useWalk(!!view && !shotsUi.overlay, view, { step: (r, f, fast) => view?.walk(r * (fast ? 3 : 1), f * (fast ? 3 : 1)), end: () => {} })
+
+  // ── keys (ui-spec §13.1; W and S were tools there until the walk took them, 2026-12-22); ignored while a text field has focus ─────────────────────────────────────
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
@@ -210,9 +210,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       const step = e.shiftKey ? 5 : 0.5
       switch (k) {
         case 'q': case 'Q': setTool('select'); break
-        case 'w': case 'W': case 'g': case 'G': setTool('move'); break
+        case 'g': case 'G': setTool('move'); break
         case 'e': case 'E': setTool('rotate'); break
-        case 'r': case 'R': case 's': case 'S': setTool('size'); break
+        case 'r': case 'R': setTool('size'); break
         case 'o': case 'O': if (view?.modes.includes('orbit')) setMode('orbit'); break
         case 't': case 'T': setMode('plan'); break
         case 'p': case 'P': if (selected.length) togglePin(selected); break
@@ -361,7 +361,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {mode === 'orbit'
                   ? <><span>Drag to turn the view · Click an item, then drag it to move it</span><span>Wheel zoom · Right-drag pan</span></>
                   : <span>Drag to move · Wheel zoom · Right-drag pan</span>}
-                <span><kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin · <kbd>/</kbd> ask · <kbd>Esc</kbd> deselect</span>
+                <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {mode === 'orbit' ? 'to move around' : 'to slide the view'} · <kbd>Shift</kbd> faster</span>
+                <span><kbd>F</kbd> frame · <kbd>G</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin · <kbd>/</kbd> ask · <kbd>Esc</kbd> deselect</span>
               </div>
             )}
             {shotsUi.overlay}

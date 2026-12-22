@@ -9,7 +9,7 @@
 
 import { SetView as EngineView } from '../../../set-engine/src/view/SetView'
 import type { Built, PlanIn, SetView, ViewMode, ViewState, ViewStats } from './engine'
-import { camOf, frameBox, ghostMatrix, groundAt, handleOf, newRig, orbitBy, panBy, screenOf, zoomAt, type Cam, type Rig, type V3 } from './orbitMath'
+import { camOf, frameBox, ghostMatrix, groundAt, handleOf, newRig, orbitBy, panBy, screenOf, walkBy, zoomAt, type Cam, type Rig, type V3 } from './orbitMath'
 import { corners, inPoly, segDist } from './planView'
 import { setFonts } from './views/fonts'
 
@@ -119,6 +119,8 @@ export class OrbitView implements SetView {
 
   orbit(dx: number, dy: number) { this.rig = orbitBy(this.rig, dx, dy); this.moved() }
   pan(dx: number, dy: number) { this.rig = panBy(this.rig, dx, dy, this.h); this.moved() }
+  /** Half the distance to what it looks at each second: a stroll close up, across the site from high above. */
+  walk(right: number, forward: number) { const v = Math.max(2, this.rig.dist * 0.5); this.rig = walkBy(this.rig, right * v, forward * v); this.moved() }
   zoom(f: number, px: number, py: number) { this.rig = zoomAt(this.rig, f, this.ground(px, py), this.far()); this.moved() }
 
   /** What the last frame cost (the renderer's own info, read after each render) and the atlas's memory: the same

@@ -71,7 +71,7 @@ test('Orbit: pick, move with a preview, one undo; turn; the camera', async ({ pa
   await expect.poll(async () => (await page.locator('[data-set-outline]').boundingBox())!.width).toBeGreaterThan(200)
   await shots(page, 'set-orbit-framed')
 
-  // Move (W): the drag poses the built bar (nothing written yet), release writes one step, pinned.
+  // Move (G): the drag poses the built bar (nothing written yet), release writes one step, pinned.
   const was = (await itemOf(page, setId, 'bar'))!
   const before = await builds(page)
   const [mx, my] = await outlineCentre(page)
@@ -128,6 +128,50 @@ test('Orbit: pick, move with a preview, one undo; turn; the camera', async ({ pa
   // Back to the plan: the plan view takes over the same set.
   await room.getByRole('radio', { name: 'Plan' }).click()
   await expect(page.locator('canvas[data-set-viewport][data-mode="plan"]')).toBeVisible()
+})
+
+test('W A S D move the view and never an item, in Plan and Orbit; G and R pick Move and Size', async ({ page }) => {
+  test.setTimeout(150_000)   // 3 frames a second on SwiftShader
+  const { setId, room } = await orbitRoom(page)
+  const items = () => page.evaluate((s) => JSON.stringify((window.__pt.doc.get() as unknown as { sets: Record<string, { items: object }> }).sets[s]!.items), setId)
+  const was = await items()
+  await room.locator('[data-item="bar"]').click()
+  const walk = async (key: string, ms = 400) => {
+    const a = (await page.locator('.sv-label.on').boundingBox())!
+    await page.keyboard.down(key)
+    await page.waitForTimeout(ms)
+    await page.keyboard.up(key)
+    const b = (await page.locator('.sv-label.on').boundingBox())!
+    return [b.x - a.x, b.y - a.y] as const
+  }
+  for (const mode of ['Orbit', 'Plan']) {
+    await room.getByRole('radio', { name: mode }).click()
+    await page.keyboard.press('Home')
+    await page.waitForTimeout(500)
+    // the view goes right, so what is in it goes left; back sends it up the screen, forward brings it down
+    expect((await walk('d'))[0], `${mode} D`).toBeLessThan(-20)
+    expect((await walk('a'))[0], `${mode} A`).toBeGreaterThan(20)
+    expect((await walk('s'))[1], `${mode} S`).toBeLessThan(-10)
+    expect((await walk('w'))[1], `${mode} W`).toBeGreaterThan(10)
+    await room.getByRole('button', { name: 'Keys and mouse' }).click()
+    await expect(room.getByRole('note')).toContainText(mode === 'Orbit' ? 'WASD to move around' : 'WASD to slide the view')
+    await shots(page, `set-walk-${mode.toLowerCase()}`)
+    await room.getByRole('button', { name: 'Keys and mouse' }).click()
+  }
+  expect(await items()).toBe(was)
+
+  // the tools: G and R; W and S leave the tool as it is
+  const on = (name: string) => expect(room.getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('e')
+  for (const k of ['w', 's']) { await page.keyboard.press(k); await on('Turn (E)') }
+  await page.keyboard.press('g')
+  await on('Move (G)')
+  await page.keyboard.press('r')
+  await on('Size (R)')
+
+  // Ctrl+D still duplicates
+  await page.keyboard.press('Control+d')
+  await expect.poll(async () => Object.keys(JSON.parse(await items())).length).toBe(Object.keys(JSON.parse(was)).length + 1)
 })
 
 test('Plan: a box selects what it holds; a Kit tile dragged onto the ground is placed there', async ({ page }) => {

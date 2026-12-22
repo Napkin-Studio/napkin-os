@@ -367,7 +367,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   return (
     <div ref={wrap} className="sv" data-tool={tool} onDragOver={onDragOver} onDragLeave={() => setDropping(null)} onDrop={onDrop}>
       <canvas key={mode} ref={setCanvasEl} className="sv-canvas" role="application" tabIndex={0} data-mode={mode}
-        aria-label={`The set "${set.name}", ${mode === 'orbit' ? 'in 3D: drag to turn around it' : 'seen from above'}. Select items in the Items panel; move them with the arrow keys.`}
+        aria-label={`The set "${set.name}", ${mode === 'orbit' ? 'in 3D: drag to turn around it' : 'seen from above'}. Select items in the Items panel; move them with the arrow keys. W, A, S and D move the view.`}
         style={{ width: size.w, height: size.h }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onWheel={onWheel} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()} data-set-viewport="" />

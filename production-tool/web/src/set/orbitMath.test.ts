@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { apply, camOf, EL_MAX, EL_MIN, frameBox, ghostMatrix, groundAt, handleOf, newRig, orbitBy, panBy, screenOf, zoomAt } from './orbitMath'
+import { apply, camOf, EL_MAX, EL_MIN, frameBox, ghostMatrix, groundAt, handleOf, newRig, orbitBy, panBy, screenOf, walkBy, zoomAt } from './orbitMath'
 import { buildItem } from './planView'
 import type { SetItem } from './model'
 
@@ -23,6 +23,20 @@ describe('the Orbit camera', () => {
     expect(groundAt(c, W / 2, 0, W, H)).toBeNull()
     const back = [c.pos[0] * 2, 1, c.pos[2] * 2] as [number, number, number]
     expect(screenOf(c, back, W, H)).toBeNull()
+  })
+
+  it('a walk goes the way the camera faces, at its height, angle and distance', () => {
+    for (const az of [0, 0.7, Math.PI / 2, -2.5]) {
+      const r = { ...newRig(), target: [3, 2, 4] as [number, number, number], az, el: 0.4 }, was = camOf(r)
+      const flat = Math.hypot(was.look[0] - was.pos[0], was.look[2] - was.pos[2])
+      const fx = (was.look[0] - was.pos[0]) / flat, fz = (was.look[2] - was.pos[2]) / flat
+      const ahead = camOf(walkBy(r, 0, 5)), aside = camOf(walkBy(r, 5, 0))
+      close(ahead.pos, [was.pos[0] + fx * 5, was.pos[1], was.pos[2] + fz * 5])
+      close(ahead.look, [was.look[0] + fx * 5, was.look[1], was.look[2] + fz * 5])
+      close(aside.pos, [was.pos[0] - fz * 5, was.pos[1], was.pos[2] + fx * 5])
+      // to the right on the screen
+      expect(screenOf(was, [r.target[0] - fz, 2, r.target[2] + fx], W, H)!.x).toBeGreaterThan(W / 2)
+    }
   })
 
   it('orbit keeps the elevation between the ground and straight down; zoom keeps the point under the pointer', () => {

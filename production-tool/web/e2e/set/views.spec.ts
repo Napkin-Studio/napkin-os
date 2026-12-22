@@ -284,6 +284,49 @@ test('look through: every change to the shot draws in the same 3D canvas, and st
   await expect.poll(live).toBe(open - 1)
 })
 
+test('look through: W A S D walk the shot’s camera at its own height, saved once, undone in one step', async ({ page }) => {
+  await canvasWithSets(page)
+  const { setId } = await page.evaluate(() => window.__seed.set({ open: true }))
+  const room = page.locator('[data-set-room]')
+  await expect(room.locator('[data-item="bar"]')).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('3')
+  await room.locator('[data-shot="gate"]').dblclick()
+  const look = room.locator('[data-look-through="gate"]')
+  await expect(look).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
+  const cam = async () => { const c = (await docOf(page)).sets![setId]!.cameras!.gate!; return { pos: c.pos!, look: c.look! } }
+  const steps = () => page.evaluate(() => (window.__pt.doc as unknown as { undoer: { serialize(): { undo: unknown[] } } }).undoer.serialize().undo.length)
+  const was = await cam(), before = await steps()
+  // the gate shot faces north (-z): forward and right, and nothing is written on the way
+  await page.keyboard.down('w')
+  await page.waitForTimeout(500)
+  expect(await cam()).toEqual(was)
+  await page.keyboard.down('d')
+  await page.waitForTimeout(500)
+  await page.keyboard.up('w')
+  await page.keyboard.up('d')
+  await expect.poll(cam).not.toEqual(was)
+  const now = await cam()
+  expect(now.pos[2]!).toBeLessThan(was.pos[2]! - 0.5)
+  expect(now.pos[0]!).toBeGreaterThan(was.pos[0]! + 0.3)
+  expect(now.pos[1]).toBe(was.pos[1])
+  expect(now.look[1]).toBe(was.look[1])
+  for (const k of [0, 2]) expect(now.look[k]! - was.look[k]!).toBeCloseTo(now.pos[k]! - was.pos[k]!, 1)
+  expect(await steps()).toBe(before + 1)
+  await shots(page, 'set-look-walked')
+  await page.keyboard.press('Control+z')
+  await expect.poll(cam).toEqual(was)
+  // stepping out straight after a walk still saves it
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('W')
+  await page.waitForTimeout(400)
+  await page.keyboard.up('Shift')
+  await page.keyboard.up('w')
+  await page.keyboard.press('Escape')
+  await expect(look).toHaveCount(0)
+  await expect.poll(async () => (await cam()).pos[2]!).toBeLessThan(was.pos[2]! - 1)
+  expect(await steps()).toBe(before + 1)
+})
+
 test('look through a shot: a document change mid-drag keeps the move', async ({ page }) => {
   // UAT push 2026-12-20: under load a re-render landed mid-drag, the effect that lets a stored camera win dropped the
   // move in hand, and nothing was written. Any document update re-renders the room, so rename the set mid-drag.

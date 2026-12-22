@@ -241,6 +241,23 @@ export function dolly(c: CamPose, m: number): CamPose {
   return onGround({ pos: round3(pos), look: round3(add(c.look, by)) })
 }
 
+/** Walking pace in look-through, and with Shift (metres a second). */
+export const WALK_MPS = 3
+export const RUN_MPS = 10
+
+/** A walk's step (W A S D): metres to the right and forward of where the camera faces, over the ground. A camera looking
+ *  straight down walks north. */
+export function stride(c: CamPose, right: number, forward: number): Vec3 {
+  const x = c.look[0] - c.pos[0], z = c.look[2] - c.pos[2], l = Math.hypot(x, z)
+  const [fx, fz] = l > 1e-6 ? [x / l, z / l] : [0, -1]
+  return [fx * forward - fz * right, 0, fz * forward + fx * right]
+}
+/** The camera and what it looks at moved together: its height, and the look point's, stay. Not rounded: a walk is many
+ *  small steps, rounded once when it is saved (settled). */
+export const moveBy = (c: CamPose, by: Vec3): CamPose => ({ pos: ground(add(c.pos, by)), look: add(c.look, by) })
+/** A pose as it is stored: to the centimetre. */
+export const settled = (c: CamPose): CamPose => ({ pos: round3(c.pos), look: round3(c.look) })
+
 // ── writing: each is one person's step ────────────────────────────────────────────────────────────────────
 
 /** A free id and name for a new shot: shot_1 / "Shot 1", the next number free. */
