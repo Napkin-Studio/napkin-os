@@ -7,9 +7,14 @@ import { beatsOf } from '../model/selectors'
 import { selectedFrame } from '../jobs/frames'
 import { modelEntry, TAKE_MAX_S, TAKE_MAX_SHOTS } from '../jobs/runs'
 import type { Box } from './model'
+import { isLayoutGuide, namesVideoPicture } from '../jobs/layoutGuides'
 import { shotRefLinks, startPicture } from './newBox'
 
 export const entryOf = (m: ModelChoice) => modelEntry(m.provider as Parameters<typeof modelEntry>[0], m.model)
+
+/** Whether a box's shots bring pictures of their own to the video: linked references and @names, never a layout (#547). */
+const sendsPictures = (doc: ProductionDocument, box: Box) => box.shotIds.some((id) =>
+  shotRefLinks(doc, id).some((l) => l.from.kind !== 'ref' || !isLayoutGuide(doc, l.from.id)) || namesVideoPicture(doc, doc.shots[id]?.action))
 
 /** What the box sends decides which models can make it: from words alone, references with no frame, a
  *  first frame, several shots as one video. Why this model cannot, or undefined when it can. */
@@ -22,7 +27,7 @@ export function boxModelWhyNot(doc: ProductionDocument, box: Box, m: ModelChoice
 export function boxModelCant(doc: ProductionDocument, box: Box, m: ModelChoice): string | undefined {
   const e = entryOf(m)
   const noFrame = !selectedFrame(doc, box.shotIds[0]) && !startPicture(doc, box.shotIds[0])
-  const hasRefs = box.shotIds.some((id) => shotRefLinks(doc, id).length > 0 || /@[a-z]/.test(doc.shots[id]?.action ?? ''))
+  const hasRefs = sendsPictures(doc, box)
   if (box.together && !e?.video.take?.ok) return "Can't make several shots as one video"
   if (box.together) {
     // A box made together pins no frame (take_refs): its frames and named pictures all go as references.
@@ -62,7 +67,7 @@ export function boxModelNote(doc: ProductionDocument, box: Box, m: ModelChoice):
   if (box.together) return undefined // no frame is pinned: the pictures go as references
   const e = entryOf(m)
   const hasFrame = !!selectedFrame(doc, box.shotIds[0]) || !!startPicture(doc, box.shotIds[0])
-  const hasRefs = box.shotIds.some((id) => shotRefLinks(doc, id).length > 0 || /@[a-z]/.test(doc.shots[id]?.action ?? ''))
+  const hasRefs = sendsPictures(doc, box)
   return hasFrame && hasRefs && e && !e.video.firstFrameWithRefs ? 'The character comes from the start frame' : undefined
 }
 

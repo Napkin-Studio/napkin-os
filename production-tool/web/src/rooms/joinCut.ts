@@ -8,6 +8,7 @@ import { clipRefCapacity, modelChoicesFor } from '../capabilities'
 import type { Config, Id, ModelChoice, ProductionDocument } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { selectedFrame } from '../jobs/frames'
+import { isLayoutGuide } from '../jobs/layoutGuides'
 import { joinBlock } from '../jobs/runs'
 import { gapJoins, videoShots, writeJoins } from '../jobs/runView'
 import { shotRefSet } from '../jobs/select'
@@ -105,7 +106,7 @@ export function boxPictures(doc: Doc, box: Pick<Box, 'shotIds'>, declined: Recor
     try { set = shotRefSet(doc, shot, '', declined[id] ?? []) } catch { /* a bare @name with no picture: said elsewhere */ }
     // What the box asks for: the candidates ride beside the pictures (JobInput.offered) and never count against them
     // (features/pt-claude-picks.clan).
-    for (const { ref } of set.filter((x) => x.from !== 'offered')) {
+    for (const { ref } of set.filter((x) => x.from !== 'offered' && !isLayoutGuide(doc, x.ref.id))) {
       if (named.some((x) => x.id === ref.id)) continue
       named.push({ kind: ref.role === 'character' ? 'character' : 'other', id: ref.id, sha: ref.asset, label: `@${ref.key} · ${ref.variant}` })
     }

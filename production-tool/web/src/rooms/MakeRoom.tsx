@@ -516,6 +516,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
   const { doc: docStore, clan } = useServices()
   const mentions = useMemo(() => (clan ? scriptMentionHooks(clan, undefined) : undefined), [clan])
   const [over, setOver] = useState(false)
+  const [frameWhy, setFrameWhy] = useState<string | null>(null)
   const doc = useDoc()
   const { config } = useConfig()
   const set = (patch: Partial<Camera>, why: string) => void updateDoc(docStore, (d) => {
@@ -596,7 +597,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
           <div className={`rm-well ${over ? 'over' : ''}`} aria-label="Start frame: drop a Bin picture here"
             onDragOver={(e) => { if (e.dataTransfer.types.includes(IMG_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true) } }}
             onDragLeave={() => setOver(false)}
-            onDrop={(e) => { const refId = e.dataTransfer.getData(IMG_DRAG); setOver(false); if (refId) { e.preventDefault(); void setStartFrame(docStore, shot.id, refId) } }}>
+            onDrop={(e) => { const refId = e.dataTransfer.getData(IMG_DRAG); setOver(false); if (refId) { e.preventDefault(); void setStartFrame(docStore, shot.id, refId).then(() => setFrameWhy(null), (err) => setFrameWhy(err instanceof Error ? err.message : 'That did not work.')) } }}>
             <span className="rm-rowname">{box.together ? 'Guide' : 'Starts on'}</span><Poster sha={frame?.asset ?? start?.sha} words="Optional: drop a Bin picture" />
             {start?.refId && <button type="button" className="btn link" onClick={() => void setStartFrame(docStore, shot.id, null)}>Clear</button>}
           </div>
@@ -604,6 +605,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
             {box.together ? <div className="rm-poster empty"><span className="rm-clamp2">Not when shots are made together</span></div> : <Poster sha={nextFrame?.asset} words="Nothing set" />}
           </div>
         </div>
+        {frameWhy && <p className="rm-note" role="alert">{frameWhy}</p>}
         {box.together && (frame || start)
           ? <p className="rm-note">Image {box.shotIds.filter((id, k) => k <= i && (!!selectedFrame(doc, id) || !!startPicture(doc, id))).length} of {boxName(box)}’s guides. Shot {n} follows it; it is not pinned, and no shot made together ends on a set frame.</p>
           : box.together ? <p className="rm-note">No frame: shot {n} is made from its words, with the others as one video.</p>

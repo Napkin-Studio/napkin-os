@@ -24,6 +24,7 @@ import { ensureVideoPosters } from '../lib/videoPoster'
 import { newId, ulid } from '../lib/ulid'
 import { purposeInputs, purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
+import { withoutLayoutGuides } from './layoutGuides'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
 import { autoEligible } from '../capabilities'
@@ -250,6 +251,8 @@ export class JobRunner {
     input = liveInput(input, deadRefs(stored, lifeOf(this.doc).get()))
     // One picture is sent once, whatever assembled the input (jobs/onePicture.ts; UAT round 4, R4-F5).
     input = onePictureOnce(input)
+    // A Set's view, or any layout, guides a storyboard frame and is never a picture in a video (jobs/layoutGuides.ts; #547).
+    input = withoutLayoutGuides(stored, op, input)
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
     // The selection a canvas Generate is made from: its links are read as the node's (features/claude-layer.clan item 1).
