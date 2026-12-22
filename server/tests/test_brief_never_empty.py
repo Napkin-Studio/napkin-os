@@ -464,3 +464,11 @@ def test_wait_for_me_never_takes_a_wait_past_the_longest(monkeypatch, wait, long
     job.cond = Cond()
     answers, timed_out = job.ask([{"id": "q_a", "text": "x"}], wait)
     assert timed_out and answers == {} and job.longest == longest and job.state == "running"
+
+
+def test_the_app_declares_every_part_a_finished_draft_writes():
+    """The host holds the lock by the schema's list (os-layer §7.2 item 7), so the list and KEYS move together."""
+    from conftest import REPO
+    schema = json.loads((REPO / "app/templates/brief-maker/schema.json").read_text())
+    assert schema["x-clan-drafted"]["task"] == "draft_brief"
+    assert sorted(schema["x-clan-drafted"]["parts"]) == sorted(REQUIRED)
