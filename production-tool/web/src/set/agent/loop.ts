@@ -2,7 +2,8 @@
 // to a copy, compile, check, and send the next round with what the checks found. A new site is laid out in steps
 // (site and paths, then units, then people and dressing), each its own call so each fits the relay's time; an ask or a
 // fix is one `change` step. Each step stops at a copy with nothing to fix (no errors and no placement failures:
-// mustFix), when a round changes nothing, or after MAX_ROUNDS rounds (a fourth is never sent). Stop is always there: it ends the run between calls and cancels the call
+// mustFix) and nothing left out by the relay, when a round changes nothing and the relay left nothing out, or after
+// MAX_ROUNDS rounds (a fourth is never sent). Stop is always there: it ends the run between calls and cancels the call
 // in flight. Nothing here writes the document: the rounds work on a copy, and the result is one proposal against the
 // set as it was (planDiff), which the person reviews in the Booth and applies as one undo step.
 
@@ -19,6 +20,11 @@ export const MAX_ROUNDS = 3
 export const MAX_ISSUES = 40
 /** The most linked pictures one round sends (relay-api JobInput.setPlan refs ≤ 4). */
 export const MAX_REFS = 4
+/** The most a round's words may be (relay-api JobInput.setPlan words ≤ 2000). */
+export const MAX_WORDS = 2000
+/** The most left-out changes a repair round names, and the room they take in its words. */
+export const MAX_LEFT_OUT = 12
+const LEFT_OUT_CHARS = 900
 
 /** A change the engine refused, with its message verbatim (pinned_moved, proposal_refused, unknown_ref, dup_id). */
 export interface Refusal { id: string; why: string }
@@ -37,6 +43,8 @@ export interface RoundLog {
   warnings: number
   /** Errors before this round, for "fixed 6". */
   errorsBefore: number
+  /** The answer's changes the relay left out (relay setplan.settle: Job.setPlan.dropped). */
+  leftOut?: number
   /** Placement failures after this round and before it (placementFailed: "placed 0 of 3"): fixed like errors. */
   unplaced?: number
   unplacedBefore?: number
@@ -165,6 +173,33 @@ export function checkedWords(words: string, before: readonly SetIssue[], after: 
   return [...kept.map((x) => x.trim()), fact].join(' ').trim()
 }
 
+/** What a repair round says of the last answer's changes the relay left out (UAT 2026-12-21: every move of eight signs
+ *  was left out, the round changed nothing, and the Producer never heard why). Each is named with its reason, so the
+ *  next answer can make it in a form the set takes (replace an item it can't change) or say it can't be made. */
+export function leftOutWords(dropped: readonly string[]): string {
+  const lines: string[] = []
+  let room = LEFT_OUT_CHARS
+  for (const d of dropped.slice(0, MAX_LEFT_OUT)) {
+    const line = `- ${d}`
+    if (line.length > room) break
+    lines.push(line)
+    room -= line.length + 1
+  }
+  const more = dropped.length - lines.length
+  return `These changes of your last answer were left out, so they were not made:\n${lines.join('\n')}${more > 0 ? `\n- and ${more} more` : ''}\nPropose them again in a form the set takes (when an item can't be changed as asked, add a new one where it should be and remove the old one), or say in the words that they can't be made.`
+}
+
+/** The words of a round after the first: what was asked, the checks left to fix (fixWords), and the changes the relay
+ *  left out (leftOutWords), at most MAX_WORDS (the ask is cut first). */
+export function repairWords(words: string | undefined, round: number, errors: number, unplaced: number, leftOut: readonly string[]): string {
+  if (!leftOut.length) return fixWords(words, round, errors, unplaced)
+  const fix = errors || unplaced ? fixWords(undefined, round, errors, unplaced) : `Round ${round}:`
+  const rest = `${fix} ${leftOutWords(leftOut)}`
+  const ask = words?.trim() ?? ''
+  const room = MAX_WORDS - rest.length - 2
+  return ask && room > 0 ? `${ask.slice(0, room)}\n\n${rest}` : rest.slice(0, MAX_WORDS)
+}
+
 class StoppedError extends Error { constructor() { super('Stopped') } }
 
 /** Run an ask's rounds. `onRound` hears each finished round (the card's steps). Never throws: a failed call ends the
@@ -191,13 +226,16 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
   try {
     for (const step of steps) {
       let stepStop: StopReason = 'rounds'
+      // The last round's changes the relay left out: the next round asks for them again (repairWords).
+      let leftOut: string[] = []
       for (let round = 1; round <= max; round++) {
         check()
         if (!checked) { issues = await deps.compile(copy); checked = true; check() }
         before ??= [...issues]
         const errors = errorsOf(issues), unplaced = unplacedOf(issues)
-        // A fix round goes only while errors or placement failures are left (and a layout step's first round always goes).
-        if (round > 1 && !errors && !unplaced) { stepStop = 'clean'; break }
+        // A fix round goes only while errors, placement failures or left-out changes are left (and a layout step's first
+        // round always goes).
+        if (round > 1 && !errors && !unplaced && !leftOut.length) { stepStop = 'clean'; break }
         const sending = issuesToSend(issues, round === 1 ? ask.issues : [])
         const scoped = scope.length ? `\n\nAbout: ${scope.map((id) => `"${id}"`).join(', ')}.` : ''
         const input: SetPlanInput = {
@@ -205,18 +243,22 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           base_version: copy.version,
           plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}) },
           ...(sending.length ? { issues: sending as unknown as NonNullable<SetPlanInput['issues']> } : {}),
-          words: (round === 1 ? (ask.words?.trim() ?? '') : fixWords(ask.words, round, errors, unplaced)) + (round === 1 ? scoped : ''),
+          words: round === 1 ? (ask.words?.trim() ?? '') + scoped : repairWords(ask.words, round, errors, unplaced, leftOut),
           ...(round === 1 && ask.refs?.length ? { refs: ask.refs.slice(0, MAX_REFS) } : {}),
         }
         if (!input.words) delete input.words
         const answer = await deps.send(input, signal)
         check()
         words = answer.words || words
+        leftOut = (answer.dropped ?? []).filter((d) => typeof d === 'string' && d.trim())
+        const lost = leftOut.length ? { leftOut: leftOut.length } : {}
         // The contract's proposal, read as the room's patch shape (model.Proposal: an added item names its kind).
         const proposal = answer.proposal as (Proposal & { base_version: number }) | undefined
         if (!proposal || !changeCount(proposal)) {
-          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors, unplaced, unplacedBefore: unplaced })
+          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced, unplacedBefore: unplaced })
           opts.onRound?.([...rounds])
+          // Everything this answer proposed was left out: the next round tells the agent why, so it can try again.
+          if (leftOut.length && round < max) continue
           stepStop = 'nothing'
           break
         }
@@ -239,11 +281,12 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           issues = await deps.compile(copy)
           check()
         }
-        rounds.push({ step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors, unplaced: unplacedOf(issues), unplacedBefore: unplaced })
+        rounds.push({ step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced: unplacedOf(issues), unplacedBefore: unplaced })
         opts.onRound?.([...rounds])
         if (!kept) { stepStop = 'nothing'; break }
-        // A step's own round goes once; its fix rounds follow only while errors or placement failures are left.
-        if (!mustFix(issues)) { stepStop = 'clean'; break }
+        // A step's own round goes once; its fix rounds follow only while errors, placement failures or left-out changes
+        // are left.
+        if (!mustFix(issues) && !leftOut.length) { stepStop = 'clean'; break }
       }
       stop = stepStop
     }
@@ -258,7 +301,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
 const STEP_WORDS: Record<RoundLog['step'], string> = { site: 'paths and fences', units: 'structures and rows', people: 'people and dressing', change: '' }
 
 /** "Round 1 · paths and fences · 6 changes · 2 errors", "Round 2 · changes · 1 change · fixed 6 · no errors",
- *  "Round 1 · people and dressing · 12 changes · no errors · 3 not placed". */
+ *  "Round 1 · people and dressing · 12 changes · no errors · 3 not placed", "Round 1 · no change · no errors · 8 left out". */
 export function roundWords(r: RoundLog): string {
   const parts = [`Round ${r.round}`, ...(r.step === 'change' ? [] : [STEP_WORDS[r.step]])]
   parts.push(r.changes ? `${r.changes} ${r.changes === 1 ? 'change' : 'changes'}` : 'no change')
@@ -266,5 +309,6 @@ export function roundWords(r: RoundLog): string {
   if (r.round > 1 && was > now) parts.push(`fixed ${was - now}`)
   parts.push(r.errors ? `${r.errors} ${r.errors === 1 ? 'error' : 'errors'}` : 'no errors')
   if (r.unplaced) parts.push(`${r.unplaced} not placed`)
+  if (r.leftOut) parts.push(`${r.leftOut} left out`)
   return parts.join(' · ')
 }

@@ -1312,7 +1312,13 @@ export interface SetPlanInput {
   refs?: { role: RefRole; name?: string; asset: AssetRef }[]
 }
 /** relay-api Job.setPlan: by rules when Claude was off or its answer failed a check (then maybe no proposal). */
-export interface SetPlanResult { proposal?: SetProposal; words: string; by: 'claude' | 'rules' }
+export interface SetPlanResult {
+  proposal?: SetProposal
+  words: string
+  by: 'claude' | 'rules'
+  /** The answer's changes the relay left out, each with its reason (at most 20; added 2026-12-21, additive). */
+  dropped?: string[]
+}
 
 // ── relay-api.schema.json ───────────────────────────────────────────────────
 

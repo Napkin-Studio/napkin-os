@@ -111,6 +111,8 @@ REMOVE_MAX = 60
 ANSWER_MAX = 2000     # what the model may write as its words; the relay keeps WORDS_MAX
 WORDS_MAX = 1200
 NOTE_NAMES = 3        # dropped changes named in the words, then "and N more"
+DROPPED_MAX = 20      # dropped changes the job's result carries (relay-api Job.setPlan.dropped)
+DROPPED_CHARS = 300
 REFUSED = "The Set agent could not answer"
 
 
@@ -155,7 +157,16 @@ def good_id(value) -> bool:
 
 
 def _kind_def(kind: str) -> dict:
-    return defs().get(f"kind.{kind}") or {}
+    """An item kind's definition. A kind that takes another's fields is only a $ref to it (kind.sign is kind.banner,
+    kind.stall_row is kind.shop_row): followed, so a sign takes a banner's fields (UAT 2026-12-21: every move of a
+    sign was dropped as `at` not being a field a sign takes)."""
+    d = defs().get(f"kind.{kind}") or {}
+    for _ in range(4):
+        ref = d.get("$ref", "")
+        if not ref.startswith("#/$defs/") or d.get("properties") or d.get("allOf"):
+            break
+        d = defs().get(ref.rsplit("/", 1)[1]) or {}
+    return d
 
 
 @lru_cache(maxsize=64)
@@ -387,7 +398,8 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
             continue
         it = items.get(sid)
         if not isinstance(it, dict):
-            dropped.append(f"the change to {_q(sid)}: the set has no such item")
+            dropped.append(f"the change to {_q(sid)}: the site is not an item (its size is the person's to set in the Set "
+                           "room)" if sid == "site" else f"the change to {_q(sid)}: the set has no such item")
             continue
         if sid in removing or not isinstance(ch, dict):
             continue
@@ -482,12 +494,26 @@ def fit_words(text: str, limit: int = WORDS_MAX) -> str:
     return _cut(text, limit)
 
 
-def words_with(words: str, dropped: list[str]) -> str:
-    """The proposal's words, with what settle() left out said after them (the first NOTE_NAMES, then a count)."""
+NOTHING_KEPT = "Nothing changed: every change in this answer was left out, so none of it was made."
+
+
+def changes_in(proposal: dict) -> int:
+    """How many changes a settled proposal makes (items set, added and removed)."""
+    return len(proposal.get("set") or {}) + len(proposal.get("add") or []) + len(proposal.get("remove") or [])
+
+
+def words_with(words: str, dropped: list[str], changed: bool = True) -> str:
+    """The proposal's words, with what settle() left out said after them (the first NOTE_NAMES, then a count).
+
+    `changed` False (settle() kept nothing): the model's words describe changes none of which were made, so they are
+    not shown at all (UAT 2026-12-21: "All eight exit signs move to their exit openings" over a round that changed
+    nothing, every move left out). The person reads that nothing changed and what was left out."""
     if not dropped:
         return fit_words(words)
     named = "; ".join(dropped[:NOTE_NAMES]) + (f"; and {len(dropped) - NOTE_NAMES} more" if len(dropped) > NOTE_NAMES else "")
     note = f"Left out: {named}."
+    if not changed:
+        return fit_words(f"{NOTHING_KEPT} {_cut(note, WORDS_MAX - len(NOTHING_KEPT) - 1)}")
     note = _cut(note, WORDS_MAX // 2)
     return f"{fit_words(words, WORDS_MAX - len(note) - 1)} {note}".strip()
 
@@ -744,7 +770,8 @@ class PassthroughPlanner:
             else:
                 answer = {"proposal": {}, "words": "No model here: nothing proposed for this set."}
         proposal, dropped = settle(answer, sp)
-        return {"proposal": proposal, "words": words_with(answer["words"], dropped), "dropped": dropped,
+        return {"proposal": proposal, "words": words_with(answer["words"], dropped, bool(changes_in(proposal))),
+                "dropped": dropped,
                 "_model": self.model, "_effort": None, "_usage": None, "_latencyMs": 0,
                 "_received": received(req, payload(req, None)[0])}
 
@@ -800,7 +827,8 @@ class SetPlanner:
             e.received = got
             raise
         proposal, dropped = settle(answer, sp)
-        return {"proposal": proposal, "words": words_with(answer.get("words") or "", dropped), "dropped": dropped,
+        return {"proposal": proposal, "words": words_with(answer.get("words") or "", dropped, bool(changes_in(proposal))),
+                "dropped": dropped,
                 "_model": used["model"], "_effort": used["effort"],
                 "_usage": {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)},
                 "_latencyMs": round((self.clock() - t0) * 1000), "_received": got}

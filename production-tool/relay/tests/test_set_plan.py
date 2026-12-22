@@ -431,6 +431,78 @@ def test_a_change_takes_a_field_out_with_null_and_says_whether_a_field_or_its_va
     assert "mood str <=24 chars" in setplan.kit_text()
 
 
+
+EXITS = {"site": {"w": 120, "d": 80}, "items": {
+    **{f"exit{i}_sign": {"kind": "sign", "at": [i * 10.0, -30.0], "w": 1.2, "h": 0.4, "lift": 2.4, "label": "EXIT",
+                         "rank": f"a{i}"} for i in range(1, 9)},
+    "east_rows": {"kind": "stall_row", "along": "main", "n": 4, "rank": "b0"},
+    "main": {"kind": "path", "points": [[-50, 0], [50, 0]], "width": 8, "rank": "c0"},
+}}
+
+
+def test_a_sign_moves_and_resizes_like_a_banner_its_kind_takes_the_fields_of():
+    """UAT 2026-12-21: every move of eight exit signs was dropped as `at` not being a field a sign takes. kind.sign is
+    a bare $ref to kind.banner (and kind.stall_row to kind.shop_row), and the fields were read without following it."""
+    for alias, of in (("sign", "banner"), ("stall_row", "shop_row")):
+        assert setplan.kind_fields(alias) == setplan.kind_fields(of) and setplan.kind_fields(alias)
+    assert {"at", "yaw", "w", "lift", "label"} <= setplan.kind_fields("sign")
+    moves = {f"exit{i}_sign": {"at": [i * 8.0, -24.0], "yaw": 90} for i in range(1, 9)}
+    proposal, dropped = settle({"set": {**moves, "exit1_sign": {"at": [8.0, -24.0], "w": 0.96, "lift": 1.92}}},
+                               plan=EXITS)
+    assert dropped == []
+    assert proposal["set"]["exit1_sign"] == {"at": [8.0, -24.0], "w": 0.96, "lift": 1.92}
+    assert proposal["set"]["exit8_sign"] == {"at": [64.0, -24.0], "yaw": 90}
+    assert setplan.proposal_errors(proposal) == []
+    # its values are still checked against the banner's schema, and a field no banner has is still refused
+    _, dropped = settle({"set": {"exit2_sign": {"at": [1, 2, 3], "lift": 500, "pitch": 2}}}, plan=EXITS)
+    assert '"exit2_sign": pitch (not a field a sign takes)' in dropped
+    assert any(d.startswith('"exit2_sign": the new at, lift (a value a sign can\'t take') for d in dropped)
+    # a stall row (a shop row's fields) changes too
+    proposal, dropped = settle({"set": {"east_rows": {"n": 6}}}, plan=EXITS)
+    assert dropped == [] and proposal["set"] == {"east_rows": {"n": 6}}
+
+
+def test_a_change_to_the_site_says_the_site_is_not_an_item():
+    proposal, dropped = settle({"set": {"site": {"w": 96, "d": 64}}}, plan=EXITS)
+    assert proposal["set"] == {} and dropped == ['the change to "site": the site is not an item (its size is the '
+                                                 "person's to set in the Set room)"]
+
+
+def test_words_over_an_answer_whose_every_change_was_left_out_say_nothing_changed():
+    """UAT 2026-12-21: the words said "All eight exit signs move to their exit openings" over a round that changed
+    nothing (every move left out). The model's words are not shown when nothing it proposed was kept."""
+    dropped = [f'"exit{i}_sign": at (not a field a sign takes)' for i in range(1, 9)]
+    claim = "All eight exit signs move to their exit openings. None is pinned, so they were moved directly."
+    words = setplan.words_with(claim, dropped, changed=False)
+    assert "exit openings" not in words and "moved directly" not in words
+    assert words.startswith(setplan.NOTHING_KEPT)
+    assert '"exit1_sign": at (not a field a sign takes)' in words and "and 5 more" in words
+    assert len(words) <= setplan.WORDS_MAX
+    # some of it kept: the words stay, with what was left out after them
+    assert setplan.words_with(claim, dropped[:1]).startswith("All eight exit signs")
+    assert setplan.words_with("Nothing to change here.", [], changed=False) == "Nothing to change here."
+
+
+def test_the_planner_says_nothing_changed_and_hands_back_what_was_left_out():
+    answer = {"proposal": {"set": {"site": {"w": 96}, "nowhere": {"at": [0, 0]}}, "remove": ["ghost"]},
+              "words": "The site shrinks to 96 m and the signs move."}
+    out = setplan.SetPlanner(Port(answer)).plan(req())
+    assert setplan.changes_in(out["proposal"]) == 0 and len(out["dropped"]) == 3
+    assert out["words"].startswith(setplan.NOTHING_KEPT) and "shrinks" not in out["words"]
+
+
+def test_the_job_carries_what_was_left_out_for_the_next_round():
+    answer = {"proposal": {"set": {"site": {"w": 96}, "food": {"pitch": 8}}}, "words": "Tighter pitches."}
+    h, tok = harness(setplan.SetPlanner(Port(answer)))
+    job = post(h, tok, set_request())
+    assert job["state"] == "completed" and job["setPlan"]["proposal"]["set"] == {"food": {"pitch": 8}}
+    assert job["setPlan"]["dropped"] == ['the change to "site": the site is not an item (its size is the person\'s to '
+                                         "set in the Set room)"]
+    # nothing left out: no dropped list at all
+    h, tok = harness(setplan.SetPlanner(Port({"proposal": {"set": {"food": {"pitch": 8}}}, "words": "Tighter."})))
+    assert "dropped" not in post(h, tok, set_request())["setPlan"]
+
+
 class Wire:
     """A wire that answers fixed texts and keeps each send."""
     api = "anthropic"

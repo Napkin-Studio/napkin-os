@@ -2812,6 +2812,10 @@ class Relay:
                        promptVersion=getattr(planner, "prompt_version", None), latencyMs=latency, usage=usage,
                        dropped=len(out.get("dropped") or []), received=got)
         plan = {"proposal": out["proposal"], "words": out.get("words") or "", "by": getattr(planner, "by", "rules")}
+        if out.get("dropped"):
+            # What settle() left out goes back to the browser, so its next round can ask for it again in a form the set
+            # takes (web set/agent/loop.ts leftOutWords).
+            plan["dropped"] = [str(d)[:setplan.DROPPED_CHARS] for d in out["dropped"][:setplan.DROPPED_MAX]]
         errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/setPlan", plan)
         if errors:
             return self._fail(saved, "internal", f"The set proposal did not match its schema: {errors[0]}", paid=False,
