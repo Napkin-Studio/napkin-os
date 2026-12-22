@@ -44,7 +44,7 @@ ROLE = {
 
 
 class Halt(Exception):
-    """The run stops here. `status`: waiting | stuck | gate | limit | stopped | failed. `question`: its event, when a
+    """The run stops here. `status`: waiting | stuck | paused | gate | limit | stopped | failed. `question`: its event, when a
     person has to answer."""
 
     def __init__(self, status: str, says: str, missing: list | None = None, question: dict | None = None):
@@ -136,10 +136,14 @@ class Session:
             if rec.get("hold", hold):       # asked before and lost or failed: what it may have cost is counted already
                 continue
             run.may_go_on(self.step, "turns")
+            left = run.budget.seconds_left(self.step.name, self.step.limits)
+            if left < self.model.least:
+                raise LimitHit("There is too little time left for another answer of the model.")
+            run.has_room(self.model.timeout)
             request = self.model.request(self.role, self.system, self.defs, self._sendable())
             worst = self.model.worst(request)
             run.budget.hold(hold, self.step.name, self.step.limits, "model", worst)
-            seconds = min(self.model.timeout, run.budget.seconds_left(self.step.name, self.step.limits))
+            seconds = min(self.model.timeout, left)
             t0 = rec.active
             [(state, got)] = side_by_side([(lambda: self.model.turn(request, seconds), seconds)], run.stop_asked)
             if state == "ok":
@@ -241,6 +245,7 @@ class Session:
                 continue
             ready.append((key, tool, args, why))
         if ready:
+            self.run.has_room(max(t.timeout for _, t, _, _ in ready))
             if ready[0][1].effect == "read":
                 got = side_by_side([(self._job(t, a, k), min(t.timeout, self._left())) for k, t, a, _ in ready], self.run.stop_asked)
                 if any(state == "stopped" for state, _ in got):

@@ -45,6 +45,7 @@ class Look:
     approved: dict[str, Any]
     files: dict[str, int]           # file id -> how many pages it has
     opened: dict[str, set[int]]
+    unread: dict[str, str]          # file id -> what of it could not be read, and why
 
 
 @dataclass(frozen=True)
@@ -82,6 +83,7 @@ class Step:
     name: str
     task: str
     gate: Callable[[Look], list[Measure]]
+    needs: Callable[[Look], list[Measure]] | None = None    # what must be there before it starts; without it the run stops
     role: str = "builder"
     works: bool = True              # False: nothing is made here, only measured and reviewed (its role mends)
     tools: tuple[str, ...] = ()     # besides the shared ones
@@ -107,7 +109,7 @@ class Workflow:
 
 @dataclass(frozen=True)
 class Outcome:
-    status: str                 # done | waiting | stuck | gate | limit | stopped | failed
+    status: str                 # done | waiting | stuck | paused (call go() again) | gate | limit | stopped | failed
     step: str | None = None
     says: str = ""
     missing: list = field(default_factory=list)     # gate: what was not reached
@@ -118,12 +120,13 @@ class Outcome:
 
 class Run:
     """One run, in a folder of the campaign. go() works until it is done or has to stop; the same Run made again over
-    the same folder carries on."""
+    the same folder carries on, in another process if need be. A process that may not live long says how many seconds it
+    has left with `room`: the run then pauses, unpaid, before a call that might not fit, and the next go() makes it."""
 
     def __init__(self, *, folder: str | Path, scope: Scope, workflow: Workflow, tools: Iterable[Tool], sources: Iterable[Source],
                  workspace: Workspace, model: ClaudeTurns, limits: Limits, purse: Purse | None = None,
                  context_bytes: int = 400_000, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
-                 our_seconds: float = 120.0):
+                 our_seconds: float = 120.0, room: Callable[[], float] | None = None):
         self.folder, self.scope, self.workflow = Path(folder), scope, workflow
         self.registry = Registry([*SHARED, *tools])
         for s in workflow.steps:
@@ -133,6 +136,7 @@ class Run:
         self.libraries = {r: library.client_only() if r == "critic" else library for r in ROLES}
         self.workspace, self.model, self.limits, self.purse = workspace, model, limits, purse
         self.context_bytes, self.clock, self.sleep, self.our_seconds = context_bytes, clock, sleep, our_seconds
+        self.room = room
         self._one = threading.Lock()        # one use of the workspace at a time
         self.record: Record = None          # these are set by go()
         self.budget: Budget = None
@@ -162,7 +166,8 @@ class Run:
 
     def look(self) -> Look:
         return Look(copy.deepcopy(self.ours(self.workspace.view)), copy.deepcopy(self.approved),
-                    {s.id: len(s.pages) for s in self.libraries["builder"].all()}, copy.deepcopy(self.opened))
+                    {s.id: len(s.pages) for s in self.libraries["builder"].all()}, copy.deepcopy(self.opened),
+                    {s.id: s.note for s in self.libraries["builder"].all() if s.note})
 
     def stop_asked(self) -> bool:
         return self.record.stop_asked()
@@ -172,6 +177,15 @@ class Run:
             raise Halt("stopped", "Stopped by a person.")
         self.budget.check(step.name, step.limits, one_more, asked)
 
+    def has_room(self, seconds: float) -> None:
+        """Before a call that may take `seconds`: pause if this process may end first."""
+        if self.room is None or self.room() >= seconds:
+            return
+        if not any(e["kind"] in ("reply", "result", "ran", "gate") for e in self.record.events[self._opened_at:]):
+            # nothing got done here, so going round again would never end
+            raise Halt("failed", f"One call may take {seconds:g} seconds, longer than this process may work. Run it somewhere that lives longer.")
+        raise Halt("paused", "Saved. It carries on in the next process.")
+
     def trace(self, evt: str, **counts) -> None:
         """The system log: counts, costs and our own names, never a word of the client's."""
         jobtrace.trace(evt, self.id, workflow=self.workflow.name, **counts)
@@ -180,7 +194,7 @@ class Run:
     def _fingerprint(self) -> str:
         return digest([self.workflow.name, self.context_bytes, RULES, ROLE, [definition(t) | {"effect": t.effect, "roles": t.roles}
                                                        for _, t in sorted(self.registry.tools.items())],
-                       [[s.name, s.task, s.role, s.works, s.tools, s.tries, bool(s.approval) and s.approval.part,
+                       [[s.name, s.task, s.role, s.works, s.tools, s.tries, bool(s.needs), bool(s.approval) and s.approval.part,
                          bool(s.review) and [s.review.checker, s.review.critic, s.review.rounds]] for s in self.workflow.steps]])
 
     def _open(self) -> None:
@@ -214,6 +228,7 @@ class Run:
             self._open()
             r.clear_stop()
             r.start_clock()
+            self._opened_at = len(r.events)
             try:
                 for step in self.workflow.steps:
                     self._step(step)
@@ -236,6 +251,8 @@ class Run:
     def _step(self, step: Step) -> None:
         self.record.once("step", step.name, dict)
         self._still_approved(step)
+        if step.needs:
+            self._gate(step, f"{step.name}/needs", None, step.needs)
         maker = None
         if step.works:
             maker = Session(self, step, step.role, f"{step.name}/{step.role}", self._task(step))
@@ -253,26 +270,26 @@ class Run:
             parts.append(as_data("What the person approved. It is fixed: only they change it", self.approved))
         return "\n\n".join([*parts, *([more] if more else [])])
 
-    def _gate(self, step: Step, key: str, maker: Session | None) -> None:
+    def _gate(self, step: Step, key: str, maker: Session | None, measure: Callable[[Look], list[Measure]] | None = None) -> None:
         """Measure; while something is missing, back to the maker. The maker's own word that it is done counts for nothing."""
         n = 0
         while True:
-            e, new = self.record.once("gate", f"{key}/g{n}", lambda: self._measure(step))
+            e, new = self.record.once("gate", f"{key}/g{n}", lambda: self._measure(step, measure or step.gate))
             if e["ok"]:
                 return
             missing = [m for m in e["measures"] if not m["ok"]]
             n += 1
             if n >= step.tries or (maker is None and new):
                 if new:
-                    raise Halt("gate", f"{step.name} cannot be passed.", missing)
+                    raise Halt("gate", f"{step.name} cannot {'start: something it needs is missing' if measure else 'be passed'}.", missing)
                 continue        # carried on by a person after it stopped here: measure again
             if maker:
                 maker.say(as_data("Our system measured the work and it is not there yet. Not reached", missing) + "\n\nPut this right, or use stuck if you cannot.")
                 maker.work()
 
-    def _measure(self, step: Step) -> dict:
+    def _measure(self, step: Step, measure: Callable[[Look], list[Measure]]) -> dict:
         look = self.look()
-        measures = [asdict(m) for m in self.ours(lambda: step.gate(look))]
+        measures = [asdict(m) for m in self.ours(lambda: measure(look))]
         if not measures:        # nothing measured is nothing proven
             measures = [asdict(Measure("The gate measured nothing", False))]
         return {"step": step.name, "ok": all(m["ok"] is True for m in measures), "measures": measures}

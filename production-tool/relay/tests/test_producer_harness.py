@@ -296,6 +296,20 @@ def test_a_gate_that_measures_nothing_is_not_passed(make):
     assert make(one(gate=lambda look: []), Script(builder=[])).go().status == "gate"
 
 
+def test_a_step_does_not_start_without_what_it_needs(make):
+    """The drawing could not be read and the size is not known: nothing is built, and nothing is paid for."""
+    drawing = Source("drawing", "Site drawing", "document", (Page(),), "agency-1", "client-a", "camp-a", False, note="No words could be read in it.")
+    needs = lambda look: [Measure("the site drawing was read", "drawing" not in look.unread), Measure("the site size is known", "size" in look.view)]
+    script, world = Script(builder=[[ask("place", item="a", value=1)], "Done."]), World()
+    wf = one(["place"], needs=needs)
+    out = make(wf, script, world, sources=[drawing]).go()
+    assert out.status == "gate" and "cannot start" in out.says and not script.seen and not world.items
+    assert [m["what"] for m in out.missing] == ["the site drawing was read", "the site size is known"]
+    world.items["size"] = {"part": "work", "pinned": False, "value": 30}        # the person gives both
+    out = make(wf, script, world, sources=[source("drawing", "30 by 15 m")]).go()
+    assert out.status == "done" and "a" in world.items
+
+
 def test_a_gate_is_measured_again_when_a_person_carries_on(make):
     world = World()
     wf = one(gate=lambda look: [Measure("a door", "door" in look.view)])
@@ -500,7 +514,7 @@ def test_an_approval_is_for_exactly_what_was_shown(make):
 # ── money, time, steps ──
 def test_a_call_that_could_pass_the_cap_is_not_made(make):
     script = Script(builder=[[ask("list_files")]] * 50)
-    out = make(one(), script, limits=Limits(usd=0.5, seconds=60, turns=99, calls=99)).go()
+    out = make(one(), script, limits=Limits(usd=0.5, seconds=600, turns=99, calls=99)).go()
     # a call can cost $0.32 for a full answer and a little for what is sent; each really costs $0.008
     assert out.status == "limit" and "could cost up to" in out.says
     assert out.usd == pytest.approx(0.008 * len(script.seen)) and 0.05 < out.usd < 0.5 - 0.32
@@ -523,12 +537,12 @@ def test_a_model_with_no_price_is_refused(make):
 
 def test_an_endless_loop_ends(make):
     script = Script(builder=[[ask("list_files")]] * 500)
-    out = make(one(limits=Limits(usd=9, seconds=60, turns=7, calls=99)), script).go()
+    out = make(one(limits=Limits(usd=9, seconds=600, turns=7, calls=99)), script).go()
     assert out.status == "limit" and len(script.seen) == 7
 
 
 def test_many_calls_at_once_do_not_pass_the_limit_on_calls(make):
-    run = make(one(limits=Limits(usd=9, seconds=60, turns=9, calls=5)), Script(builder=[[ask("list_files")] * 20]))
+    run = make(one(limits=Limits(usd=9, seconds=600, turns=9, calls=5)), Script(builder=[[ask("list_files")] * 20]))
     assert run.go().status == "limit" and len(results(run)) <= 5
 
 
@@ -550,14 +564,33 @@ def test_the_time_limit_counts_work_and_not_the_wait_for_a_person(make):
     def tick(request):
         now.t += 40
         return [ask("list_files")]
-    out = make(one(), Script(builder=[tick] * 9), clock=lambda: now.t, limits=Limits(usd=9, seconds=100, turns=99, calls=99)).go()
+    out = make(one(), Script(builder=[tick] * 9), clock=lambda: now.t, limits=Limits(usd=9, seconds=300, turns=99, calls=99)).go()
     assert out.status == "limit" and "time" in out.says
     script, world = set_script(), World()
-    kw = dict(clock=lambda: now.t, limits=Limits(usd=9, seconds=100, turns=99, calls=99), folder=out and Path(make(SET, script).folder).parent / "two")
+    kw = dict(clock=lambda: now.t, limits=Limits(usd=9, seconds=300, turns=99, calls=99), folder=out and Path(make(SET, script).folder).parent / "two")
     out = make(SET, script, world, **kw).go()
     now.t += 86_400
     yes(make(SET, script, world, **kw), out, clock=lambda: now.t)
     assert make(SET, script, world, **kw).go().status == "done"
+
+
+def test_an_answer_that_never_comes_is_counted_in_full_and_is_not_a_turn(make):
+    def hangs(request):
+        time.sleep(0.5)
+        return "Too late."
+    script = Script(builder=[hangs, hangs, [ask("list_files")], "Done."])
+    run = make(one(limits=Limits(usd=9, seconds=600, turns=2, calls=9)), script, model={"timeout": 0.2})
+    out = run.go()
+    r = Record(run.folder, write=False)
+    held = [e["usd"] for e in r.events if e["kind"] == "hold"]
+    assert out.status == "done" and len(held) == 4 and r.count("turns") == 2      # two failures took none of the two turns
+    assert out.usd == pytest.approx(held[0] + held[1] + 2 * 0.008)
+
+
+def test_no_answer_is_asked_for_with_too_little_time_left_to_come(make):
+    script = Script(builder=[])
+    out = make(one(), script, limits=Limits(usd=9, seconds=60, turns=9, calls=9)).go()
+    assert out.status == "limit" and "too little time" in out.says and not script.seen and out.usd == 0
 
 
 def test_the_agencys_own_cap_counts_too(make):
@@ -588,6 +621,33 @@ def test_stop_ends_it_while_the_model_is_still_thinking_and_it_can_go_on(make):
     assert out.status == "stopped" and time.monotonic() - t0 < 0.9
     assert out.usd > 0.3                    # what it may have cost is counted in full
     assert make(one(), script).go().status == "done"
+
+
+def test_a_run_goes_on_over_many_short_processes(make, tmp_path):
+    """Each process lives for three calls. The run ends as it would in one, and no call is cut off or made twice."""
+    script, world, lives = set_script(), World(), 0
+    while True:
+        lives += 1
+        left = [3]
+
+        def room():
+            left[0] -= 1
+            return 600.0 if left[0] >= 0 else 30.0
+        out = make(SET, script, world, room=room).go()
+        if out.status == "waiting":
+            yes(make(SET, script, world), out)
+        elif out.status != "paused":
+            break
+    r = Record(tmp_path / "run", write=False)
+    assert out.status == "done" and lives > 5 and not any(script.turns.values())
+    assert world.part("work") == {"set-stalls": 6, "set-stage": 8, "set-flags": 2} and world.applies == 5
+    assert r.count("turns") == sum(e["kind"] == "hold" for e in r.events) == len(script.seen)
+
+
+def test_a_process_too_short_for_even_one_call_says_so(make):
+    script = Script(builder=[])
+    out = make(one(), script, room=lambda: 52.0).go()
+    assert out.status == "failed" and "longer than this process may work" in out.says and not script.seen
 
 
 def test_a_crash_between_a_change_and_its_record_does_not_repeat_the_change(make, monkeypatch):

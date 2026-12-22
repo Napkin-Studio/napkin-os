@@ -15,7 +15,7 @@ from .record import Record
 class Limits:
     usd: float
     seconds: float      # worked, not waited for a person
-    turns: int          # times the model is asked
+    turns: int          # answers of the model
     calls: int          # tools it may ask for
 
     def __post_init__(self):
@@ -56,7 +56,7 @@ class Budget:
             if self.record.active - since >= lim.seconds:
                 raise LimitHit(f"The time for {name} is used up ({lim.seconds:g} seconds).")
             if self.record.count(one_more, only) + asked >= getattr(lim, one_more):
-                what = "times the model may be asked" if one_more == "turns" else "tool calls"
+                what = "answers of the model" if one_more == "turns" else "tool calls"
                 raise LimitHit(f"The number of {what} in {name} is used up ({getattr(lim, one_more)}).")
 
     def hold(self, key: str, step: str, limits: Limits | None, paid: str, worst: float, approved: float | None = None) -> None:

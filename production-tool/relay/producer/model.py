@@ -44,12 +44,14 @@ def size(value) -> tuple[int, int]:
 
 class ClaudeTurns:
     def __init__(self, wire: AnthropicWire, routes: Routes, *, prices: dict | None = None, timeout: float = 540.0,
-                 max_tokens: int = 16_000):
+                 least: float = 120.0, max_tokens: int = 16_000):
+        """`timeout`: how long one answer may take. `least`: with less time than this left, none is asked for: a call cut
+        off half way is paid for and gives nothing."""
         if not isinstance(wire, AnthropicWire):
             raise ValueError("the harness needs Claude, direct or on Bedrock")
         # No silent second try by the SDK: it could be billed twice and we would hold for one.
         self.client = wire.client.with_options(max_retries=0)
-        self.routes, self.prices, self.timeout, self.max_tokens = routes, prices, timeout, max_tokens
+        self.routes, self.prices, self.timeout, self.least, self.max_tokens = routes, prices, timeout, min(least, timeout), max_tokens
 
     def route(self, role: str):
         r = self.routes.resolve(f"producer_{role}")

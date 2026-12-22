@@ -29,7 +29,7 @@ def lines(folder: str | Path) -> list[str]:
                        f"marked Internal only, {e['held_back']['elsewhere']} that belong elsewhere.")
         elif kind == "limits":
             lim = e["limits"]
-            out.append(f"Limits: ${lim['usd']:.2f}, {lim['seconds'] / 60:.0f} minutes, {lim['turns']} times the model is asked, {lim['calls']} tool calls.")
+            out.append(f"Limits: ${lim['usd']:.2f}, {lim['seconds'] / 60:.0f} minutes, {lim['turns']} answers of the model, {lim['calls']} tool calls.")
         elif kind == "step":
             out += ["", f"Step: {e['key']}"]
         elif kind == "reply":

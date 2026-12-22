@@ -93,10 +93,10 @@ class Record:
                    if (step is None or a["step"] == step) and (paid is None or a["paid"] == paid))
 
     def count(self, what: str, step: str | None = None) -> int:
-        """Turns: asks of the model, failed ones too. Calls: tools asked for, refused ones too."""
-        if what == "turns":
-            return sum(a["paid"] == "model" and step in (None, a["step"]) for a in self.amounts.values())
-        return sum(e["kind"] == "result" and step in (None, e["step"]) for e in self.events)
+        """Turns: answers of the model. Calls: tools asked for, refused ones too. An ask that failed or was lost is not a
+        turn: it costs money and time, which have their own limits, and must not use up the steps the work needs."""
+        kind = "reply" if what == "turns" else "result"
+        return sum(e["kind"] == kind and step in (None, e["step"]) for e in self.events)
 
     def put(self, data: bytes) -> str:
         sha = hashlib.sha256(data).hexdigest()
