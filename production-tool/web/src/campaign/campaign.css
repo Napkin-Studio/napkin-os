@@ -63,7 +63,7 @@
 .cf-method.waits { font-weight: 400; color: var(--ink3); }
 
 /* ── the board ── */
-.campaign-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+.campaign-layer { position: absolute; inset: 0; pointer-events: none; overflow: clip; z-index: 2; }
 .cb-board { position: absolute; transform-origin: 0 0; pointer-events: none; color: var(--ink); }
 .cb-board.selected { outline: 2px solid var(--tool); outline-offset: 6px; border-radius: 8px; }
 .cb-head { position: absolute; left: 24px; right: 24px; top: 14px; height: 36px; display: flex; align-items: center; gap: 10px; }

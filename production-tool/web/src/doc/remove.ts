@@ -292,14 +292,27 @@ export function removeNote(d: Doc, reviewId: string): Removal {
   return r
 }
 
+/** The sets that name this picture themselves (on an item's art or surface, or as a camera's still), by name. */
+export function setsUsing(d: Doc, refId: string): string[] {
+  return Object.values(d.sets ?? {}).filter((s) => JSON.stringify([s.items ?? {}, s.views ?? {}]).includes(`"${refId}"`)).map((s) => s.name?.trim() || 'the set')
+}
+
 /** A name (key_variant): the picture stays in the project until Clean up finds nothing using it. Its links,
- *  the notes on it and the marks it caused go with it. */
+ *  the notes on it and the marks it caused go with it, and so does its key when no other picture has it and it was never
+ *  published. Refused while a set shows it (the set names it by its id: the document would not save). */
 export function removeRef(d: Doc, refId: string): Removal {
   const ref = d.refs[refId]
   if (!ref) throw new Error('That name is already gone.')
+  const used = setsUsing(d, refId)
+  if (used.length) throw new Error(`@${ref.key}_${ref.variant} is used in the set ${used.join(', ')}. Take it off there first, then remove its name.`)
   const r = blank('ref', refId, `the name @${ref.key}_${ref.variant}`)
   takeOut(d, r, 'refs', refId)
   takeOutAbout(d, r, 'ref', new Set([refId]))
+  const key = Object.values(d.keys ?? {}).find((k) => k.key === ref.key)
+  if (key && !key.library && !Object.values(d.refs).some((x) => x.key === key.key)) {
+    takeOut(d, r, 'keys', key.id)
+    takeOutAbout(d, r, 'key', new Set([key.id]))
+  }
   r.ids = [refId]
   return r
 }

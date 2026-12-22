@@ -2,7 +2,7 @@
 // /production on the OS's own origin and session, so it reads the shell API directly:
 // - GET /api/session: the tenant;
 // - GET /api/t/{tenant}/library?app=<app id>: the agency's briefs, research or Ideation boards (the link picker,
-//   features/pt-from-napkin-any.clan);
+//   features/pt-from-napkin-any.clan); `&client=<id>` for one client's;
 // - GET /api/t/{tenant}/d/{doc}/data: one brief's data, title and the sha256 of its shared/data.yaml
 //   (napkin-web api.rs document_data), the same hash an OS link keeps.
 // Nothing here writes to the OS: Production never writes a brief back (non-goal).
@@ -42,8 +42,9 @@ export interface OsBriefRead {
 /** Where briefs come from; tests and the dev server give their own. */
 export interface BriefSource {
   available(): Promise<boolean>
-  /** The library's documents of one kind (briefs when not said). */
-  list(kind?: NapkinKind): Promise<OsBriefItem[]>
+  /** The library's documents of one kind (briefs when not said): one client's when `clientId` is given, else every
+   *  client's the agency has. */
+  list(kind?: NapkinKind, clientId?: string): Promise<OsBriefItem[]>
   read(documentId: string): Promise<OsBriefRead>
   /** Where the shell opens it (Open in Brief Maker). */
   openUrl(documentId: string): string
@@ -76,10 +77,10 @@ export function osBriefSource(base = '', fetcher: Fetch = (i, init) => fetch(i, 
     async available() {
       return (await who()) !== null
     },
-    async list(kind = 'brief') {
+    async list(kind = 'brief', clientId) {
       const t = await need()
       const app = KIND_APP[kind]
-      const v = (await getJson(`/api/t/${t}/library?app=${encodeURIComponent(app)}`)) as { items?: { path: string; app_id?: string | null; title: string; updated_at: string; client?: { id?: string; name: string } | null }[] }
+      const v = (await getJson(`/api/t/${t}/library?app=${encodeURIComponent(app)}${clientId ? `&client=${encodeURIComponent(clientId)}` : ''}`)) as { items?: { path: string; app_id?: string | null; title: string; updated_at: string; client?: { id?: string; name: string } | null }[] }
       return (v.items ?? [])
         .filter((i) => !i.app_id || i.app_id === app)
         .map((i) => ({ documentId: i.path, title: i.title, updatedAt: i.updated_at, ...(i.client ? { client: i.client } : {}) }))

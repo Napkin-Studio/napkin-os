@@ -12,9 +12,11 @@ export const SET_PICTURE_ROLES: ReadonlySet<string> = new Set(['site_map', 'layo
 /** A set picture's role as it goes: its own when it means something on a set, else `style`. */
 export const setPictureRole = (role: string): RefRole => (SET_PICTURE_ROLES.has(role) ? role as RefRole : 'style')
 
-/** Whether a reference is linked into a set (one of the set's pictures, the Refs tab). */
+/** Whether a reference is linked into a set (one of the set's pictures, the Refs tab), by itself or with its whole name. */
 export function linkedIntoSet(d: ProductionDocument, refId: Id): boolean {
-  return Object.values(d.links ?? {}).some((l) => l.from.kind === 'ref' && l.from.id === refId && (l.to.kind as string) === 'set' && !!d.sets?.[l.to.id])
+  const key = d.refs?.[refId]?.key
+  const from = new Set([refId, ...Object.values(d.keys ?? {}).filter((k) => k.key === key).map((k) => k.id)])
+  return Object.values(d.links ?? {}).some((l) => (l.from.kind === 'ref' || l.from.kind === 'key') && from.has(l.from.id) && (l.to.kind as string) === 'set' && !!d.sets?.[l.to.id])
 }
 
 /** The role a reference goes with on a storyboard's job: a set picture's role read as the Set path reads it; any other

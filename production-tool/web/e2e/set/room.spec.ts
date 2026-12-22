@@ -98,7 +98,7 @@ test('a picture linked into a Set goes to the Producer with the ask, named, and 
   await ask.getByRole('button', { name: 'What the Set agent will send' }).click()
   const list = page.getByRole('dialog', { name: 'What the Set agent will send' })
   await expect(list.getByText('1 linked picture', { exact: true })).toBeVisible()
-  await expect(list.getByText(/^picture_main: with each step's first round/)).toBeVisible()
+  await expect(list.getByText(/^sitemap_main: with each step's first round/)).toBeVisible()
   await page.keyboard.press('Escape')
   await ask.getByRole('textbox', { name: 'Tell the Producer what to change…' }).fill('A small market on this site')
   await ask.getByRole('button', { name: 'Ask' }).click()
@@ -109,8 +109,9 @@ test('a picture linked into a Set goes to the Producer with the ask, named, and 
   const first = (await sent())[0]!
   expect(first.refs).toHaveLength(1)
   // Named in full by its @name, as the send list shows it (R26): not an art slot's picture, so no ref id after it.
-  expect(first.refs![0]!.name).toBe('picture_main')
-  expect(first.refs![0]!.role).toBe('style')
+  expect(first.refs![0]!.name).toBe('sitemap_main')
+  // Its name and kind come from the file dropped, site-map.png (UAT 2026-12-21, #552); it went as picture_main, a style.
+  expect(first.refs![0]!.role).toBe('site_map')
   expect(first.refs![0]!.asset.url).toMatch(/^https:\/\//)
 })
 
