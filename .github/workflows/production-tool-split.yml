@@ -175,7 +175,7 @@ jobs:
             import { readFileSync } from 'node:fs'
             import { ROUNDS } from './acceptance/lib/rounds.mjs'
             const yml = readFileSync('../../.github/workflows/production-tool-split.yml', 'utf8')
-            const got = [...yml.matchAll(/only: '([^']+)'/g)].flatMap((m) => m[1].split(',')).sort().join()
+            const got = [...yml.matchAll(/only: '([a-z0-9,]+)'/g)].flatMap((m) => m[1].split(',')).sort().join()
             const want = [...Object.keys(ROUNDS), 'fuzz'].sort().join()
             if (got !== want) { console.error('parts', got, 'rounds', want); process.exit(1) }"
       - name: Acceptance (${{ matrix.part.only }})
