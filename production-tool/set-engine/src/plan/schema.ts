@@ -32,6 +32,8 @@ export const READ_LIMITS = { maxDepth: 40, maxNodes: 1e6, maxTotal: 8e6, maxList
  *  sets (document.schema.json `sets` maxProperties) of dressed items (≈400 B each) near 26 MB, under the 32 MiB
  *  save; festival v2 is 29 items (4.2 KB) and a generator says hundreds of pieces in one item. */
 export const MAP_LIMITS = { items: 1000, cameras: 100, camera_paths: 100 } as const
+/** How many build phases a set may name (features/set-phases.clan): a build method is a handful of steps, not a calendar. */
+export const PHASE_LIMITS = { max: 12 } as const
 
 /** The engine's own form numbers, stored on the set (`engine: { plan_form, kit }`); a change of form is moved once,
  *  on open, by plan/migrate.ts. */
@@ -179,8 +181,13 @@ export const REL: ObjField = obj({ east_of: ref(), west_of: ref(), north_of: ref
 /** Every item may say these. name, label, title, note, owner: a person's words about the item, for the outliner;
  *  nothing builds from them and none reaches the prompt (CONTRACT-c9 cycle 9). (In the prototype META also held
  *  id and kind; an item's id is now its key in `items`, and kind is checked against KINDS.) */
-export const META: Record<string, Field> = { pinned: { t: 'pin' }, name: str(200), note: str(2000), label: str(200), title: str(200), owner: str(200), group: str(80) }
-// (group: a person's own heading for the item, "Food village" or "Back of house": Quantities are totalled by it.)
+export const META: Record<string, Field> = {
+  pinned: { t: 'pin' }, name: str(200), note: str(2000), label: str(200), title: str(200), owner: str(200), group: str(80),
+  // (group: a person's own heading for the item, "Food village" or "Back of house": Quantities are totalled by it.)
+  // when it stands (features/set-phases.clan): the id of the phase it goes in and of the phase it comes out. Unsaid, it
+  // stands from the first phase and never comes out. Nothing builds from them: plan/phases.ts says what stands when.
+  phase_in: str(64, ITEM_ID), phase_out: str(64, ITEM_ID),
+}
 /** A structure is placed by at (or on, attach, hang, rel) and turned by yaw or face. */
 export const PLACE: Record<string, Field> = {
   at: pair(), yaw: angle(), face: FACE, on: ref(), attach: ref(), hang: ref(), rel: REL, x_off: coord(), inside: ref(), overlap_ok: bool(), on_path_ok: bool(),
@@ -369,7 +376,10 @@ export const PIN_FIELDS: Record<(typeof PIN_PARTS)[number], readonly string[]> =
   size: ['w', 'd', 'h', 'span', 'r', 'size', 'stall', 'n', 'rows', 'cols', 'pitch', 'aisle', 'back', 'storeys', 'width', 'panel', 'every', 'deck', 'hull', 'arm', 'pivot_h', 'thick'],
 }
 /** What a pin leaves free: how a thing looks, never where it is or how big (CONTRACT-c9 cycle 7). */
-export const LOOK_FIELDS = ['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awning', 'awnings', 'wrap', 'banner', 'flag', 'label', 'note', 'title', 'mood', 'group'] as const
+export const LOOK_FIELDS = ['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awning', 'awnings', 'wrap', 'banner', 'flag', 'label', 'note', 'title', 'mood', 'group', 'phase_in', 'phase_out'] as const
+/** The fields that say when an item stands, not how it looks: a pin leaves them free too (they are in LOOK_FIELDS, the
+ *  one list of what a pin leaves free), and nothing is built from them. */
+export const PHASE_FIELDS = ['phase_in', 'phase_out'] as const
 
 // ── the site, cameras and camera moves ──
 
@@ -400,6 +410,8 @@ export const STAND_MAX_SIDE = 30
 export const CAMERA: ObjField = obj({
   name: str(80), pos: vec3(), look: vec3(), fov: num({ lo: 0.1, hi: 169.9, unit: 'degrees' }), aspect: anyOf('a number or "16:9"', num({ lo: 0.2, hi: 5 }), str(20, ASPECT_TEXT)),
   plan: bool(), at: pair(), half: size(), attach: str(80, CAMERA_ATTACH), note: str(2000), mode: str(40),
+  // this shot is sent with the tents' roofs off (features/set-phases.clan; #558): the person's choice, per shot
+  roof_off: bool(),
 }, { def: 'camera', needs: [{ all: ['pos', 'look'], unless: { field: 'plan', is: true }, msg: 'needs pos and look ([x, y, z] in metres)' }] })
 /** The value a camera's aspect must come to, however it is written. */
 export const ASPECT_RANGE = { lo: 0.2, hi: 5 } as const
@@ -420,6 +432,20 @@ export const TOP: Record<string, Field> = {
   name: str(200), version: count(Number.MAX_SAFE_INTEGER), title: str(200), note: str(2000), style: str(200),
 }
 
+// ── build phases (features/set-phases.clan) ──
+
+/** A date as a phase says it: 2027-06-14. */
+export const ISO_DATE = '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$'
+/** One phase of the build: its name (the person's), and optionally the days it starts and ends. Its id is its key in
+ *  `phases` (the document's map, ordered by rank) and what an item's phase_in and phase_out name. */
+export const PHASE: ObjField = obj({ name: str(80), start: str(10, ISO_DATE), end: str(10, ISO_DATE), note: str(2000) }, {
+  def: 'phase', needs: [{ all: ['name'], msg: 'needs a name' }],
+})
+/** The phases of a set that names none (every set made before phases): build, show, dismantle. */
+export const PHASE_DEFAULTS: readonly { id: string; name: string }[] = [
+  { id: 'build', name: 'Build' }, { id: 'show', name: 'Show' }, { id: 'dismantle', name: 'Dismantle' },
+]
+
 // ── proposals and issues ──
 
 /** Claude's (or a fix's) proposal: { base_version, set, add, remove } (plan.js proposalSteps), plus `why`.
@@ -433,13 +459,26 @@ export const PROPOSAL = {
   whyChars: 280,
   /** Fields a proposal's set may not name. */
   notSettable: ['id', 'kind', 'rank', 'pinned'],
+  /** Fields of a camera a proposal's cameras.set may not name (its order is the person's). */
+  cameraNotSettable: ['rank'],
+  /** The lowest a proposed camera stands and the lowest it looks at, metres (the web's shots.ts ground and aimed: a
+   *  look-at is never under the ground; #570, #574). */
+  cameraMinY: 0.3, lookMinY: 0,
 } as const
+/** The other things a proposal may change (features/set-phases.clan), each optional, in the document's form only:
+ *  - site: the site's new sides { w, d } (either or both). Its use is the person's.
+ *  - scale: everything (items, cameras, the site's sides) scaled by `by` about the point `about` ([x, z], the site's
+ *    middle when unsaid), as one change. The engine works out each field (plan/ops.ts); a pinned item keeps its place.
+ *  - phases: the whole ordered list of phases, each { id, name, start?, end?, note? }. A phase items still name can't go.
+ *  - cameras: { set: { id: { field: value } }, add: [{ id, …camera }], remove: [ids], why: { id: reason } }. */
+export const SCALE: ObjField = obj({ by: num({ lo: 0.01, hi: 100 }), about: pair() }, { def: 'scale', needs: [{ all: ['by'], msg: 'needs by (the factor)' }] })
 
 /** Every check an issue can be, and its level (plan.js LEVEL). */
 export const ISSUE_LEVEL: Record<string, 'error' | 'warn' | 'info'> = {
   invalid_size: 'error', invalid_number: 'error', invalid_field: 'error', invalid_site: 'error', build_failed: 'error', too_many: 'error', relation_conflict: 'error', proposal_refused: 'error', unknown_kind: 'error', dup_id: 'error', unknown_ref: 'error', relation_cycle: 'error', invalid_camera: 'error', pinned_moved: 'error', stale_proposal: 'error',
   overlap: 'warn', out_of_site: 'warn', blocked_path: 'warn', path_narrowed: 'info', entrance_blocked: 'warn', fire_lane: 'warn', crowd_density: 'warn', motion_envelope: 'warn', low_clearance: 'warn',
   camera_inside: 'warn', camera_occluded: 'warn', near_clip: 'warn', camera_path_collides: 'warn', rule_unsatisfiable: 'warn',
+  unknown_phase: 'warn', phase_order: 'warn',
   artwork_cut: 'warn', text_overflow: 'warn', font_missing: 'warn', artwork_distorted: 'warn', artwork_lowres: 'warn', artwork_empty: 'warn', artwork_unreadable: 'error', sign_empty: 'warn',
   keep_out: 'warn', opening_blocked: 'warn',
   artwork_small: 'info', slot_skipped: 'info', text_hyphenated: 'info', budget_calls: 'warn', budget_texture: 'warn', budget_tris: 'warn', artwork_soft: 'warn', font_fallback: 'warn', crowd_hidden: 'warn',

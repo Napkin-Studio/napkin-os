@@ -100,7 +100,7 @@ export function* buildSteps(parts: Parts, M: Materials, { shadows = true, overri
     mesh.computeBoundingSphere(); mesh.computeBoundingBox?.()
     const lit = !String(b.mat).startsWith('glow') && b.prim !== 'disc' && b.mat !== 'path' && b.mat !== 'ground'
     mesh.castShadow = shadows && lit && b.prim !== 'plane'; mesh.receiveShadow = lit
-    mesh.userData = { key: b.prim + '|' + b.mat, count: b.items.length, sids: b.items.map((p) => p.sid) }
+    mesh.userData = { key: b.prim + '|' + b.mat, count: b.items.length, sids: b.items.map((p) => p.sid), ...(b.items.some((p) => p.tag) ? { tags: b.items.map((p) => p.tag ?? null) } : {}) }
     if (b.moving) {
       mesh.frustumCulled = false   // its instances move: the static bounding sphere would be wrong
       mesh.userData.inst = b.items.map((p) => ({ local: p.m, move: parts.moves.get(p.move!)! }))
@@ -122,16 +122,21 @@ export function* buildSteps(parts: Parts, M: Materials, { shadows = true, overri
  *  that world matrix applied before its own (a move, a turn or a resize about a point), or not at all (null). Each
  *  batch keeps the matrices it was built with the first time it is posed, and every call starts from them, so a pose
  *  never accumulates; poseBatches(batches, null) puts them back. A posed batch is not culled by its built bounds.
- *  Moving parts (a wheel's) are posed as built: update(t) poses them afresh. Returns how many instances it posed. */
+ *  Moving parts (a wheel's) are posed as built: update(t) poses them afresh. Returns how many instances it posed.
+ *  A key `<sid>#<tag>` poses only that item's parts with that tag (a tent's roof is `<id>#roof`), and wins over the
+ *  item's own key for them. */
 export function poseBatches(batches: readonly THREE.InstancedMesh[], by: ReadonlyMap<string, THREE.Matrix4 | null> | null): number {
   const m = new THREE.Matrix4(), zero = new THREE.Matrix4().makeScale(0, 0, 0)
   let n = 0
   for (const mesh of batches) {
-    const ud = mesh.userData as { sids?: (string | null)[]; base?: Float32Array; culled?: boolean }
+    const ud = mesh.userData as { sids?: (string | null)[]; tags?: (string | null)[]; base?: Float32Array; culled?: boolean }
     const sids = ud.sids; if (!sids) continue
+    const tags = ud.tags
+    // the key a part answers to: its own tagged key when the pose has one, else its item's
+    const keyOf = (i: number): string | null => { const s = sids[i]; if (s == null) return null; const t = tags?.[i]; return t && by!.has(`${s}#${t}`) ? `${s}#${t}` : by!.has(s) ? s : null }
     const arr = mesh.instanceMatrix.array as Float32Array
     let hit = false
-    if (by?.size) for (let i = 0; i < sids.length; i++) { const s = sids[i]; if (s != null && by.has(s)) { hit = true; break } }
+    if (by?.size) for (let i = 0; i < sids.length; i++) { if (keyOf(i) != null) { hit = true; break } }
     if (!hit) {
       if (ud.base) { arr.set(ud.base); mesh.instanceMatrix.needsUpdate = true; mesh.frustumCulled = ud.culled ?? true; ud.base = undefined }
       continue
@@ -140,7 +145,7 @@ export function poseBatches(batches: readonly THREE.InstancedMesh[], by: Readonl
     else arr.set(ud.base)
     mesh.frustumCulled = false
     for (let i = 0; i < sids.length; i++) {
-      const s = sids[i]; if (s == null || !by!.has(s)) continue
+      const s = keyOf(i); if (s == null) continue
       const t = by!.get(s)
       if (t) m.fromArray(ud.base, i * 16).premultiply(t); else m.copy(zero)
       m.toArray(arr, i * 16); n++

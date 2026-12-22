@@ -169,6 +169,23 @@ function planSchema(S) {
     o.properties.rank = ref('rank')
     defs[name] = { ...o, required: ['rank'], additionalProperties: false }
   }
+  // a phase in its map (features/set-phases.clan): its own fields and a rank
+  {
+    const o = open(S.PHASE.shape, S.PHASE.needs)
+    o.properties.rank = ref('rank')
+    defs.phaseEntry = { ...o, required: ['rank', 'name'], additionalProperties: false, description: 'A build phase as the set keeps it: its key is its id (what an item\'s phase_in and phase_out name), and rank orders it.' }
+    defs.newPhase = { ...open(S.PHASE.shape, S.PHASE.needs), required: ['id', 'name'], additionalProperties: false, description: 'A phase as a proposal lists it: its id, its name and optionally its dates.' }
+    defs.newPhase.properties.id = ref('itemId')
+  }
+  field(S.SCALE)
+  // a camera as a proposal adds it (its id is the key it will have) and as it changes one (null takes a field out)
+  {
+    const add = open(S.CAMERA.shape, S.CAMERA.needs)
+    add.properties.id = ref('itemId')
+    defs.newCamera = { ...add, required: ['id'], additionalProperties: false, description: "A camera a proposal adds: its id is the key it will have; the web gives it a rank after the last. The engine keeps it above the ground and its look-at on or above it." }
+    const settable = Object.keys(S.CAMERA.shape).filter((k) => !S.PROPOSAL.cameraNotSettable.includes(k)).sort()
+    defs.cameraChange = { type: 'object', minProperties: 1, propertyNames: { enum: settable }, additionalProperties: true, description: "One camera's field changes: { field: value }; null takes a field out. The engine checks the camera they leave." }
+  }
   const map = (entry, max, what) => ({ type: 'object', propertyNames: ref('itemId'), maxProperties: max, additionalProperties: ref(entry), description: what })
 
   // proposals and issues
@@ -187,8 +204,25 @@ function planSchema(S) {
         type: 'object', propertyNames: ref('itemId'), additionalProperties: { type: 'string', minLength: 1, maxLength: S.PROPOSAL.whyChars },
         description: 'Why, per item the proposal sets, adds or removes: one short reason for the review card (owner, O6).',
       },
+      site: {
+        type: 'object', minProperties: 1, properties: { w: field(S.SITE.shape.w), d: field(S.SITE.shape.d) }, additionalProperties: false,
+        description: "The site's new sides, in metres (either or both). Its use is the person's.",
+      },
+      scale: { ...ref('scale'), description: 'Everything (items, cameras, the site) scaled by `by` about the point `about` ([x, z]; the middle of the site when unsaid), as one change. The engine works out each field; a pinned item keeps its place and size.' },
+      phases: { type: 'array', minItems: 1, maxItems: S.PHASE_LIMITS.max, items: ref('newPhase'), description: 'The whole list of build phases, in order. A phase items still name cannot be dropped.' },
+      cameras: {
+        type: 'object',
+        properties: {
+          set: { type: 'object', propertyNames: ref('itemId'), maxProperties: S.MAP_LIMITS.cameras, additionalProperties: ref('cameraChange') },
+          add: { type: 'array', maxItems: S.MAP_LIMITS.cameras, items: ref('newCamera') },
+          remove: { type: 'array', maxItems: S.MAP_LIMITS.cameras, items: ref('itemId') },
+          why: { type: 'object', propertyNames: ref('itemId'), additionalProperties: { type: 'string', minLength: 1, maxLength: S.PROPOSAL.whyChars } },
+        },
+        additionalProperties: false,
+        description: 'Camera (shot) changes: fields set on cameras the set has, cameras added, cameras removed, and a why per camera.',
+      },
     },
-    description: 'What a proposal or a fix changes. Open: proposal and fixPatch close it.',
+    description: 'What a proposal or a fix changes. Open: proposal and fixPatch close it. site, scale, phases and cameras were added 2026-12-22 (features/set-phases.clan; additive).',
   }
   defs.proposal = {
     $ref: '#/$defs/patch', properties: { base_version: { type: 'integer', minimum: 0, description: "The set's version the proposal was made against; any other is refused as stale." } },
@@ -230,6 +264,7 @@ function planSchema(S) {
       items: map('item', S.MAP_LIMITS.items, `The items, keyed by id and ordered by rank; at most ${S.MAP_LIMITS.items}.`),
       cameras: map('cameraEntry', S.MAP_LIMITS.cameras, 'The cameras, keyed by id and ordered by rank.'),
       camera_paths: map('moveEntry', S.MAP_LIMITS.camera_paths, 'The camera moves, keyed by id and ordered by rank.'),
+      phases: map('phaseEntry', S.PHASE_LIMITS.max, 'The build phases, keyed by id and ordered by rank (features/set-phases.clan). Absent: the defaults (set-kit.json phases.defaults), with every item standing in each. Added 2026-12-22 (additive).'),
     },
     additionalProperties: false,
     $defs: defs,
@@ -287,6 +322,8 @@ function kit(S) {
     move: spec(S.MOVE),
     move_key: spec(S.KEY),
     move_rules: S.MOVE_RULES,
+    phases: { phase: spec(S.PHASE), defaults: S.PHASE_DEFAULTS, limits: S.PHASE_LIMITS, fields: S.PHASE_FIELDS, date: S.ISO_DATE },
+    scale: spec(S.SCALE),
     top: fields(S.TOP),
     shapes,
     pins: { parts: S.PIN_PARTS, fields: S.PIN_FIELDS, place_fields: S.PLACE_FIELDS, look_fields: S.LOOK_FIELDS },

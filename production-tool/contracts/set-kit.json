@@ -190,6 +190,16 @@
         "max": 200,
         "t": "str"
       },
+      "phase_in": {
+        "max": 64,
+        "pattern": "^[A-Za-z0-9_]{1,64}$",
+        "t": "str"
+      },
+      "phase_out": {
+        "max": 64,
+        "pattern": "^[A-Za-z0-9_]{1,64}$",
+        "t": "str"
+      },
       "pinned": {
         "t": "pin"
       },
@@ -362,6 +372,7 @@
     "out_of_site": "warn",
     "overlap": "warn",
     "path_narrowed": "info",
+    "phase_order": "warn",
     "pinned_moved": "error",
     "proposal_refused": "error",
     "relation_conflict": "error",
@@ -374,6 +385,7 @@
     "text_overflow": "warn",
     "too_many": "error",
     "unknown_kind": "error",
+    "unknown_phase": "warn",
     "unknown_ref": "error"
   },
   "item_rules": {
@@ -2690,6 +2702,33 @@
     "maxSeconds": 600,
     "minKeys": 2
   },
+  "phases": {
+    "date": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+    "defaults": [
+      {
+        "id": "build",
+        "name": "Build"
+      },
+      {
+        "id": "show",
+        "name": "Show"
+      },
+      {
+        "id": "dismantle",
+        "name": "Dismantle"
+      }
+    ],
+    "fields": [
+      "phase_in",
+      "phase_out"
+    ],
+    "limits": {
+      "max": 12
+    },
+    "phase": {
+      "use": "phase"
+    }
+  },
   "pins": {
     "fields": {
       "at": [
@@ -2796,7 +2835,9 @@
       "note",
       "title",
       "mood",
-      "group"
+      "group",
+      "phase_in",
+      "phase_out"
     ],
     "parts": [
       "pos",
@@ -3016,6 +3057,11 @@
     }
   ],
   "proposal": {
+    "cameraMinY": 0.3,
+    "cameraNotSettable": [
+      "rank"
+    ],
+    "lookMinY": 0,
     "maxAdd": 1000,
     "maxRemove": 1000,
     "maxSet": 1000,
@@ -3032,6 +3078,9 @@
     "maxList": 200000,
     "maxNodes": 1000000,
     "maxTotal": 8000000
+  },
+  "scale": {
+    "use": "scale"
   },
   "shapes": {
     "artSlot": {
@@ -3240,6 +3289,9 @@
               "unit": "m"
             }
           ]
+        },
+        "roof_off": {
+          "t": "bool"
         }
       },
       "needs": [
@@ -3561,6 +3613,37 @@
       ],
       "t": "obj"
     },
+    "phase": {
+      "fields": {
+        "end": {
+          "max": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "t": "str"
+        },
+        "name": {
+          "max": 80,
+          "t": "str"
+        },
+        "note": {
+          "max": 2000,
+          "t": "str"
+        },
+        "start": {
+          "max": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "t": "str"
+        }
+      },
+      "needs": [
+        {
+          "all": [
+            "name"
+          ],
+          "msg": "needs a name"
+        }
+      ],
+      "t": "obj"
+    },
     "poleBanner": {
       "fields": {
         "fit": {
@@ -3674,6 +3757,43 @@
             "north_of",
             "south_of"
           ]
+        }
+      ],
+      "t": "obj"
+    },
+    "scale": {
+      "fields": {
+        "about": {
+          "t": "tuple",
+          "ts": [
+            {
+              "coord": true,
+              "hi": 100000,
+              "lo": -100000,
+              "t": "num",
+              "unit": "m"
+            },
+            {
+              "coord": true,
+              "hi": 100000,
+              "lo": -100000,
+              "t": "num",
+              "unit": "m"
+            }
+          ]
+        },
+        "by": {
+          "hi": 100,
+          "lo": 0.01,
+          "t": "num"
+        }
+      },
+      "needs": [
+        {
+          "all": [
+            "by"
+          ],
+          "msg": "needs by (the factor)"
         }
       ],
       "t": "obj"

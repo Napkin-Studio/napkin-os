@@ -899,3 +899,30 @@ describe('a project with sizes at full size saves (UAT 2026-11-30: "Invalid Uplo
     expect(defs.UploadRequest.properties!.bytes!.maximum).toBe(UPLOAD_MAX_BYTES)
   })
 })
+
+describe('an edit reaches the server in seconds, and the bar never says Saved before it has (issue #582)', () => {
+  it('posts the project a few seconds after an edit, with no Save now and no minute tick; Saving… until it lands', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop } = await made(fake)
+    const s = services(laptop.shell)
+    const copy = s.serverCopy!
+    const { merged } = await import('../ui/useSave')
+    const { EDIT_SAVE_MS, MIRROR_EVERY_MS } = await import('./session')
+    expect(EDIT_SAVE_MS).toBeLessThanOrEqual(5_000)
+    expect(EDIT_SAVE_MS).toBeLessThan(MIRROR_EVERY_MS)
+    await new Promise((r) => setTimeout(r, 50))
+    copy.caughtUp(copy.editCount())
+    const before = fake.saves.length
+    expect(copy.unsent()).toBe(false)
+    await updateDoc(s.doc, (d) => { d.project.title = 'Maya waves again' }, 'rename')
+    expect(copy.unsent()).toBe(true)
+    expect(merged({ kind: 'idle' }, '2026-12-22T10:00:00Z', copy.refused(), copy.unsent())).toEqual({ kind: 'saving', background: true })
+    expect(fake.saves.length).toBe(before)
+    for (let waited = 0; copy.unsent() && waited < EDIT_SAVE_MS + 6_000; waited += 100) await new Promise((r) => setTimeout(r, 100))
+    expect(copy.unsent()).toBe(false)
+    expect(fake.saves.length).toBeGreaterThan(before)
+    expect(merged({ kind: 'idle' }, '2026-12-22T10:00:00Z', copy.refused(), copy.unsent()).kind).toBe('saved')
+    await laptop.shell.goHome()
+  }, 20_000)
+})

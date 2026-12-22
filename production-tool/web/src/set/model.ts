@@ -7,7 +7,7 @@
 // pins `yaw`, a resize pins `size`, on by default, with a per-person setting to turn it off. Only a person pins.
 
 import { rankBetween } from '../../../clan-store/src/rank'
-import type { ProductionDocument, SetCamera, SetMove, SetSite } from '../contracts/types'
+import type { ProductionDocument, SetCamera, SetCameraOps, SetMove, SetPhase, SetPhaseRow, SetSite } from '../contracts/types'
 import { systemUpdate, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { newId } from '../lib/ulid'
@@ -55,6 +55,8 @@ export interface SetEntity {
   items: Record<string, SetItem>
   cameras?: Record<string, SetCamera>
   camera_paths?: Record<string, SetMove>
+  /** The build phases, keyed by id and ordered by rank; absent: the defaults (set/phases.ts). */
+  phases?: Record<string, SetPhase>
   views?: Record<string, { ref: string; at: string }>
   made_by?: { job: string }
 }
@@ -139,11 +141,11 @@ export function namedInView(group: string, it: Pick<SetItem, 'kind' | 'label' | 
 }
 
 /** The plan the engine compiles (the prototype's form: items as a list with their ids, in rank order). */
-export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { id: string; name: string })[] } {
+export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { id: string; name: string })[]; phases?: Record<string, SetPhase> } {
   const cameras = Object.entries(set.cameras ?? {})
     .sort((a, b) => ((a[1].rank ?? a[0]) < (b[1].rank ?? b[0]) ? -1 : 1))
     .map(([id, c]) => ({ ...c, id, name: (c.name as string | undefined) ?? id }))
-  return { name: set.name, site: planSite(set.site), items: itemsInOrder(set), cameras }
+  return { name: set.name, site: planSite(set.site), items: itemsInOrder(set), cameras, ...(set.phases ? { phases: set.phases } : {}) }
 }
 
 /** The site as a plan carries it out of the room (to the engine, a still, the Producer): never the drawing under the
@@ -408,6 +410,16 @@ export interface Proposal {
   remove?: string[]
   /** Claude's reason per item, one map {itemId: text} (owner O6). */
   why?: Record<string, string>
+  /** The site's new sides, a scale of everything about a point (the engine works it out: what it accepts says the
+   *  item, camera and site changes it came to, and no scale), the whole list of phases, and the camera changes
+   *  (features/set-phases.clan). */
+  site?: { w?: number; d?: number }
+  scale?: { by: number; about?: [number, number] }
+  phases?: SetPhaseRow[]
+  cameras?: SetCameraOps
+  /** In what the engine accepted of a scale: the scale it applied, for the drawing under the plan (which the engine
+   *  never sees: planSite). */
+  scaled?: { by: number; about: [number, number] }
 }
 
 /** Write the changes the engine accepted from a proposal (pins already respected by it) as ONE step: the Fix button
@@ -418,7 +430,15 @@ export async function writeAccepted(store: DocumentStore, setId: string, accepte
   const sets = Object.entries(accepted.set ?? {}).filter(([id]) => set.items[id])
   const removes = (accepted.remove ?? []).filter((id) => set.items[id])
   const adds = accepted.add ?? []
-  if (!sets.length && !removes.length && !adds.length) return false
+  const site = accepted.site && Object.keys(accepted.site).length ? accepted.site : null
+  const phases = accepted.phases?.length ? accepted.phases : null
+  const cams = accepted.cameras
+  const camSets = Object.entries(cams?.set ?? {}).filter(([id]) => set.cameras?.[id])
+  const camRemoves = (cams?.remove ?? []).filter((id) => set.cameras?.[id])
+  const camAdds = (cams?.add ?? []).filter((a) => !set.cameras?.[a.id])
+  if (!sets.length && !removes.length && !adds.length && !site && !phases && !camSets.length && !camRemoves.length && !camAdds.length) return false
+  let lastCam = Object.values(set.cameras ?? {}).map((c) => c.rank).filter((r): r is string => typeof r === 'string').sort().at(-1) ?? null
+  const camRanks = camAdds.map(() => { try { lastCam = rankBetween(lastCam, null) } catch { lastCam = `${lastCam}V`.slice(0, 64) } return lastCam! })
   let last = itemsInOrder(set).at(-1)?.rank ?? null
   const ranks = adds.map(() => (last = rankBetween(last, null)))
   await updateDoc(store, (d) => {
@@ -440,6 +460,56 @@ export async function writeAccepted(store: DocumentStore, setId: string, accepte
       const { id, ...rest } = a
       s.items[id] = { ...structuredClone(rest), rank: ranks[i]! } as SetItem
     })
+    // a new size keeps the drawing under the plan as it is; a scale takes it along (the same ground, more metres)
+    if (site) s.site = { ...s.site, ...site }
+    if (accepted.scaled && s.site.underlay) {
+      const u = s.site.underlay, { by, about } = accepted.scaled
+      s.site.underlay = {
+        ...u, m_per_px: Math.round(u.m_per_px * by * 1e6) / 1e6, at: [r2(about[0] + (u.at[0] - about[0]) * by), r2(about[1] + (u.at[1] - about[1]) * by)],
+        ...(u.cal ? { cal: { ...u.cal, m: r2(u.cal.m * by) } } : {}),
+      }
+    }
+    if (phases) s.phases = phaseMap(phases)
+    for (const [id, fields] of camSets) {
+      const c = s.cameras?.[id] as Record<string, unknown> | undefined
+      if (!c) continue
+      for (const [k, v] of Object.entries(fields)) {
+        if (k === 'rank') continue
+        if (v === null || v === undefined) delete c[k]
+        else c[k] = structuredClone(v)
+      }
+    }
+    for (const id of camRemoves) { delete s.cameras?.[id]; if (s.views) delete s.views[id] }
+    camAdds.forEach((a, i) => {
+      const { id, ...rest } = a
+      s.cameras ??= {}
+      s.cameras[id] = { ...structuredClone(rest), rank: camRanks[i]! } as SetCamera
+    })
+  }, words)
+  return true
+}
+
+// ── build phases (features/set-phases.clan) ──────────────────────────────────────────────────────────────
+
+/** A list of phases as the set keeps it: a map keyed by id, ordered by rank. */
+export function phaseMap(list: readonly SetPhaseRow[]): Record<string, SetPhase> {
+  const out: Record<string, SetPhase> = {}
+  let last: string | null = null
+  for (const { id, ...rest } of list) { last = rankBetween(last, null); out[id] = { ...rest, rank: last } }
+  return out
+}
+
+/** Write the set's phases (the person's rename, date, add, remove or reorder), as one step. Items that named a phase
+ *  now gone stop naming it in the same step, so one undo puts both back. */
+export async function setPhases(store: DocumentStore, setId: string, list: readonly SetPhaseRow[], words: string): Promise<boolean> {
+  const set = setOf(store.get(), setId)
+  if (!set || !list.length) return false
+  const ids = new Set(list.map((p) => p.id))
+  await updateDoc(store, (d) => {
+    const s = setsOf(d)[setId]
+    if (!s) return
+    s.phases = phaseMap(list.map((p) => { const o: SetPhaseRow = { id: p.id, name: p.name.trim().slice(0, 80) || 'Phase' }; if (p.start) o.start = p.start; if (p.end) o.end = p.end; if (p.note) o.note = p.note; return o }))
+    for (const it of Object.values(s.items)) for (const f of ['phase_in', 'phase_out'] as const) if (typeof it[f] === 'string' && !ids.has(it[f] as string)) delete it[f]
   }, words)
   return true
 }

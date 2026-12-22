@@ -1286,6 +1286,18 @@ export interface SetUnderlay {
 export interface SetSite { w: number; d: number; use?: 'outdoor' | 'stand'; underlay?: SetUnderlay }
 /** relay-api setPlan.refs[].sitePlan: where the set's site drawing lies on the ground. */
 export interface SetSitePlan { mPerPx: number; px: [number, number]; at: [number, number]; yaw: number; calibrated: boolean }
+/** A build phase as the set keeps it (set-plan.schema.json $defs.phaseEntry; features/set-phases.clan): its key is its
+ *  id, rank orders it. */
+export interface SetPhase { rank: string; name: string; start?: string; end?: string; note?: string }
+/** A phase in a list (a proposal's, the room's): its id and its fields, in order. */
+export interface SetPhaseRow { id: string; name: string; start?: string; end?: string; note?: string }
+/** A proposal's camera changes (set-plan.schema.json $defs.patch cameras). */
+export interface SetCameraOps {
+  set?: Record<string, Record<string, unknown>>
+  add?: (Record<string, unknown> & { id: string })[]
+  remove?: string[]
+  why?: Record<string, string>
+}
 /** The plan the engine reads and set_plan sends (set-plan.schema.json). */
 export interface SetPlan {
   name?: string; version?: number; title?: string; note?: string; style?: string
@@ -1293,6 +1305,7 @@ export interface SetPlan {
   items: Record<string, SetItem>
   cameras?: Record<string, SetCamera>
   camera_paths?: Record<string, SetMove>
+  phases?: Record<string, SetPhase>
 }
 /** A Set (set.schema.json $defs.set): its v is the version a proposal names. */
 export interface SetEntity extends EntityBase {
@@ -1302,6 +1315,8 @@ export interface SetEntity extends EntityBase {
   items: Record<string, SetItem>
   cameras?: Record<string, SetCamera>
   camera_paths?: Record<string, SetMove>
+  /** The build phases, keyed by id and ordered by rank; absent: the defaults (features/set-phases.clan). */
+  phases?: Record<string, SetPhase>
   /** The stills a camera made that became refs, keyed by the camera's id. */
   views?: Record<string, { ref: Id; at: string }>
   made_by?: { job: Id }
@@ -1312,6 +1327,12 @@ export interface SetPatch {
   add?: (Omit<SetItem, 'rank'> & { id: string })[]
   remove?: string[]
   why?: Record<string, string>
+  /** The site's new sides; a scale of everything about a point; the whole list of phases; camera changes (added
+   *  2026-12-22, features/set-phases.clan; additive). */
+  site?: { w?: number; d?: number }
+  scale?: { by: number; about?: [number, number] }
+  phases?: SetPhaseRow[]
+  cameras?: SetCameraOps
 }
 export interface SetProposal extends SetPatch { base_version: number }
 export type SetIssueLevel = 'error' | 'warn' | 'info'

@@ -10,6 +10,7 @@ import { PinGlyph } from './Inspector'
 import { unitWords } from './planView'
 import { linkedRefs } from './refs'
 import { itemName, itemsInOrder, isPinned, siteWords, type SetEntity } from './model'
+import { phaseColour, phasesOf, spanOf, spanWords } from './phases'
 
 export type LeftTab = 'items' | 'kit' | 'refs' | 'quantities'
 type Filter = 'all' | 'structures' | 'people' | 'pinned' | 'checks'
@@ -33,9 +34,15 @@ export interface OutlinerActions {
   rename(id: string, label: string): void
 }
 
-export function Outliner({ set, built, selected, hidden, actions }: {
+export function Outliner({ set, built, selected, hidden, away, groups, actions }: {
   set: SetEntity; built: Built | null; selected: readonly string[]; hidden: ReadonlySet<string>; actions: OutlinerActions
+  /** The items that do not stand in the phase shown: listed, dimmed (features/set-phases.clan). */
+  away?: ReadonlySet<string>
+  /** The set as built whole, for the group of an item the phase shown leaves out. */
+  groups?: Built | null
 }) {
+  const phases = useMemo(() => phasesOf(set), [set])
+  const groupOf = (id: string): ItemGroup => built?.items.get(id)?.group ?? groups?.items.get(id)?.group ?? 'structures'
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [closed, setClosed] = useState<Set<ItemGroup>>(new Set())
@@ -54,10 +61,9 @@ export function Outliner({ set, built, selected, hidden, actions }: {
   }, [built])
   const s = q.trim().toLowerCase()
   const shown = items.filter((it) => {
-    const b = built?.items.get(it.id)
     if (s && ![it.id, it.kind, it.label ?? '', it.name ?? '', JSON.stringify((it as { sign?: unknown }).sign ?? '')].some((x) => x.toLowerCase().includes(s))) return false
-    if (filter === 'structures') return b?.group === 'structures'
-    if (filter === 'people') return b?.group === 'people'
+    if (filter === 'structures') return groupOf(it.id) === 'structures'
+    if (filter === 'people') return groupOf(it.id) === 'people'
     if (filter === 'pinned') return isPinned(it)
     if (filter === 'checks') return checksOf.has(it.id)
     return true
@@ -82,7 +88,7 @@ export function Outliner({ set, built, selected, hidden, actions }: {
           <span className="sl-facts pt-mono">lanes {set.site.use === 'stand' ? '1.2' : '4'} m</span>
         </div>
         {GROUPS.map((g) => {
-          const these = shown.filter((it) => (built?.items.get(it.id)?.group ?? 'structures') === g.group)
+          const these = shown.filter((it) => groupOf(it.id) === g.group)
           if (!these.length) return null
           const open = !closed.has(g.group)
           return (
@@ -95,8 +101,10 @@ export function Outliner({ set, built, selected, hidden, actions }: {
                 const ck = checksOf.get(it.id)
                 const pinned = isPinned(it)
                 const off = hidden.has(it.id)
+                const gone = !!away?.has(it.id)
+                const when = spanWords(it, phases)
                 return (
-                  <div key={it.id} className={`sl-row ${on ? 'on' : ''} ${off ? 'off' : ''}`} role="treeitem" aria-selected={on} tabIndex={on ? 0 : -1} data-item={it.id}
+                  <div key={it.id} className={`sl-row ${on ? 'on' : ''} ${off ? 'off' : ''} ${gone ? 'away' : ''}`} data-away={gone ? '' : undefined} role="treeitem" aria-selected={on} tabIndex={on ? 0 : -1} data-item={it.id}
                     onClick={(e) => actions.select([it.id], e.shiftKey ? 'range' : e.metaKey || e.ctrlKey ? 'toggle' : 'only')}
                     onDoubleClick={() => actions.frame([it.id])}
                     onKeyDown={(e) => { if (e.key === 'F2') { e.preventDefault(); setRenaming(it.id) } }}>
@@ -105,7 +113,8 @@ export function Outliner({ set, built, selected, hidden, actions }: {
                       <input className="sl-rename" aria-label="Name" defaultValue={itemName(it.id, it)} autoFocus onClick={(e) => e.stopPropagation()}
                         onKeyDown={(e) => { e.stopPropagation(); if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setRenaming(null) }}
                         onBlur={(e) => { setRenaming(null); actions.rename(it.id, e.target.value) }} />
-                    ) : <span className="sl-name">{itemName(it.id, it)}{it.owner === 'claude' && <span className="si-cbadge" title="Made by the Producer">P</span>}</span>}
+                    ) : <span className="sl-name" title={gone ? `Not standing in the phase shown${when ? ` (${when})` : ''}` : undefined}>{itemName(it.id, it)}{it.owner === 'claude' && <span className="si-cbadge" title="Made by the Producer">P</span>}
+                      {when && <i className="sl-phase" style={{ background: phaseColour(spanOf(it, phases)[0]) }} title={when} aria-label={when} />}</span>}
                     <span className="sl-facts pt-mono">{built?.items.get(it.id)?.facts}</span>
                     {ck ? <span className={`sl-dot ${ck.level}`} title={`${ck.n} ${ck.n === 1 ? 'check' : 'checks'}`} aria-label={`${ck.n} ${ck.n === 1 ? 'check' : 'checks'}`} /> : <span className="sl-dot none" />}
                     <button type="button" className={`sl-col ${pinned ? 'set' : ''}`} aria-pressed={pinned} aria-label={pinned ? `Unpin ${itemName(it.id, it)}` : `Pin ${itemName(it.id, it)}`} title={pinned ? 'Pinned: The Producer won’t move it' : 'Pin'}

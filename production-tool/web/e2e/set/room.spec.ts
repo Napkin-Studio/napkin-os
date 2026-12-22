@@ -269,7 +269,7 @@ test('production kit: trackway and a keep-out from the Kit; Quantities counts th
   // a 40 m run of trackway 3 m wide: 120 m², 16 panels of 2.5 × 3 m, the panels under Assumptions
   await room.getByRole('tab', { name: 'Quantities' }).click()
   const measured = room.getByRole('region', { name: 'Measured' }), assumed = room.getByRole('region', { name: 'Assumptions' })
-  await expect(measured.locator('[data-quantity="Trackway"]').filter({ hasText: 'm²' })).toHaveText(/120 m²/)
+  await expect(measured.locator('[data-quantity="Trackway"]')).toHaveText(/40 m · 120 m²/)
   await expect(measured.locator('[data-quantity="Keep-out"]')).toHaveText(/600 m²/)
   await expect(assumed.locator('[data-quantity="Trackway panel (2.5 × 3 m)"] .sq-qty')).toHaveText('16')
   await shots(page, 'set-quantities')

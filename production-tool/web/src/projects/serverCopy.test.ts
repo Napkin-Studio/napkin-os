@@ -173,3 +173,50 @@ describe('a save too big for the server says what to do, in plain words (UAT 202
     expect(plainSaveError(net)).toBe(net)
   })
 })
+
+describe('edits the server does not hold yet (issue #582: the bar said Saved up to a minute before the server had the edit)', () => {
+  it('are unsent from the edit until a save asked for after it lands, and each edit asks for a save', async () => {
+    const storage = memoryStorage()
+    const server = { signedIn: true, save: vi.fn(async () => ({ etag: 'e1', savedAt: '2026-12-22T12:00:00Z' })), version: vi.fn(async () => null) }
+    const onEdited = vi.fn()
+    const copy = new ServerCopy({
+      id: 'p1', server: server as never, index: { get: () => ({ id: 'p1', name: 'Ad' }), setServer: vi.fn(async () => {}) } as never, storage,
+      doc: () => ({ assets: {} }) as unknown as ProductionDocument, upload: async () => undefined, base: { mark: null, unsaved: false }, onEdited,
+    })
+    const heard = vi.fn()
+    copy.subscribe(heard)
+    expect(copy.unsent()).toBe(false)
+    copy.edited()
+    copy.edited()
+    expect(copy.unsent()).toBe(true)
+    expect(onEdited).toHaveBeenCalledTimes(2)
+    expect(heard).toHaveBeenCalledTimes(1) // told once, when it turned
+    // a save on its way does not hold an edit made after its bytes
+    const going = copy.post(new Uint8Array([1]), { reason: 'interval' })
+    copy.edited()
+    await going
+    expect(copy.unsent()).toBe(true)
+    await copy.post(new Uint8Array([2]), { reason: 'interval' })
+    expect(copy.unsent()).toBe(false)
+    // a post that found nothing new to send leaves nothing unsent either
+    copy.edited()
+    copy.caughtUp(copy.editCount())
+    expect(copy.unsent()).toBe(false)
+  })
+
+  it('a save that did not reach the server says so until one lands, and is never counted as held', async () => {
+    const { copy, server } = setup()
+    const { merged } = await import('../ui/useSave')
+    copy.edited()
+    server.save.mockImplementationOnce((async () => { throw new Error('Failed to fetch') }) as never)
+    await copy.post(new Uint8Array([1]), { reason: 'interval' }).catch(() => {})
+    expect(copy.unsent()).toBe(true)
+    expect(copy.refused()).toBe('The last save did not reach the server. It will be sent again.')
+    expect(merged({ kind: 'idle' }, '2026-12-22T09:00:00Z', copy.refused(), copy.unsent()).kind).toBe('failed')
+    copy.caughtUp(copy.editCount())
+    expect(copy.unsent()).toBe(true)
+    await copy.post(new Uint8Array([1]), { reason: 'interval' })
+    expect(copy.refused()).toBeNull()
+    expect(copy.unsent()).toBe(false)
+  })
+})

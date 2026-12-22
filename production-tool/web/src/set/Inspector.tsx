@@ -11,6 +11,7 @@ import {
 } from './fields'
 import { DENSITY_MARKS, PIN_CONTROL, SAFETY_WORDS, fmt, itemName, pinOf, pinParts, siteWords, type SetEntity, type SetItem, type Vec2 } from './model'
 import { corners, inPoly } from './planView'
+import { phaseColour, phasesOf, type Phase } from './phases'
 
 /** Which groups are open, per kind, while the page is open (ui-spec §4.1: "remembered per kind"). */
 const openGroups = new Map<string, Set<FieldGroup>>()
@@ -23,6 +24,8 @@ export interface InspectorActions {
   rename(label: string): void
   setName(name: string): void
   setSite(site: Partial<SetEntity['site']>): void
+  /** Write when the selection goes in or comes out (one step; a phase never pins). */
+  setPhase(fields: { phase_in?: string | undefined; phase_out?: string | undefined }): void
   showIssue(issue: SetIssue): void
   /** Clear the selection (the crumb's Set). */
   deselect(): void
@@ -361,7 +364,8 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
   // Fields common to every selected kind (ui-spec §4.1 multi-select).
   const schemas = kinds.map((k) => schemaOf(k) ?? {})
   const common = Object.fromEntries(Object.entries(schemas[0] ?? {}).filter(([k]) => schemas.every((s) => k in s)))
-  const rows = searchRows(inspectorRows(kind, common), q)
+  // (when it stands has its own two controls, PhaseFields)
+  const rows = searchRows(inspectorRows(kind, common), q).filter((r) => r.name !== 'phase_in' && r.name !== 'phase_out')
   const one = items.length === 1 ? ids[0]! : null
   const b = one ? built?.items.get(one) : undefined
   const issues = (built?.issues ?? []).filter((i) => ids.includes(i.id) || i.ids?.some((x) => ids.includes(x)))
@@ -395,6 +399,7 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
       {b && (b.facts || b.placed !== undefined) && (
         <div className="si-facts pt-mono">{b.facts}{b.placed !== undefined && b.wanted !== undefined && b.placed < b.wanted ? ` · placed ${b.placed} of ${b.wanted}` : ''}{b.h ? ` · ${fmt(b.h)} m high` : ''}</div>
       )}
+      <PhaseFields phases={phasesOf(set)} goesIn={valueOf(items, 'phase_in')} comesOut={valueOf(items, 'phase_out')} n={items.length} onSet={actions.setPhase} />
       <input className="si-search" type="search" placeholder="Search properties" aria-label="Search properties" value={q} onChange={(e) => setQ(e.target.value)} />
       {FIELD_GROUPS.map((g) => {
         const these = rows.filter((r) => r.group === g.group)
@@ -431,6 +436,46 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
         </section>
       )}
     </div>
+  )
+}
+
+/** When the selection stands (features/set-phases.clan): the phase it goes in and the phase it comes out, for one
+ *  item or many at once. An item comes out only after it has gone in, so the second list is the later phases. */
+function PhaseFields({ phases, goesIn, comesOut, n, onSet }: {
+  phases: readonly Phase[]; goesIn: unknown; comesOut: unknown; n: number
+  onSet(fields: { phase_in?: string | undefined; phase_out?: string | undefined }): void
+}) {
+  const at = (v: unknown) => phases.findIndex((p) => p.id === v)
+  const inAt = goesIn === MIXED ? -1 : Math.max(0, at(goesIn)), outAt = at(comesOut)
+  const later = phases.slice(goesIn === MIXED ? 1 : inAt + 1)
+  return (
+    <section className="si-group si-phases" aria-label="Phases">
+      <div className="si-ghead static">Phases{n > 1 && <span className="pt-mono faint">{n} items</span>}</div>
+      <div className="si-gbody">
+        <div className="si-row"><span className="si-label">Goes in</span>
+          <select className="si-select" aria-label="Goes in" value={goesIn === MIXED ? '' : phases[inAt]?.id ?? ''}
+            onChange={(e) => {
+              const k = at(e.target.value)
+              if (k < 0) return
+              // an item that would come out before, or when, it goes in stays to the end instead
+              onSet({ phase_in: k === 0 ? undefined : e.target.value, ...(comesOut !== MIXED && outAt >= 0 && outAt <= k ? { phase_out: undefined } : {}) })
+            }}>
+            {goesIn === MIXED && <option value="">Mixed</option>}
+            {phases.map((p, k) => <option key={p.id} value={p.id}>{p.name}{k === 0 ? ' (from the start)' : ''}</option>)}
+          </select>
+        </div>
+        <div className="si-row"><span className="si-label">Comes out</span>
+          <select className="si-select" aria-label="Comes out" value={comesOut === MIXED ? 'mixed' : outAt >= 0 ? (comesOut as string) : ''}
+            onChange={(e) => { if (e.target.value !== 'mixed') onSet({ phase_out: e.target.value || undefined }) }}>
+            {comesOut === MIXED && <option value="mixed">Mixed</option>}
+            <option value="">Stays to the end</option>
+            {later.map((p) => <option key={p.id} value={p.id}>In {p.name}</option>)}
+            {comesOut !== MIXED && outAt >= 0 && !later.some((p) => p.id === comesOut) && <option value={comesOut as string}>In {phases[outAt]!.name}</option>}
+          </select>
+        </div>
+        {goesIn !== MIXED && <span className="si-hint faint"><i className="sl-phase" style={{ background: phaseColour(inAt), marginLeft: 0, marginRight: 6 }} aria-hidden="true" />Pick a phase over the view to see the site as it stands in it.</span>}
+      </div>
+    </section>
   )
 }
 

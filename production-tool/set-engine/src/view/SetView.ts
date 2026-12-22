@@ -58,6 +58,8 @@ export class SetView {
   last: Last | null = null
   private gen = 0
   private rb: Json = null
+  private roofOff = false
+  private posed: ReadonlyMap<string, THREE.Matrix4 | ArrayLike<number> | null> | null = null
 
   private readonly canvas: HTMLCanvasElement | OffscreenCanvas
 
@@ -197,12 +199,19 @@ export class SetView {
    *  pieces') drawn with that world matrix applied first (a Matrix4, or its 16 numbers column-major), or hidden
    *  (null); null puts the set back. Returns how many parts it posed. */
   pose(by: ReadonlyMap<string, THREE.Matrix4 | ArrayLike<number> | null> | null): number {
-    const C = this.last?.C; if (!C || !by?.size) return this.S.pose(null)
+    this.posed = by
+    const C = this.last?.C; if (!C || (!by?.size && !this.roofOff)) return this.S.pose(null)
     const sids = new Map<string, THREE.Matrix4 | null>()
-    for (const [id, m] of by) sids.set(id, m == null ? null : m instanceof THREE.Matrix4 ? m : new THREE.Matrix4().fromArray(m))
+    // roofs off: every tent's roof part is hidden (its walls, and what stands inside, are drawn as built)
+    if (this.roofOff) for (const r of C.items.values()) if (r.kind === 'tent') sids.set(`${r.id}#roof`, null)
+    for (const [id, m] of by ?? []) sids.set(id, m == null ? null : m instanceof THREE.Matrix4 ? m : new THREE.Matrix4().fromArray(m))
     for (const r of C.items.values()) if (typeof r.group === 'string' && sids.has(r.group) && !sids.has(r.id)) sids.set(r.id, sids.get(r.group)!)
     return this.S.pose(sids)
   }
+  /** Draw the last build with or without the tents' roofs (issue #558: a marquee's inside can't be seen with its roof
+   *  on). No rebuild; it holds until it is set back, across poses and builds (call it again after run()). Returns
+   *  how many parts are posed. */
+  roofs(off: boolean): number { this.roofOff = off; return this.pose(this.posed) }
   /** What camera c sees at a pixel of the canvas (px, py in its own pixels): every solid of the last build (each
    *  structure's boxes, each tree) is tested along the ray, nearest first; ids in skip are passed through (hidden). */
   pick(px: number, py: number, c: Json, skip?: ReadonlySet<string>): Pick {

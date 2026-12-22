@@ -3,7 +3,7 @@ import type { SetPlanInput, SetPlanResult } from '../../contracts/types'
 import type { SetIssue } from '../engine'
 import type { Proposal, SetItem } from '../model'
 import type { DocPlan } from './diff'
-import { checkedWords, fixWords, MAX_TIMEOUTS, ownWords, issuesToSend, leftOutWords, MAX_ISSUES, MAX_ROUNDS, MAX_WORDS, mustFix, placementFailed, repairWords, roundWords, runRounds, stepsFor, type LoopDeps } from './loop'
+import { checkedWords, fixWords, isFixAsk, madeWorse, MAX_TIMEOUTS, ownWords, worseWords, issuesToSend, leftOutWords, MAX_ISSUES, MAX_ROUNDS, MAX_WORDS, mustFix, placementFailed, repairWords, roundWords, runRounds, stepsFor, type LoopDeps } from './loop'
 
 const empty: DocPlan = { name: 'Fest', version: 7, site: { w: 300, d: 220 }, items: {} }
 const err = (id: string): SetIssue => ({ check: 'overlap', id, level: 'error', msg: `"${id}" overlaps` })
@@ -342,5 +342,92 @@ describe('the words say only what the person asked and what the checks show (UAT
     expect(checkedWords('The bar moves. Everything stays clear.', [], [])).toBe('The bar moves. Everything stays clear.')
     const soft: SetIssue = { check: 'crowd_density', id: 'c', level: 'warn', msg: 'x' }
     expect(checkedWords('The bar moves. Everything stays clear.', [], [soft])).toBe('The bar moves. Everything stays clear.')
+  })
+})
+
+describe('a fix that makes a new check (issue #583)', () => {
+  const yard: DocPlan = { name: 'Yard', version: 4, site: { w: 300, d: 220 }, items: {
+    fence: { rank: 'a0', kind: 'fence', points: [[0, 0], [40, 0], [40, 30], [0, 30]], loop: true } as SetItem,
+    bay: { rank: 'a1', kind: 'prop', at: [35, 25], w: 6, d: 12 } as SetItem,
+  } }
+  const narrowed: SetIssue = { check: 'blocked_path', id: 'fence', level: 'warn', msg: '"fence" narrows "road" by 2.5 m' }
+  const overlap: SetIssue = { check: 'overlap', id: 'fence', ids: ['fence', 'bay'], level: 'warn', msg: '"fence" crosses "bay": overlap by 1.20 m' }
+  const move = (points: number[][], words: string) => (i: SetPlanInput): SetPlanResult => ({ proposal: { base_version: i.base_version, set: { fence: { points } } }, words, by: 'claude' })
+
+  it('tells the Producer once that its fix made a new overlap, and asks for both together or nothing', async () => {
+    const { deps, sent } = fake([
+      move([[0, 0], [37, 0], [37, 30], [0, 30]], 'Moved the fence corner; the bay will overlap.'),
+      (i) => ({ proposal: { base_version: i.base_version, set: { bay: { at: [32, 25] } } }, words: 'Moved the bay with the fence.', by: 'claude' }),
+    ], [[overlap], []])
+    const r = await runRounds({ plan: yard, words: 'Fix this without moving anything pinned: "fence" narrows "road" by 2.5 m', issues: [narrowed], checks: [narrowed] }, deps)
+    expect(sent).toHaveLength(2)
+    expect(sent[1]!.words).toMatch(/^Round 2:/)
+    expect(sent[1]!.words).toContain('Your fix made a new check the set did not have:\n- "fence" crosses "bay": overlap by 1.20 m')
+    expect(sent[1]!.words).toMatch(/Move what is now in the way together with what you moved, by the same amount/)
+    expect(sent[1]!.words).toMatch(/put what you moved back where it was/)
+    expect(sent[1]!.issues![0]).toMatchObject({ check: 'overlap', id: 'fence' })
+    expect(Object.keys(r.proposal.set!).sort()).toEqual(['bay', 'fence'])
+    expect(r.notes.some((n) => n.startsWith('This fix makes'))).toBe(false)
+    expect(r.stop).toBe('clean')
+  })
+  it('when the new check is still there, the card says so above the changes', async () => {
+    const { deps, sent } = fake([
+      move([[0, 0], [37, 0], [37, 30], [0, 30]], 'Moved the fence corner.'),
+      () => ({ proposal: { base_version: 5 }, words: 'It cannot be cleared without moving the bay: your choice.', by: 'claude' }),
+    ], [[overlap]])
+    const r = await runRounds({ plan: yard, issues: [narrowed], checks: [narrowed], words: 'Fix the fence' }, deps)
+    expect(sent).toHaveLength(2)
+    expect(r.notes[0]).toMatch(/^This fix makes a new check: "fence" crosses "bay": overlap by 1\.20 m Untick the change that causes it, or ask the Producer to move both together\.$/)
+  })
+  it('an ask that is not a fix is not sent back for the checks it adds', async () => {
+    const { deps, sent } = fake([move([[0, 0], [37, 0], [37, 30], [0, 30]], 'Moved it.')], [[overlap]])
+    const r = await runRounds({ plan: yard, words: 'Bring the fence corner in by 3 m', checks: [] }, deps)
+    expect(sent).toHaveLength(1)
+    expect(r.notes.some((n) => n.startsWith('This fix makes'))).toBe(false)
+    expect(isFixAsk({ words: 'Clear the fence off the road' })).toBe(true)
+    expect(isFixAsk({ words: 'Add a bar' })).toBe(false)
+    expect(madeWorse([narrowed], [narrowed, overlap, { check: 'artwork_soft', id: 'x', level: 'warn', msg: 'soft' }])).toEqual([overlap])
+    expect(worseWords([overlap, overlap])).toMatch(/^Your fix made 2 new checks/)
+  })
+})
+
+describe('a scale, the site, the phases and the cameras in the rounds (features/set-phases.clan)', () => {
+  const plan: DocPlan = { name: 'Show', version: 2, site: { w: 100, d: 80 }, phases: { wk1: { rank: 'a', name: 'Week 1' }, show: { rank: 'b', name: 'Show' } }, items: {
+    hall: { rank: 'a0', kind: 'tent', at: [10, 20], w: 20, d: 10 } as SetItem,
+    bar: { rank: 'a1', kind: 'stall', at: [-20, 20], w: 4, d: 3 } as SetItem,
+  } }
+  /** An engine that works a scale out as the real one does: item changes and the site's sides, no scale left. */
+  function scaling(answers: ((i: SetPlanInput) => SetPlanResult)[]) {
+    const f = fake(answers)
+    f.deps.accept = vi.fn(async (p: DocPlan, patch: Proposal) => {
+      const { scale, ...rest } = patch
+      const set: Record<string, Record<string, unknown>> = {}
+      if (scale) for (const [id, it] of Object.entries(p.items)) set[id] = { at: [it.at![0] * scale.by, it.at![1] * scale.by] }
+      for (const [id, ch] of Object.entries(rest.set ?? {})) set[id] = { ...set[id], ...ch }
+      return { accepted: { ...rest, ...(Object.keys(set).length ? { set } : {}), ...(scale ? { site: { w: p.site.w * scale.by, d: p.site.d * scale.by } } : {}) }, refused: [] }
+    })
+    return f
+  }
+  it('sends the set\'s phases, and keeps a scale as one change with the rest said after it', async () => {
+    const { deps, sent } = scaling([(i) => ({ proposal: { base_version: i.base_version, scale: { by: 2, about: [0, 0] }, set: { bar: { phase_in: 'show' } } }, words: 'Scaled by 2.', by: 'claude' })])
+    const r = await runRounds({ plan, words: 'Scale everything by 2', checks: [] }, deps)
+    expect(sent[0]!.plan.phases).toEqual(plan.phases)
+    expect(r.proposal.scale).toEqual({ by: 2, about: [0, 0] })
+    expect(r.proposal.base_version).toBe(2)
+    expect(r.proposal.set).toEqual({ bar: { phase_in: 'show' } })
+    expect(r.proposal.site).toBeUndefined()
+    expect(r.plan.items.hall!.at).toEqual([20, 40])
+    expect(r.plan.site).toMatchObject({ w: 200, d: 160 })
+  })
+  it('a new site size, a list of phases and cameras come back as the proposal\'s own parts', async () => {
+    const cams = { add: [{ id: 'gate', name: 'Gate', pos: [0, 1.7, 30], look: [0, 1.5, 0], fov: 46 }] }
+    const phases = [{ id: 'wk1', name: 'Week 1' }, { id: 'wk2', name: 'Week 2' }, { id: 'show', name: 'Show' }]
+    const { deps } = fake([(i) => ({ proposal: { base_version: i.base_version, site: { w: 500, d: 400 }, phases, cameras: cams }, words: 'Done.', by: 'claude' })])
+    deps.accept = vi.fn(async (_p: DocPlan, patch: Proposal) => ({ accepted: patch, refused: [] }))
+    const r = await runRounds({ plan, words: 'Make the site 500 x 400 m, add week 2 and a gate shot', checks: [] }, deps)
+    expect(r.proposal.site).toEqual({ w: 500, d: 400 })
+    expect(r.proposal.phases).toEqual(phases)
+    expect(r.proposal.cameras).toEqual(cams)
+    expect(r.rounds[0]!.changes).toBe(3)
   })
 })

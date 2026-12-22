@@ -12,6 +12,7 @@
 import { quote } from '../text/clean'
 import type { Issue, Json } from '../types'
 import { isDocForm, toBuildList } from './form'
+import { phaseIssues, readPhases } from './phases'
 import {
   ASPECT_RANGE, CAMERA, CSS_NAMES, GENERATORS, ITEM_RULES, KEY, LIMITS, META, MOVE, MOVE_RULES, NEEDS, PIN_PARTS, PLACE,
   READ_LIMITS, SCHEMAS, SITE, STAND_MAX_SIDE, STRUCTURES, TOP as TOP_FIELDS,
@@ -284,7 +285,7 @@ function aspectOf(a: Json): number | undefined {
   const m = typeof a === 'string' && /^\s*(\d+(?:\.\d+)?)\s*[:/x×]\s*(\d+(?:\.\d+)?)\s*$/.exec(a); return m ? +m[1] / +m[2] : NaN
 }
 /** The plan's own fields: the schema's TOP, the site and the three lists. */
-const TOP = new Set(['name', 'version', 'site', 'items', 'cameras', 'camera_paths', ...Object.keys(TOP_FIELDS)])
+const TOP = new Set(['name', 'version', 'site', 'items', 'cameras', 'camera_paths', 'phases', ...Object.keys(TOP_FIELDS)])
 /** Fields of the document's set entity that a plan may carry along (the engine reads none of them; no warning). */
 const SET_ENTITY = new Set(['engine', 'id', 'v', 'field_v', 'views', 'made_by'])
 
@@ -351,6 +352,14 @@ export function* prepareSteps(raw: Json, { internal = false }: { internal?: bool
     items.push(r.item)
   }
   plan.items = items
+  // build phases (plan/phases.ts): the list in order, in one form; what is wrong with it, or with an item's phases, is
+  // a warning and never takes an item out. A plan that names none keeps none (the defaults are read, not written).
+  {
+    const ph = readPhases(plan.phases)
+    for (const i of ph.issues) issues.push(i)
+    if (ph.own) plan.phases = ph.list; else delete plan.phases
+    if (ph.own || items.some((x) => x.phase_in != null || x.phase_out != null)) for (const i of phaseIssues(items, ph.list)) issues.push(i)
+  }
   // cameras: each checked as a whole; a camera with a bad field is left out (the others still render)
   const cams: Json[] = [], names = new Set<string>()
   for (const c of Array.isArray(plan.cameras) ? plan.cameras : []) {

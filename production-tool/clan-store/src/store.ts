@@ -116,7 +116,7 @@ export interface ClanStoreApi {
   flush(): Promise<void>
   startMirror(post: MirrorPost, opts?: { everyMs?: number; onError?: (e: unknown) => void }): () => void
   stopMirror(): void
-  mirrorNow(reason?: Exclude<MirrorReason, 'interval'>): Promise<void>
+  mirrorNow(reason?: MirrorReason): Promise<void>
   /** Store a binary under human/assets/<name> with no decision entry (a quiet write). */
   writeAsset(name: string, bytes: Uint8Array): Promise<void>
   /** The bytes of human/assets/<name>, or null. */
@@ -582,8 +582,9 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     this.mirror = null
   }
 
-  /** Post the bytes now, whatever changed (e.g. on a lock: reason 'accept'). */
-  mirrorNow(reason: Exclude<MirrorReason, 'interval'> = 'manual'): Promise<void> {
+  /** Post the bytes now, whatever changed (e.g. on a lock: reason 'accept'). With 'interval' it is the timed post made
+   *  early: only when something changed since the last post (the web posts one a few seconds after an edit, #582). */
+  mirrorNow(reason: MirrorReason = 'manual'): Promise<void> {
     return this.postMirror(reason)
   }
 

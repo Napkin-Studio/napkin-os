@@ -133,9 +133,12 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     if (!engine || !now || r?.phase !== 'review' || !r.result || !r.ticked || now.v !== r.baseV) return
     // Through the engine's pin check once more, on the set as it is: a pin never moves, by any route.
     const { accepted, refused } = await engine.accept(planIn(planOf(now)), pick(r.result.proposal, r.ticked))
-    const n = changeCount(accepted)
+    const made = changeCount(accepted)
+    // a scale is one change on the card, whatever number of items it came to: count what the person ticked
+    const picked = pick(r.result.proposal, r.ticked)
+    const n = picked.scale && made ? Math.min(made, changeCount(picked)) : made
     const label = `Apply the Producer's proposal (${n} ${n === 1 ? 'change' : 'changes'})`
-    const ok = n > 0 && await writeAccepted(doc, set.id, accepted, label)
+    const ok = made > 0 && await writeAccepted(doc, set.id, accepted, label)
     updateAgent(set.id, (x) => (x === r ? { ...x, phase: 'applied', applied: { n: ok ? n : 0, of: r.rows?.length ?? 0, label, refused } } : x))
   }, [engine, doc, set.id])
 

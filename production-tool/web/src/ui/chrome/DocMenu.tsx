@@ -100,8 +100,8 @@ export function DocMenu({ close, page, part = 'more', card = false }: { close: (
       })}>{busy === 'dup' ? 'Duplicating…' : 'Duplicate'}</MenuItem>
       {saving.can && (
         <MenuItem icon="⤒" hint={saving.state.kind === 'saved' ? `Ctrl+S · saved ${saveTime(saving.state.at)}` : saving.state.kind === 'failed' ? 'Ctrl+S · the last save failed' : 'Ctrl+S'}
-          disabled={saving.state.kind === 'saving'} onSelect={() => { close(); void saving.save() }}>
-          {saving.state.kind === 'saving' ? 'Saving…' : 'Save now'}
+          disabled={saving.state.kind === 'saving' && !saving.state.background} onSelect={() => { close(); void saving.save() }}>
+          {saving.state.kind === 'saving' && !saving.state.background ? 'Saving…' : 'Save now'}
         </MenuItem>
       )}
       {page && (page.head || page.rows) && (
