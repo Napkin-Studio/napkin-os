@@ -1,0 +1,26 @@
+name: Laptop trial
+on:
+  push:
+    branches: [ci/trial-laptop]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: As a Mac comes (its own bash)
+        run: /bin/bash scripts/check.sh --only production-tool,licences || echo "exit $?"
+      - run: brew install bash uv
+      - name: What it says is missing
+        run: bash scripts/check.sh --only production-tool,licences || echo "exit $?"
+      - name: Do what it says
+        run: |
+          rustup target add wasm32-unknown-unknown
+          v=$(sed -n 's/.*wasm-bindgen = "=\([0-9.]*\)".*/\1/p' crates/napkin-wasm/Cargo.toml | head -1)
+          cargo install wasm-bindgen-cli --version "$v" --locked
+      - name: First run
+        run: sysctl -n hw.ncpu machdep.cpu.brand_string; time bash scripts/check.sh --only production-tool,licences
+      - name: Again
+        run: time bash scripts/check.sh --only production-tool,licences
