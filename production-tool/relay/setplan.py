@@ -74,13 +74,14 @@ LAYOUT_STEPS = ("site", "units", "people")
 # What each layout step may add (a change may add any kind). Every kind of the kit is in exactly one layout step
 # (tests/test_set_plan.py checks it against set-kit.json).
 STEP_KINDS = {
-    "site": ("path", "fence"),
+    "site": ("path", "fence", "area", "existing", "keep_out"),
     "units": ("stage", "arch", "wheel", "stall", "shop", "toilet_block", "tent", "led_wall", "deck", "prop", "ride",
-              "line_array", "giant_can", "stall_grid", "shop_row", "stall_row", "row"),
+              "line_array", "giant_can", "stall_grid", "shop_row", "stall_row", "row", "bridge", "truss", "portal",
+              "generator", "water_point"),
     "people": ("crowd_zone", "queue", "walk", "seated", "table_rule", "tree_scatter", "bunting", "banner_row",
                "pole_row", "banner", "sign"),
 }
-STEP_WORDS = {"site": "the paths and the fences", "units": "the structures and the rows that place them",
+STEP_WORDS = {"site": "the paths and the fences, and the ground as it is (areas, existing buildings, keep-outs)", "units": "the structures and the rows that place them",
               "people": "the crowds, queues, seating, trees and dressing", "change": "the change asked for"}
 
 # The model and effort (owner O12, 2026-12-19): Opus 5.5 at medium for a layout, low for a fix round, unless config.json's
@@ -266,6 +267,29 @@ def is_pinned(item: dict) -> bool:
     return locked(item) != frozenset()
 
 
+# An existing building (kind `existing`, features/set-production-kit.clan) is not the Producer's to move: a change to
+# where it is or how big, or its removal, is kept only when the person's ask names it (its id, as the focus line
+# `About: "id"` gives it, or the name they gave it). Its look (label, note, colour) is free, as under a pin.
+EXISTING = "existing"
+
+
+def asked_for(item_id: str, item: dict, inp: dict) -> bool:
+    """Whether the person's words name this item: its id as a whole word, or its label or name (3 letters or more)."""
+    words = str(inp.get("words") or "")
+    if not words.strip():
+        return False
+    if re.search(rf"(?<![A-Za-z0-9_]){re.escape(item_id)}(?![A-Za-z0-9_])", words):
+        return True
+    low = words.casefold()
+    return any(isinstance(n, str) and len(n.strip()) >= 3 and n.strip().casefold() in low
+               for n in (item.get("label"), item.get("name")))
+
+
+def stays(item_id: str, item: dict, inp: dict) -> bool:
+    """An existing building the ask does not name: it stays where it is, the size it is."""
+    return item.get("kind") == EXISTING and not asked_for(item_id, item, inp)
+
+
 # ── what the model answers ───────────────────────────────────────────────────
 def output_schema() -> dict:
     """What Claude answers: {proposal: {set, add, remove, why}, words}. The kinds come from set-plan.schema.json; every
@@ -345,6 +369,20 @@ def kit_text() -> str:
         s = shapes[name]
         fs = s.get("fields") or {}
         lines.append(f"- <{name}>: " + ("; ".join(field(n, f) for n, f in sorted(fs.items())) if fs else s.get("what", json.dumps(s)[:200])))
+    units = k.get("units") or {}
+    if units:
+        lines.append("Units (what `made_of` names; Quantities count a run or an area in them):")
+        for name in sorted(units):
+            u = units[name]
+            size = f"{_n(u.get('w'))} x {_n(u['l'])} m, by area" if u.get("by") == "area" else f"{_n(u['l'])} m, by run"
+            takers = ", ".join(sorted(kd for kd, vals in (k.get("made_of") or {}).items() if name in vals))
+            lines.append(f"- {name}: {u.get('label', name)}, {size} (made_of on: {takers})")
+    if k.get("production_kit"):
+        lines.append("Production kit (what the person's Kit calls each piece: add it as this kind with these fields, then "
+                     "place and size it):")
+        for e in k["production_kit"]:
+            fs = ", ".join(f"{n}: {json.dumps(v)}" for n, v in sorted((e.get("fields") or {}).items()))
+            lines.append(f"- {e['label']}: {e['kind']}" + (f" {{{fs}}}" if fs else ""))
     pins = k["pins"]
     lines.append(f"Pins: pinned true locks everything but the look ({', '.join(pins['look_fields'])}); a list locks its "
                  f"parts ({', '.join(pins['parts'])}) and every field that places them.")
@@ -464,6 +502,8 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
             dropped.append(f"the removal of {_q(rid)}: the set has no such item")
         elif is_pinned(items[rid]):
             dropped.append(f"the removal of {_q(rid)}: it is pinned")
+        elif stays(rid, items[rid], inp):
+            dropped.append(f"the removal of {_q(rid)}: it is an existing building, and the ask does not name it")
         elif rid not in removing:
             removing.append(rid)
 
@@ -489,12 +529,15 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
                 dropped.append(f"{_q(sid)}: its turn ({why_not})")
         lock = locked(it)
         kind = it.get("kind", "")
-        keep, pinned_off, not_field, bad_value, needed = {}, [], [], [], []
+        fixed = stays(sid, it, inp)
+        keep, pinned_off, not_field, bad_value, needed, existing_off = {}, [], [], [], [], []
         for f, v in ch.items():
             if f not in fields_ok or f not in kind_fields(kind):
                 not_field.append(f)
             elif (lock is None and f not in look_fields()) or (lock and f in lock):
                 pinned_off.append(f)
+            elif fixed and f not in look_fields():
+                existing_off.append(f)
             elif v is None:
                 # null takes the field out (the engine's setFields, the web's applyPatch): never one the kind needs
                 if f in needed_fields(kind):
@@ -508,6 +551,9 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
         what = it.get("kind", "item")
         if pinned_off:
             dropped.append(f"{_q(sid)} is pinned: the change to {', '.join(pinned_off[:6])}")
+        if existing_off:
+            dropped.append(f"{_q(sid)} is an existing building the ask does not name: the change to "
+                           f"{', '.join(existing_off[:6])}")
         if not_field:
             dropped.append(f"{_q(sid)}: {', '.join(str(b)[:40] for b in not_field[:6])} (not a field a {what} takes)")
         if bad_value:
