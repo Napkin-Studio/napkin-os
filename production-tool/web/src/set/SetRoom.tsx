@@ -72,6 +72,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const [tool, setTool] = useState<Tool>('move')
   const [left, setLeft] = useState<LeftTab>('items')
   const [leftOpen, setLeftOpen] = useState(true)
+  const [wideQuantities, setWideQuantities] = useState(false)
   // The checks line opens by itself when something needs a look, until the person opens or closes it (null: by itself).
   const [dockChoice, setDockChoice] = useState<boolean | null>(null)
   const [keysOpen, setKeysOpen] = useState(false)
@@ -360,7 +361,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       </header>
 
       <div className="booth-row setroom-row">
-        <aside className={`sl ${leftOpen ? '' : 'rail'}`} aria-label="Items, kit, refs and quantities">
+        <aside className={`sl ${leftOpen ? (left === 'quantities' && workspace !== 'shots' && wideQuantities ? 'wide' : '') : 'rail'}`} aria-label="Items, kit, refs and quantities">
           {leftOpen && workspace === 'shots' ? <div className="sl-body">{shotsUi.panel}</div> : leftOpen ? (
             <>
               <div className="sl-tabs" role="tablist">
@@ -382,7 +383,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {left === 'refs' && under && <UnderlayPanel under={under} scaling={!!calOn} plan={mode === 'plan'}
                   actions={{ change: changeUnder, remove: () => { setCal(null); void removeUnderlay(store, set.id) }, scale: scaleUnder, previewOpacity: setOpacityDraft }} />}
                 {left === 'refs' && <Refs doc={doc} setId={set.id} under={{ ref: saved?.u.ref ?? null, put: (r) => void putUnder(r) }} />}
-                {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={phaseName ? `${set.name} (${phaseName})` : set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} />}
+                {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={phaseName ? `${set.name} (${phaseName})` : set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} wide={wideQuantities} onWide={setWideQuantities} />}
               </div>
             </>
           ) : <button type="button" className="sl-show" aria-label="Show the panel ([)" title="Show the panel ([)" onClick={() => setLeftOpen(true)}>›</button>}

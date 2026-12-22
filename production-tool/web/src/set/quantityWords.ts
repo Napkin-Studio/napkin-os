@@ -23,3 +23,25 @@ export function byGroup(lines: readonly QuantityLine[]): { group: string; lines:
   }
   return out
 }
+
+/** One row of the panel: the lines of one thing on one basis, its amounts side by side ("40 m · 120 m²"). */
+export interface QuantityRow { item: string; kind: string; group: string; basis: QuantityLine['basis']; amounts: string[]; how: string[]; ids: string[] }
+
+export function quantityRows(lines: readonly QuantityLine[]): QuantityRow[] {
+  const rows = new Map<string, QuantityRow>()
+  for (const l of lines) {
+    const key = [l.group, l.kind, l.item, l.basis].join('\u0001')
+    let r = rows.get(key)
+    if (!r) rows.set(key, r = { item: l.item, kind: l.kind, group: l.group, basis: l.basis, amounts: [], how: [], ids: [] })
+    r.amounts.push(quantityWords(l))
+    if (!r.how.includes(l.how)) r.how.push(l.how)
+    for (const id of l.ids) if (!r.ids.includes(id)) r.ids.push(id)
+  }
+  return [...rows.values()]
+}
+
+/** The ground as it is, not something to hire or build: an existing building, a keep-out, trees, and a path or an area
+ *  that does not say what it is made of. */
+export function isGround(r: Pick<QuantityRow, 'kind' | 'item'>): boolean {
+  return r.kind === 'existing' || r.kind === 'keep_out' || r.kind === 'tree_scatter' || (r.kind === 'path' && r.item === 'Path') || (r.kind === 'area' && r.item.startsWith('Area'))
+}

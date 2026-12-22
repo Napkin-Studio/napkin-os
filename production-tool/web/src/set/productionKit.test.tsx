@@ -13,7 +13,7 @@ import { Kit } from './LeftPanel'
 import { toPlan, type SetEntity } from './model'
 import { buildItem, defaultItem, GROUP_OF, KIT } from './planView'
 import { Quantities } from './Quantities'
-import { byGroup, quantitiesFile, quantityWords } from './quantityWords'
+import { byGroup, quantitiesFile, quantityRows, quantityWords } from './quantityWords'
 import type { QuantityLine } from './engine'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
@@ -120,6 +120,17 @@ describe('a row added inside a tent (#580)', () => {
 })
 
 describe('the Quantities panel', () => {
+  it('shows one row for one thing, what is built before the ground, and says how when it is wide', async () => {
+    const ls = await lines(), wide = vi.fn()
+    expect(quantityRows(ls).find((r) => r.item === 'Trackway' && r.basis === 'measured')!.amounts).toHaveLength(2)
+    const el = mount(createElement(Quantities, { lines: ls, setName: 'S', selected: [], onSelect: () => {}, onWide: wide }))
+    expect(el.querySelectorAll('[data-quantity="Trackway"]')).toHaveLength(1)
+    const heads = [...el.querySelectorAll('.sq-sub')].map((h) => h.textContent)
+    expect(heads).toEqual(['To hire or build', 'The ground as it is'])
+    expect(el.querySelector('[aria-label="The ground as it is"] [data-quantity="Area: Car park"]')).toBeTruthy()
+    act(() => ([...el.querySelectorAll('button')].find((b) => b.textContent === 'Wider') as HTMLButtonElement).click())
+    expect(wide).toHaveBeenCalledWith(true)
+  })
   const lines = async (): Promise<QuantityLine[]> => (await setEngine.compile(toPlan(entity({
     road: { kind: 'path', points: [[-182.335, 0], [182.335, 0]], width: 3, made_of: 'trackway', group: 'Access' },
     ring: { kind: 'fence', points: [[-70, -100], [70, -100]], panel: 3.5, made_of: 'fence_panel', group: 'Access' },
