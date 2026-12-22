@@ -14,6 +14,7 @@ import { scopeOf } from '../../model/scope'
 import { sitePlanOf, underlayOf } from '../underlay'
 import { linkedRefs, setRole } from '../refs'
 import type { SetEntity } from '../model'
+import { UNDER } from './check'
 
 /** A picture to show: from this browser's store by its hash, or bytes in hand. */
 export interface SourcePicture { name: string; role: RefRole; sha?: string; blob?: () => Promise<Blob>; ref?: string; sitePlan?: SetSitePlan }
@@ -133,7 +134,7 @@ export async function gather(d: ProductionDocument, set: SetEntity, deps: Gather
   }
   for (const it of items) if (it.asset && it.kind !== 'render') put(it.asset, (it.kind === 'ref' && d.refs?.[it.id]?.label) || it.name || it.label, it.kind === 'ref' ? d.refs?.[it.id]?.role ?? 'style' : 'style', it.id)
 
-  for (const p of pics.values()) if (p.drawing) { const { drawing: _d, ...pic } = p; out.push({ name: p.name, kind: 'drawing', pictures: [pic], size: p.sitePlan ? (p.sitePlan.calibrated ? 'under the plan, to scale' : 'under the plan, scale not set') : 'no scale set' }) }
+  for (const p of pics.values()) if (p.drawing) { const { drawing: _d, ...pic } = p; out.push({ name: p.name, kind: 'drawing', pictures: [pic], size: p.sitePlan ? (p.sitePlan.calibrated ? `${UNDER}, to scale` : `${UNDER}, scale not set`) : 'no scale set' }) }
 
   // The brief, a route and Research: read as they are in Napkin now, else the copy the project holds.
   for (const it of items.filter((x) => x.kind === 'brief')) {

@@ -51,11 +51,14 @@ is a copy of the middleware's and stays as it is) and the answer is validated ag
 
 from __future__ import annotations
 
+import base64
 import copy
+import io
 import json
 import math
 import re
 import time
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 
@@ -90,10 +93,34 @@ PLAN_MODEL = "eu.anthropic.claude-opus-5-5"
 LAYOUT_EFFORT = "medium"
 FIX_EFFORT = "low"
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-# Opus 5.5 always thinks, and its thinking counts against this. A step of a festival is a few dozen items (the example's
-# whole site is 29 items, 4.2 KB): about 1,500 tokens of answer after the thinking. 6000 stops a runaway answer before it
-# outruns the room (at roughly 80 tokens a second, 6000 is about 75 s: past the room, so it is a cap, not a target).
-MAX_TOKENS = 6000
+
+
+@dataclass(frozen=True)
+class Cap:
+    """What one call may take. Past `soft` the web makes the next part of that kind smaller; at `hard` the call is cut
+    and the web splits the part (web src/set/needs/limits.ts). Tokens are the whole answer, thinking included."""
+    soft_s: float
+    hard_s: float
+    soft_tokens: int
+    hard_tokens: int
+
+
+# Measured on UAT 2026-12-22: about 100 tokens a second; calls of 53 to 66 s, three cut off at 6,000 tokens.
+CAPS = {
+    "fix": Cap(20, 40, 1500, 3000),        # a fix round of a staged build: a few gaps, with numbers
+    "list": Cap(40, 60, 3500, 5000),       # merge and check: ids and short sentences
+    "words": Cap(40, 60, 3500, 5000),      # reading words, or pictures that are not drawings
+    "drawing": Cap(70, 100, 5000, 8000),   # reading a drawing or a PDF: every place on it is counted
+    "build": Cap(60, 105, 5500, 9000),     # building a stage, and the Set agent's own asks; 105 s fits a 120 s Lambda
+}
+MAX_TOKENS = CAPS["build"].hard_tokens
+TOKENS_A_S = 90       # under the 100 measured, so an answer is cut by its length, with its cost known, before the clock
+START_S = 4.0         # before the first token: the request, its pictures
+MIN_TOKENS = 400      # with room for less than this, no call is made: it would be paid for and say nothing
+PIXELS_A_TOKEN = 750  # a picture's tokens: its pixels over this
+PICTURE_TOKENS = 5000  # a picture whose size cannot be told: the most one counts for
+PAGE_TOKENS = 5000    # a page of a PDF: its picture and its words
+CHARS_A_TOKEN = 3     # fewer than the usual 3.5 to 4, so an estimate is never short
 ROOM_S = 52.0         # the room with no request room given (the local server, the tests): the 60 s Lambda's
 SETTLE_S = 3.0        # kept back from the room for the relay to settle, book and save
 MIN_CALL_S = 5.0
@@ -1101,11 +1128,52 @@ def settle_meets(meets, sp: dict, proposal: dict) -> dict:
     return out
 
 
-def spent(usage) -> dict:
-    """A call's tokens, with what came from the prompt cache and went to it (agent_cost prices those as they are billed)."""
+def spent(usage, port=None) -> dict:
+    """A call's tokens, with what came from the prompt cache and went to it (agent_cost prices those as they are billed).
+    A send the provider never reported (it ran out of time, and is billed all the same) is added at the most it can have
+    come to, and marked `estimated`."""
     keys = ("input_tokens", "output_tokens", "cache_read", "cache_write")
     got = {k: int(getattr(usage, k, 0) or 0) for k in keys}
-    return {k: v for k, v in got.items() if v or k in keys[:2]}
+    lost_in, lost_out = getattr(getattr(port, "wire", None), "lost", (0, 0))
+    got["input_tokens"] += lost_in
+    got["output_tokens"] += lost_out
+    return {**{k: v for k, v in got.items() if v or k in keys[:2]}, **({"estimated": True} if lost_out else {})}
+
+
+# ── what one call may take ───────────────────────────────────────────────────
+def fits(seconds: float) -> int:
+    """How long an answer comes back in this time."""
+    return max(0, int((seconds - START_S) * TOKENS_A_S))
+
+
+def cap_name(sp: dict) -> str:
+    """The row of CAPS for a set_plan call."""
+    step = sp.get("step")
+    if step == "read":
+        r = sp.get("reading") or {}
+        return "drawing" if r.get("kind") == "drawing" or r.get("file") else "words"
+    if step in ("merge", "check"):
+        return "list"
+    return "fix" if sp.get("stage") and fixing(sp) else "build"
+
+
+def cap_for(sp: dict, room_s: float) -> Cap:
+    """The step's caps in the room there is: never more seconds than are left, never more tokens than come back in them.
+    The soft ones shrink by as much, so the web hears early that its parts are too big for this room."""
+    c = CAPS[cap_name(sp)]
+    hard_s = max(MIN_CALL_S, min(c.hard_s, room_s))
+    hard_tokens = min(c.hard_tokens, fits(hard_s))
+    return Cap(c.soft_s * hard_s / c.hard_s, hard_s, round(c.soft_tokens * hard_tokens / c.hard_tokens), hard_tokens)
+
+
+def length_words(cap: Cap) -> str:
+    """The soft length, as the model is told it."""
+    return f"Keep the whole answer, thinking included, under about {max(MIN_TOKENS, round(cap.soft_tokens, -2))} tokens."
+
+
+def is_over(cap: Cap, seconds: float, usage: dict | None) -> bool:
+    """Past a soft cap: the next part of this kind should be smaller."""
+    return seconds > cap.soft_s or int((usage or {}).get("output_tokens") or 0) > cap.soft_tokens
 
 
 def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
@@ -1285,24 +1353,29 @@ class SetPlanner:
             self.use_config(director)
         used = route(sp, self.director, self.defaults)
         body, images = payload(req, fetch)
+        t0 = self.clock()
+        cap = cap_for(sp, deadline - SETTLE_S - t0)
+        if sp.get("stage"):
+            body["length"] = length_words(cap)
         got = received(req, body)
         usage = Usage()
-        t0 = self.clock()
-        port = call_port(self.port, deadline - SETTLE_S, self.clock)
+        port = call_port(self.port, min(deadline - SETTLE_S, t0 + cap.hard_s), self.clock, cap.hard_tokens)
         try:
             answer = port.call(PURPOSE, self.system, body, self.schema, usage=usage,
                                attribution=req.get("jobId", PURPOSE), images=images or None, vision=bool(images),
-                               model=used["model"], max_tokens=self.max_tokens, effort=used["effort"])
+                               model=used["model"], max_tokens=min(self.max_tokens, CAPS[cap_name(sp)].hard_tokens),
+                               effort=used["effort"])
         except Exception as e:
-            e.usage = spent(usage)
+            e.usage = spent(usage, port)
             e.model = used["model"]
             e.received = got
             raise
+        secs, tokens = self.clock() - t0, spent(usage, port)
         proposal, dropped = settle(answer, sp)
         return {"proposal": proposal, "words": words_with(answer.get("words") or "", dropped, bool(changes_in(proposal))),
                 "dropped": dropped, "meets": settle_meets(answer.get("meets"), sp, proposal),
-                "_model": used["model"], "_effort": used["effort"], "_usage": spent(usage),
-                "_latencyMs": round((self.clock() - t0) * 1000), "_received": got}
+                "_model": used["model"], "_effort": used["effort"], "_usage": tokens,
+                "_latencyMs": round(secs * 1000), "_received": got, "_over": is_over(cap, secs, tokens)}
 
 
 PROMPT_SCHEMA = (PURPOSE, "set_read", "set_merge", "set_check")
@@ -1323,10 +1396,62 @@ class _PromptSchema:
         return getattr(self.routes, name)
 
 
-def call_port(port, deadline: float, clock=time.monotonic):
+def _input_tokens(kw: dict) -> int:
+    """About what a send's input comes to, on the high side."""
+    chars = len(kw.get("system") or "") + len(json.dumps(kw.get("schema") or {})) + sum(len(t.get("text") or "") for t in kw.get("turns") or [])
+    return chars // CHARS_A_TOKEN + sum(_picture_tokens(im) for t in kw.get("turns") or [] for im in t.get("images") or [])
+
+
+def _picture_tokens(im: dict) -> int:
+    from PIL import Image
+
+    from docread import PDF, count_pages
+    try:
+        data = base64.b64decode(im["data"])
+        if im["media_type"] == PDF:
+            return max(1, count_pages(data)) * PAGE_TOKENS
+        w, h = Image.open(io.BytesIO(data)).size
+        return min(PICTURE_TOKENS, math.ceil(w * h / PIXELS_A_TOKEN))
+    except Exception:
+        return PICTURE_TOKENS
+
+
+class _CappedWire:
+    """One job's sends on the port's wire. The port asks a second time when an answer does not match its schema: the
+    answers stay under the job's token cap together, and each is kept to what comes back in the time it is given. `lost`:
+    (tokens in, tokens out) of the sends no usage came back for, at the most they can be (spent)."""
+
+    def __init__(self, wire, most: int):
+        self.inner, self.api = wire, wire.api
+        self.left, self.lost = most, (0, 0)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    def send(self, **kw):
+        from director.model import ModelError
+
+        most = min(int(kw["max_tokens"]), self.left, fits(kw["timeout"]))
+        if most < MIN_TOKENS:
+            raise ModelError(f"{kw.get('purpose')}: no room is left for an answer", "timeout")
+        worst = (self.lost[0] + _input_tokens(kw), self.lost[1] + most)
+        try:
+            reply = self.inner.send(**{**kw, "max_tokens": most})
+        except Exception as e:
+            if isinstance(e, TimeoutError) or getattr(e, "kind", None) == "timeout":
+                self.lost = worst
+            raise
+        if reply.usage is None:
+            self.lost = worst
+        self.left -= int(reply.usage[1]) if reply.usage else most
+        return reply
+
+
+def call_port(port, deadline: float, clock=time.monotonic, most: int = MAX_TOKENS):
     """The model port for one call that must end by `deadline` (on `clock`): each attempt's timeout is what is left
-    (never under MIN_CALL_S), the SDK makes no retries of its own (a retry would run past the room), and the schema goes
-    in the prompt (_PromptSchema). A port with no timeout of its own (a test double) is used as it is."""
+    (never under MIN_CALL_S), its answer is no longer than comes back in that, and all of them than `most` (_CappedWire), the SDK makes no retries of its
+    own (a retry would run past the room), and the schema goes in the prompt (_PromptSchema). A port with no timeout of
+    its own (a test double) is used as it is."""
     from director.model import AnthropicWire
 
     if not isinstance(getattr(port, "timeout", None), (int, float)):
@@ -1334,8 +1459,12 @@ def call_port(port, deadline: float, clock=time.monotonic):
     out = copy.copy(port)
     if getattr(port, "routes", None) is not None:
         out.routes = _PromptSchema(port.routes)
+
+    def call(self, *a, max_tokens: int = most, **kw):  # (so the port's own log says the cap that held)
+        return type(port).call(self, *a, max_tokens=max(1, min(max_tokens, fits(self.timeout))), **kw)
+
     left = type(f"Deadline{type(port).__name__}", (type(port),),
-                {"timeout": property(lambda self: max(MIN_CALL_S, deadline - clock()), lambda self, v: None)})
+                {"timeout": property(lambda self: max(MIN_CALL_S, deadline - clock()), lambda self, v: None), "call": call})
     out.__class__ = left
     out.__dict__.pop("timeout", None)
     wire = getattr(port, "wire", None)
@@ -1344,6 +1473,8 @@ def call_port(port, deadline: float, clock=time.monotonic):
         one = copy.copy(wire)
         one.client = client.with_options(max_retries=0)
         out.wire = one
+    if wire is not None:
+        out.wire = _CappedWire(out.wire, most)
     return out
 
 

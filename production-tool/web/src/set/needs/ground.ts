@@ -59,3 +59,13 @@ export function cutsOf(w: number, h: number, read = 1400): [number, number, numb
   for (let c = 0; c < cols; c++) for (let r = 0; r < rows; r++) { const [u1, u2] = span(c, cols), [v1, v2] = span(r, rows); out.push([u1, v1, u2, v2]) }
   return out
 }
+
+/** A part of a drawing in four overlapping parts, for when it was too much to read at once. None when it is small already. */
+export function quarters([u1, v1, u2, v2]: readonly [number, number, number, number]): [number, number, number, number][] {
+  const w = u2 - u1, h = v2 - v1
+  if (Math.max(w, h) < LEAST_CUT) return []
+  const half = (a: number, size: number): [number, number][] => [[a, a + size * 0.56], [a + size * 0.44, a + size]]
+  return half(u1, w).flatMap(([a, b]) => half(v1, h).map(([c, d]): [number, number, number, number] => [a, c, b, d]))
+}
+/** A cut under this part of the drawing is as close as it helps to look. */
+const LEAST_CUT = 0.3
