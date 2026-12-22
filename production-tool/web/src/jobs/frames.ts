@@ -18,6 +18,7 @@ import { currentFrame, jobsList, mainStoryboard, openStoryboard, refNamed, scrip
 import { MENTION } from '../lib/names'
 import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
+import { answeredNote } from './answered'
 import { assetRef } from './assets'
 import { isActive, type JobRunner } from './runner'
 import { jobShot, refsFor } from './select'
@@ -195,8 +196,10 @@ export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, o
   const purpose: JobPurpose = { for: 'frame', shotId: shot.id, how, ...(opts.parent ? { parentFrameId: opts.parent.id } : {}) }
   const parents = opts.parent?.job_id ? [opts.parent.job_id] : []
   const local = { ...(opts.followRun ? { followRun: opts.followRun } : {}), ...(opts.clipAfter ? { clipAfter: opts.clipAfter } : {}) }
+  // What the person already answered on this board's frames goes along, so no later frame asks it again (#543).
+  const answered = answeredNote(d, sb?.id)
   // `jobId`: written down by the caller before it is sent (the Producer's run; features/pt-producer.clan).
-  return deps.runner.submit('frame', input, parents, purpose, opts.jobId, opts.modelChoice, Object.keys(local).length ? { local } : {})
+  return deps.runner.submit('frame', input, parents, purpose, opts.jobId, opts.modelChoice, { ...(Object.keys(local).length ? { local } : {}), ...(answered ? { context: [answered] } : {}) })
 }
 
 /** A picture's own shape (its measured size), for a region edit: the relay asks for the nearest size and
