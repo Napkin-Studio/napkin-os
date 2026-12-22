@@ -52,6 +52,18 @@ test('Orbit: pick, move with a preview, one undo; turn; the camera', async ({ pa
   const [cx, cy] = await outlineCentre(page)
   await page.keyboard.press('Escape')
   await expect(room.locator('[data-item="bar"][aria-selected="true"]')).toHaveCount(0)
+  // A drag that starts on it while it is not selected turns the view: the bar stays, unpinned (#534). Drag back after.
+  const still = await itemOf(page, setId, 'bar')
+  const frames = Number(await page.locator('canvas[data-mode="orbit"]').getAttribute('data-frames'))
+  for (const [from, to] of [[0, 90], [90, 0]] as const) {
+    await page.mouse.move(cx + from, cy)
+    await page.mouse.down()
+    await page.mouse.move(cx + to, cy, { steps: 6 })
+    await page.mouse.up()
+  }
+  await expect.poll(async () => Number(await page.locator('canvas[data-mode="orbit"]').getAttribute('data-frames'))).toBeGreaterThan(frames)
+  expect(await itemOf(page, setId, 'bar')).toEqual(still)
+  await expect(room.locator('[data-item][aria-selected="true"]')).toHaveCount(0)
   await page.mouse.click(cx, cy)
   await expect(room.locator('[data-item="bar"][aria-selected="true"]')).toHaveCount(1)
   // F frames it: the bar fills the view

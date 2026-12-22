@@ -111,6 +111,9 @@ export function shotsOf(set: Pick<SetEntity, 'cameras' | 'views'>): Shot[] {
     }))
 }
 
+/** How many of the set's shots have been sent (their view was made and sent on at least once). */
+export const sentCount = (set: Pick<SetEntity, 'cameras' | 'views'>): number => shotsOf(set).filter((s) => s.view).length
+
 /** What a row says under the name: "24 mm · 16:9 · eye level 1.7 m", "Top · 1:1", "rides wheel.gondola[3]". */
 export function shotFacts(s: Shot): string {
   if (s.kind === 'plan') return 'Top view · 1:1'
@@ -132,7 +135,7 @@ export function cameraFromPlan(centre: Vec2, halfWidth: number): NewCamera {
   const d = Math.max(8, halfWidth / Math.tan(hHalf))
   const down = 35 * DEG
   const r = (n: number) => Math.round(n * 100) / 100
-  return { pos: [r(centre[0]), r(Math.max(1.7, d * Math.sin(down))), r(centre[1] + d * Math.cos(down))], look: [r(centre[0]), 0, r(centre[1])], fov, aspect: '16:9' }
+  return { pos: [r(centre[0]), r(Math.max(1.7, d * Math.sin(down))), r(centre[1] + d * Math.cos(down))], look: [r(centre[0]), AIM_Y, r(centre[1])], fov, aspect: '16:9' }
 }
 
 // ── look-through navigation (pure): the camera moves, what it looks at moves with it ─────────────────────────
@@ -149,30 +152,31 @@ export interface CamPose { pos: Vec3; look: Vec3 }
 
 // ── where a shot aims: a point on the site, never under it ─────────────────────────────────────────────────
 
-/** The height a shot aims at its "Looks at" point (metres): about a person's eye, so an eye-level shot looks out level
- *  and shows the horizon, and a drone looks down at the point. A camera lower than this aims at its own height. */
+/** The height a new shot aims at (metres): about a person's eye, so an eye-level shot looks out level and shows the
+ *  horizon, and a drone looks down at the point. A camera lower than this aims at its own height. */
 export const AIM_Y = 1.5
 
-/** The height a camera standing `y` metres up aims at its "Looks at" point. */
+/** The height a camera standing `y` metres up aims at when its aim height is no use (under the ground). */
 export const aimHeight = (y: number): number => Math.max(0, Math.min(y, AIM_Y))
 
-/** A camera moved to height `y`, aimed at its "Looks at" point (x, z) at aimHeight(y): the Height field and its presets.
+/** A camera moved to height `y`, still aimed at the same point: the Camera height field and its presets. The aim has a
+ *  height of its own (the Aim height field, #561), which this never writes over; only one under the ground is put right.
  *  UAT 2026-12-21: the height used to move the look point up or down with the camera, so a shot made from the plan
  *  hundreds of metres up and set to eye level 1.7 m looked at a point hundreds of metres under the ground, and every
  *  eye-level view was the ground's colour from edge to edge. */
 export function atHeight(c: CamPose, y: number): CamPose {
-  return { pos: [c.pos[0], y, c.pos[2]], look: [c.look[0], aimHeight(y), c.look[2]] }
+  return aimed({ pos: [c.pos[0], y, c.pos[2]], look: c.look })
 }
 
 /** A shot's camera as it is drawn (look-through, the stills a send makes): the "Looks at" point is on the site, so a
  *  look point under the ground (written before atHeight, or by hand) is put back at aimHeight of the camera. One that
  *  is on or above the ground is drawn as it is. */
 export function aimed(c: CamPose): CamPose {
-  if (!(c.look[1] < 0)) return c
-  const look: Vec3 = [c.look[0], aimHeight(c.pos[1]), c.look[2]]
-  // straight down from a camera lower than AIM_Y: aim at the ground under it, not at the point it stands on
-  if (Math.hypot(look[0] - c.pos[0], look[1] - c.pos[1], look[2] - c.pos[2]) < 1e-3) look[1] = 0
-  return { pos: c.pos, look }
+  const y = c.look[1] < 0 ? aimHeight(c.pos[1]) : c.look[1]
+  // aimed at the very point it stands on (straight down, then lowered to it): aim at the ground under it
+  const same = Math.hypot(c.look[0] - c.pos[0], y - c.pos[1], c.look[2] - c.pos[2]) < 1e-3
+  if (y === c.look[1] && !same) return c
+  return { pos: c.pos, look: [c.look[0], same ? 0 : y, c.look[2]] }
 }
 
 /** A move's pose with its look point kept on or above the ground: a look under it is brought up along the same line of

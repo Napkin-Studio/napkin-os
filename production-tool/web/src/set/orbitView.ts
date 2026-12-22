@@ -41,6 +41,7 @@ export class OrbitView implements SetView {
   private dead = false
   private builds = 0
   private drawn = 0
+  private why: string | null = null
 
   constructor(canvas: HTMLCanvasElement, toEngine: (plan: PlanIn) => Record<string, unknown>) {
     this.canvas = canvas
@@ -50,6 +51,13 @@ export class OrbitView implements SetView {
 
   subscribe = (fn: () => void) => { this.subs.add(fn); return () => { this.subs.delete(fn) } }
   version = () => this.v
+  problem = () => this.why
+  /** The view cannot draw: it stops, and says why (the room shows a message in its place, set/SetBoundary.tsx). */
+  private fail(e: unknown) {
+    if (this.dead || this.why) return
+    this.why = e instanceof Error ? e.message : String(e)
+    this.moved()
+  }
   private moved() { this.v++; for (const f of this.subs) f(); this.invalidate() }
 
   /** The camera the view shows (world metres, fov in degrees as the set's cameras store it): Shots' "+ Shot from
@@ -147,13 +155,15 @@ export class OrbitView implements SetView {
       const doc = this.toEngine(plan), mode = state.boxes ? 'boxes' : 'full'
       void setFonts().then(() => (this.dead ? null : this.sv.run(doc, { mode }))).then((r) => {
         if (!r) return
-        if (this.dead || r.superseded || r.failed) return
+        if (this.dead || r.superseded) return
+        // a build that failed leaves the last one on screen; with none, there is nothing to show
+        if (r.failed) { if (!this.shown) this.fail(r.issues[0]?.msg ?? 'The set could not be built'); return }
         this.shown = { built, plan }
         this.sv.last?.L.update?.(T)   // moving parts (a wheel's) posed at the shots' moment
         this.canvas.dataset.builds = String(++this.builds)   // for the e2e: a build landed
         this.pose()
         this.invalidate()
-      })
+      }).catch((e) => this.fail(e))
     }
     this.pose()
     this.invalidate()
@@ -174,20 +184,24 @@ export class OrbitView implements SetView {
   }
 
   private invalidate() {
-    if (this.raf || this.dead) return
+    if (this.raf || this.dead || this.why) return
     this.raf = requestAnimationFrame(() => {
       this.raf = 0
       if (this.dead || !this.sv.last) return
-      // the set at the shots' moment, the crowd at their hype (set/views/studio.ts T and HYPE): what a still shows
-      const r = this.sv.S.render(this.camera(), T, HYPE) as { calls: number; tris: number }
-      const now = performance.now()
-      this.frames = [...this.frames.filter((t) => now - t < 1000), now]
-      const mb = (this.sv.last.atlas.stats() as { mb?: number } | undefined)?.mb ?? 0
-      this.cost = { fps: Math.min(60, this.frames.length), calls: r.calls, tris: r.tris, mb: Math.round(mb) }
-      for (const f of this.statSubs) f()
-      const d = this.canvas.dataset
-      d.frames = String(++this.drawn); d.calls = String(r.calls); d.tris = String(r.tris)   // for the e2e
+      try { this.render() } catch (e) { this.fail(e) }
     })
+  }
+
+  private render() {
+    // the set at the shots' moment, the crowd at their hype (set/views/studio.ts T and HYPE): what a still shows
+    const r = this.sv.S.render(this.camera(), T, HYPE) as { calls: number; tris: number }
+    const now = performance.now()
+    this.frames = [...this.frames.filter((t) => now - t < 1000), now]
+    const mb = (this.sv.last?.atlas.stats() as { mb?: number } | undefined)?.mb ?? 0
+    this.cost = { fps: Math.min(60, this.frames.length), calls: r.calls, tris: r.tris, mb: Math.round(mb) }
+    for (const f of this.statSubs) f()
+    const d = this.canvas.dataset
+    d.frames = String(++this.drawn); d.calls = String(r.calls); d.tris = String(r.tris)   // for the e2e
   }
 }
 

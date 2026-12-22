@@ -4,8 +4,9 @@
 // axis), Rotate turns the first selected item in 15° steps, Size drags its width and depth. Release writes ONE step
 // (with its auto-pin). Wheel zooms to the cursor; right or middle drag pans (and a left drag on the empty ground).
 // A drag on nothing with the Select tool (or Shift) draws a box: what it holds is selected (Shift adds).
-// Orbit (3D): the same tools and the same writes; a left drag on the empty ground turns the camera around the site,
-// the selection is outlined in the overlay, and the selected item's handle (a ring on the ground) takes a drag.
+// Orbit (3D): the same tools and the same writes, on what is already selected: the set fills the view there, so a drag
+// that starts on anything else turns the camera like one on the empty ground, and a click selects (#534). The selection
+// is outlined in the overlay, and the selected item's handle (a ring on the ground) takes a drag.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import type { Built, BuiltItem, SetEngine, SetIssue, SetView, ViewMode, ViewState } from './engine'
@@ -37,6 +38,8 @@ interface Drag {
   button: number
   /** A press on nothing: a click (no drag) clears the selection; a drag only moves the camera. */
   clear?: boolean
+  /** A press on an item that a drag does not take (Orbit, not selected yet): a click selects it. */
+  hit?: string
   /** A box select adds to the selection (Shift). */
   add?: boolean
 }
@@ -62,6 +65,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   const [tag, setTag] = useState<{ x: number; y: number; text: string } | null>(null)
   const [dropping, setDropping] = useState<{ kind: string; at: Vec2 } | null>(null)
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const [lost, setLost] = useState(false)
   const drag = useRef<Drag | null>(null)
   const plan = useMemo(() => toPlan(set), [set])
   const lane = laneOf(set.site)
@@ -74,12 +78,19 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   useEffect(() => {
     onView(view)
     if (import.meta.env.DEV) (window as unknown as { __setView?: SetView | null }).__setView = view   // the e2e's handle on the view
-    return () => { view?.dispose(); onView(null) }
+    // The browser can close a 3D canvas (too many open, the graphics driver restarted): say so instead of a blank view.
+    const gone = () => setLost(true)
+    canvasEl?.addEventListener('webglcontextlost', gone)
+    return () => { canvasEl?.removeEventListener('webglcontextlost', gone); view?.dispose(); onView(null) }
     // onView is the room's setter; the view lives as long as the engine and the canvas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view])
   const noop = useCallback(() => () => {}, [])
   const camera = useSyncExternalStore(view?.subscribe ?? noop, () => view?.version() ?? 0)
+
+  // A view that cannot draw goes to the boundary round it (set/SetBoundary.tsx ViewBoundary): a message and a way back.
+  const problem = lost ? 'The browser closed the 3D view' : view?.problem?.() ?? null
+  if (problem) throw new Error(problem)
 
   useLayoutEffect(() => {
     const el = wrap.current
@@ -128,13 +139,13 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     // right drag pans; middle drag pans the plan and turns Orbit around the site
     if (e.button === 1 || e.button === 2) { drag.current = { kind: e.button === 1 && mode === 'orbit' ? 'orbit' : 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: e.button }; return }
     const hit = v.pick(p.x, p.y)
-    if (!hit) {
+    const multi = e.shiftKey || e.metaKey || e.ctrlKey
+    if (!hit || (mode === 'orbit' && !multi && !state.selected.includes(hit))) {
       // on nothing: the Select tool (or Shift) draws a box to select; the others move the camera
       const box = tool === 'select' || e.shiftKey
-      drag.current = { kind: box ? 'box' : mode === 'orbit' ? 'orbit' : 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: 0, clear: !e.shiftKey, add: e.shiftKey }
+      drag.current = { kind: box ? 'box' : mode === 'orbit' ? 'orbit' : 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: 0, clear: !hit && !e.shiftKey, add: e.shiftKey, ...(hit ? { hit } : {}) }
       return
     }
-    const multi = e.shiftKey || e.metaKey || e.ctrlKey
     let ids = state.selected.includes(hit) ? [...state.selected] : [hit]
     if (multi) { actions.select([hit], 'toggle'); ids = state.selected.includes(hit) ? state.selected.filter((x) => x !== hit) : [...state.selected, hit] }
     else if (!state.selected.includes(hit)) actions.select([hit], 'only')
@@ -198,6 +209,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     setGhost(null)
     setTag(null)
     if (d && !d.started && d.clear) actions.select([], 'only')
+    if (d && !d.started && d.hit && e.type !== 'pointercancel') actions.select([d.hit], 'only')
     if (d?.kind === 'box') {
       setBand(null)
       if (d.started && built && view) {
@@ -355,7 +367,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   return (
     <div ref={wrap} className="sv" data-tool={tool} onDragOver={onDragOver} onDragLeave={() => setDropping(null)} onDrop={onDrop}>
       <canvas key={mode} ref={setCanvasEl} className="sv-canvas" role="application" tabIndex={0} data-mode={mode}
-        aria-label={`The set "${set.name}", ${mode === 'orbit' ? 'in 3D: drag the ground to turn around it' : 'seen from above'}. Select items in the Items panel; move them with the arrow keys.`}
+        aria-label={`The set "${set.name}", ${mode === 'orbit' ? 'in 3D: drag to turn around it' : 'seen from above'}. Select items in the Items panel; move them with the arrow keys.`}
         style={{ width: size.w, height: size.h }}
         onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
         onWheel={onWheel} onDoubleClick={onDoubleClick} onContextMenu={(e) => e.preventDefault()} data-set-viewport="" />

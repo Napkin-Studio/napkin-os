@@ -19,6 +19,7 @@ import { ChecksDock } from './ChecksDock'
 import { checksLine } from './checks'
 import { checkCounts } from './checks'
 import type { Built, SetIssue, SetView, ViewMode } from './engine'
+import { ViewBoundary } from './SetBoundary'
 import { autoPinOn, useSetEngine } from './useSetEngine'
 import { Inspector, PinGlyph, type InspectorActions } from './Inspector'
 import { Kit, Outliner, Refs, type LeftTab } from './LeftPanel'
@@ -195,8 +196,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         // lists (the checks dock is a listbox) do not hold it.
         if (overlayOutside(root.current)) return
         if (textOf(e.target)) { leaveText(e.target); return }
-        if (selected.length) { setSelected([]); return }
-        onClose()
+        // Esc never leaves the room: one press too many threw people out of it mid-work (#535). "← Canvas" does.
+        if (selected.length) setSelected([])
         return
       }
       if (inField) return
@@ -255,7 +256,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   return createPortal(
     <div ref={root} className="ov setroom" role="dialog" aria-label={`Set: ${set.name}`} onPointerDown={(e) => e.stopPropagation()} data-set-room={set.id}>
       <header className="ov-head setroom-band">
-        <BandBack label="Canvas" onClick={onClose} />
+        <BandBack label="Canvas" onClick={onClose} esc={false} />
         <span className="band-sep" aria-hidden="true" />
         <div className="sr-ws" role="tablist" aria-label="Workspaces">
           {/* Only the workspaces that work: Look comes back when it does (the owner's cleaner room, 2026-12-20). */}
@@ -312,8 +313,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         <main className="sr-main">
           <div className="sr-view">
             {engine ? (
-              <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
-                actions={{ select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at) }} />
+              <ViewBoundary key={mode} what={`The Set's ${mode} view`} report={(e) => services.relay.log(e)}
+                back={mode === 'orbit' ? { label: 'Go to Plan', go: () => setMode('plan') } : undefined}>
+                <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
+                  actions={{ select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at) }} />
+              </ViewBoundary>
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
             <div className="sv-chrome">
               {/* The budget is the 3D scene's (ui-spec §2.6): the plan view draws in 2D and has none. */}
@@ -354,9 +358,10 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
             )}
             {keysOpen && (
               <div className="sv-hints pt-panel" role="note">
-                {mode === 'orbit' && <span>Drag the ground or middle-drag to turn</span>}
-                <span>Drag to move · Wheel zoom · Right-drag pan</span>
-                <span><kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin · <kbd>/</kbd> ask</span>
+                {mode === 'orbit'
+                  ? <><span>Drag to turn the view · Click an item, then drag it to move it</span><span>Wheel zoom · Right-drag pan</span></>
+                  : <span>Drag to move · Wheel zoom · Right-drag pan</span>}
+                <span><kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin · <kbd>/</kbd> ask · <kbd>Esc</kbd> deselect</span>
               </div>
             )}
             {shotsUi.overlay}
@@ -374,8 +379,10 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
               review, else the shot, else the clicked item, else the set. */}
           {agentBusy ? <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
             : <>
+              {/* the shot picked comes first, so a note never pushes its fields below the fold (#561) */}
+              {shotsUi.inspector}
               <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
-              {shotsUi.inspector ?? (engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />)}
+              {!shotsUi.inspector && (engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />)}
               {!selected.length && !shotsUi.inspector && <AutoPinSetting on={autoPin} participantId={ui.me?.participantId} />}
             </>}
         </Booth>

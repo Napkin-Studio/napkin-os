@@ -221,9 +221,10 @@ function ThemeButton() {
 }
 
 /** "← Canvas" at the left of an editor's band: the Booth crumb's look (mock production-new-ui-v2 .sp-crumb). */
-export function BandBack({ label, onClick }: { label: string; onClick: () => void }) {
+/** `esc`: whether Escape goes back too (not in the Set room, where it only clears the selection). */
+export function BandBack({ label, onClick, esc = true }: { label: string; onClick: () => void; esc?: boolean }) {
   return (
-    <button type="button" className="band-back" onClick={onClick} title={`Back to ${label} (Esc)`}>
+    <button type="button" className="band-back" onClick={onClick} title={`Back to ${label}${esc ? ' (Esc)' : ''}`}>
       <span aria-hidden="true">←</span> {label}
     </button>
   )

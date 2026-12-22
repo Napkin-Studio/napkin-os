@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { KINDS, SCHEMAS } from '../../../set-engine/src/plan/schema'
-import { controlOf, inspectorRows, readNumber, searchRows, type Field } from './fields'
+import { controlOf, facingDirs, inspectorRows, readFacing, readNumber, refChoices, searchRows, writeFacing, type Field } from './fields'
+import type { SetItem } from './model'
 
 // The inspector is generated from the kind table (ui-spec §4.2): every field of every kind gets a control, and a field
 // with no label row still shows (in Advanced, under its raw name).
@@ -66,5 +67,38 @@ describe('the inspector’s field-type → control table', () => {
     expect(readNumber('12,5 m', { t: 'num', unit: 'm' })).toBe(12.5)
     expect(readNumber('-2', { t: 'num', size: true, unit: 'm' })).toBeNull()
     expect(readNumber('', count)).toBeNull()
+  })
+})
+
+describe('what a field may name (#529)', () => {
+  const items = {
+    main: { kind: 'stage', at: [0, 0] }, deck: { kind: 'deck', at: [40, 0] }, screen: { kind: 'led_wall', attach: 'main' }, sign: { kind: 'sign', on: 'screen' },
+    food: { kind: 'stall_grid', at: [80, 0] }, walk: { kind: 'path' }, fence: { kind: 'fence' }, people: { kind: 'crowd_zone' }, bar: { kind: 'stall', at: [9, 9] },
+  } as unknown as Record<string, SetItem>
+
+  it('hosts are structures: never a path, a fence, a crowd, a grid, or the item itself', () => {
+    for (const f of ['on', 'attach', 'hang', 'inside', 'east_of']) expect(refChoices(items, ['bar'], 'stall', f), f).toEqual(['main', 'deck', 'screen', 'sign'])
+  })
+  it('never offers a host that is itself placed from the item', () => {
+    expect(refChoices(items, ['main'], 'stage', 'on')).toEqual(['deck', 'bar'])
+    expect(refChoices(items, ['main'], 'stage', 'inside')).toEqual(['deck', 'screen', 'sign', 'bar'])
+  })
+  it('paths for along, fences for a banner row, things with a counter for a queue, things with one place to face', () => {
+    expect(refChoices(items, ['p'], 'pole_row', 'along')).toEqual(['walk'])
+    expect(refChoices(items, ['p'], 'banner_row', 'along')).toEqual(['fence'])
+    expect(refChoices(items, ['p'], 'queue', 'for')).toEqual(['food', 'bar'])
+    expect(refChoices(items, ['people'], 'crowd_zone', 'face')).toEqual(['main', 'deck', 'screen', 'sign', 'food', 'bar'])
+  })
+})
+
+describe('which way it faces (#529)', () => {
+  const stage = facingDirs('face', SCHEMAS.stage!.face!)!, crowd = facingDirs('face', SCHEMAS.crowd_zone!.face!)!
+  it('reads every form a plan writes and writes it back the same', () => {
+    expect(stage).toContain('south')
+    expect(crowd).toEqual([])
+    for (const v of ['south', 'path', { toward: [15, 1] }, { toward: 'main' }, { path: 'walk' }]) expect(writeFacing(readFacing(v, stage)!, stage)).toEqual(v)
+    for (const v of [[15, 1], 'main']) expect(writeFacing(readFacing(v, crowd)!, crowd)).toEqual(v)
+    expect(readFacing({ toward: [15, 1] }, stage)).toEqual({ to: 'spot', at: [15, 1] })
+    expect(readFacing(undefined, stage)).toBeNull()
   })
 })

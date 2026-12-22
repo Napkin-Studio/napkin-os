@@ -5,8 +5,12 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { Float } from '../ui/Float'
 import { GROUPS, type Built, type BuiltItem, type SetIssue } from './engine'
-import { FIELD_GROUPS, inspectorRows, readNumber, searchRows, type Field, type FieldGroup, type FieldRow } from './fields'
-import { DENSITY_MARKS, PIN_CONTROL, SAFETY_WORDS, fmt, itemName, pinOf, pinParts, siteWords, type SetEntity, type SetItem } from './model'
+import {
+  facingDirs, FIELD_GROUPS, inspectorRows, partLabel, readFacing, readNumber, refChoices, refItem, refPart, searchRows, writeFacing, type Facing, type Field,
+  type FieldGroup, type FieldRow,
+} from './fields'
+import { DENSITY_MARKS, PIN_CONTROL, SAFETY_WORDS, fmt, itemName, pinOf, pinParts, siteWords, type SetEntity, type SetItem, type Vec2 } from './model'
+import { corners, inPoly } from './planView'
 
 /** Which groups are open, per kind, while the page is open (ui-spec §4.1: "remembered per kind"). */
 const openGroups = new Map<string, Set<FieldGroup>>()
@@ -47,7 +51,8 @@ function NumberInput({ value, field, unit, label, onCommit, invalid, describedBy
     if (v === null) return
     if (typeof value !== 'number' || Math.abs(v - value) > 1e-9) onCommit(v)
   }
-  const placeholder = value === MIXED ? 'Mixed' : field.t === 'num' && field.count && field.lo === 0 ? 'none' : field.t === 'num' && field.lo !== undefined && field.lo > -1e6 ? String(field.lo) : ''
+  // Empty when the plan does not say it: a bound is not a value (#532: a new prop's offset read "−100000 m").
+  const placeholder = value === MIXED ? 'Mixed' : field.t === 'num' && field.count && field.lo === 0 ? 'none' : ''
   return (
     <label className={`si-num ${invalid ? 'invalid' : ''}`}>
       <span className="sr-only">{label}</span>
@@ -78,9 +83,61 @@ const hex6 = (v: unknown): string => {
   return '#888888'
 }
 
+/** What a control that names other items needs: the ones a field may name, a name for each, and what is at a spot. */
+interface Names {
+  choices(field: string): string[]
+  name(id: string): string
+  at(p: Vec2): string | null
+}
+
+/** A reference in words: the item's name, and the part of it ("Main stage, roof"). */
+const refWords = (ref: string, names: Names) => `${names.name(refItem(ref))}${refPart(ref) ? `, ${refPart(ref)}` : ''}`
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Which way it faces: a direction, an item, a path or a spot on the ground, by name (#529: it showed raw JSON). */
+function FaceControl({ label, value, dirs, names, onSet, invalid }: { label: string; value: unknown; dirs: readonly string[]; names: Names; onSet(v: unknown): void; invalid?: boolean }) {
+  const now = value === MIXED ? null : readFacing(value, dirs)
+  const key = (f: Facing) => (f.to === 'dir' ? `dir:${f.dir}` : f.to === 'spot' ? 'spot' : `${f.to}:${f.id}`)
+  const items = names.choices('face'), paths = dirs.length ? names.choices('path') : []
+  const set = (f: Facing) => onSet(writeFacing(f, dirs))
+  const at = now?.to === 'spot' ? now.at : null
+  const there = at && names.at(at)
+  const coord: Field = { t: 'num', unit: 'm', lo: -1e5, hi: 1e5, coord: true }
+  const pick = (v: string) => {
+    if (!v) { onSet(undefined); return }
+    const [to, id] = [v.split(':')[0]!, v.slice(v.indexOf(':') + 1)]
+    if (to === 'spot') set({ to: 'spot', at: at ?? [0, 0] })
+    else if (to === 'dir') set({ to: 'dir', dir: id })
+    else set({ to: to as 'item' | 'path', id })
+  }
+  // one the lists no longer offer (it was taken out, or is a kind that has no one place) still shows by its name
+  const stray = now && (now.to === 'item' ? !items.includes(now.id) : now.to === 'path' && !paths.includes(now.id)) ? now : null
+  return (
+    <div className="si-face">
+      <select className="si-select" aria-label={label} aria-invalid={invalid || undefined} value={now ? key(now) : ''} onChange={(e) => pick(e.target.value)}>
+        <option value="">{value === MIXED ? 'Mixed' : '—'}</option>
+        {dirs.length > 0 && <optgroup label="A direction">{dirs.map((d) => <option key={d} value={`dir:${d}`}>{d === 'path' ? 'The nearest path' : upper(d)}</option>)}</optgroup>}
+        {items.length > 0 && <optgroup label="An item">{items.map((id) => <option key={id} value={`item:${id}`}>{names.name(id)}</option>)}</optgroup>}
+        {paths.length > 0 && <optgroup label="A path">{paths.map((id) => <option key={id} value={`path:${id}`}>{names.name(id)}</option>)}</optgroup>}
+        {stray && 'id' in stray && <option value={key(stray)}>{names.name(stray.id)}</option>}
+        <option value="spot">{there ? `A spot at ${there}` : 'A spot on the ground'}</option>
+      </select>
+      {at && (
+        <div className="si-ctl si-pair">
+          {(['X', 'Z'] as const).map((axis, i) => (
+            <span key={axis} className="si-pairpart"><i className="si-axis">{axis}</i>
+              <NumberInput value={at[i]} field={coord} unit="m" label={`${label} ${axis}`} onCommit={(v) => { if (v !== undefined) set({ to: 'spot', at: i ? [at[0], v] : [v, at[1]] }) }} />
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** One field's control, by its type (fields.ts controlOf). */
-function Control({ row, value, items, onSet, others, invalid, describedBy }: {
-  row: FieldRow; value: unknown; items: readonly SetItem[]; onSet(v: unknown): void; others: readonly { id: string; name: string }[]; invalid?: boolean; describedBy?: string
+function Control({ row, value, items, onSet, names, invalid, describedBy }: {
+  row: FieldRow; value: unknown; items: readonly SetItem[]; onSet(v: unknown): void; names: Names; invalid?: boolean; describedBy?: string
 }) {
   const f = row.field
   switch (row.control) {
@@ -129,13 +186,7 @@ function Control({ row, value, items, onSet, others, invalid, describedBy }: {
       )
     }
     case 'item':
-      return (
-        <select className="si-select" aria-label={row.label} value={typeof value === 'string' ? value : ''} onChange={(e) => onSet(e.target.value || undefined)}>
-          <option value="">{value === MIXED ? 'Mixed' : 'None'}</option>
-          {others.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-          {typeof value === 'string' && !others.some((o) => o.id === value) && <option value={value}>{value}</option>}
-        </select>
-      )
+      return <ItemSelect row={row} value={value} names={names} onSet={onSet} />
     case 'colour': {
       const h = hex6(value)
       const store = (hex: string) => (f.t === 'color' ? parseInt(hex.slice(1), 16) : hex)
@@ -163,7 +214,14 @@ function Control({ row, value, items, onSet, others, invalid, describedBy }: {
       return <span className="si-ro">{arr.length} {row.name === 'points' ? 'points' : arr.length === 1 ? 'entry' : 'entries'}{row.hint ? '' : ''}</span>
     }
     case 'mode': {
-      // anyOf: the enum form as a choice; another form (an object) is shown as written.
+      const dirs = facingDirs(row.name, f)
+      if (dirs) return <FaceControl label={row.label} value={value} dirs={dirs} names={names} onSet={onSet} invalid={invalid} />
+      // one item or a list of them (a banner row's fences): one is picked, a list is named
+      if (f.t === 'any' && f.alts.some((a) => a.t === 'ref')) {
+        if (Array.isArray(value)) return <span className="si-ro">{value.filter((v): v is string => typeof v === 'string').map((v) => refWords(v, names)).join(', ') || 'None'}</span>
+        return <ItemSelect row={row} value={value} names={names} onSet={onSet} />
+      }
+      // anyOf: the enum form as a choice; any other form is the Producer's to write, said in words.
       const en = f.t === 'any' ? f.alts.find((a) => a.t === 'enum') : undefined
       if (en?.t === 'enum' && (value === undefined || typeof value === 'string')) {
         return (
@@ -173,7 +231,7 @@ function Control({ row, value, items, onSet, others, invalid, describedBy }: {
           </select>
         )
       }
-      return <span className="si-ro pt-mono" title={f.t === 'any' ? f.what : undefined}>{value === MIXED ? 'Mixed' : JSON.stringify(value)}</span>
+      return <span className="si-ro">{plainWords(value)}</span>
     }
     case 'surface':
       return <span className="si-ro">{value && typeof value === 'object' ? Object.keys(value as object).join(' · ') || 'empty' : 'none'}</span>
@@ -183,11 +241,11 @@ function Control({ row, value, items, onSet, others, invalid, describedBy }: {
       return (
         <div className="si-nested">
           {Object.entries(shape).slice(0, 8).map(([k, sub]) => {
-            const r = { name: k, field: sub, control: inspectorRows('', { [k]: sub })[0]!.control, label: k, group: row.group }
+            const r = { name: k, field: sub, control: inspectorRows('', { [k]: sub })[0]!.control, label: partLabel(k), group: row.group }
             return (
               <div key={k} className="si-row">
-                <span className="si-label">{k}</span>
-                <Control row={r} value={v[k]} items={items} others={others} onSet={(x) => {
+                <span className="si-label">{r.label}</span>
+                <Control row={r} value={v[k]} items={items} names={names} onSet={(x) => {
                   const next = { ...v }
                   if (x === undefined) delete next[k]
                   else next[k] = x
@@ -200,8 +258,24 @@ function Control({ row, value, items, onSet, others, invalid, describedBy }: {
       )
     }
     default:
-      return <span className="si-ro pt-mono">{value === undefined ? '—' : JSON.stringify(value)}</span>
+      return <span className="si-ro">{plainWords(value)}</span>
   }
+}
+
+/** A value with no control of its own, in words: never as the plan's own code (#529). */
+const plainWords = (v: unknown): string => (v === MIXED ? 'Mixed' : v === undefined || v === null ? '—' : typeof v === 'object' ? 'Set by the Producer' : String(v))
+
+/** Another item, by name: only those the field can take (fields.ts refChoices). */
+function ItemSelect({ row, value, names, onSet }: { row: FieldRow; value: unknown; names: Names; onSet(v: unknown): void }) {
+  // a thing hangs from the top of what holds it: the engine hangs it from the ground when no part is named
+  const refs = names.choices(row.name).map((id) => (row.name === 'hang' ? `${id}.roof` : id))
+  return (
+    <select className="si-select" aria-label={row.label} value={typeof value === 'string' ? value : ''} onChange={(e) => onSet(e.target.value || undefined)}>
+      <option value="">{value === MIXED ? 'Mixed' : 'None'}</option>
+      {refs.map((ref) => <option key={ref} value={ref}>{names.name(refItem(ref))}</option>)}
+      {typeof value === 'string' && !refs.includes(value) && <option value={value}>{refWords(value, names)}</option>}
+    </select>
+  )
 }
 
 /** The pin control in the inspector's head: Pinned · Place ▾ with the parts as checkboxes (ui-spec §5). */
@@ -291,7 +365,14 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
   const one = items.length === 1 ? ids[0]! : null
   const b = one ? built?.items.get(one) : undefined
   const issues = (built?.issues ?? []).filter((i) => ids.includes(i.id) || i.ids?.some((x) => ids.includes(x)))
-  const others = Object.keys(set.items).filter((id) => !ids.includes(id)).map((id) => ({ id, name: itemName(id, set.items[id]) }))
+  const names: Names = {
+    choices: (field) => refChoices(set.items, ids, kind, field),
+    name: (id) => itemName(id, set.items[id]),
+    at: ([x, z]) => {
+      const b = [...(built?.items.values() ?? [])].find((o) => !ids.includes(o.id) && o.group !== 'people' && o.foots.some((f) => inPoly(corners(f), x, z)))
+      return b ? itemName(b.id, set.items[b.id]) : null
+    },
+  }
   const group = b ? GROUPS.find((g) => g.group === b.group)?.label : undefined
   const fieldIssue = (name: string) => issues.find((i) => i.field === name || i.field?.startsWith(`${name}.`) || i.field?.startsWith(`${name}[`))
   const claude = items.some((it) => it.owner === 'claude')
@@ -329,7 +410,7 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
               return (
                 <div key={r.name} className={`si-row ${r.control === 'group' ? 'wide' : ''}`}>
                   <span className="si-label" title={r.name}>{r.label}</span>
-                  <Control row={r} value={valueOf(items, r.name)} items={items} others={others} invalid={!!iss} describedBy={iss ? hintId : undefined}
+                  <Control row={r} value={valueOf(items, r.name)} items={items} names={names} invalid={!!iss} describedBy={iss ? hintId : undefined}
                     onSet={(v) => actions.setFields({ [r.name]: v })} />
                   {r.hint && !iss && <span className="si-hint faint">{r.hint}</span>}
                   {iss && <span id={hintId} className="si-err" role="note">{iss.msg}</span>}
