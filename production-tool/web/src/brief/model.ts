@@ -38,11 +38,20 @@ export const BRIEF_OPS: readonly Op[] = (Object.keys(OP_READS) as (Op | 'edit_pl
  *  frame reads only the don'ts, tone, feel, audience and mandatories). One table with the relay, never typed again. */
 const BRIEF_PARTS: Record<string, readonly BriefSpinePart[]> = Object.fromEntries(Object.entries(OP_READS).map(([op, r]) => [op, [...r!.brief.whole, ...r!.brief.share]]))
 
+/** The spine parts that leave the browser only on an op that reads them (UAT 2026-12-21 R13, R15): the brief's budget and
+ *  scope, its open questions and its named pictures go to the set planner alone (common opReads), never with any other job. */
+const NARROW_PARTS: readonly BriefSpinePart[] = ['scope', 'open_questions', 'pictures']
+
 /** The part of a spine an op's director reads (its parts only; the relay cuts them to its budget). */
 function spineForOp(spine: BriefSpine, op: Op | undefined): BriefSpine {
   const parts = op ? BRIEF_PARTS[op] : undefined
-  if (!parts) return spine
+  if (!parts) return withoutNarrow(spine, [])
   return Object.fromEntries(Object.entries(spine).filter(([k]) => (parts as readonly string[]).includes(k))) as BriefSpine
+}
+
+/** A spine without the narrow parts `reads` does not list. */
+function withoutNarrow(spine: BriefSpine, reads: readonly BriefSpinePart[]): BriefSpine {
+  return Object.fromEntries(Object.entries(spine).filter(([k]) => !NARROW_PARTS.includes(k as BriefSpinePart) || reads.includes(k as BriefSpinePart))) as BriefSpine
 }
 
 /** The words a decision uses for a brief: “First Light brief” v2. */
@@ -250,7 +259,7 @@ export function legalOf(spine: BriefSpine | undefined): string | undefined {
 }
 
 /** JobInput.brief: the title and the spine, nothing else of the brief. */
-const jobBrief = (b: BriefNode): JobBrief => ({ title: b.title.slice(0, 200) || 'Brief', spine: { ...b.spine }, ...(b.route ? { route: jobRoute(b.route) } : {}) })
+const jobBrief = (b: BriefNode, op: Op): JobBrief => ({ title: b.title.slice(0, 200) || 'Brief', spine: withoutNarrow(b.spine, BRIEF_PARTS[op] ?? []), ...(b.route ? { route: jobRoute(b.route) } : {}) })
 
 /**
  * The job's input with the node's brief added (on the director-backed ops), and its inputs row. No brief, or
@@ -268,7 +277,7 @@ export function withBrief(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, f
   if (picked?.brief) {
     const p = picked.brief
     const row: JobInputRow = { kind: 'brief', ref: p.brief.id, ...(p.linkId ? { link_id: p.linkId } : {}), used_as: 'brief (linked to the selection)', included: true, text: `${p.brief.title} v${p.brief.source.version}`.slice(0, 200) }
-    return { input: { ...input, brief: jobBrief(p.brief) }, rows: [row] }
+    return { input: { ...input, brief: jobBrief(p.brief, op) }, rows: [row] }
   }
   const b = briefForJob(d, node)
   // A Generate on the canvas runs for a group or a sketch area, which no brief links into: it reads the project's
@@ -276,14 +285,14 @@ export function withBrief(d: Doc, op: Op, node: LinkEndpoint, input: JobInput, f
   const only = !b && op === 'generate' ? onlyBrief(d) : undefined
   if (only) {
     const row: JobInputRow = { kind: 'brief', ref: only.id, used_as: "brief (the project's)", included: true, text: `${only.title} v${only.source.version}`.slice(0, 200) }
-    return { input: { ...input, brief: jobBrief(only) }, rows: [row] }
+    return { input: { ...input, brief: jobBrief(only, op) }, rows: [row] }
   }
   if (!b) return { input, rows: [] }
   const row: JobInputRow = {
     kind: 'brief', ref: b.brief.id, ...(b.linkId ? { link_id: b.linkId } : {}), used_as: b.via === 'link' ? 'brief' : 'brief (from its script)', included: true,
     text: `${b.brief.title} v${b.brief.source.version}`.slice(0, 200),
   }
-  return { input: { ...input, brief: jobBrief(b.brief) }, rows: [row] }
+  return { input: { ...input, brief: jobBrief(b.brief, op) }, rows: [row] }
 }
 
 /** The brief the selection's scopes hold (features/claude-layer.clan item 1): one, or how many when two or more.
@@ -337,10 +346,18 @@ export function briefFeeds(d: Doc, briefId: Id): LinkEndpoint[] {
  *  to a version the person already chose not to take. */
 export type BriefFreshness = 'same' | 'changed' | 'kept'
 
-export function freshness(b: BriefNode, now: Pick<OsBriefRead, 'dataSha256'>): BriefFreshness {
-  if (now.dataSha256 === b.source.data_sha256) return 'same'
+export function freshness(b: BriefNode, now: Pick<OsBriefRead, 'dataSha256'> & { data?: unknown }): BriefFreshness {
+  if (now.dataSha256 === b.source.data_sha256) return reread(b, now) && b.source.kept !== now.dataSha256 ? 'changed' : 'same'
   if (now.dataSha256 === b.source.kept) return 'kept'
   return 'changed'
+}
+
+/** The same brief reads into a fuller spine now (UAT 2026-12-21 R25: a copy frozen when the spine kept 6 mandatories of
+ *  120 characters, and no open questions): offered as an update like a changed brief, so a copy taken before is not stuck
+ *  with what was cut. Only when the brief's words are at hand (Check for a newer version reads them). */
+function reread(b: BriefNode, now: { data?: unknown }): boolean {
+  if (b.research || b.route || now.data === undefined) return false
+  return spineChanges(b.spine, projectSpine(now.data).spine).length > 0
 }
 
 /** The spine parts that differ between two spines (what the notice and the decision name). */
@@ -363,7 +380,11 @@ export function briefNotice(b: BriefNode, now: OsBriefRead): BriefNotice | null 
   if (freshness(b, now) !== 'changed') return null
   if (b.research) return { briefId: b.id, text: 'Research changed: update?', detail: `The research changed in the Research Tool${now.version === b.source.version ? '.' : ` (now v${now.version}).`}`, changes: [], read: now }
   const changes = spineChanges(b.spine, projectSpine(now.data).spine)
-  const words = changes.map((p) => (p === 'donts' ? 'don’ts' : p))
+  const words = changes.map((p) => (p === 'donts' ? 'don’ts' : p === 'open_questions' ? 'open questions' : p))
+  if (now.dataSha256 === b.source.data_sha256) {
+    const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
+    return { briefId: b.id, text: 'More of this brief can be read: update?', detail: `The brief is the same in Brief Maker. Napkin now reads more of it (every mandatory whole, the scope, open questions and named pictures): ${list} would change.`, changes, read: now }
+  }
   const what = !words.length
     ? 'The brief changed in Brief Maker, but not its spine'
     : `${words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`} changed in Brief Maker`
@@ -424,7 +445,7 @@ export async function takeNewer(store: DocumentStore, briefId: Id, now: OsBriefR
       const id = newId('stale')
       d.stale[id] = {
         id, v: 1, field_v: {}, target: { kind: target.kind as StaleMark['target']['kind'], id: target.id }, caused_by: { kind: 'brief', id: briefId },
-        reason: `The brief changed (v${before.source.version} → v${version})${changes.length ? `: ${changes.join(', ')}` : ''}.`.slice(0, 200), marked_at: at.toISOString(),
+        reason: `${now.dataSha256 === before.source.data_sha256 ? 'The brief is read more fully now' : `The brief changed (v${before.source.version} → v${version})`}${changes.length ? `: ${changes.join(', ')}` : ''}.`.slice(0, 200), marked_at: at.toISOString(),
       }
     }
   }, `update_from_brief ${named(title, version)}`, changes.length ? `took the newer brief: ${changes.join(', ')} changed` : 'took the newer brief; its spine is the same')

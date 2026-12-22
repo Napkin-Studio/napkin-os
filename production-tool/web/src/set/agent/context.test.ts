@@ -183,6 +183,16 @@ describe('the brief and the brand a set_plan reads (opReads.set_plan)', () => {
     const spine = withBrief(d, 'set_plan', { kind: 'set', id: SET }, {}).input.brief!.spine
     expect(spine).toMatchObject({ proposition: 'The slowest festival in Ireland.', insight: 'People want to linger, not queue.', mandatories: ['The oak logo at every gate'], donts: ['No neon'] })
   })
+  it('sends every mandatory whole, the scope, the open questions and the named pictures; a script reads none of the three (UAT R13, R15, R25)', () => {
+    const long = Array.from({ length: 16 }, (_, i) => `Mandatory ${i}: designed, built and dismantled by the agency, certified for heat and to French public-venue rules, C-level guests met at the door.`)
+    const d = withBriefs(brief({ spine: { proposition: 'The coolest room on the Croisette.', mandatories: long, donts: ['No neon'], scope: 'Design, build, dismantle', open_questions: ['Footprint: ask the client'], pictures: ['texture: Bamboo slat wall'] } }))
+    const spine = withBrief(d, 'set_plan', { kind: 'set', id: SET }, {}).input.brief!.spine
+    expect(spine.mandatories).toEqual(long)
+    expect(spine).toMatchObject({ scope: 'Design, build, dismantle', open_questions: ['Footprint: ask the client'], pictures: ['texture: Bamboo slat wall'] })
+    const ajv = makeAjv()
+    const input = { setPlan: { step: 'site', base_version: 0, plan: { site: { w: 120, d: 80 }, items: {} } }, brief: { title: 'Festival', spine } }
+    expect(ajv.validate(`${SCHEMA('relay-api')}#/$defs/JobInput`, input) || ajv.errors).toBe(true)
+  })
   it('sends the Brand Clan\'s palette, and its send row says colours and no type', () => {
     const d = docWithSet()
     const ctx = withContext(d, 'set_plan', { kind: 'set', id: SET }, {}).input.context ?? []

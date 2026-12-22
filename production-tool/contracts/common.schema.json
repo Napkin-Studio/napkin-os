@@ -356,16 +356,19 @@
     },
     "briefSpine": {
       "type": "object",
-      "description": "A brief's spine (features/brief-node.clan, owner 2026-11-17): the few parts of a Brief Maker brief every agent reads, projected by one declaration (web/src/brief/spine.ts BRIEF_SPINE) and frozen at the version taken. Each part is cut at a word to its length here; the relay's brief block has its own, smaller budget per op. Never typed in Production.",
+      "description": "A brief's spine (features/brief-node.clan, owner 2026-11-17): the few parts of a Brief Maker brief the agents read, projected by one declaration (web/src/brief/spine.ts BRIEF_SPINE) and frozen at the version taken. A text part is cut at a word to its length here; a mandatory or a don't is a hard constraint and goes whole (only a line over its maxLength is cut). The relay's brief block has its own budget per op (opReads), and each op reads only its own parts. Never typed in Production.",
       "properties": {
         "insight": { "type": "string", "maxLength": 400 },
         "proposition": { "type": "string", "maxLength": 200, "description": "The single-minded proposition." },
         "audience": { "type": "string", "maxLength": 400 },
         "tone": { "type": "string", "maxLength": 300, "description": "Tone and world, its lines joined." },
         "feel": { "type": "string", "maxLength": 200, "description": "What they should feel (desired response)." },
-        "mandatories": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "maxItems": 6 },
-        "donts": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 120 }, "maxItems": 6, "description": "What the film must not do: the brief's mandatories worded as a prohibition (Don't, Do not, Never, Avoid, No …)." },
-        "format": { "type": "string", "maxLength": 160, "description": "Format and length, when the brief sets them (its role of each medium)." }
+        "mandatories": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 400 }, "maxItems": 20, "description": "The brief's mandatories, each line whole (UAT 2026-12-21 R25: 6 lines of 120 characters dropped 10 of 16 and cut the rest mid-sentence). Hard constraints: an op that reads them keeps them before any softer part." },
+        "donts": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 400 }, "maxItems": 20, "description": "What the work must not do: the brief's mandatories worded as a prohibition (Don't, Do not, Never, Avoid, No …), each line whole." },
+        "format": { "type": "string", "maxLength": 160, "description": "Format and length, when the brief sets them (its role of each medium)." },
+        "scope": { "type": "string", "maxLength": 600, "description": "Budget & scope (Brief Maker budget_and_scope), as the brief says it: what is to be made and built, at what scale (UAT 2026-12-21 R13). Read by the set planner only (opReads)." },
+        "open_questions": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "maxItems": 12, "description": "The brief's open questions (Brief Maker open_questions): what is not known yet (a venue's footprint, capacity, power). Unknowns, never facts: an agent that reads them flags what it assumes. Read by the set planner only (opReads)." },
+        "pictures": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 8, "description": "The brief's reference pictures, as words (Brief Maker reference_assets with a caption or a role a person gave them, UAT 2026-12-21 R15): \"<role>: <caption>\". The pictures themselves stay in Brief Maker. Read by the set planner only (opReads)." }
       },
       "additionalProperties": false
     },
@@ -381,8 +384,8 @@
     "opReads": {
       "description": "What each step's agent reads of the words linked to a job (features/pt-context-budgets.clan, owner 2026-12-11): one table, read by the relay (brief.py, job_context.py) and the web (brief/model.ts BRIEF_PARTS, jobs/context.ts CONTEXT_BUDGET), so the send tray lists what the relay keeps. Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). brief: the characters of briefSpine it reads in all; whole: the parts kept whole first, in order (a list keeps each line that fits); share: the parts that share what is left, each cut at a word to its share. context: the characters of JobInput.context it reads in all (a title and its text both count), and the kinds it keeps, in order. paints: an image or video step: on-screen copy (an end line, a legal line, a super, a line to carry word for word; examples/onscreen-lines.json) is taken out of its brief and its notes, except on a shot of kind end_card. An op absent here reads neither (a view, a stitch). offers (features/pt-claude-picks.clan): the most candidates one job of this op offers Claude (JobInput.offered; relay picks.py and the web's jobs/candidates.ts read it, config director.offerMax lowers it); an op without it offers none. media (features/pt-media-inputs.clan): a Video or Audio file linked into the node, as words; a Script and a Storyboard read a track's words and a video's card, a Film, a Shot and a sketch area a card and a voice's line.",
       "const": {
-        "write": { "brief": { "chars": 3200, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "insight", "format"] }, "context": { "chars": 4000, "kinds": ["note", "media", "brand_rule", "imagery", "document"] } },
-        "shot_list": { "brief": { "chars": 3200, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "format", "insight"] }, "context": { "chars": 4000, "kinds": ["note", "media", "brand_rule", "imagery", "document"] } },
+        "write": { "brief": { "chars": 18000, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "insight", "format"] }, "context": { "chars": 4000, "kinds": ["note", "media", "brand_rule", "imagery", "document"] } },
+        "shot_list": { "brief": { "chars": 18000, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "format", "insight"] }, "context": { "chars": 4000, "kinds": ["note", "media", "brand_rule", "imagery", "document"] } },
         "generate": { "brief": { "chars": 800, "whole": ["donts", "mandatories"], "share": ["tone", "feel"] }, "context": { "chars": 2400, "kinds": ["imagery", "palette", "brand_rule", "typography", "note", "media", "document"] }, "paints": true, "offers": 40 },
         "frame": { "brief": { "chars": 1200, "whole": ["donts"], "share": ["tone", "feel", "audience", "mandatories"] }, "context": { "chars": 2400, "kinds": ["imagery", "palette", "brand_rule", "typography", "note", "media", "document"] }, "paints": true, "offers": 40 },
         "frame_edit": { "brief": { "chars": 600, "whole": ["donts"], "share": ["tone", "feel"] }, "context": { "chars": 1200, "kinds": ["note", "imagery", "palette", "brand_rule", "typography"] }, "paints": true, "offers": 40 },
@@ -392,7 +395,7 @@
         "clip_patch": { "brief": { "chars": 400, "whole": ["donts"], "share": ["tone"] }, "context": { "chars": 400, "kinds": ["imagery", "brand_rule"] }, "paints": true },
         "cutdown": { "brief": { "chars": 1600, "whole": ["mandatories", "donts", "proposition"], "share": ["format", "tone"] }, "context": { "chars": 1200, "kinds": ["brand_rule", "imagery"] } },
         "edit_plan": { "brief": { "chars": 300, "whole": ["donts", "mandatories"], "share": [] }, "context": { "chars": 1600, "kinds": ["note", "imagery", "palette", "brand_rule", "typography", "document"] }, "paints": true },
-        "set_plan": { "brief": { "chars": 2200, "whole": ["mandatories", "donts", "proposition"], "share": ["insight", "audience", "feel", "tone", "format"] }, "context": { "chars": 3200, "kinds": ["note", "brand_rule", "palette", "imagery", "document"] } },
+        "set_plan": { "brief": { "chars": 24000, "whole": ["mandatories", "donts", "proposition", "open_questions", "scope"], "share": ["insight", "audience", "feel", "tone", "format", "pictures"] }, "context": { "chars": 3200, "kinds": ["note", "brand_rule", "palette", "imagery", "document"] } },
         "resize": { "brief": { "chars": 3200, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "insight", "format"] }, "context": { "chars": 2400, "kinds": ["imagery", "brand_rule", "palette", "typography", "note", "document"] } }
       }
     },

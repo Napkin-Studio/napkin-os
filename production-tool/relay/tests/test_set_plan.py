@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 
 import pytest
 
@@ -230,6 +231,113 @@ def test_the_passthrough_answers_the_example_proposal_on_the_festival_and_nothin
     out = setplan.PassthroughPlanner().plan({"input": {"setPlan": inp("change", {"site": FESTIVAL["site"], "items": {}}, words="x")}})
     assert out["proposal"] == {"base_version": 3, "set": {}, "add": [], "remove": []}
     assert setplan.PassthroughPlanner.by == "rules"
+
+
+# ── a turn said clockwise (UAT 2026-12-21: "40° clockwise" was applied anticlockwise) ─────────────────────────
+def _front(yaw: float) -> tuple[float, float]:
+    """Where an item's front points on the plan, (east, south): set-engine/src/plan/geom.ts, +z turned toward
+    (sin yaw, cos yaw)."""
+    a = math.radians(yaw)
+    return round(math.sin(a), 6), round(math.cos(a), 6)
+
+
+def _clockwise(v: tuple[float, float], deg: float) -> tuple[float, float]:
+    """A direction (east, south) turned clockwise as the plan shows it (north up, so south is down the page)."""
+    a = math.radians(deg)
+    return round(v[0] * math.cos(a) - v[1] * math.sin(a), 6), round(v[0] * math.sin(a) + v[1] * math.cos(a), 6)
+
+
+def test_the_test_s_own_clockwise_is_a_clock_s():
+    south, east = (0, 1), (1, 0)
+    assert _clockwise(east, 90) == south  # a clock's hand goes from three to six
+
+
+@pytest.mark.parametrize("before,base", [({}, 0), ({"yaw": 0}, 0), ({"yaw": 30}, 30), ({"face": "east"}, 90),
+                                         ({"face": "north"}, 180), ({"face": "south", "yaw": 200}, 200)])
+def test_a_turn_said_clockwise_turns_the_item_clockwise_on_the_plan(before, base):
+    plan = {"items": {"hall": {"kind": "tent", "at": [0, 0], "w": 75, "d": 30, "rank": "a0", **before}}}
+    proposal, dropped = settle({"set": {"hall": {"turn_cw": 40}}}, plan=plan)
+    assert dropped == []
+    got = proposal["set"]["hall"]
+    assert "turn_cw" not in got and got["yaw"] == (base - 40) % 360
+    assert _front(got["yaw"]) == pytest.approx(_clockwise(_front(base), 40), abs=1e-5)
+    assert ("face" in got) is ("face" in before) and got.get("face") is None  # yaw wins over a face: it goes
+    back, _ = settle({"set": {"hall": {"turn_cw": -40}}}, plan=plan)
+    assert back["set"]["hall"]["yaw"] == (base + 40) % 360
+
+
+def test_an_area_and_a_line_turn_clockwise_too_about_their_middle():
+    plan = {"items": {
+        "crowd": {"kind": "crowd_zone", "zone": {"at": [5, 5], "w": 14, "d": 8}, "n": 5, "rank": "a0"},
+        "yard": {"kind": "crowd_zone", "zone": {"poly": [[0, 0], [10, 0], [10, 4], [0, 4]]}, "n": 5, "rank": "a1"},
+        "track": {"kind": "path", "points": [[-10, 0], [10, 0]], "width": 6, "rank": "a2"},
+        "fence": {"kind": "fence", "points": [[-10, 0], [10, 0]], "gaps": [{"at": [5, 0], "width": 4}], "rank": "a3"}}}
+    proposal, dropped = settle({"set": {k: {"turn_cw": 90} for k in plan["items"]}}, plan=plan)
+    assert dropped == []
+    assert proposal["set"]["crowd"] == {"zone": {"at": [5, 5], "w": 14, "d": 8, "yaw": 270}}
+    assert proposal["set"]["yard"]["zone"]["poly"] == [[7, -3], [7, 7], [3, 7], [3, -3]]
+    assert proposal["set"]["track"] == {"points": [[0, -10], [0, 10]]}  # its east end is now its south end
+    assert proposal["set"]["fence"] == {"points": [[0, -10], [0, 10]], "gaps": [{"at": [0, 5], "width": 4}]}
+
+
+def test_a_new_item_may_arrive_turned_and_a_resized_area_is_turned_at_its_new_size():
+    proposal, dropped = settle({"add": [{"id": "bar2", "kind": "tent", "at": [0, 0], "w": 40, "d": 15, "turn_cw": 40}]})
+    assert dropped == [] and proposal["add"] == [{"id": "bar2", "kind": "tent", "at": [0, 0], "w": 40, "d": 15, "yaw": 320}]
+    plan = {"items": {"crowd": {"kind": "crowd_zone", "zone": {"at": [0, 0], "w": 4, "d": 4, "yaw": 10}, "rank": "a0"}}}
+    proposal, _ = settle({"set": {"crowd": {"zone": {"at": [1, 0], "w": 14, "d": 8}, "turn_cw": 10}}}, plan=plan)
+    assert proposal["set"]["crowd"] == {"zone": {"at": [1, 0], "w": 14, "d": 8, "yaw": 0}}
+
+
+def test_a_turn_that_cannot_be_worked_out_here_is_left_out_with_why_and_a_pin_still_holds():
+    plan = {"items": {
+        "kiosk": {"kind": "stall", "at": [0, 0], "face": "path", "rank": "a0"},
+        "wall": {"kind": "led_wall", "on": "deck1", "rank": "a1"},
+        "walkers": {"kind": "walk", "along": "p", "n": 3, "rank": "a2"},
+        "hall": {"kind": "tent", "at": [0, 0], "pinned": ["yaw"], "rank": "a3"},
+        "gate": {"kind": "arch", "at": [0, 0], "rank": "a4"}}}
+    proposal, dropped = settle({"set": {"kiosk": {"turn_cw": 40}, "wall": {"turn_cw": 40}, "walkers": {"turn_cw": 40},
+                                        "hall": {"turn_cw": 40, "w": 20}, "gate": {"turn_cw": "a bit"}}}, plan=plan)
+    assert proposal["set"] == {"hall": {"w": 20}}
+    text = " | ".join(dropped)
+    assert '"kiosk": its turn (it faces a path or a thing' in text and 'it turns with "deck1"' in text
+    assert "a walk is not turned by an angle" in text and "a number of degrees clockwise" in text
+    assert '"hall" is pinned: the change to yaw' in text
+
+
+# ── what the model is told of whose checks they are, and what the items are called ─────────────────────────────
+def test_a_first_round_s_checks_are_the_set_s_own_and_a_repair_round_s_are_the_last_answer_s():
+    """UAT 2026-12-21: a first ask carries the checks the set already had, and the prompt read every check as the last
+    answer's to fix, so the words said "as you asked, I left the two picnic-table warnings alone"."""
+    issue = [{"check": "overlap", "id": "food", "level": "warn", "msg": "x"}]
+    first, _ = setplan.payload({"input": {"setPlan": inp(words="Move the bar 5 m east", issues=issue)}})
+    again, _ = setplan.payload({"input": {"setPlan": inp(words="Move the bar 5 m east\n\nRound 2: fix the 1 error the "
+                                                               "checks found, without moving anything pinned.", issues=issue)}})
+    none, _ = setplan.payload({"input": {"setPlan": inp(words="Move the bar")}})
+    assert first["issuesAre"] == "already in the set before this ask"
+    assert again["issuesAre"] == "from building your last answer"
+    assert "issuesAre" not in none
+    for said in (first["issuesAre"], again["issuesAre"]):
+        assert f'"{said}"' in setplan.system_prompt()
+
+
+def test_the_names_a_person_gave_go_with_the_ids_they_stand_for():
+    """UAT 2026-12-21: a prop renamed "AC plant + backup generator" was only prop_1 to the Producer."""
+    plan = {"items": {"prop_1": {"kind": "prop", "at": [0, 0], "label": " AC plant +  backup generator ", "rank": "a0"},
+                      "prop_2": {"kind": "prop", "at": [5, 0], "rank": "a1"},
+                      "bar": {"kind": "tent", "at": [9, 0], "name": "The bar", "rank": "a2"}}}
+    body, _ = setplan.payload({"input": {"setPlan": inp(plan=plan, words="x")}})
+    assert body["names"] == {"prop_1": "AC plant + backup generator", "bar": "The bar"}
+    assert body["set"]["items"]["prop_1"]["label"].strip().startswith("AC plant")
+    plain, _ = setplan.payload({"input": {"setPlan": inp(plan={"items": {"prop_2": plan["items"]["prop_2"]}}, words="x")}})
+    assert "names" not in plain
+
+
+def test_the_prompt_says_which_way_a_turn_runs_and_what_is_infrastructure():
+    text = " ".join(setplan.system_prompt().split())
+    assert "`turn_cw`" in text and "0 faces south, 90 east, 180 north and 270 west" in text
+    assert "Move the small thing, not the big one." in text and "whether to unpin it" in text
+    assert "Never write that the person asked for something unless it is in the `ask`" in text
+    assert "It is not a limit" in text
 
 
 # ── the planner on a model port ─────────────────────────────────────────────
@@ -657,3 +765,49 @@ def test_an_unreadable_answer_fails_retryably():
     h, tok = harness(setplan.SetPlanner(port))
     job = post(h, tok, set_request())
     assert job["state"] == "failed" and job["error"]["code"] == "internal" and job["error"]["retryable"]
+
+
+# ── UAT 2026-12-21: what of the brief a set reads ────────────────────────────────────────────
+
+MANDATORIES = [f"Mandatory {i}: the structure is designed, built and dismantled by the agency, certified for heat and to "
+               f"French public-venue rules, with C-level guest handling and a footprint planning assumption to confirm "
+               f"with the client before build; service levels as agreed, line {i}." for i in range(14)]
+BUILD_BRIEF = {"title": "Festival cool room", "spine": {
+    "proposition": "The coolest room on the Croisette.", "insight": "I" * 400, "audience": "A" * 400, "tone": "T" * 300,
+    "feel": "F" * 200, "format": "One week, one structure",
+    "mandatories": MANDATORIES, "donts": ["Don't build a brand space with a meeting room bolted on.", "No neon."],
+    "scope": "Design, build and dismantle one cooled structure on the beach; guest operations for 40 a day.",
+    "open_questions": ["Footprint of the beach plot: ask the client.", "Capacity at peak?", "AC power on site, and how much?"],
+    "pictures": ["texture: bamboo slat wall", "arrival: shaded entrance with a queue"]}}
+
+
+def test_every_mandatory_goes_whole_with_the_open_questions_scope_and_named_pictures():
+    """R25: the spine kept 6 of 16 mandatories, each cut at 120 characters; R13: the scope and the open questions never
+    reached the Producer; R15: the brief's pictures went as file names, if at all."""
+    assert all(len(m) > 200 for m in MANDATORIES)
+    port = Port(ANSWER)
+    r = req()
+    r["input"]["brief"] = copy.deepcopy(BUILD_BRIEF)
+    out = setplan.SetPlanner(port).plan(r)
+    spine = port.calls[0]["payload"]["brief"]["spine"]
+    assert spine["mandatories"] == MANDATORIES and spine["donts"] == BUILD_BRIEF["spine"]["donts"]
+    for part in ("open_questions", "scope", "pictures", "proposition", "insight", "audience", "tone", "feel", "format"):
+        assert spine[part] == BUILD_BRIEF["spine"][part], part
+    assert list(spine)[:5] == ["mandatories", "donts", "proposition", "open_questions", "scope"]
+    assert {"open_questions", "scope", "pictures"} <= set(out["_received"]["read"]["briefParts"])
+
+
+def test_a_brief_with_every_mandatory_whole_is_a_valid_set_plan_job():
+    h, tok = harness(setplan.SetPlanner(Port(ANSWER)))
+    body = set_request()
+    body["input"]["brief"] = copy.deepcopy(BUILD_BRIEF)
+    post(h, tok, body)
+    bad = set_request()
+    bad["input"]["brief"] = {**copy.deepcopy(BUILD_BRIEF), "spine": {**BUILD_BRIEF["spine"], "open_questions": ["x" * 301]}}
+    post(h, tok, bad, expect=400)
+
+
+def test_the_prompt_says_open_questions_are_assumptions_to_flag_never_facts():
+    text = setplan.system_prompt()
+    assert "open_questions" in text and "never facts" in text and "assumption the person must confirm" in text
+    assert "every line whole" in text and "`scope`" in text and "`pictures`" in text

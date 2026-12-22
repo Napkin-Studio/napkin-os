@@ -1,6 +1,6 @@
 // A brief's spine (features/brief-node.clan, owner 2026-11-17): the few parts of a Brief Maker brief
-// every agent reads — insight, proposition, audience, tone, what they should feel, mandatories,
-// don'ts, format. BRIEF_SPINE is the one declaration of where each part comes from in the brief's
+// the agents read — insight, proposition, audience, tone, what they should feel, mandatories,
+// don'ts, format; and for the set planner its budget and scope, open questions and named pictures. BRIEF_SPINE is the one declaration of where each part comes from in the brief's
 // data and how long it may be (common.schema.json#/$defs/briefSpine says the same lengths). A part
 // the brief does not have is left out, never guessed; an unknown field is skipped.
 //
@@ -29,9 +29,16 @@ export const BRIEF_SPINE: Readonly<Record<BriefSpinePart, PartRule>> = {
   audience: { from: ['audience'], max: 400, label: 'Audience' },
   tone: { from: ['tone_and_world'], max: 300, label: 'Tone' },
   feel: { from: ['desired_response.feel'], max: 200, label: 'What they should feel' },
-  mandatories: { from: ['mandatories'], max: 120, items: 6, label: 'Mandatories' },
-  donts: { from: ['mandatories'], max: 120, items: 6, label: 'Don’ts' },
+  // Hard constraints: every line whole (UAT 2026-12-21 R25: 6 lines of 120 characters dropped 10 of 16 mandatories and cut
+  // the rest mid-sentence, so the build constraints never reached the Director or the Set's Producer).
+  mandatories: { from: ['mandatories'], max: 400, items: 20, label: 'Mandatories' },
+  donts: { from: ['mandatories'], max: 400, items: 20, label: 'Don’ts' },
   format: { from: ['media_roles'], max: 160, label: 'Format' },
+  // What the set planner reads besides (UAT 2026-12-21 R13, R15): the brief's budget and scope, its open questions (unknowns
+  // it must flag, never facts), and its reference pictures as words (a person's caption and role for each).
+  scope: { from: ['budget_and_scope'], max: 600, label: 'Budget & scope' },
+  open_questions: { from: ['open_questions'], max: 300, items: 12, label: 'Open questions' },
+  pictures: { from: ['reference_assets'], max: 200, items: 8, label: 'Pictures' },
 }
 
 const PROHIBITION = /^(?:don['’]?t|do not|never|avoid|no)\b/i
@@ -79,6 +86,26 @@ const listOf = (data: unknown, rule: PartRule, keep: (line: string) => boolean):
   return all.slice(0, rule.items ?? 6).map((l) => cutAtWord(l, rule.max))
 }
 
+/** The brief's reference pictures as words (UAT 2026-12-21 R15): each one a person named or gave a role in Brief Maker
+ *  ("Your pictures": its `caption` and `role`), as "<role>: <caption>". A picture with neither says nothing but its file
+ *  name, so it is left out. The pictures themselves stay in Brief Maker. */
+function picturesOf(data: unknown, rule: PartRule): string[] | undefined {
+  const list = at(data, rule.from[0])
+  if (!Array.isArray(list)) return undefined
+  const out: string[] = []
+  for (const a of list) {
+    if (!a || typeof a !== 'object') continue
+    const r = a as Record<string, unknown>
+    if (r.type !== undefined && r.type !== 'image') continue
+    const caption = typeof r.caption === 'string' ? r.caption.trim() : ''
+    const role = typeof r.role === 'string' ? r.role.trim() : ''
+    if (!caption && !role) continue
+    const name = caption || (typeof r.label === 'string' && r.label.trim()) || (typeof r.name === 'string' && r.name.trim()) || 'picture'
+    out.push(cutAtWord(role ? `${role}: ${name}` : name, rule.max))
+  }
+  return out.length ? out.slice(0, rule.items ?? 8) : undefined
+}
+
 /** Is a spine part made from a brief part a person marked Confidential? A marked parent covers its children. */
 function confidentialPart(rule: PartRule, marked: readonly string[]): boolean {
   return rule.from.some((p) => marked.some((m) => p === m || p.startsWith(`${m}.`) || m.startsWith(`${p}.`)))
@@ -122,6 +149,12 @@ export function projectSpine(brief: unknown): { spine: BriefSpine; confidential:
     } else if (part === 'donts') {
       const v = listOf(data, rule, isDont)
       if (v) spine.donts = v
+    } else if (part === 'open_questions') {
+      const v = listOf(data, rule, () => true)
+      if (v) spine.open_questions = v
+    } else if (part === 'pictures') {
+      const v = picturesOf(data, rule)
+      if (v) spine.pictures = v
     } else {
       const v = textOf(data, rule)
       if (v) spine[part] = v
@@ -159,6 +192,8 @@ export function spineSummary(spine: BriefSpine): string {
     if (v === undefined) continue
     if (part === 'mandatories' && Array.isArray(v)) out.push(`${v.length} ${v.length === 1 ? 'mandatory' : 'mandatories'}`)
     else if (part === 'donts' && Array.isArray(v)) out.push(`${v.length} don’t${v.length === 1 ? '' : 's'}`)
+    else if (part === 'open_questions' && Array.isArray(v)) out.push(`${v.length} open question${v.length === 1 ? '' : 's'}`)
+    else if (part === 'pictures' && Array.isArray(v)) out.push(`${v.length} named picture${v.length === 1 ? '' : 's'}`)
     else out.push(part)
   }
   return out.join(', ')

@@ -127,6 +127,17 @@ export function itemName(id: string, it: Pick<SetItem, 'label' | 'name'> | undef
   return s || id.replace(/_/g, ' ')
 }
 
+/** The dressing a person places one by one (a plant, a plinth, a giant can), not trees or bunting. */
+const ONE_THING: ReadonlySet<string> = new Set(['prop', 'deck', 'giant_can'])
+
+/** Whether the view names an item without it being selected: every structure, row and crowd; of the dressing only a
+ *  single thing somebody named, since a grey box that is the generator says so nowhere else (UAT 2026-12-21). Trees,
+ *  tables and bunting stay unnamed: their labels would bury the structures'. */
+export function namedInView(group: string, it: Pick<SetItem, 'kind' | 'label' | 'name'> | undefined): boolean {
+  if (group === 'paths') return false
+  return group !== 'dressing' || (!!it && ONE_THING.has(it.kind) && !!(it.label ?? it.name ?? '').trim())
+}
+
 /** The plan the engine compiles (the prototype's form: items as a list with their ids, in rank order). */
 export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { id: string; name: string })[] } {
   const cameras = Object.entries(set.cameras ?? {})

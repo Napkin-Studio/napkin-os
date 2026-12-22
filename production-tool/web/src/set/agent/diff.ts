@@ -169,37 +169,112 @@ export function moveWords(from: Vec2, to: Vec2): string {
   return `${fmt(d)} m ${[ns, ew].filter(Boolean).join('-')}`
 }
 
+const FACE_YAW: Record<string, number> = { south: 0, east: 90, north: 180, west: 270 }
+/** An item's angle in degrees as the engine reads it (set-engine resolveYaw: yaw, else its side; 0 faces south), or
+ *  undefined when it faces a path or a thing. */
+function yawOf(it: Partial<SetItem> | undefined): number | undefined {
+  if (typeof it?.yaw === 'number') return it.yaw
+  if (it?.face === undefined || it.face === null) return 0
+  return typeof it.face === 'string' ? FACE_YAW[it.face] : undefined
+}
+
+/** A turn as the plan shows it: "turned 40° clockwise". A bigger yaw is anticlockwise on the plan (geom.ts: yaw turns
+ *  the front from south toward east, and north is up), so the raw numbers read the wrong way (UAT 2026-12-21). */
+export function turnWords(from: number, to: number): string {
+  const d = ((((to - from) % 360) + 540) % 360) - 180
+  if (Math.abs(d) < 0.05) return ''
+  if (Math.abs(d) > 179.95) return 'turned 180°'
+  return `turned ${fmt(Math.abs(d))}° ${d < 0 ? 'clockwise' : 'anticlockwise'}`
+}
+
+const PEOPLE = new Set(['crowd_zone', 'queue', 'walk'])
+
+interface ZoneShape { at: Vec2; w: number; d: number; area: number; yaw: number; poly?: Vec2[] }
+/** An area's middle, sides and size, from its rect or its corners (set-engine ZONE). */
+export function zoneShape(z: unknown): ZoneShape | null {
+  if (!z || typeof z !== 'object') return null
+  const r = z as { at?: unknown; w?: unknown; d?: unknown; yaw?: unknown; poly?: unknown }
+  if (Array.isArray(r.poly) && r.poly.length > 2 && r.poly.every(pt)) {
+    const p = r.poly as Vec2[], xs = p.map((q) => q[0]), zs = p.map((q) => q[1])
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs)
+    const twice = p.reduce((s, [x, y], i) => { const [x2, y2] = p[(i + 1) % p.length]!; return s + x * y2 - x2 * y }, 0)
+    return { at: [(x0 + x1) / 2, (z0 + z1) / 2], w: x1 - x0, d: z1 - z0, area: Math.abs(twice) / 2, yaw: 0, poly: p }
+  }
+  if (!pt(r.at) || typeof r.w !== 'number' || typeof r.d !== 'number') return null
+  return { at: r.at, w: r.w, d: r.d, area: r.w * r.d, yaw: typeof r.yaw === 'number' ? r.yaw : 0 }
+}
+const sides = (z: ZoneShape) => `${fmt(z.w)} × ${fmt(z.d)} m`
+const sizeOfZone = (z: ZoneShape) => (z.poly ? `${fmt(z.area, 0)} m²` : `${sides(z)} (${fmt(z.area, 0)} m²)`)
+
+/** A changed area in words: "moved 6 m north · 9 × 4.8 → 10 × 6 m (43 → 60 m²)" (UAT 2026-12-21 R32: it read "zone
+ *  changed → changed"). */
+function zoneWords(old: unknown, now: unknown): string {
+  const a = zoneShape(old), b = zoneShape(now)
+  if (!b) return 'its area changed'
+  if (!a) return `its area is ${sizeOfZone(b)}`
+  const parts: string[] = []
+  const way = moveWords(a.at, b.at)
+  if (way) parts.push(`moved ${way}`)
+  const grew = `${fmt(a.area, 0)} → ${fmt(b.area, 0)} m²`
+  if (!a.poly && !b.poly && (a.w !== b.w || a.d !== b.d)) parts.push(`${fmt(a.w)} × ${fmt(a.d)} → ${sides(b)} (${grew})`)
+  else if (Math.abs(a.area - b.area) >= 0.5) parts.push(grew)
+  const turn = !a.poly && !b.poly ? turnWords(a.yaw, b.yaw) : ''
+  if (turn) parts.push(turn)
+  return parts.join(' · ') || 'its outline redrawn'
+}
+
+/** A changed line in words: "moved 3 m north (126 m long)", "its line 126 → 130 m". */
+function lineWords(old: unknown, now: Vec2[]): string {
+  const long = fmt(lengthOf(now), 0)
+  if (!Array.isArray(old) || !old.every(pt)) return `its line (${long} m)`
+  const was = old as Vec2[]
+  const dx = now[0]![0] - was[0]![0], dz = now[0]![1] - was[0]![1]
+  if (was.length === now.length && now.every((p, i) => Math.abs(p[0] - was[i]![0] - dx) < 0.02 && Math.abs(p[1] - was[i]![1] - dz) < 0.02)) return `moved ${moveWords(was[0]!, now[0]!) || '0 m'} (${long} m long)`
+  const before = fmt(lengthOf(was), 0)
+  return before === long ? `its line redrawn (${long} m)` : `its line ${before} → ${long} m`
+}
+
 /** An added item in a few words: its length and width, its size, where it is, what it follows. */
 function addWords(it: Partial<SetItem>): string {
   const parts: string[] = []
   if (Array.isArray(it.points) && it.points.length > 1) parts.push(`${fmt(lengthOf(it.points as Vec2[]), 0)} m`)
   if (typeof it.width === 'number') parts.push(`${fmt(it.width)} m wide`)
   if (typeof it.w === 'number' && typeof it.d === 'number') parts.push(`${fmt(it.w)} × ${fmt(it.d)} m`)
-  if (typeof it.n === 'number') parts.push(`${fmt(it.n, 0)} of them`)
+  if (typeof it.n === 'number') parts.push(`${fmt(it.n, 0)} ${PEOPLE.has(it.kind ?? '') ? 'people' : 'of them'}`)
   if (typeof it.along === 'string') parts.push(`along "${it.along}"`)
   if (typeof it.for === 'string') parts.push(`for "${it.for}"`)
   if (pt(it.at)) parts.push(`at ${value('at', it.at)}`)
-  if (it.zone && typeof it.zone === 'object') parts.push('over an area')
+  const zone = zoneShape(it.zone)
+  if (zone) parts.push(`over ${sizeOfZone(zone)}`)
   if (typeof it.people === 'number') parts.push(`${fmt(it.people, 0)} people`)
   return parts.join(' · ')
 }
 
-/** A changed item's fields in units: "pitch 6 → 8 m · aisle 7 → 4 m", a move with its direction. */
+/** A changed item's fields in units: "pitch 6 → 8 m · aisle 7 → 4 m", a move with its direction, a turn as the plan
+ *  shows it, an area by its size. */
 function changeWords(was: SetItem | undefined, ch: Record<string, unknown>): string {
+  const from = yawOf(was), to = yawOf({ ...was, ...ch } as Partial<SetItem>)
+  const turn = typeof ch.yaw === 'number' && from !== undefined && to !== undefined ? turnWords(from, to) : ''
   return Object.entries(ch).map(([k, v]) => {
     const old = was?.[k]
+    if (k === 'yaw' && turn) return turn
+    if (k === 'face' && v === null && turn) return ''
     if (k === 'at' && pt(old) && pt(v)) {
       const way = moveWords(old, v)
       return `at ${value(k, old)} → ${value(k, v)}${way ? ` (${way})` : ''}`
     }
-    if (k === 'points' && Array.isArray(v)) return `its line (${fmt(lengthOf(v as Vec2[]), 0)} m)`
+    if (k === 'zone' && v !== null) return zoneWords(old, v)
+    if (k === 'points' && Array.isArray(v) && v.length && v.every(pt)) return lineWords(old, v as Vec2[])
     if (LOOK.has(k) && old === undefined) return `${k} → ${value(k, v)}`
     if (typeof old === 'number' && typeof v === 'number' && (METRES.has(k) || DEGREES.has(k))) {
       const unit = METRES.has(k) ? ' m' : '°'
       return `${k} ${fmt(old)} → ${fmt(v)}${unit}`
     }
-    return old === undefined ? `${k} ${value(k, v)}` : `${k} ${value(k, old)} → ${value(k, v)}`
-  }).join(' · ')
+    if (old === undefined) return `${k} ${value(k, v)}`
+    // Two values that read the same ("changed", "3 entries") say nothing as a from and a to.
+    const a = value(k, old), b = value(k, v)
+    return a === b ? `${k} changed` : `${k} ${a} → ${b}`
+  }).filter(Boolean).join(' · ')
 }
 
 /** The ids an item refers to that are in `among` (REFS: what it is placed on, from or by, faces, queues for…). */
@@ -291,4 +366,19 @@ export function deltaWords(d: { fixed: readonly SetIssue[]; added: readonly SetI
   const adds = groups(d.added).map(([c, n, l]) => `${fmt(n, 0)} ${NOUNS[c]?.[0] ?? c.replace(/_/g, ' ')} ${l === 'error' ? (n === 1 ? 'error' : 'errors') : n === 1 ? 'warning' : 'warnings'}`)
   const out = [fixes.length ? `fixes ${fixes.join(', ')}` : '', adds.length ? `adds ${adds.join(', ')}` : ''].filter(Boolean)
   return out.length ? out.join('  ·  ') : 'changes no checks'
+}
+
+/** The ids a check is about, down to the plan's items ("food/3" is a piece of "food"). */
+const idsOf = (i: SetIssue): string[] => [...new Set([i.id, ...(i.ids ?? [])].map((x) => String(x).split('/')[0]!))]
+/** The most changes the cause of the added checks names. */
+const CAUSES = 3
+
+/** Which of the ticked changes the added checks are about (UAT 2026-12-21: a hall turned the wrong way added five
+ *  warnings, and nothing tied them to the turn): "“Food hall” (turned 40° anticlockwise)". Empty when none is. */
+export function causesOf(added: readonly SetIssue[], rows: readonly ChangeRow[]): string {
+  const hit = new Map<string, number>()
+  for (const i of added) for (const id of idsOf(i)) hit.set(id, (hit.get(id) ?? 0) + 1)
+  const found = rows.filter((r) => hit.has(r.id)).sort((a, b) => hit.get(b.id)! - hit.get(a.id)!)
+  const named = found.slice(0, CAUSES).map((r) => `“${r.name}” (${r.kind === 'changed' ? r.words : r.kind})`)
+  return named.join(', ') + (found.length > CAUSES ? ` and ${found.length - CAUSES} more` : '')
 }

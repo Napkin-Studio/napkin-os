@@ -8,14 +8,14 @@ import { useState } from 'react'
 import { AgentAvatar, AgentFigure } from '../../ui/agents/AgentFigure'
 import { DoneCard } from '../../ui/booth/BoothParts'
 import { isPinned, itemName, type SetEntity } from '../model'
-import { changeCount, deltaWords, missingNeed, type ChangeRow, type RowKind } from './diff'
+import { causesOf, changeCount, deltaWords, missingNeed, type ChangeRow, type RowKind } from './diff'
 import { roundWords, type RoundLog } from './loop'
 import type { SetAgent } from './useSetAgent'
 import './agent.css'
 
 function Rounds({ rounds }: { rounds: readonly RoundLog[] }) {
   if (!rounds.length) return null
-  return <ol className="sa-rounds">{rounds.map((r) => <li key={`${r.step}-${r.round}`} className="pt-mono">{roundWords(r)}</li>)}</ol>
+  return <ol className="sa-rounds">{rounds.map((r, i) => <li key={i} className="pt-mono">{roundWords(r)}</li>)}</ol>
 }
 
 const GROUP: Record<RowKind, string> = { added: 'Added', changed: 'Changed', removed: 'Removed' }
@@ -32,7 +32,7 @@ export function SetAgentCards({ agent, set, onFrame }: { agent: SetAgent; set: S
           <span className="sa-who">{laying ? 'The Set agent is laying out the site' : 'The Set agent is changing the set'}</span>
         </header>
         <Rounds rounds={r.rounds} />
-        <div className="sa-act"><button type="button" className="btn sm" onClick={agent.stop}>Stop</button><span className="faint sa-note">At most 3 rounds a step.</span></div>
+        <div className="sa-act"><button type="button" className="btn sm" onClick={agent.stop}>Stop</button><span className="faint sa-note">At most 3 rounds a step; a long note goes in parts.</span></div>
       </article>
     )
   }
@@ -68,6 +68,8 @@ function ProposalCard({ agent, set, onFrame }: { agent: SetAgent; set: SetEntity
   const preview = agent.preview
   const fresh = preview?.ticked === ticked
   const refused = result.refused
+  const undone = result.undone ?? []
+  const causes = preview && fresh ? causesOf(preview.delta.added, rows.filter((x) => ticked.has(x.id))) : ''
   return (
     <article className="bc sa-card sa-proposal" aria-label={`Set agent proposal: ${rows.length} changes`} data-set-agent="proposal">
       <header className="sa-hd">
@@ -76,13 +78,21 @@ function ProposalCard({ agent, set, onFrame }: { agent: SetAgent; set: SetEntity
         <span className="sa-t faint">{result.rounds.at(-1)?.by === 'rules' ? 'by the rules' : 'now'}</span>
       </header>
       {result.words && <p className="sa-quote">“{result.words}”</p>}
+      {r.error && <p className="sa-heed" role="note">Stopped before it was done: {r.error} What is below was finished.</p>}
+      {undone.length > 0 && (
+        <div className="sa-heed" role="note" data-set-undone="">
+          {r.error ? 'Not done:' : 'The Producer ran out of time on these, so they are not done. Apply the rest, then ask for them:'}
+          <ul>{undone.map((x, i) => <li key={i}>{x}</li>)}</ul>
+        </div>
+      )}
+      {result.notes.map((x) => <p key={x} className="sa-heed" role="note">{x}</p>)}
       {agent.stale && (
         <div className="sa-stale" role="alert">
           The set changed since the Producer proposed this (v{r.baseV} → now v{set.v}).
           <button type="button" className="btn sm dark" onClick={agent.askAgain}>Ask again on v{set.v}</button>
         </div>
       )}
-      <p className="sa-delta" aria-live="polite"><span className="faint">Checks if applied:</span> {preview ? (fresh ? deltaWords(preview.delta) : '…') : '…'}</p>
+      <p className="sa-delta" aria-live="polite"><span className="faint">Checks if applied:</span> {preview ? (fresh ? deltaWords(preview.delta) : '…') : '…'}{causes && <span className="sa-cause"> The added checks are about {causes}.</span>}</p>
       <Rounds rounds={result.rounds} />
       {(['added', 'changed', 'removed'] as const).map((k) => {
         const group = rows.filter((x) => x.kind === k)

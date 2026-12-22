@@ -63,10 +63,39 @@ describe('the spine', () => {
       mandatories: ['Lumen name first', 'Morning moment'],
       donts: ['Don’t show a gym', 'Never use a sports-drink cliché'],
       format: 'Film: 30 s hero, 6 s cut-downs',
+      scope: '£200k',
     })
-    // The budget is not part of the spine; the audience was marked Confidential in Brief Maker.
-    expect(JSON.stringify(spine)).not.toContain('200k')
+    // Budget & scope is a spine part since UAT 2026-12-21 (R13), read by the set planner only (opReads); the audience
+    // was marked Confidential in Brief Maker.
+    expect(withBrief(withBrief_(ex, newBrief(read(), 'link'), link('x', { kind: 'script', id: SCRIPT })), 'write', { kind: 'script', id: SCRIPT }, {}).input.brief?.spine.scope).toBeUndefined()
     expect(confidential).toEqual(['audience'])
+  })
+
+  it('keeps every mandatory and don’t whole (UAT 2026-12-21 R25: 6 of 16 kept, each cut at 120 characters)', () => {
+    const lines = Array.from({ length: 16 }, (_, i) => `Line ${i}: the structure is designed, built and dismantled by the agency, certified for heat and to French public-venue rules, not a brand space with a meeting room bolted on; C-level guests met at the door.`)
+    const { spine } = projectSpine({ mandatories: [...lines, 'Don’t use neon anywhere on the build, inside or out, and never a light box.'] })
+    expect(lines[0]!.length).toBeGreaterThan(120)
+    expect(spine.mandatories).toEqual(lines)
+    expect(spine.donts).toEqual(['Don’t use neon anywhere on the build, inside or out, and never a light box.'])
+    expect(spine.mandatories!.some((l) => l.endsWith('…'))).toBe(false)
+  })
+
+  it('reads the open questions, the scope and the pictures a person named or gave a role (R13, R15)', () => {
+    const { spine } = projectSpine({
+      budget_and_scope: 'Design, build and dismantle one cooled structure on the beach.',
+      open_questions: ['Footprint of the plot: ask the client.', 'AC power on site?'],
+      reference_assets: [
+        { type: 'image', name: 'a1.png', label: 'cat-004.png', caption: 'Bamboo slat wall', role: 'texture' },
+        { type: 'image', name: 'a2.png', label: 'cat-005.png', role: 'arrival' },
+        { type: 'image', name: 'a3.png', label: 'cat-006.png', caption: 'The room at dusk' },
+        { type: 'image', name: 'a4.png', label: 'cat-007.png' },
+        { type: 'document', name: 'rfp.pdf', label: 'rfp.pdf', caption: 'The RFP' },
+      ],
+    })
+    expect(spine.scope).toBe('Design, build and dismantle one cooled structure on the beach.')
+    expect(spine.open_questions).toEqual(['Footprint of the plot: ask the client.', 'AC power on site?'])
+    expect(spine.pictures).toEqual(['texture: Bamboo slat wall', 'arrival: cat-005.png', 'The room at dusk'])
+    expect(spineSummary(spine)).toBe('scope, 2 open questions, 3 named pictures')
   })
 
   it('leaves out what the brief does not have, skips unknown fields, reads filled-in fields ({value}) and cuts at a word', () => {
@@ -87,9 +116,9 @@ describe('the spine', () => {
   it('reads as the Booth’s lines and the card’s few words', () => {
     const { spine, confidential } = projectSpine(BRIEF_DATA)
     const lines = spineLines(spine, confidential)
-    expect(lines.map((l) => l.label)).toEqual(['Insight', 'Proposition', 'Audience', 'Tone', 'What they should feel', 'Mandatories', 'Don’ts', 'Format'])
+    expect(lines.map((l) => l.label)).toEqual(['Insight', 'Proposition', 'Audience', 'Tone', 'What they should feel', 'Mandatories', 'Don’ts', 'Format', 'Budget & scope'])
     expect(lines.find((l) => l.part === 'audience')!.confidential).toBe(true)
-    expect(spineSummary(spine)).toBe('insight, proposition, audience, tone, feel, 2 mandatories, 2 don’ts, format')
+    expect(spineSummary(spine)).toBe('insight, proposition, audience, tone, feel, 2 mandatories, 2 don’ts, format, scope')
   })
 })
 
@@ -105,6 +134,8 @@ describe('canLink: brief → script, storyboard, video, format set or sketch are
 
 describe('scope', () => {
   const b1 = { ...newBrief(read(), 'link'), id: 'brief_01K7A0000000000000000000B1' }
+  // What a job on a film op carries: the spine without the set planner's own parts (its budget and scope).
+  const { scope: _scope, ...jobSpine } = b1.spine
   const b2 = { ...newBrief(read(BRIEF_DATA, SHA('c'), 'First Light DE'), 'link'), id: 'brief_01K7A0000000000000000000B2' }
 
   it('the chip says the brief\'s own version, as the Brief node does, not Production\'s copy counter (UAT round 4)', () => {
@@ -224,7 +255,7 @@ describe('scope', () => {
   it('a job on a director-backed op carries the spine (title and spine only) and an inputs row; other ops do not', () => {
     const d = withBrief_(ex, b1, link(b1.id, { kind: 'script', id: SCRIPT }))
     const out = withBrief(d, 'frame', { kind: 'shot', id: S15 }, { text: 'wide' })
-    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: b1.spine })
+    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: jobSpine })
     expect(Object.keys(out.input.brief!)).toEqual(['title', 'spine'])
     expect(out.rows).toEqual([{ kind: 'brief', ref: b1.id, link_id: expect.any(String), used_as: 'brief (from its script)', included: true, text: 'First Light brief v1' }])
     for (const op of BRIEF_OPS) expect(withBrief(d, op, { kind: 'shot', id: S15 }, {}).input.brief).toBeTruthy()
@@ -235,7 +266,7 @@ describe('scope', () => {
     const GROUP = { kind: 'group', id: 'node_01K7A0000000000000000000G1' } as const
     const one = withBrief_(ex, b1)
     const out = withBrief(one, 'generate', GROUP, { text: 'a lamp' })
-    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: b1.spine })
+    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: jobSpine })
     expect(out.rows).toEqual([{ kind: 'brief', ref: b1.id, used_as: "brief (the project's)", included: true, text: 'First Light brief v1' }])
     // Only Generate falls back to it: a view on the same canvas reads none.
     expect(withBrief(one, 'view', GROUP, {}).input.brief).toBeUndefined()
@@ -252,7 +283,7 @@ describe('scope', () => {
     const SKETCH = 'sketch_01K7A000000000000000000021'
     const d = withBrief_(withBrief_(ex, b2), b1, link(b1.id, { kind: 'sketch', id: SKETCH }))
     const out = withBrief(d, 'generate', { kind: 'sketch', id: SKETCH }, { text: 'a lamp' }, [{ kind: 'sketch', id: SKETCH }])
-    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: b1.spine })
+    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: jobSpine })
     expect(out.rows[0]).toMatchObject({ kind: 'brief', ref: b1.id, included: true })
     expect(withBrief(d, 'generate', { kind: 'sketch', id: SKETCH }, {}).input.brief?.title).toBe('First Light brief')
   })
@@ -288,6 +319,17 @@ describe('Brief changed: update?', () => {
     const notice = briefNotice(b, read(newer, SHA('e'), 'First Light brief', 2))!
     expect(notice).toMatchObject({ text: 'Brief changed: update?', changes: ['proposition', 'tone'], detail: 'Proposition and tone changed in Brief Maker (now v2).' })
     expect(freshness({ ...b, source: { ...b.source, kept: SHA('e') as never } }, read(newer, SHA('e')))).toBe('kept')
+  })
+
+  it('a copy frozen when the spine was cut is offered the same brief read more fully, until the person keeps it (R25)', () => {
+    const data = { ...BRIEF_DATA, mandatories: [...BRIEF_DATA.mandatories, ...Array.from({ length: 8 }, (_, i) => `Build rule ${i}`)] }
+    const b = newBrief(read(data), 'link')
+    const cut = { ...b, spine: { ...b.spine, mandatories: b.spine.mandatories!.slice(0, 6) } }
+    expect(freshness(b, read(data))).toBe('same')
+    expect(freshness(cut, { dataSha256: SHA('b') })).toBe('same') // without the brief's words, nothing to compare
+    expect(freshness(cut, read(data))).toBe('changed')
+    expect(briefNotice(cut, read(data))).toMatchObject({ text: 'More of this brief can be read: update?', changes: ['mandatories'] })
+    expect(freshness({ ...cut, source: { ...cut.source, kept: SHA('b') as never } }, read(data))).toBe('same')
   })
 
   it('updating is the person’s decision: one update_from_brief decision, then what it feeds is marked out of date; keeping is one decision too', async () => {

@@ -22,6 +22,13 @@ export function deliverSetPlan(job: Pick<Job, 'jobId' | 'setPlan'>): boolean {
   return true
 }
 
+/** Why a round's call failed: the job's message, and its error code (`timeout`: the relay ran out of time, so less may
+ *  be asked at once; loop.ts). */
+export class SetAskError extends Error {
+  code?: string
+  constructor(message: string, code?: string) { super(message); this.name = 'SetAskError'; if (code) this.code = code }
+}
+
 /** How many rounds wait on an answer now (tests). */
 export const waitingCount = () => waiting.size
 
@@ -39,7 +46,10 @@ export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: strin
       const st = runner.liveInfo(jobId)?.state
       if (st !== 'failed' && st !== 'cancelled') return
       // The runner writes the job's error to the document just after it says so.
-      setTimeout(() => finish(() => reject(new Error(doc.get().jobs[jobId]?.error?.message ?? (st === 'cancelled' ? 'The round was stopped.' : 'The Set agent could not answer.')))), 0)
+      setTimeout(() => finish(() => {
+        const why = doc.get().jobs[jobId]?.error
+        reject(new SetAskError(why?.message ?? (st === 'cancelled' ? 'The round was stopped.' : 'The Set agent could not answer.'), why?.code))
+      }), 0)
     })
     waiting.set(jobId, { resolve: (r) => finish(() => resolve(r)), reject: (e) => finish(() => reject(e)) })
     if (signal?.aborted) { onAbort(); return }

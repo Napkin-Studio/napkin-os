@@ -3,7 +3,7 @@ import { emptyDocument, SnapshotDocumentStore } from '../doc/store'
 import { MAYA } from '../test/model'
 import {
   addItem, deleteItems, duplicateItems, freeItemId, isPinned, itemsInOrder, moveItems, newSet, peopleWords, pinOf, pinPartOf, pinParts, placeItems,
-  renameItem, setFields, setPinned, setsOf, siteWords, turnItem, withPin, writeAccepted, type SetEntity,
+  namedInView, renameItem, setFields, setPinned, setsOf, siteWords, turnItem, withPin, writeAccepted, type SetEntity,
 } from './model'
 
 function storeWith(set: SetEntity) {
@@ -175,5 +175,15 @@ describe('words', () => {
     expect(siteWords({ w: 300, d: 220 })).toBe('300 × 220 m')
     expect(peopleWords(10877)).toBe('10.9k people')
     expect(peopleWords(950)).toBe('950 people')
+  })
+})
+
+describe('names in the view (UAT 2026-12-21: a renamed prop had no label in 3D)', () => {
+  it('a prop, deck or can somebody named shows its name; an unnamed one, trees and tables do not', () => {
+    expect(namedInView('dressing', { kind: 'prop', label: 'AC plant' })).toBe(true)
+    expect(namedInView('dressing', { kind: 'prop' })).toBe(false)
+    expect(namedInView('dressing', { kind: 'tree_scatter', label: 'Oaks' })).toBe(false)
+    expect(namedInView('structures', { kind: 'stage' })).toBe(true)
+    expect(namedInView('paths', { kind: 'path', label: 'Main path' })).toBe(false)
   })
 })

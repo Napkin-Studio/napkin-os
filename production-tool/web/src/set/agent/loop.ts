@@ -6,11 +6,19 @@
 // MAX_ROUNDS rounds (a fourth is never sent). Stop is always there: it ends the run between calls and cancels the call
 // in flight. Nothing here writes the document: the rounds work on a copy, and the result is one proposal against the
 // set as it was (planDiff), which the person reviews in the Booth and applies as one undo step.
+//
+// A note of several points goes in parts (note.ts; UAT 2026-12-21 R33: a five-point note ran out of time and nothing was
+// kept): each part is its own call on the copy the part before left, the fix rounds follow once for all of them, and a
+// call that runs out of time costs its own part only (halved and asked again, else named as not done).
 
 import type { SetPlanInput, SetPlanResult } from '../../contracts/types'
 import type { SetIssue } from '../engine'
-import type { Proposal } from '../model'
+import { itemName, type Proposal } from '../model'
 import { applyPatch, changeCount, checkDelta, deltaWords, planDiff, type DocPlan } from './diff'
+import { heedNotes } from './heed'
+import { clip, firstParts, halve, MAX_WORDS, partName, partWords, pointsOf, type Part } from './note'
+
+export { MAX_WORDS }
 
 export type Step = SetPlanInput['step']
 
@@ -20,8 +28,8 @@ export const MAX_ROUNDS = 3
 export const MAX_ISSUES = 40
 /** The most linked pictures one round sends (relay-api JobInput.setPlan refs ≤ 4). */
 export const MAX_REFS = 4
-/** The most a round's words may be (relay-api JobInput.setPlan words ≤ 2000). */
-export const MAX_WORDS = 2000
+/** The most calls of one ask that may run out of time: then what is left of the note is named as not done. */
+export const MAX_TIMEOUTS = 3
 /** The most left-out changes a repair round names, and the room they take in its words. */
 export const MAX_LEFT_OUT = 12
 const LEFT_OUT_CHARS = 900
@@ -48,6 +56,8 @@ export interface RoundLog {
   /** Placement failures after this round and before it (placementFailed: "placed 0 of 3"): fixed like errors. */
   unplaced?: number
   unplacedBefore?: number
+  /** The part of a longer note this round did (note.ts partName). */
+  part?: string
 }
 
 export interface LoopDeps {
@@ -87,8 +97,12 @@ export interface LoopResult {
   issues: SetIssue[]
   refused: Refusal[]
   rounds: RoundLog[]
-  /** The last round's words, for the card's quote. */
+  /** The last round's words (of a note done in parts, each part's), for the card's quote. */
   words: string
+  /** What the person should see before applying, worked out from the changes themselves (heed.ts). */
+  notes: string[]
+  /** The points of the note that were not done: the calls ran out of time or the run failed first. */
+  undone?: string[]
   stop: StopReason
   error?: string
 }
@@ -156,18 +170,51 @@ const CLAIM = [
   /\b(?:no|zero|without any)\s+(?:more\s+|remaining\s+|new\s+)?(?:warnings?|errors?|issues?|problems?)\b/i,
   /\b(?:all|every|both)\b[^.!?]*\bchecks?\b[^.!?]*\bpass/i,
 ]
+/** A sentence that says the ground stays clear ("so everything stays clear", "keeps the crossings clear"): untrue when
+ *  the changes add a check of the ground (GROUND). */
+const CLEAR_CLAIM = [
+  /\b(?:everything|all|nothing|both|every|paths?|roads?|trackways?|lanes?|routes?|exits?|gates?|crossings?)\b[^.!?]*\b(?:stays?|remains?|is|are)\b[^.!?]*\b(?:clear|unblocked|blocked|open)\b/i,
+  /\bkeep(?:s|ing)?\b[^.!?]*\b(?:clear|unblocked|open)\b/i,
+]
+const GROUND = new Set(['blocked_path', 'path_narrowed', 'entrance_blocked', 'fire_lane', 'overlap', 'low_clearance', 'out_of_site'])
+
+const sentencesOf = (text: string) => text.split(/(?<=[.!?])\s+/)
+/** "As you asked, …", "… as requested." said on its own, with nothing after it that it governs. */
+const AS_ASKED = /[\s,(–—-]*\b(?:(?:exactly |just )?(?:as|like) (?:you(?:['’]ve| have| had)? (?:asked|requested|instructed|wanted|specified|said)(?: (?:for|me to))?|(?:asked|requested|instructed))|(?:as )?(?:per|at) your (?:request|instructions?|ask))\b(?=\s*(?:[,.;:!?)–—]|$|and\b|but\b|I\b))\)?,?/gi
+const YOU_ASKED = /^(?:(?:because|since) )?you (?:also )?(?:asked|told|wanted|instructed)\b(.*)$/i
+const wordsIn = (s: string) => new Set((s.toLowerCase().match(/\d+|\p{L}{4,}/gu) ?? []).map((w) => (/^\d/.test(w) ? w : w.slice(0, 4))))
+
+/** The Producer's words without instructions the person never gave (UAT 2026-12-21: "As you asked, I left the two
+ *  picnic-table warnings alone", asked by nobody). "As you asked" is taken out of its sentence, which then says only
+ *  what was done; a sentence that opens with what "you asked" and shares no word with the ask goes whole. */
+export function ownWords(words: string, ask: string | undefined): string {
+  const asked = wordsIn(ask ?? '')
+  const out: string[] = []
+  for (const x of sentencesOf(words.trim())) {
+    const plain = x.replace(AS_ASKED, '').replace(/^[\s,;:]+/, '').replace(/\s{2,}/g, ' ').trim()
+    const said = YOU_ASKED.exec(plain)
+    if (said) {
+      const about = [...wordsIn(said[1]!)]
+      if (about.length && !about.some((w) => asked.has(w))) continue
+    }
+    if (/[\p{L}\d]/u.test(plain)) out.push(plain === x ? x : plain.charAt(0).toUpperCase() + plain.slice(1))
+  }
+  return out.join(' ')
+}
 
 /** The Producer's words, made to agree with the checks the engine computed (UAT 2026-12-21 R28: the words said "It also
  *  clears both warnings" while the card's own check line said applying adds 7). The Producer never sees the checks of
- *  what it proposes, so when the proposal applied whole adds checks, a sentence that claims checks are cleared is taken
- *  out and the engine's own count is said instead. `before`: the set's checks when asked; `after`: the last round's. */
+ *  what it proposes, so when the proposal applied whole adds checks, a sentence that claims checks are cleared, or that
+ *  the ground stays clear when a check of the ground is added, is taken out and the engine's own count is said instead.
+ *  `before`: the set's checks when asked; `after`: the last round's. */
 export function checkedWords(words: string, before: readonly SetIssue[], after: readonly SetIssue[]): string {
   const text = words.trim()
   if (!text) return text
   const delta = checkDelta(before, after)
   if (!delta.added.length) return text
-  const sentences = text.split(/(?<=[.!?])\s+/)
-  const kept = sentences.filter((x) => !CLAIM.some((re) => re.test(x)))
+  const claims = delta.added.some((i) => GROUND.has(i.check)) ? [...CLAIM, ...CLEAR_CLAIM] : CLAIM
+  const sentences = sentencesOf(text)
+  const kept = sentences.filter((x) => !claims.some((re) => re.test(x)))
   if (kept.length === sentences.length) return text
   const fact = `Checked by the engine: applied whole, it ${deltaWords(delta).replace(/ {2}· {2}/g, '; ')}.`
   return [...kept.map((x) => x.trim()), fact].join(' ').trim()
@@ -202,6 +249,9 @@ export function repairWords(words: string | undefined, round: number, errors: nu
 
 class StoppedError extends Error { constructor() { super('Stopped') } }
 
+/** A call that ran out of time at the relay (its job's error code, jobs.ts SetAskError), not one that was refused. */
+const ranOut = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === 'timeout'
+
 /** Run an ask's rounds. `onRound` hears each finished round (the card's steps). Never throws: a failed call ends the
  *  run with what the rounds before it kept. */
 export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: AbortSignal; onRound?: (rounds: RoundLog[]) => void; maxRounds?: number } = {}): Promise<LoopResult> {
@@ -210,55 +260,109 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
   const start = ask.plan
   const steps = ask.steps ?? stepsFor(start)
   const scope = (ask.scope ?? []).filter((id) => start.items[id])
+  // The focus goes by id (what the set is keyed by) and by the name the person sees.
+  const about = scope.map((id) => { const name = itemName(id, start.items[id]); return name === id.replace(/_/g, ' ') ? `"${id}"` : `"${id}" (${clip(name, 60)})` })
+  const scoped = scope.length ? clip(`\n\nAbout: ${about.join(', ')}.`, MAX_WORDS / 4) : ''
+  const asked = ask.words?.trim() ?? ''
+  const room = MAX_WORDS - scoped.length
   let copy = structuredClone(start)
   let issues: SetIssue[] = ask.checks ? [...ask.checks] : []
   let checked = !!ask.checks
   const rounds: RoundLog[] = []
   const refused: Refusal[] = []
+  const undone: string[] = []
   const why: Record<string, string> = {}
   let words = ''
   let stop: StopReason = 'rounds'
   let error: string | undefined
+  // The part in hand and those still to go: what a failure leaves undone.
+  let doing: Part | undefined
+  let queue: Part[] = []
+  let inParts = false
   const check = () => { if (signal.aborted) throw new StoppedError() }
   let before: SetIssue[] | undefined
-  const result = (): LoopResult => ({ proposal: planDiff(start, copy, why), plan: copy, issues, refused, rounds, words: checkedWords(words, before ?? issues, issues), stop, ...(error ? { error } : {}) })
+  const result = (): LoopResult => {
+    const proposal = planDiff(start, copy, why)
+    return {
+      proposal, plan: copy, issues, refused, rounds, words: checkedWords(ownWords(words, asked), before ?? issues, issues), stop,
+      notes: heedNotes(proposal, start, copy, { words: asked, scope, layout: !Object.keys(start.items).length }),
+      ...(undone.length ? { undone } : {}), ...(error ? { error } : {}),
+    }
+  }
 
   try {
     for (const step of steps) {
       let stepStop: StopReason = 'rounds'
-      // The last round's changes the relay left out: the next round asks for them again (repairWords).
+      // The changes the relay left out: a fix round asks for them again (repairWords).
       let leftOut: string[] = []
-      for (let round = 1; round <= max; round++) {
+      const note = pointsOf(asked)
+      queue = step === 'change' && asked ? firstParts(note, asked.length > room) : [{ points: asked ? [asked] : [] }]
+      inParts = queue.length > 1
+      const said: string[] = []
+      let answered = 0, repairs = 0, timeouts = 0
+      for (;;) {
         check()
         if (!checked) { issues = await deps.compile(copy); checked = true; check() }
         before ??= [...issues]
         const errors = errorsOf(issues), unplaced = unplacedOf(issues)
-        // A fix round goes only while errors, placement failures or left-out changes are left (and a layout step's first
-        // round always goes).
-        if (round > 1 && !errors && !unplaced && !leftOut.length) { stepStop = 'clean'; break }
-        const sending = issuesToSend(issues, round === 1 ? ask.issues : [])
-        const scoped = scope.length ? `\n\nAbout: ${scope.map((id) => `"${id}"`).join(', ')}.` : ''
+        doing = queue.shift()
+        const first = doing !== undefined
+        if (!first) {
+          // A fix round goes only while errors, placement failures or left-out changes are left, and at most max - 1 of
+          // them follow the ask's own round (or its parts).
+          if (!errors && !unplaced && !leftOut.length) { stepStop = 'clean'; break }
+          if (repairs >= max - 1) break
+          repairs++
+        }
+        const round = answered + 1
+        const sending = issuesToSend(issues, first ? ask.issues : [])
         const input: SetPlanInput = {
-          step: round === 1 ? step : 'change',
+          step: first ? step : 'change',
           base_version: copy.version,
           plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}) },
           ...(sending.length ? { issues: sending as unknown as NonNullable<SetPlanInput['issues']> } : {}),
-          words: round === 1 ? (ask.words?.trim() ?? '') + scoped : repairWords(ask.words, round, errors, unplaced, leftOut),
-          ...(round === 1 && ask.refs?.length ? { refs: ask.refs.slice(0, MAX_REFS) } : {}),
+          // A note done in parts is not asked for again whole by its fix rounds: that is the call that ran out of time.
+          words: first ? (inParts ? partWords(note, doing!, room) : clip(asked, room)) + scoped : repairWords(inParts ? undefined : ask.words, round, errors, unplaced, leftOut),
+          ...(first && ask.refs?.length ? { refs: ask.refs.slice(0, MAX_REFS) } : {}),
         }
         if (!input.words) delete input.words
-        const answer = await deps.send(input, signal)
+        let answer: SetPlanResult
+        try {
+          answer = await deps.send(input, signal)
+        } catch (e) {
+          if (signal.aborted || step !== 'change' || !first || !ranOut(e)) throw e
+          timeouts++
+          const halves = halve(doing!)
+          if (timeouts >= MAX_TIMEOUTS) {
+            undone.push(...[doing!, ...queue].flatMap((p) => p.points))
+            queue = []
+          } else if (halves.length) {
+            inParts = true
+            queue.unshift(...halves)
+            continue
+          } else undone.push(...doing!.points)
+          doing = undefined
+          if (!queue.length && !answered) { undone.length = 0; throw e }
+          continue
+        }
         check()
-        words = answer.words || words
-        leftOut = (answer.dropped ?? []).filter((d) => typeof d === 'string' && d.trim())
-        const lost = leftOut.length ? { leftOut: leftOut.length } : {}
+        answered++
+        const part = first && inParts ? { part: partName(doing!) } : {}
+        doing = undefined
+        const dropped = (answer.dropped ?? []).filter((d) => typeof d === 'string' && d.trim())
+        leftOut = first ? [...leftOut, ...dropped] : dropped
+        const lost = dropped.length ? { leftOut: dropped.length } : {}
         // The contract's proposal, read as the room's patch shape (model.Proposal: an added item names its kind).
         const proposal = answer.proposal as (Proposal & { base_version: number }) | undefined
-        if (!proposal || !changeCount(proposal)) {
-          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced, unplacedBefore: unplaced })
+        const nothing = !proposal || !changeCount(proposal)
+        // In parts, each part's words are kept; a part whose every change was left out has only the relay's note of it,
+        // which is not true of the whole.
+        if (inParts) { if (answer.words && !(nothing && dropped.length)) said.push(answer.words); words = said.join(' ') || answer.words || words } else words = answer.words || words
+        if (nothing) {
+          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced, unplacedBefore: unplaced, ...part })
           opts.onRound?.([...rounds])
           // Everything this answer proposed was left out: the next round tells the agent why, so it can try again.
-          if (leftOut.length && round < max) continue
+          if (queue.length || (leftOut.length && repairs < max - 1)) continue
           stepStop = 'nothing'
           break
         }
@@ -266,7 +370,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         if (proposal.base_version !== copy.version) {
           const r = { id: 'proposal', why: `The proposal was made against version ${proposal.base_version}; the set is version ${copy.version}. Nothing was applied: ask again` }
           refused.push(r)
-          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [r], errors, warnings: warningsOf(issues), errorsBefore: errors, unplaced, unplacedBefore: unplaced })
+          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [r], errors, warnings: warningsOf(issues), errorsBefore: errors, unplaced, unplacedBefore: unplaced, ...part })
           opts.onRound?.([...rounds])
           stepStop = 'nothing'
           break
@@ -281,19 +385,20 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           issues = await deps.compile(copy)
           check()
         }
-        rounds.push({ step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced: unplacedOf(issues), unplacedBefore: unplaced })
+        rounds.push({ step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced: unplacedOf(issues), unplacedBefore: unplaced, ...part })
         opts.onRound?.([...rounds])
-        if (!kept) { stepStop = 'nothing'; break }
-        // A step's own round goes once; its fix rounds follow only while errors, placement failures or left-out changes
-        // are left.
-        if (!mustFix(issues) && !leftOut.length) { stepStop = 'clean'; break }
+        if (!kept && !queue.length) { stepStop = 'nothing'; break }
       }
       stop = stepStop
     }
     if (!mustFix(issues)) stop = 'clean'
   } catch (e) {
     if (e instanceof StoppedError || signal.aborted) stop = 'stopped'
-    else { stop = 'failed'; error = e instanceof Error ? e.message : String(e) }
+    else {
+      stop = 'failed'
+      error = e instanceof Error ? e.message : String(e)
+      if (inParts && rounds.length) undone.push(...[...(doing ? [doing] : []), ...queue].flatMap((p) => p.points))
+    }
   }
   return result()
 }
@@ -303,7 +408,7 @@ const STEP_WORDS: Record<RoundLog['step'], string> = { site: 'paths and fences',
 /** "Round 1 · paths and fences · 6 changes · 2 errors", "Round 2 · changes · 1 change · fixed 6 · no errors",
  *  "Round 1 · people and dressing · 12 changes · no errors · 3 not placed", "Round 1 · no change · no errors · 8 left out". */
 export function roundWords(r: RoundLog): string {
-  const parts = [`Round ${r.round}`, ...(r.step === 'change' ? [] : [STEP_WORDS[r.step]])]
+  const parts = [`Round ${r.round}`, ...(r.part ? [r.part] : []), ...(r.step === 'change' ? [] : [STEP_WORDS[r.step]])]
   parts.push(r.changes ? `${r.changes} ${r.changes === 1 ? 'change' : 'changes'}` : 'no change')
   const was = r.errorsBefore + (r.unplacedBefore ?? 0), now = r.errors + (r.unplaced ?? 0)
   if (r.round > 1 && was > now) parts.push(`fixed ${was - now}`)

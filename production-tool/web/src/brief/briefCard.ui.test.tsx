@@ -85,6 +85,7 @@ describe('the Booth on a selected Brief node', () => {
     expect(el.textContent).toContain('Kora logo on the end card')
     expect(el.querySelectorAll('.src-mini').length).toBeGreaterThan(3)
     expect(el.textContent).toContain('Not linked yet')
+    expect(el.textContent).toContain('or a Set (its Producer reads it)') // UAT 2026-12-21: a brief feeds a Set too
   })
   it('a newer version in Brief Maker: what changed, then Update to v4 takes it', async () => {
     const { el, store, id } = await mount(read({ ...DATA, audience: 'Women and men 25–45.' }, SHA('c'), 4))

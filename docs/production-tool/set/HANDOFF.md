@@ -143,6 +143,45 @@ All six records are `building`, approved by Shreyansh Soni.
     test pins both (`web/src/set/agent/context.test.ts`).
   - Needs both deploys: the relay Lambda (names, cameras, the opReads row, the prompt, the trace) and the web
     (refs, the opReads row, the send rows).
+- **Fixed 2026-12-21 (UAT: what of the brief reaches the Producer and the Director):**
+  - **R25: 6 of 16 mandatories, each cut at 120 characters.** `briefSpine` mandatories and don'ts now hold 20 lines of
+    400 characters each (`contracts/common.schema.json`, `web/src/brief/spine.ts` BRIEF_SPINE), and the plans' budgets
+    (opReads write and shot_list 18,000, set_plan 24,000 characters) keep every line whole before any softer part. A
+    Brief node frozen before is offered the fuller spine from its Booth's Check for a newer version, though the brief
+    is the same ("More of this brief can be read: update?", `web/src/brief/model.ts` freshness).
+  - **R13: Budget & scope and Open questions never reached the Producer.** New spine parts `scope` and
+    `open_questions`, read by set_plan only (opReads; the web sends them with no other job: `brief/model.ts`
+    NARROW_PARTS). The prompt (`relay/prompts/set_plan.v1.md`) treats an open question as an unknown: an assumption
+    taken from the brief and the scope, said in the words for the person to confirm, never a number from nowhere.
+  - **R15: a brief picture showed only its file name.** Brief Maker's Your pictures: tap one to say what it is
+    (`caption`) and what it is for (`role`: mood, texture, arrival, demo zone, …), stored on `reference_assets[i]`.
+    The pictures a person named reach set_plan as words (`pictures`: "texture: Bamboo slat wall"); the pictures
+    themselves do not (a Brief node holds no picture bytes).
+  - **The Brief Booth's Feeds** says a Brief can be linked into a Set too, and lists a Set it feeds.
+  - **R23: "Updated to v2" in Ideation's Portals, "v1" everywhere else.** The Portals row counted the board's takes
+    of the brief (1 when made, one more per Update) and said them as a version. It now says "Updated · just now" and
+    "updated once"; the brief's own version (its lock number) is what every place says (`app/src/frame/portalsModel.ts`,
+    `app/src/components/updateSteps.ts`, Lineage `app/src/shell/nui/drawerData.ts`). A kit still says its own versions.
+  - Needs both deploys, the relay first: a relay from before refuses a spine with the new parts or longer lines.
+- **Fixed 2026-12-22 (UAT: the Set agent says and does what was asked):**
+  - **Turns (#554).** The plan's yaw runs anticlockwise as the plan shows it (0 south, 90 east, 180 north). The
+    Producer now answers `turn_cw` (degrees clockwise from how the item stands) and the relay makes the yaw, the turned
+    area or the turned line (`relay/setplan.py` turned). The card says "turned 40° clockwise", never a raw yaw.
+  - **Sizes (#560).** A crowd check gave the free ground left in an area as if it were the area's size. It now gives
+    both (`set-engine/src/plan/people.ts`). New areas show their size on the card, and a size the ask gives that
+    nothing on the plan has is said (`web/src/set/agent/heed.ts`).
+  - **Words (#556, #557).** "As you asked" is taken out of the Producer's words, and "everything stays clear" goes when
+    the changes add a check of the ground (`loop.ts` ownWords, checkedWords). The relay says whose checks a round carries
+    (`issuesAre`): a first round's were read as the last answer's to fix. The card names the changes the added checks are
+    about, and any path, fence or structure of 20 m or more it moves.
+  - **Notes of several points (#528).** A list of 4 points or more goes in up to 4 parts, each a call on the set the part
+    before left; the fix rounds follow once. A part that runs out of time is halved; after 3 such calls the points left
+    are named as not done and the rest is kept (`web/src/set/agent/note.ts`, `loop.ts`).
+  - **Names (#539).** The label always went with the item; the prompt never said what it was. The relay now sends
+    `names`, and the view names a prop, deck or can somebody named.
+  - **Focus (#533)** and **areas in the diff (#527).** The chip says "Focus, not a limit", the card counts the changes
+    outside it, and a changed area reads "moved 6 m north · 43 → 60 m²".
+  - Needs both deploys, in either order: the relay (turn_cw, names, issuesAre, the prompt) and the web (the rest).
 - **Not run here:**
   - the image suite: this container cannot reach Debian's mirror, so CI builds the image;
   - B6 timing rows on a fixed machine;

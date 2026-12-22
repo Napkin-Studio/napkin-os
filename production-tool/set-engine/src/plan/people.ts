@@ -130,7 +130,12 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
     // rides: the part of the zone a ride sweeps through is kept clear, and said so
     if (sweepN && n) { const moved = Math.round(n * sweepN / Math.max(1, sweepN + freeN)); issue('motion_envelope', it.id, `${Q(it.id)} reaches into the sweep of ${[...hitBy].map(Q).join(' and ')}: ${Math.round(sweepN / S * boxA)} m² kept clear; ${moved} people stand elsewhere in the zone instead`, { ids: [it.id, ...hitBy], people: moved, fix: 'Fence the ride, or redraw the zone' }) }
     const cap = Math.floor(freeA * dens)
-    if (n > cap) issue('crowd_density', it.id, freeA < 1 ? `${Q(it.id)} has no area to stand in (${Math.round(freeA)} m²): left out ${n} people` : `${Q(it.id)}: ${n} people on ${Math.round(freeA)} m² is ${(n / freeA).toFixed(1)} per m² (limit ${dens}): placed ${cap}, left out ${n - cap}`, { placed: cap, wanted: n, left_out: n - cap, fix: 'A bigger zone, or fewer people' })
+    // The free ground is what is left of the zone once the structures, tables and paths in it are taken. Said as the
+    // zone's own size, a 14 × 8 m bench area read as "23 m²", as if it had been made that small (UAT 2026-12-21).
+    const zoneA = G.polyArea(poly), taken = !prototype && zoneA - freeA > zoneA * 0.1
+    const size = it.zone?.poly ? '' : `${+(it.zone.w as number).toFixed(1)} × ${+(it.zone.d as number).toFixed(1)} m, `
+    const ground = taken ? `the ${Math.round(freeA)} m² left free in its area (${size}${Math.round(zoneA)} m²; the rest is taken by what stands in it, paths or cameras' views)` : `${Math.round(freeA)} m²`
+    if (n > cap) issue('crowd_density', it.id, freeA < 1 ? `${Q(it.id)} has no area to stand in (${Math.round(freeA)} m²): left out ${n} people` : `${Q(it.id)}: ${n} people on ${ground} is ${(n / freeA).toFixed(1)} per m² (limit ${dens}): placed ${cap}, left out ${n - cap}`, { placed: cap, wanted: n, left_out: n - cap, ...(prototype ? {} : { area_m2: Math.round(zoneA), clear_m2: Math.round(freeA) }), fix: taken ? 'A bigger zone, fewer people, or clear what stands in it' : 'A bigger zone, or fewer people' })
     n = Math.min(n, cap); let got = 0, tries = 0
     while (got < n && tries++ < n * 30) {
       if ((tries & 1023) === 0) yield

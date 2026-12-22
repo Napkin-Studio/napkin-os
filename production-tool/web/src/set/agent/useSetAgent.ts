@@ -94,7 +94,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
         if (r?.controller !== controller) return r
         const n = changeCount(result.proposal)
         if (!n && !result.refused.length) {
-          return { ...r, phase: 'failed', controller: undefined, result, error: result.error ?? (result.stop === 'stopped' ? 'Stopped: nothing was proposed.' : result.words || 'The Producer proposed no change.') }
+          return { ...r, phase: 'failed', controller: undefined, result, error: result.error ?? (result.stop === 'stopped' ? 'Stopped: nothing was proposed.' : [result.words || 'The Producer proposed no change.', result.undone?.length ? `It ran out of time on: ${result.undone.join(' ')}` : ''].filter(Boolean).join(' ')) }
         }
         const rows = rowsOf(result.proposal, plan)
         return { ...r, phase: 'review', controller: undefined, result, rows, ticked: new Set(rows.map((x) => x.id)), ...(result.error ? { error: result.error } : {}) }
