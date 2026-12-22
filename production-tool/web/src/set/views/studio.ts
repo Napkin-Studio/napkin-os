@@ -35,6 +35,9 @@ export class Studio {
   private key: string | null = null
   private queue: Promise<unknown> = Promise.resolve()
   private disposed = false
+  /** The browser took the canvas's WebGL context away (too many open, or the graphics driver restarted): nothing drawn
+   *  from here on is a picture. holdStudio makes a new studio in place of a lost one. */
+  lost = false
 
   private readonly side: number
 
@@ -42,6 +45,7 @@ export class Studio {
     this.side = side
     this.gl = Object.assign(document.createElement('canvas'), { width: side, height: side })
     this.view = new SetView(this.gl, side, side)
+    this.gl.addEventListener('webglcontextlost', () => { this.lost = true; this.key = null })
   }
 
   /** Run one use of the studio after the ones before it. */
@@ -55,6 +59,7 @@ export class Studio {
   prepare(plan: unknown, images: Record<string, Blob>, key: string): Promise<Prepared> {
     return this.serial(async () => {
       if (this.disposed) return { ok: false, why: 'The studio was closed.', issues: 0 }
+      if (this.lost) return { ok: false, why: 'The browser closed the 3D view.', issues: 0 }
       // The atlas draws its text in whatever is loaded when it runs: wait for the Set's fonts. Built without them (the
       // file failed), the key says so, and the next prepare that has them builds again.
       const fonts = await setFonts()
@@ -91,7 +96,7 @@ export class Studio {
   /** One saved camera of the last build (by its id, the engine's name for it), at its aspect. Null: not in the build. */
   shoot(camId: string, aspect: number): Promise<StillPixels | null> {
     return this.serial(() => {
-      if (this.disposed || !this.view.last) return null
+      if (this.disposed || this.lost || !this.view.last) return null
       const r = this.view.shoot(camId, T, HYPE)
       if (!r) return null
       return this.cut(aspect)
@@ -117,7 +122,7 @@ export class Studio {
   preview(cam: Cam, aspect: number, target: HTMLCanvasElement): Promise<boolean> {
     return this.serial(() => {
       const last = this.view.last
-      if (this.disposed || !last) return false
+      if (this.disposed || this.lost || !last) return false
       last.L.update(T)
       this.view.S.render({ ...cam, aspect: cam.plan ? undefined : aspect }, T, HYPE)
       const f = this.frameOf(cam.plan ? 1 : aspect)
@@ -132,7 +137,9 @@ export class Studio {
   dispose(): void {
     this.disposed = true
     this.key = null
-    void this.serial(() => this.view.dispose())
+    // Three's dispose keeps the WebGL context until the canvas is collected, so each studio left one of 1600 × 1600
+    // behind and the browser closed the oldest at 16 (#562): give it back now.
+    void this.serial(() => { this.view.dispose(); this.view.S.renderer.forceContextLoss() })
   }
 }
 
@@ -149,6 +156,7 @@ let users = 0
 
 /** The page's studio (made on first use). Each user holds it until release(); the last release frees the GPU. */
 export function holdStudio(): Studio {
+  if (one?.lost) { one.dispose(); one = null }
   one ??= new Studio()
   users++
   return one

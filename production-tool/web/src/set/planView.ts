@@ -204,6 +204,8 @@ export class PlanView implements SetView {
 
   orbit() { /* the plan view does not orbit */ }
   pan(dx: number, dy: number) { this.cx -= dx / this.scale; this.cz -= dy / this.scale; this.redraw(); this.moved() }
+  /** The same speed on the screen at every zoom. */
+  walk(right: number, forward: number) { this.pan(-right * 450, forward * 450) }
   zoom(f: number, px: number, py: number) {
     const [gx, gz] = this.ground(px, py)
     this.scale = Math.max(0.05, Math.min(200, this.scale * f))

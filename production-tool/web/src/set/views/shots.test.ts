@@ -7,7 +7,7 @@ import { addSetEntity, newSet, setOf, type SetEntity } from '../model'
 import { studioPlan } from './plan'
 import {
   aimed, AIM_Y, addShot, aspectId, aspectOf, atHeight, cameraFromPlan, changeShot, deleteShot, dolly, drawnCamera, fovOf, freeShot, heightWords,
-  mmOf, moveShot, orbit, shotFacts, shotsOf, stillSize, truck, turn, type CamPose, type Vec3,
+  mmOf, moveBy, moveShot, orbit, sentCount, settled, shotFacts, shotsOf, stillSize, stride, truck, turn, type CamPose, type Vec3,
 } from './shots'
 
 const cams: SetEntity['cameras'] = {
@@ -25,6 +25,11 @@ describe('shots', () => {
     expect(s[1]!.aspect).toBeCloseTo(16 / 9)
     expect(shotFacts(s[1]!)).toBe('23 mm · 16:9 · eye level 1.7 m')
     expect(shotFacts(s[2]!)).toBe('Top view · 1:1')
+  })
+
+  it('counts the shots that have been sent, not views of shots since deleted', () => {
+    expect(sentCount({ cameras: cams, views: {} })).toBe(0)
+    expect(sentCount({ cameras: cams, views: { gate: { ref: 'r1', at: '2026-12-21T10:00:00Z' }, gone: { ref: 'r2', at: '2026-12-21T10:00:00Z' } } })).toBe(1)
   })
 
   it('reads an aspect however it is written', () => {
@@ -61,7 +66,7 @@ describe('shots', () => {
 
   it('a camera from the plan view looks at its centre from the south, framing its width', () => {
     const c = cameraFromPlan([10, -20], 40)
-    expect(c.look).toEqual([10, 0, -20])
+    expect(c.look).toEqual([10, AIM_Y, -20])
     expect(c.pos![0]).toBe(10)
     expect(c.pos![2]).toBeGreaterThan(-20)
     expect(c.pos![1]).toBeGreaterThan(10)
@@ -83,6 +88,18 @@ describe('look-through moves', () => {
     expect(o.look).toEqual(c.look)
     expect(o.pos[2]).toBeCloseTo(-10, 1)
     expect(orbit(c, 0, -3).pos[1]).toBeGreaterThanOrEqual(0.3)
+  })
+  it('a walk keeps the camera’s height and its aim, the way it faces, tilted or not', () => {
+    // facing east and down: forward is east over the ground, right is south
+    const east: CamPose = { pos: [0, 1.7, 0], look: [10, 0, 0] }
+    expect(settled(moveBy(east, stride(east, 0, 3)))).toEqual({ pos: [3, 1.7, 0], look: [13, 0, 0] })
+    expect(settled(moveBy(east, stride(east, 3, 0)))).toEqual({ pos: [0, 1.7, 3], look: [10, 0, 3] })
+    // straight down still walks
+    expect(settled(moveBy({ pos: [0, 9, 0], look: [0, 0, 0] }, stride({ pos: [0, 9, 0], look: [0, 0, 0] }, 0, 2)))).toEqual({ pos: [0, 9, -2], look: [0, 0, -2] })
+    // many small steps come to the same as one
+    let c1 = east
+    for (let i = 0; i < 144; i++) c1 = moveBy(c1, stride(c1, 0, 3 / 144))
+    expect(settled(c1)).toEqual({ pos: [3, 1.7, 0], look: [13, 0, 0] })
   })
   it('truck and dolly move both ends together', () => {
     const t = truck(c, 2, 1)
@@ -139,6 +156,18 @@ describe('where a shot aims (UAT 2026-12-21: every eye-level view was the ground
     expect(up.pos[1]).toBe(45)
     expect(up.look[1]).toBe(AIM_Y)
     expect(pitch(up)).toBeLessThan(-15)
+  })
+
+  it('the aim has a height of its own: changing the camera’s height never writes over it (#561)', () => {
+    // up at a stage roof, on the ground, and at the usual height: each stays as typed at every camera height
+    for (const aim of [12, 0, AIM_Y]) for (const y of [0.5, 1.7, 60]) {
+      expect(atHeight({ pos: [0, 4, 40], look: [0, aim, 0] }, y)).toEqual({ pos: [0, y, 40], look: [0, aim, 0] })
+    }
+    expect(pitch(atHeight({ pos: [0, 60, 40], look: [0, 12, 0] }, 1.7))).toBeGreaterThan(10)
+    // only an aim under the ground is put right
+    expect(atHeight({ pos: [0, 300, 40], look: [0, -298, 0] }, 1.7).look).toEqual([0, AIM_Y, 0])
+    // a camera lowered onto the very point it looks at still has something to look at
+    expect(atHeight({ pos: [5, 40, 5], look: [5, 1.5, 5] }, 1.5).look).toEqual([5, 0, 5])
   })
 
   it('the stills a send makes draw the camera as look-through does; rides and the top view are left alone', () => {

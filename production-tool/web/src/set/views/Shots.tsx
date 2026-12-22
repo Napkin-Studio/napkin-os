@@ -1,8 +1,8 @@
 // The Shots workspace (features/set-views.clan; ui-spec §8.1, §8.2, §8.4): the shot list on the left (one camera per
 // shot, in the order the views go out), + Shot from this view (C), the shot's inspector in the Booth (lens in mm on a
 // 36 mm filmback, height in words and metres, aspect, note), Look through (Numpad 0 or a double-click: the viewport
-// becomes the camera, masked to its aspect with thirds and title-safe guides; dragging moves the camera; Esc steps
-// out), and Send views to Storyboard on the band's ⋯. The room mounts it through useShots (a few lines in SetRoom).
+// becomes the camera, masked to its aspect with thirds and title-safe guides; dragging and W A S D move it; Esc steps
+// out), and Send to Storyboard under the list and on the band's ⋯. The room mounts it through useShots (a few lines in SetRoom).
 //
 // Camera controls in v1 (set-views decision): Plan (the room's) and the look-through moves (turn, orbit about what it
 // looks at, move sideways and up, move forward). Fly, Walk and shot templates come later (set-clip writes moves).
@@ -12,10 +12,11 @@ import { useDoc } from '../../app/context'
 import { Float } from '../../ui/Float'
 import { useBlobUrl } from '../../ui/hooks'
 import { fmt, type SetEntity } from '../model'
+import { isWalkKey, useWalk } from '../walk'
 import { artImages, planKey, studioPlan } from './plan'
 import { defaultStoryboard, loadStudio } from './send'
 import {
-  aimed, ASPECTS, aspectId, atHeight, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, orbit, shotFacts, truck, turn, type CamPose, type Shot, type Vec3,
+  aimed, ASPECTS, aspectId, atHeight, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, moveBy, orbit, RUN_MPS, sentCount, settled, shotFacts, stride, truck, turn, WALK_MPS, type CamPose, type Shot, type Vec3,
 } from './shots'
 import { shotTargets, storyboardTargets, type SendTarget } from './views'
 import './views.css'
@@ -47,12 +48,14 @@ export function BandMenu({ set, busy, onSend }: { set: SetEntity; busy: boolean;
 
 // ── the shot list (left panel) ───────────────────────────────────────────────────────────────────────────────
 
-export function ShotList({ set, shots, picked, issuesOf, sendingWords, onPick, onLook, onAdd, onMove, onDelete, onSend }: {
+export function ShotList({ set, shots, picked, issuesOf, sendingWords, busy, onPick, onLook, onAdd, onMove, onDelete, onSend }: {
   set: SetEntity
   shots: Shot[]
   picked: string | null
   issuesOf(id: string): { level: string }[]
   sendingWords: string | null
+  /** A send is going: the button waits for it. */
+  busy: boolean
   onPick(id: string): void
   onLook(id: string): void
   onAdd(): void
@@ -64,8 +67,8 @@ export function ShotList({ set, shots, picked, issuesOf, sendingWords, onPick, o
     <div className="vw-list" data-shots={set.id}>
       <div className="vw-add">
         <button type="button" className="btn sm primary" onClick={onAdd} data-tip="Save the viewport as a camera (C)">+ Shot from this view <kbd>C</kbd></button>
-        <button type="button" className="btn sm" aria-disabled="true" data-tip="Shot templates (Drone rise, Orbit, Walk the path) write camera moves: they come with the timeline">+ From a template</button>
       </div>
+      {shots.length > 0 && <SendShots set={set} shots={shots} busy={busy} onSend={(t, where) => onSend(t, shots.map((s) => s.id), where)} />}
       {sendingWords && <p className="vw-sending pt-mono" role="status">{sendingWords}</p>}
       {shots.length ? (
         <ol className="vw-rows" aria-label="Shots">
@@ -76,6 +79,28 @@ export function ShotList({ set, shots, picked, issuesOf, sendingWords, onPick, o
       ) : (
         <p className="sl-empty faint">No shots yet. Frame the set in the viewport and press <kbd>C</kbd>: each shot is one camera, and its view goes to the Storyboard.</p>
       )}
+    </div>
+  )
+}
+
+/** Send every shot to the Storyboard, and how many have gone (#561: the way on was only in the band's ⋯). */
+function SendShots({ set, shots, busy, onSend }: { set: SetEntity; shots: Shot[]; busy: boolean; onSend(target: SendTarget, where: string): void }) {
+  const doc = useDoc()
+  const btn = useRef<HTMLButtonElement>(null)
+  const [open, setOpen] = useState(false)
+  const boards = storyboardTargets(doc, set.id)
+  const to = boards.find((b) => b.id === defaultStoryboard(doc, set.id))
+  const sent = sentCount(set)
+  const send = (b: { id: string; title: string }) => { setOpen(false); onSend({ kind: 'storyboard', id: b.id }, `to “${b.title}”`) }
+  if (!boards.length) return <p className="vw-sent faint" data-shots-sent={sent}>To send these on, add a Storyboard to the canvas first.</p>
+  return (
+    <div className="vw-send">
+      <button ref={btn} type="button" className="btn sm" disabled={busy} aria-haspopup={to ? undefined : 'menu'} aria-expanded={to ? undefined : open}
+        onClick={() => (to ? send(to) : setOpen(!open))}>Send {shots.length === 1 ? 'the shot' : `all ${shots.length} shots`} to Storyboard{to ? '' : '…'}</button>
+      <Float anchor={btn} open={open} onClose={() => setOpen(false)} label="Send to which storyboard" className="pt-menu vw-menu">
+        {boards.map((b) => <button key={b.id} type="button" role="menuitem" className="pt-menurow" onClick={() => send(b)}>{b.title}{b.linked && <span className="pt-mono faint"> linked</span>}</button>)}
+      </Float>
+      <span className="vw-sent faint" data-shots-sent={sent}>{sent ? `${sent} of ${shots.length} sent` : 'None sent yet'}</span>
     </div>
   )
 }
@@ -199,7 +224,7 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
             </div>
           </div>
           <div className="si-row">
-            <span className="si-label">Height</span>
+            <span className="si-label">Camera height</span>
             <div className="si-ctl">
               <NumberField label="Height in metres" value={y} unit="m" step={0.5} min={0.3} max={2000}
                 onCommit={(v) => { if (c.pos && c.look) onChange({ ...atHeight({ pos: c.pos, look: c.look }, v) }, `raise shot ${q} to ${fmt(v)} m`) }} />
@@ -208,7 +233,8 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
           </div>
           {c.pos && c.look && (
             // where it stands and what it looks at, in the set's metres (x east, z south), so a camera can be put where
-            // the Producer or a plan says (UAT 2026-12-21 R46); the height is the row above
+            // the Producer or a plan says (UAT 2026-12-21 R46). Each point's height is a row of its own: the camera's
+            // above, the aim's below, so a shot can look up at a stage roof (#561).
             <>
               <div className="si-row">
                 <span className="si-label">Stands at</span>
@@ -223,6 +249,13 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
                   <NumberField label="Looks at x in metres" value={c.look[0]} unit="x m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: aimed({ pos: c.pos!, look: [v, c.look![1], c.look![2]] }).look }, `turn shot ${q} to x ${fmt(v)} m`)} />
                   <NumberField label="Looks at z in metres" value={c.look[2]} unit="z m" step={0.5} min={-1e5} max={1e5} onCommit={(v) => onChange({ look: aimed({ pos: c.pos!, look: [c.look![0], c.look![1], v] }).look }, `turn shot ${q} to z ${fmt(v)} m`)} />
                 </div>
+              </div>
+              <div className="si-row">
+                <span className="si-label">Aim height</span>
+                <div className="si-ctl">
+                  <NumberField label="Aim height in metres" value={c.look[1]} unit="m" step={0.5} min={0} max={2000} onCommit={(v) => onChange({ look: [c.look![0], v, c.look![2]] }, `aim shot ${q} at ${fmt(v)} m`)} />
+                </div>
+                <span className="si-hint faint">Raise it to look up at a roof.</span>
               </div>
             </>
           )}
@@ -251,22 +284,27 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
           {issues.map((i, k) => <li key={k} className={i.level}>{i.msg}</li>)}
         </ul>
       )}
-      <p className="si-facts faint">{shot.view ? `Last view sent ${new Date(shot.view.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'No view sent yet.'} · lens {lensWords(fov, shot.aspect)} on a 36 mm filmback.</p>
+      <p className="si-facts faint">{shot.view ? `Last sent ${new Date(shot.view.at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}` : 'Not sent to the Storyboard yet.'} · lens {lensWords(fov, shot.aspect)} on a 36 mm filmback.</p>
     </section>
   )
 }
 
 // ── look through ──────────────────────────────────────────────────────────────────────────────────────────────
 
-export function LookThrough({ set, doc, shot, onExit, onMoved }: {
+export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
   set: SetEntity; doc: ReturnType<typeof useDoc>; shot: Shot; onExit(): void; onMoved(pose: CamPose): void
+  /** The view could not be drawn: for the log (the person is told here). */
+  onFailed(e: unknown): void
 }) {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   const [state, setState] = useState<'building' | 'ready' | 'failed'>('building')
   const [why, setWhy] = useState<string | null>(null)
-  const studio = useRef<import('./studio').Studio | null>(null)
+  const [studio, setStudio] = useState<import('./studio').Studio | null>(null)
+  const [tries, setTries] = useState(0)
+  /** Counts the builds, so a new one is drawn. */
+  const [built, setBuilt] = useState(0)
   const live = useRef<CamPose | null>(null)
   const drawing = useRef<{ busy: boolean; again: boolean }>({ busy: false, again: false })
   const aspect = shot.aspect
@@ -289,47 +327,84 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
     return () => ro.disconnect()
   }, [aspect])
 
+  // What failed is logged; the person gets the engine's own reason when it has one, a way to try again, and Step out.
+  const latest = useRef(onFailed)
+  useEffect(() => { latest.current = onFailed })
+  const fail = useCallback((e: unknown, words: string | null = null) => {
+    setState('failed')
+    setWhy(words)
+    latest.current(e)
+  }, [])
+
   const draw = useCallback(async () => {
-    const s = studio.current, c = canvas.current
+    const s = studio, c = canvas.current
     if (!s || !c) return
     if (drawing.current.busy) { drawing.current.again = true; return }
     drawing.current.busy = true
     try {
       const pose = live.current ?? stored
-      await s.preview({ ...shot.cam, ...(pose ?? {}) }, aspect, c)
+      const ok = await s.preview({ ...shot.cam, ...(pose ?? {}) }, aspect, c)
+      if (!ok && s.lost) fail(new Error('The browser closed the 3D view'))
+    } catch (e) {
+      fail(e)
     } finally {
       drawing.current.busy = false
       if (drawing.current.again) { drawing.current.again = false; void draw() }
     }
-  }, [shot.cam, stored, aspect])
+  }, [studio, shot.cam, stored, aspect, fail])
 
-  // the studio, built for this set's plan (the same one a send uses)
-  const plan = useMemo(() => studioPlan(set), [set])
+  // The studio (the same one a send uses), held for as long as this is open: a change to the set builds in it again.
+  // (It used to be let go and made anew on every change, each one a WebGL context of its own: #562.)
   useEffect(() => {
     let alive = true
-    let held = false
     let release: (() => void) | null = null
+    loadStudio().then((m) => {
+      if (!alive) return
+      const s = m.holdStudio()
+      release = m.releaseStudio
+      setStudio(s)
+    }).catch((e) => { if (alive) fail(e) })
+    return () => { alive = false; setStudio(null); release?.() }
+  }, [tries, fail])
+  const plan = useMemo(() => studioPlan(set), [set])
+  useEffect(() => {
+    if (!studio) return
+    let alive = true
     void (async () => {
-      const m = await loadStudio()
-      if (!alive) return
-      studio.current = m.holdStudio(); held = true; release = m.releaseStudio
       const { images, shas } = await artImages(doc, plan)
-      const r = await studio.current.prepare(plan, images, planKey(plan, shas))
       if (!alive) return
-      if (!r.ok) { setState('failed'); setWhy(r.why ?? null); return }
+      const r = await studio.prepare(plan, images, planKey(plan, shas))
+      if (!alive) return
+      if (!r.ok) { fail(new Error(r.why ?? 'The set could not be built.'), studio.lost ? null : r.why ?? null); return }
       setState('ready')
-    })()
-    return () => { alive = false; if (held) { studio.current = null; release?.() } }
+      setBuilt((n) => n + 1)
+    })().catch((e) => { if (alive) fail(e) })
+    return () => { alive = false }
     // doc is read once per plan: a picture swapped in shows on the next plan change
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [plan])
+  }, [studio, plan, fail])
 
-  useEffect(() => { if (state === 'ready' && size) void draw() }, [state, size, draw])
+  useEffect(() => { if (state === 'ready' && size) void draw() }, [state, size, draw, built])
 
   // moves: drag turns; Alt-drag orbits what it looks at; right- or Shift-drag moves sideways and up; the wheel moves
-  // forward. The camera is written once, when a move ends (one undo step).
+  // forward; W A S D walk at the camera's height. The camera is written once, when a move ends (one undo step).
   const drag = useRef<{ x: number; y: number; from: CamPose; how: 'turn' | 'orbit' | 'truck' } | null>(null)
   const wheelEnd = useRef<number | null>(null)
+  const walking = useRef(false)
+  /** The camera this last saved (its camKey): a move already under way goes on from there. */
+  const sent = useRef<string | null>(null)
+  const moved = useRef(onMoved)
+  useEffect(() => { moved.current = onMoved })
+  const unwait = () => { if (wheelEnd.current !== null) window.clearTimeout(wheelEnd.current); wheelEnd.current = null }
+  const save = useCallback(() => {
+    unwait()
+    if (!live.current) return
+    const p = settled(live.current)
+    sent.current = JSON.stringify([p.pos, p.look, shot.cam.fov])
+    moved.current(p)
+  }, [shot.cam.fov])
+  // the wheel and the keys come in bursts: one save when they have stopped
+  const saveSoon = () => { unwait(); wheelEnd.current = window.setTimeout(save, 350) }
   const perPx = (from: CamPose) => {
     const d = Math.hypot(from.look[0] - from.pos[0], from.look[1] - from.pos[1], from.look[2] - from.pos[2])
     return Math.max(0.02, d / Math.max(200, size?.w ?? 800))
@@ -337,6 +412,7 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
   const onDown = (e: React.PointerEvent) => {
     if (!stored || shot.kind !== 'eye' || state !== 'ready') return
     e.preventDefault()
+    unwait()
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
     drag.current = { x: e.clientX, y: e.clientY, from: live.current ?? stored, how: e.button === 2 || e.shiftKey ? 'truck' : e.altKey ? 'orbit' : 'turn' }
   }
@@ -352,7 +428,7 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
   const onUp = () => {
     const g = drag.current
     drag.current = null
-    if (g && live.current) onMoved(live.current)
+    if (g && !walking.current) save()
   }
   const onWheel = (e: React.WheelEvent) => {
     if (!stored || shot.kind !== 'eye' || state !== 'ready') return
@@ -360,13 +436,42 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
     const step = -Math.sign(e.deltaY) * Math.max(0.5, perPx(from) * 40)
     live.current = dolly(from, step)
     void draw()
-    if (wheelEnd.current) window.clearTimeout(wheelEnd.current)
-    wheelEnd.current = window.setTimeout(() => { if (live.current) onMoved(live.current) }, 350)
+    if (!walking.current) saveSoon()
   }
+  useWalk(!!stored && shot.kind === 'eye' && state === 'ready', shot.id, {
+    step(right, forward, fast) {
+      const from = live.current ?? stored
+      if (!from) return
+      unwait()
+      walking.current = true
+      const v = fast ? RUN_MPS : WALK_MPS, by = stride(from, right * v, forward * v)
+      live.current = moveBy(from, by)
+      // a drag at the same time turns from where the walk has got to
+      if (drag.current) drag.current.from = moveBy(drag.current.from, by)
+      void draw()
+    },
+    end() {
+      walking.current = false
+      if (!drag.current) saveSoon()
+    },
+  })
+  // What is waiting is saved before anything else the person does: another key (undo, Esc), or stepping out.
+  const saving = useRef(save)
+  useEffect(() => { saving.current = save })
+  useEffect(() => {
+    const flush = () => { if (wheelEnd.current !== null) saving.current() }
+    const key = (e: KeyboardEvent) => { if (!isWalkKey(e.code) && e.key !== 'Shift') flush() }
+    window.addEventListener('keydown', key, true)
+    return () => { window.removeEventListener('keydown', key, true); flush() }
+  }, [])
   // a stored camera that changed (undo, the inspector) wins over the move in hand. Keyed on its values: a re-render
   // that only gives `draw` or the camera arrays a new identity (any document update) must not drop a move mid-drag.
   const camKey = JSON.stringify([shot.cam.pos, shot.cam.look, shot.cam.fov])
-  useEffect(() => { live.current = null }, [camKey])
+  useEffect(() => {
+    const ours = sent.current === camKey
+    sent.current = null
+    if (!ours || !(walking.current || drag.current)) live.current = null
+  }, [camKey])
   useEffect(() => { if (state === 'ready') void draw() }, [camKey, state, draw])
 
   const guides = size && (
@@ -390,10 +495,18 @@ export function LookThrough({ set, doc, shot, onExit, onMoved }: {
             style={{ width: size.w, height: size.h }} className="vw-canvas" data-look-canvas
             onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onWheel={onWheel} />
           {guides}
-          {state !== 'ready' && <div className="vw-lookwait" role="status">{state === 'building' ? 'Building the set…' : why ?? 'The set could not be built.'}</div>}
+          {state === 'building' && <div className="vw-lookwait" role="status">Building the set…</div>}
+          {state === 'failed' && (
+            <div className="vw-lookwait" role="alert">
+              <b>This view could not be drawn</b>
+              <span>{why ?? 'We have been told what went wrong. If it happens again, reload the page.'}</span>
+              <span>Your set and shots are safe.</span>
+              <button type="button" className="btn sm" onClick={() => { setState('building'); setTries((n) => n + 1) }}>Try again</button>
+            </div>
+          )}
         </div>
       )}
-      <div className="vw-hints" aria-hidden="true">{shot.kind === 'eye' ? <>Drag to turn · <kbd>Alt</kbd>-drag to orbit · Right- or <kbd>Shift</kbd>-drag to move · Wheel to go forward · <kbd>Esc</kbd> to step out</> : 'This camera moves with its own rules: change it in the plan.'}</div>
+      <div className="vw-hints" aria-hidden="true">{shot.kind === 'eye' ? <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Shift</kbd> faster · Drag to turn · <kbd>Alt</kbd>-drag to orbit · Right- or <kbd>Shift</kbd>-drag to move · Wheel to go forward · <kbd>Esc</kbd> to step out</> : 'This camera moves with its own rules: change it in the plan.'}</div>
     </div>
   )
 }

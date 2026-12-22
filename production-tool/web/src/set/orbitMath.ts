@@ -81,6 +81,12 @@ export function panBy(r: Rig, dx: number, dy: number, h: number): Rig {
   return { ...r, target: [r.target[0] - right[0] * dx * k + fwd[0] * dy * up, 0, r.target[2] - right[2] * dx * k + fwd[2] * dy * up] }
 }
 
+/** Walk over the ground, metres to the right and forward of where the camera faces: its height, angle and distance stay. */
+export function walkBy(r: Rig, right: number, forward: number): Rig {
+  const s = Math.sin(r.az), c = Math.cos(r.az)
+  return { ...r, target: [r.target[0] + c * right - s * forward, r.target[1], r.target[2] - s * right - c * forward] }
+}
+
 /** Zoom by a factor toward a ground point (the one under the pointer stays under it), within [DIST_MIN, far]. */
 export function zoomAt(r: Rig, factor: number, at: Vec2 | null, far: number): Rig {
   const dist = Math.max(DIST_MIN, Math.min(far, r.dist / factor)), k = dist / r.dist

@@ -6,6 +6,8 @@ import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } 
 import { useDoc, useServices } from '../../app/context'
 import type { Built, SetView } from '../engine'
 import type { SetEntity } from '../model'
+import { reportFailure, type Report } from '../report'
+import { ViewBoundary } from '../SetBoundary'
 import { activeShot } from './active'
 import { progressWords, sending, sendViews, sentWords } from './send'
 import { addShot, cameraFromPlan, changeShot, deleteShot, moveShot, shotsOf, type Vec3 } from './shots'
@@ -52,6 +54,7 @@ export function useShots(host: ShotsHost): ShotsParts {
   const picked = active && set.cameras?.[active] ? active : null
   const [looking, setLooking] = useState<string | null>(null)
   const progress = useSyncExternalStore(sending.subscribe, () => sending.of(set.id))
+  const report: Report = (e) => services.relay.log(e)
   const lookingAt = looking && set.cameras?.[looking] ? looking : null
 
   const pick = useCallback((id: string | null) => activeShot.set(set.id, id), [set.id])
@@ -97,7 +100,7 @@ export function useShots(host: ShotsHost): ShotsParts {
 
   return {
     panel: (
-      <ShotList set={set} shots={shots} picked={picked} issuesOf={issuesOf} sendingWords={progress ? progressWords(progress) : null}
+      <ShotList set={set} shots={shots} picked={picked} issuesOf={issuesOf} sendingWords={progress ? progressWords(progress) : null} busy={!!progress && !progress.ended}
         onPick={pick} onLook={(id) => { pick(id); setLooking(id) }} onAdd={() => void fromView()}
         onMove={(id, by) => void moveShot(store, set.id, id, by)} onDelete={(id) => void deleteShot(store, set.id, id)}
         onSend={(target, ids, where) => void send(target, ids, where)} />
@@ -108,8 +111,11 @@ export function useShots(host: ShotsHost): ShotsParts {
         onChange={(fields, words) => void changeShot(store, set.id, shot.id, fields, words)} />
     ) : null,
     overlay: workspace === 'shots' && lookingAt ? (
-      <LookThrough set={set} doc={doc} shot={shots.find((s) => s.id === lookingAt)!} onExit={() => setLooking(null)}
-        onMoved={(pose) => void changeShot(store, set.id, lookingAt, { pos: pose.pos, look: pose.look }, `move shot "${shots.find((s) => s.id === lookingAt)?.name ?? lookingAt}"`)} />
+      <ViewBoundary key={lookingAt} what="Look through" report={report} back={{ label: 'Step out', go: () => setLooking(null) }}>
+        <LookThrough set={set} doc={doc} shot={shots.find((s) => s.id === lookingAt)!} onExit={() => setLooking(null)}
+          onFailed={(e) => reportFailure(report, 'Look through could not draw', e)}
+          onMoved={(pose) => void changeShot(store, set.id, lookingAt, { pos: pose.pos, look: pose.look }, `move shot "${shots.find((s) => s.id === lookingAt)?.name ?? lookingAt}"`)} />
+      </ViewBoundary>
     ) : null,
     menu: <BandMenu set={set} busy={!!progress && !progress.ended} onSend={(t, where) => void send(t, undefined, where)} />,
     onKey,

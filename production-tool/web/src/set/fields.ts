@@ -5,7 +5,8 @@
 //
 // `Field` is the schema language of production-tool/set-engine/src/plan/schema.ts (the single source, PLAN D5).
 
-import type { Field } from '../../../set-engine/src/plan/schema'
+import { KIND_GROUP, type Field } from '../../../set-engine/src/plan/schema'
+import type { SetItem, Vec2 } from './model'
 
 export type { Field, NumField } from '../../../set-engine/src/plan/schema'
 
@@ -144,6 +145,11 @@ export const LABELS: Record<string, Label> = {
   owner: { label: 'Made by', group: 'advanced' },
 }
 
+/** The names of the parts of a nested field that LABELS does not have. */
+const PART_LABELS: Record<string, string> = { east_of: 'East of', west_of: 'West of', north_of: 'North of', south_of: 'South of', gap_m: 'Gap', poly: 'Outline', at: 'Middle' }
+/** What a part of a nested field is called ("Beside" › "East of"). */
+export const partLabel = (name: string): string => PART_LABELS[name] ?? LABELS[name]?.label ?? name.replace(/_/g, ' ')
+
 /** Fields the inspector's head shows, not its groups. */
 const IN_HEAD = new Set(['pinned', 'label'])
 
@@ -185,4 +191,85 @@ export function readNumber(text: string, f: Field): number | null {
   if (f.hi !== undefined) v = Math.min(f.hi, v)
   if (f.size && v <= 0) return null
   return v
+}
+
+// ── which items a field may name (#529: every dropdown listed every item, people and paths too) ─────────────────
+
+const HOSTS = ['on', 'attach', 'hang'] as const
+const DIRECTIONS_OF = ['east_of', 'west_of', 'north_of', 'south_of'] as const
+const structure = (kind: string) => KIND_GROUP[kind] === 'structure'
+const oneOf = (...kinds: string[]) => (kind: string) => kinds.includes(kind)
+
+/** The kinds a field that names an item takes, as the engine reads them (plan/compile.ts): it is placed on, from or in
+ *  a structure (a row, a grid, a path or a crowd has no one place to stand on); it runs along a path (a banner row
+ *  along a fence); a queue is at something with a counter. */
+export function refTakes(kind: string, field: string): (other: string) => boolean {
+  if (field === 'along') return kind === 'banner_row' ? oneOf('fence') : kind ? oneOf('path') : oneOf('path', 'fence')
+  if (field === 'path') return oneOf('path')
+  if (field === 'from_row') return oneOf('shop_row', 'stall_row')
+  if (field === 'for') return oneOf('stall', 'stall_grid', 'stall_row', 'wheel', 'ride')
+  // what a thing can face: anything with one place of its own
+  if (field === 'face') return (k) => structure(k) || k === 'stall_grid'
+  if ([...HOSTS, ...DIRECTIONS_OF, 'inside'].includes(field as never)) return structure
+  return () => true
+}
+
+/** The items an item is placed from: on, attached to, hung from or beside. */
+function hostsOf(it: SetItem | undefined): string[] {
+  const rel = (it?.rel ?? {}) as Record<string, unknown>
+  return [...HOSTS.map((k) => it?.[k]), ...DIRECTIONS_OF.map((k) => rel[k])].filter((v): v is string => typeof v === 'string').map(refItem)
+}
+
+/** The items a field of `ids` may name, in the set's order: the kinds it takes, never themselves, and for a host never
+ *  one that is itself placed from them (neither could be placed). */
+export function refChoices(items: Record<string, SetItem>, ids: readonly string[], kind: string, field: string): string[] {
+  const takes = refTakes(kind, field)
+  const placing = [...HOSTS, ...DIRECTIONS_OF].includes(field as never)
+  const from = (id: string, seen = new Set<string>()): boolean => {
+    if (ids.includes(id)) return true
+    if (seen.has(id)) return false
+    seen.add(id)
+    return hostsOf(items[id]).some((h) => from(h, seen))
+  }
+  return Object.keys(items).filter((id) => !ids.includes(id) && takes(items[id]!.kind) && !(placing && from(id)))
+}
+
+/** The item a reference names ("main.roof" is on "main"), and the part of it, if it says one. */
+export const refItem = (ref: string): string => ref.split(/[.:]/)[0]!
+export const refPart = (ref: string): string => ref.slice(refItem(ref).length + 1).replace(/_/g, ' ')
+
+// ── which way an item faces ─────────────────────────────────────────────────────────────────────────────────
+
+/** `face` in one form: a direction, the nearest path, an item, a path, or a spot on the ground. */
+export type Facing =
+  | { to: 'dir'; dir: string }
+  | { to: 'item' | 'path'; id: string }
+  | { to: 'spot'; at: Vec2 }
+
+/** The compass words a `face` field takes (a crowd's takes none), or null when the field is not a facing. */
+export function facingDirs(name: string, f: Field): readonly string[] | null {
+  if (name !== 'face' || f.t !== 'any') return null
+  const en = f.alts.find((a) => a.t === 'enum')
+  return en?.t === 'enum' ? en.vals : []
+}
+
+const isSpot = (v: unknown): v is Vec2 => Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number')
+
+/** A stored `face` read into its one form; null when there is none (or it is not one the picker knows). */
+export function readFacing(v: unknown, dirs: readonly string[]): Facing | null {
+  if (typeof v === 'string') return dirs.includes(v) ? { to: 'dir', dir: v } : dirs.length ? null : { to: 'item', id: v }
+  if (isSpot(v)) return { to: 'spot', at: v }
+  if (!v || typeof v !== 'object') return null
+  const { toward, path } = v as { toward?: unknown; path?: unknown }
+  if (typeof path === 'string') return { to: 'path', id: path }
+  if (typeof toward === 'string') return { to: 'item', id: toward }
+  return isSpot(toward) ? { to: 'spot', at: toward } : null
+}
+
+/** A facing as the field stores it: a structure's `{ toward }` or `{ path }`, a crowd's item or spot as it is. */
+export function writeFacing(f: Facing, dirs: readonly string[]): unknown {
+  if (f.to === 'dir') return f.dir
+  if (f.to === 'path') return { path: f.id }
+  const v = f.to === 'spot' ? f.at : f.id
+  return dirs.length ? { toward: v } : v
 }

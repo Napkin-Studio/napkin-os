@@ -19,6 +19,7 @@ import { ChecksDock } from './ChecksDock'
 import { checksLine } from './checks'
 import { checkCounts } from './checks'
 import type { Built, SetIssue, SetView, ViewMode } from './engine'
+import { ViewBoundary } from './SetBoundary'
 import { autoPinOn, useSetEngine } from './useSetEngine'
 import { Inspector, PinGlyph, type InspectorActions } from './Inspector'
 import { Kit, Outliner, Refs, type LeftTab } from './LeftPanel'
@@ -37,18 +38,15 @@ import { useSetAgent } from './agent/useSetAgent'
 import { briefOf } from '../brief/model'
 import { SetViewport, type Tool } from './SetViewport'
 import { useShots } from './views/useShots'
+import { overlayOutside, useWalk } from './walk'
 import './set.css'
 
-const TOOLS: readonly { id: Tool; label: string; key: string; alias: string; icon: string }[] = [
-  { id: 'select', label: 'Select', key: 'Q', alias: '', icon: 'M5 3l14 8-6 2-2 6z' },
-  { id: 'move', label: 'Move', key: 'W', alias: 'G', icon: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3' },
-  { id: 'rotate', label: 'Turn', key: 'E', alias: '', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4' },
-  { id: 'size', label: 'Size', key: 'R', alias: 'S', icon: 'M4 20l16-16M4 20v-6M4 20h6M20 4v6M20 4h-6' },
+const TOOLS: readonly { id: Tool; label: string; key: string; icon: string }[] = [
+  { id: 'select', label: 'Select', key: 'Q', icon: 'M5 3l14 8-6 2-2 6z' },
+  { id: 'move', label: 'Move', key: 'G', icon: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3' },
+  { id: 'rotate', label: 'Turn', key: 'E', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4' },
+  { id: 'size', label: 'Size', key: 'R', icon: 'M4 20l16-16M4 20v-6M4 20h6M20 4v6M20 4h-6' },
 ]
-
-const OVERLAY = '.float, [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-escape-holds]'
-/** A menu, popover or dialog open outside the room (ui/chrome/escapeBack.ts overlayOpen, less the room's own parts). */
-const overlayOutside = (room: Element | null) => [...document.querySelectorAll(OVERLAY)].some((x) => x !== room && !room?.contains(x))
 
 const noStats = () => () => {}
 
@@ -182,7 +180,10 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setSheet.setWorkspace(set.id, w)
   }
 
-  // ── keys (ui-spec §13.1); ignored while a text field has focus ─────────────────────────────────────
+  // W A S D move the view (walk.ts), Shift three times as fast; Look through walks its own camera.
+  useWalk(!!view && !shotsUi.overlay, view, { step: (r, f, fast) => view?.walk(r * (fast ? 3 : 1), f * (fast ? 3 : 1)), end: () => {} })
+
+  // ── keys (ui-spec §13.1; W and S were tools there until the walk took them, 2026-12-22); ignored while a text field has focus ─────────────────────────────────────
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return
@@ -195,8 +196,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         // lists (the checks dock is a listbox) do not hold it.
         if (overlayOutside(root.current)) return
         if (textOf(e.target)) { leaveText(e.target); return }
-        if (selected.length) { setSelected([]); return }
-        onClose()
+        // Esc never leaves the room: one press too many threw people out of it mid-work (#535). "← Canvas" does.
+        if (selected.length) setSelected([])
         return
       }
       if (inField) return
@@ -209,9 +210,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       const step = e.shiftKey ? 5 : 0.5
       switch (k) {
         case 'q': case 'Q': setTool('select'); break
-        case 'w': case 'W': case 'g': case 'G': setTool('move'); break
+        case 'g': case 'G': setTool('move'); break
         case 'e': case 'E': setTool('rotate'); break
-        case 'r': case 'R': case 's': case 'S': setTool('size'); break
+        case 'r': case 'R': setTool('size'); break
         case 'o': case 'O': if (view?.modes.includes('orbit')) setMode('orbit'); break
         case 't': case 'T': setMode('plan'); break
         case 'p': case 'P': if (selected.length) togglePin(selected); break
@@ -255,7 +256,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   return createPortal(
     <div ref={root} className="ov setroom" role="dialog" aria-label={`Set: ${set.name}`} onPointerDown={(e) => e.stopPropagation()} data-set-room={set.id}>
       <header className="ov-head setroom-band">
-        <BandBack label="Canvas" onClick={onClose} />
+        <BandBack label="Canvas" onClick={onClose} esc={false} />
         <span className="band-sep" aria-hidden="true" />
         <div className="sr-ws" role="tablist" aria-label="Workspaces">
           {/* Only the workspaces that work: Look comes back when it does (the owner's cleaner room, 2026-12-20). */}
@@ -312,8 +313,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         <main className="sr-main">
           <div className="sr-view">
             {engine ? (
-              <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
-                actions={{ select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at) }} />
+              <ViewBoundary key={mode} what={`The Set's ${mode} view`} report={(e) => services.relay.log(e)}
+                back={mode === 'orbit' ? { label: 'Go to Plan', go: () => setMode('plan') } : undefined}>
+                <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
+                  actions={{ select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at) }} />
+              </ViewBoundary>
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
             <div className="sv-chrome">
               {/* The budget is the 3D scene's (ui-spec §2.6): the plan view draws in 2D and has none. */}
@@ -354,9 +358,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
             )}
             {keysOpen && (
               <div className="sv-hints pt-panel" role="note">
-                {mode === 'orbit' && <span>Drag the ground or middle-drag to turn</span>}
-                <span>Drag to move · Wheel zoom · Right-drag pan</span>
-                <span><kbd>F</kbd> frame · <kbd>W</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin · <kbd>/</kbd> ask</span>
+                {mode === 'orbit'
+                  ? <><span>Drag to turn the view · Click an item, then drag it to move it</span><span>Wheel zoom · Right-drag pan</span></>
+                  : <span>Drag to move · Wheel zoom · Right-drag pan</span>}
+                <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {mode === 'orbit' ? 'to move around' : 'to slide the view'} · <kbd>Shift</kbd> faster</span>
+                <span><kbd>F</kbd> frame · <kbd>G</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin · <kbd>/</kbd> ask · <kbd>Esc</kbd> deselect</span>
               </div>
             )}
             {shotsUi.overlay}
@@ -374,8 +380,10 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
               review, else the shot, else the clicked item, else the set. */}
           {agentBusy ? <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
             : <>
+              {/* the shot picked comes first, so a note never pushes its fields below the fold (#561) */}
+              {shotsUi.inspector}
               <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
-              {shotsUi.inspector ?? (engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />)}
+              {!shotsUi.inspector && (engine && <Inspector set={set} ids={selected} built={built} schemaOf={(k) => engine.schemaOf(k)} actions={inspector} />)}
               {!selected.length && !shotsUi.inspector && <AutoPinSetting on={autoPin} participantId={ui.me?.participantId} />}
             </>}
         </Booth>

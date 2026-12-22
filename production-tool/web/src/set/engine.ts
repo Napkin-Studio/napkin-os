@@ -116,6 +116,8 @@ export interface SetView {
   orbit(dx: number, dy: number): void
   pan(dx: number, dy: number): void
   zoom(factor: number, px: number, py: number): void
+  /** Walk: seconds of moving to the right and forward (up, in the plan), at a speed that suits the zoom. */
+  walk(right: number, forward: number): void
   resize(w: number, h: number): void
   /** The camera moved or the view resized (labels and measurements follow): a store for useSyncExternalStore. */
   subscribe(fn: () => void): () => void
@@ -125,6 +127,8 @@ export interface SetView {
   stats(): ViewStats
   /** A 3D view's frame cost changes after each frame: subscribe to read stats() again (a store). */
   subscribeStats?(fn: () => void): () => void
+  /** Why the view cannot draw any more, or null (a 3D view): read it again when `subscribe` calls. */
+  problem?(): string | null
   /** Look from a camera of the set's (a 3D view). */
   look?(c: { pos: [number, number, number]; look: [number, number, number]; fov: number }): void
   /** The view as a picture (the card's preview), or null when it cannot. */

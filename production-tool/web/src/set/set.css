@@ -115,6 +115,7 @@
 .sv-loading { display: grid; place-items: center; color: var(--muted); }
 .sv-canvas { display: block; touch-action: none; cursor: default; }
 .sv[data-tool='move'] .sv-canvas { cursor: move; }
+.sv[data-tool='move'] .sv-canvas[data-mode='orbit'] { cursor: grab; }
 .sv[data-tool='rotate'] .sv-canvas, .sv[data-tool='size'] .sv-canvas { cursor: crosshair; }
 .sv-over { position: absolute; inset: 0; pointer-events: none; }
 .sv-gap line { stroke: var(--warn); stroke-width: 1.5; stroke-dasharray: 4 3; }
@@ -208,6 +209,7 @@
 .si-unit { font-style: normal; font-size: 11px; color: var(--muted); }
 .si-axis { font-style: normal; font: 11px var(--font-mono); color: var(--muted); }
 .si-pair { gap: 8px; }
+.si-face { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .si-pairpart { display: flex; align-items: center; gap: 4px; flex: 1; min-width: 0; }
 .si-step { width: var(--set-ctl); height: var(--set-ctl); border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); cursor: pointer; }
 .si-switch { position: relative; width: 40px; height: 22px; border-radius: 999px; border: 0; background: color-mix(in srgb, var(--ink) 22%, transparent); cursor: pointer; padding: 0; flex: none; }
@@ -245,6 +247,7 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .set-failbox p { margin: 0; }
 .set-failmsg { padding: 8px 10px; border-radius: 8px; background: var(--soft, var(--paper-2)); color: var(--danger); font-size: 12.5px; word-break: break-word; }
 .set-failacts { display: flex; gap: 6px; }
+.sv-failed { position: absolute; inset: 0; z-index: 3; display: grid; place-items: center; padding: 16px; background: var(--desk, var(--paper)); }
 /* Orbit: the selection's outline and the drag handle (features/set-node.clan, Orbit) */
 .sv-sel { fill: none; stroke: var(--ag-act); stroke-width: 1.5; stroke-linejoin: round; }
 .sv-handle { fill: none; stroke: var(--ag-act); stroke-width: 2; stroke-dasharray: 5 4; opacity: 0.85; }

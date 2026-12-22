@@ -165,9 +165,12 @@ test('Shots: save a camera (C), send the views, find them linked on the storyboa
   await expect(room.locator('[data-shot-inspector="shot_1"]').getByRole('radio', { name: '24' })).toHaveAttribute('aria-checked', 'true')
   await shots(page, 'set-shots-new')
 
-  // Send views to Storyboard, from the band's ⋯
+  // Send the shots, from the button under the list; the band's ⋯ offers it too
   await room.getByRole('button', { name: 'More', exact: true }).click()
-  await page.getByRole('menuitem', { name: /^Send views to Storyboard/ }).first().click()
+  await expect(page.getByRole('menuitem', { name: /^Send views to Storyboard/ }).first()).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(room.locator('[data-shots-sent]')).toHaveText('None sent yet')
+  await room.getByRole('button', { name: 'Send all 9 shots to Storyboard' }).click()
   await expect(room.locator('.vw-sending')).toBeVisible()
   await shots(page, 'set-shots-sending')
   await expect.poll(async () => (await viewsOf(page, setId)).views.length, { timeout: 200_000, intervals: [1000] }).toBe(9)
@@ -192,10 +195,13 @@ test('Shots: save a camera (C), send the views, find them linked on the storyboa
   await page.keyboard.press('Control+Shift+z')
   await expect.poll(async () => (await viewsOf(page, setId)).views.length).toBe(9)
 
+  // the list and the card say how many shots have gone (#561)
+  await expect(room.locator('[data-shots-sent]')).toHaveText('9 of 9 sent')
+
   // the card shows the active shot's view; the storyboard's card shows the set as an input
-  await page.keyboard.press('Escape')
-  await page.keyboard.press('Escape')
+  await room.getByRole('button', { name: 'Canvas' }).click()
   await expect(room).toHaveCount(0)
+  await expect(page.locator('.setcard-io')).toHaveText('9 of 9 shots sent · 0 refs in')
   await expect(page.locator('.setcard-tag')).toHaveText('view · Shot 1')
   await expect(page.locator('.in-strip').filter({ hasText: 'Set · ' }).first()).toBeVisible()
   expect(await page.locator('.in-strip').filter({ hasText: 'Set · ' }).first().getAttribute('aria-label')).toContain('Set · ')
@@ -228,6 +234,97 @@ test('look through a shot: dragging moves the camera, one step; Esc steps out', 
   await expect(room).toBeVisible()
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await docOf(page)).sets![setId]!.cameras!.gate!.look).toEqual(was.look)
+})
+
+test('look through: every change to the shot draws in the same 3D canvas, and stepping out gives it back', async ({ page }) => {
+  // #562: each change made a new WebGL context of 1600 × 1600 and left the last one open, until the browser closed the
+  // oldest at 16. Counted here as the page makes them.
+  await page.addInitScript(() => {
+    const w = window as unknown as { __gl: Set<WebGL2RenderingContext> }
+    w.__gl = new Set()
+    const get = HTMLCanvasElement.prototype.getContext as (this: HTMLCanvasElement, ...a: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...a: unknown[]) {
+      const g = get.apply(this, a)
+      if (g && a[0] === 'webgl2') w.__gl.add(g as WebGL2RenderingContext)
+      return g
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  const live = () => page.evaluate(() => [...(window as unknown as { __gl: Set<WebGL2RenderingContext> }).__gl].filter((g) => !g.isContextLost()).length)
+  await canvasWithSets(page)
+  await page.evaluate(() => window.__seed.set({ open: true }))
+  const room = page.locator('[data-set-room]')
+  await expect(room.locator('[data-item="bar"]')).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('3')
+  await room.locator('[data-shot="gate"]').click()
+  const insp = room.locator('[data-shot-inspector="gate"]')
+  await insp.getByRole('button', { name: 'Look through' }).click()
+  const look = room.locator('[data-look-through="gate"]')
+  await expect(look).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
+  const open = await live()
+  const picture = () => look.locator('[data-look-canvas]').evaluate((c: HTMLCanvasElement) => c.toDataURL().length)
+  const was = await picture()
+  // aim up, by hand: the view follows, and the aim keeps its height when the camera's changes (#561)
+  const aim = insp.getByRole('textbox', { name: 'Aim height in metres' })
+  await aim.fill('30')
+  await aim.press('Enter')
+  await expect.poll(picture).not.toBe(was)
+  await shots(page, 'set-look-aimed-up')
+  for (const h of ['3', '4', '5', '6']) {
+    const height = insp.getByRole('textbox', { name: /^Height in metres/ })
+    await height.fill(h)
+    await height.press('Enter')
+    await expect(look.getByText(new RegExp(`raised ${h} m`))).toBeVisible()
+    await page.waitForTimeout(1500)
+  }
+  await expect(aim).toHaveValue('30')
+  expect(await live()).toBe(open)
+  await page.keyboard.press('Escape')
+  await expect(look).toHaveCount(0)
+  await expect(room).toBeVisible()
+  await expect.poll(live).toBe(open - 1)
+})
+
+test('look through: W A S D walk the shot’s camera at its own height, saved once, undone in one step', async ({ page }) => {
+  await canvasWithSets(page)
+  const { setId } = await page.evaluate(() => window.__seed.set({ open: true }))
+  const room = page.locator('[data-set-room]')
+  await expect(room.locator('[data-item="bar"]')).toBeVisible({ timeout: 30_000 })
+  await page.keyboard.press('3')
+  await room.locator('[data-shot="gate"]').dblclick()
+  const look = room.locator('[data-look-through="gate"]')
+  await expect(look).toHaveAttribute('data-state', 'ready', { timeout: 120_000 })
+  const cam = async () => { const c = (await docOf(page)).sets![setId]!.cameras!.gate!; return { pos: c.pos!, look: c.look! } }
+  const steps = () => page.evaluate(() => (window.__pt.doc as unknown as { undoer: { serialize(): { undo: unknown[] } } }).undoer.serialize().undo.length)
+  const was = await cam(), before = await steps()
+  // the gate shot faces north (-z): forward and right, and nothing is written on the way
+  await page.keyboard.down('w')
+  await page.waitForTimeout(500)
+  expect(await cam()).toEqual(was)
+  await page.keyboard.down('d')
+  await page.waitForTimeout(500)
+  await page.keyboard.up('w')
+  await page.keyboard.up('d')
+  await expect.poll(cam).not.toEqual(was)
+  const now = await cam()
+  expect(now.pos[2]!).toBeLessThan(was.pos[2]! - 0.5)
+  expect(now.pos[0]!).toBeGreaterThan(was.pos[0]! + 0.3)
+  expect(now.pos[1]).toBe(was.pos[1])
+  expect(now.look[1]).toBe(was.look[1])
+  for (const k of [0, 2]) expect(now.look[k]! - was.look[k]!).toBeCloseTo(now.pos[k]! - was.pos[k]!, 1)
+  expect(await steps()).toBe(before + 1)
+  await shots(page, 'set-look-walked')
+  await page.keyboard.press('Control+z')
+  await expect.poll(cam).toEqual(was)
+  // stepping out straight after a walk still saves it
+  await page.keyboard.down('Shift')
+  await page.keyboard.down('W')
+  await page.waitForTimeout(400)
+  await page.keyboard.up('Shift')
+  await page.keyboard.up('w')
+  await page.keyboard.press('Escape')
+  await expect(look).toHaveCount(0)
+  await expect.poll(async () => (await cam()).pos[2]!).toBeLessThan(was.pos[2]! - 1)
+  expect(await steps()).toBe(before + 1)
 })
 
 test('look through a shot: a document change mid-drag keeps the move', async ({ page }) => {

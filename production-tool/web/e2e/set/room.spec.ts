@@ -145,10 +145,14 @@ test('festival v2 in the room: move with the keys pins it; one undo puts back th
   await page.keyboard.press('Control+z')
   await expect.poll(async () => (await setOf(page, setId))!.items.bar!.at).toEqual(was.at)
 
-    // Esc steps out: first the selection, then the room; a double-click on the card opens it again.
+  // Esc clears the selection and never leaves the room (#535); ← Canvas does. A double-click on the card opens it again.
+  await room.locator('[data-item="bar"]').click()
+  await page.keyboard.press('Escape')
+  await expect(room.locator('[data-item][aria-selected="true"]')).toHaveCount(0)
+  await page.keyboard.press('Escape')
   await page.keyboard.press('Escape')
   await expect(room).toBeVisible()
-  await page.keyboard.press('Escape')
+  await room.getByRole('button', { name: 'Canvas' }).click()
   await expect(room).toHaveCount(0)
   await shots(page, 'set-card')
   // The card draws over its canvas element and lets the pointer through to it (like the Art Director's).

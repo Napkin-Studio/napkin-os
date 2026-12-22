@@ -1,13 +1,14 @@
 // A guard round the Set room (like campaign/ArtDirectorBoundary.tsx): if the room throws while drawing, the person sees
-// what went wrong and a way back to the canvas instead of an empty page, and the error goes to the relay's log.
+// what went wrong and a way back to the canvas instead of an empty page, and the error goes to the relay's log. Inside
+// it, ViewBoundary holds one view (the plan or 3D view, look-through), so a view that stops leaves the room working.
 
 import { Component, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { LogEntry } from '../contracts/types'
+import { reportFailure, type Report } from './report'
 
 interface Props {
   children: ReactNode
-  report(entry: LogEntry): Promise<unknown>
+  report: Report
   onBack(): void
 }
 
@@ -19,12 +20,7 @@ export class SetBoundary extends Component<Props, { error: Error | null }> {
   }
 
   componentDidCatch(error: Error, info: { componentStack?: string | null }) {
-    console.error('The Set room could not draw', error, info.componentStack)
-    const stack = `${error.stack ?? ''}\n--- components ---${info.componentStack ?? ''}`.slice(0, 4000)
-    void this.props.report({
-      level: 'error', message: `Set room could not draw: ${error.message}`.slice(0, 2000), stack,
-      browser: typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 300) : undefined,
-    }).catch(() => undefined)
+    reportFailure(this.props.report, 'Set room could not draw', error, info.componentStack)
   }
 
   render() {
@@ -43,6 +39,45 @@ export class SetBoundary extends Component<Props, { error: Error | null }> {
         </div>
       </div>,
       document.body,
+    )
+  }
+}
+
+interface ViewProps {
+  children: ReactNode
+  /** What stopped, for the log ("The orbit view"). */
+  what: string
+  report: Report
+  /** The way back, beside Try again. */
+  back?: { label: string; go(): void }
+}
+
+/** Round one view of the room: a view that throws says so where it was, and the panels round it keep working. */
+export class ViewBoundary extends Component<ViewProps, { failed: boolean }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  componentDidCatch(error: Error, info: { componentStack?: string | null }) {
+    reportFailure(this.props.report, `${this.props.what} stopped`, error, info.componentStack)
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    const { back } = this.props
+    return (
+      <div className="sv-failed" data-view-failed="">
+        <div className="set-failbox pt-panel" role="alert">
+          <b>This view stopped working</b>
+          <p>Your set and shots are safe. We have been told what went wrong. If it happens again, reload the page.</p>
+          <div className="set-failacts">
+            <button type="button" className="btn sm primary" onClick={() => this.setState({ failed: false })}>Try again</button>
+            {back && <button type="button" className="btn sm" onClick={() => { this.setState({ failed: false }); back.go() }}>{back.label}</button>}
+          </div>
+        </div>
+      </div>
     )
   }
 }

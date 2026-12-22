@@ -1,6 +1,6 @@
 // The Set node's card on the canvas (ui-spec §1.1; mockup 0-canvas): name, size and people facts, Open; the active
-// camera's view picture, else the plan view; the workspace badge, check counts as pills and the pin count; refs in and
-// shots out. Drawn over its element like the Art Director card: the canvas below selects and moves it, the card takes
+// camera's view picture, else the plan view; the workspace badge, check counts as pills and the pin count; shots sent and
+// refs in. Drawn over its element like the Art Director card: the canvas below selects and moves it, the card takes
 // the pointer only on its buttons. The plan view loads the engine by dynamic import, with its own view instance.
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
@@ -13,6 +13,7 @@ import { linkedRefs } from './refs'
 import type { Workspace } from './sheet'
 import { activeShot } from './views/active'
 import { progressWords, sending } from './views/send'
+import { sentCount } from './views/shots'
 import { activeView } from './views/views'
 
 const WS_WORD: Record<Workspace, string> = { layout: 'Layout', look: 'Look', shots: 'Shots' }
@@ -68,7 +69,8 @@ export function SetCard({ doc, set, workspace, selected, onOpen }: {
   const counts = checkCounts(built?.issues ?? [])
   const pins = Object.values(set.items).filter((it) => isPinned(it)).length
   const refsIn = linkedRefs(doc, set.id).length
-  const shotsOut = Object.values(doc.links ?? {}).filter((l) => (l.from as { kind: string }).kind === 'set' && l.from.id === set.id).length
+  // the shots made, and how many were sent on (#561: it counted links, so five shots read "0 shots out")
+  const shots = Object.keys(set.cameras ?? {}).length
   return (
     <div className={`setcard ${selected ? 'selected' : ''}`}>
       <header className="setcard-head">
@@ -88,7 +90,7 @@ export function SetCard({ doc, set, workspace, selected, onOpen }: {
         {counts.warnings > 0 && <span className="setcard-pill warn">▲ {counts.warnings}</span>}
         {pins > 0 && <span className="setcard-pill">{pins} pinned</span>}
         <span className="pt-grow" />
-        <span className="pt-mono faint setcard-io">{refsIn} {refsIn === 1 ? 'ref' : 'refs'} in · {shotsOut} {shotsOut === 1 ? 'shot' : 'shots'} out</span>
+        <span className="pt-mono faint setcard-io">{shots ? `${sentCount(set)} of ${shots} ${shots === 1 ? 'shot' : 'shots'} sent` : 'No shots yet'} · {refsIn} {refsIn === 1 ? 'ref' : 'refs'} in</span>
       </footer>
     </div>
   )
