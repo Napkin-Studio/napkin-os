@@ -5,6 +5,8 @@ export { GEN_KINDS, RULE_KINDS } from './schema'
 export const DIR: Record<string, number> = { south: 0, north: Math.PI, east: Math.PI / 2, west: -Math.PI / 2 }
 /** An emergency lane on an outdoor site, and an aisle on a stand. */
 export const FIRE_LANE = 4, STAND_AISLE = 1.2
+/** How far either side of a tent's wall its opening must be clear, and the least clear width a doorway keeps. */
+export const DOOR_CLEAR = 1, DOOR_MIN = 1.2
 /** A gap is a lane only when it runs at least this far. */
 export const LANE_RUN = 6
 /** The clear circle round an eye-level camera. */

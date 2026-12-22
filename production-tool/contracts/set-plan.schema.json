@@ -271,11 +271,13 @@
           "flag",
           "flags",
           "for",
+          "form",
           "from",
           "from_row",
           "gap",
           "gaps",
           "gondolas",
+          "group",
           "h",
           "hang",
           "hub_h",
@@ -284,10 +286,12 @@
           "inward",
           "keep_clear",
           "keep_paths_clear",
+          "kva",
           "label",
           "len",
           "lift",
           "loop",
+          "made_of",
           "max",
           "mood",
           "n",
@@ -324,16 +328,19 @@
           "size",
           "span",
           "spin",
+          "square",
           "squash",
           "stall",
           "storeys",
           "swing_deg",
+          "taps",
           "thick",
           "tint",
           "title",
           "to",
           "towers",
           "turn_s_per_rev",
+          "use",
           "w",
           "width",
           "wrap",
@@ -618,6 +625,8 @@
             "artwork_empty",
             "artwork_unreadable",
             "sign_empty",
+            "keep_out",
+            "opening_blocked",
             "artwork_small",
             "slot_skipped",
             "text_hyphenated",
@@ -908,6 +917,96 @@
           "if": {
             "properties": {
               "kind": {
+                "const": "existing"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.existing"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bridge"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.bridge"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "truss"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.truss"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "portal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.portal"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "generator"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.generator"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "water_point"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.water_point"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
                 "const": "stall_grid"
               }
             },
@@ -1128,6 +1227,36 @@
           "then": {
             "$ref": "#/$defs/kind.tree_scatter"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "area"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.area"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "keep_out"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.keep_out"
+          }
         }
       ],
       "description": "An item as the set keeps it: its key is its id, and rank orders it. A field its kind doesn't have is refused.",
@@ -1168,6 +1297,12 @@
         "line_array",
         "giant_can",
         "sign",
+        "existing",
+        "bridge",
+        "truss",
+        "portal",
+        "generator",
+        "water_point",
         "stall_grid",
         "shop_row",
         "stall_row",
@@ -1182,7 +1317,9 @@
         "walk",
         "seated",
         "table_rule",
-        "tree_scatter"
+        "tree_scatter",
+        "area",
+        "keep_out"
       ]
     },
     "kind.arch": {
@@ -1222,6 +1359,35 @@
           "exclusiveMinimum": 0,
           "maximum": 100000,
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.area": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs zone",
+          "required": [
+            "zone"
+          ]
+        }
+      ],
+      "description": "A area (rule).",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "made_of": {
+          "enum": [
+            "trackway",
+            "ground_mat"
+          ]
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
         }
       },
       "type": "object"
@@ -1317,6 +1483,44 @@
           "exclusiveMinimum": 0,
           "maximum": 100000,
           "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.bridge": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A bridge (structure).",
+      "properties": {
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        },
+        "span": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "use": {
+          "enum": [
+            "vehicle",
+            "pedestrian"
+          ]
         },
         "w": {
           "description": "metres",
@@ -1487,6 +1691,46 @@
           "maximum": 20,
           "type": "number"
         },
+        "made_of": {
+          "enum": [
+            "stage_deck"
+          ]
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.existing": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A existing (structure).",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
         "w": {
           "description": "metres",
           "exclusiveMinimum": 0,
@@ -1527,6 +1771,12 @@
         },
         "loop": {
           "type": "boolean"
+        },
+        "made_of": {
+          "enum": [
+            "fence_panel",
+            "crowd_barrier"
+          ]
         },
         "on_path_ok": {
           "type": "boolean"
@@ -1573,6 +1823,43 @@
       },
       "type": "object"
     },
+    "kind.generator": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A generator (structure).",
+      "properties": {
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "kva": {
+          "maximum": 5000,
+          "minimum": 1,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "kind.giant_can": {
       "allOf": [
         {
@@ -1607,6 +1894,26 @@
           "exclusiveMinimum": 0,
           "maximum": 100000,
           "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.keep_out": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs zone",
+          "required": [
+            "zone"
+          ]
+        }
+      ],
+      "description": "A keep out (rule).",
+      "properties": {
+        "zone": {
+          "$ref": "#/$defs/zone"
         }
       },
       "type": "object"
@@ -1792,6 +2099,12 @@
         "loop": {
           "type": "boolean"
         },
+        "made_of": {
+          "enum": [
+            "trackway",
+            "ground_mat"
+          ]
+        },
         "points": {
           "items": {
             "maxItems": 2,
@@ -1965,6 +2278,47 @@
           "description": "degrees",
           "maximum": 1000000000,
           "minimum": -1000000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.portal": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A portal (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "banner": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "s": {
+          "description": "metres",
+          "maximum": 2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "span": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
           "type": "number"
         }
       },
@@ -2207,7 +2561,13 @@
             "ride",
             "line_array",
             "giant_can",
-            "sign"
+            "sign",
+            "existing",
+            "bridge",
+            "truss",
+            "portal",
+            "generator",
+            "water_point"
           ]
         },
         "size": {
@@ -2228,6 +2588,9 @@
             }
           ],
           "type": "array"
+        },
+        "square": {
+          "type": "boolean"
         },
         "storeys": {
           "maximum": 8,
@@ -2759,6 +3122,14 @@
           "maximum": 100000,
           "type": "number"
         },
+        "form": {
+          "enum": [
+            "marquee",
+            "sail",
+            "stretch",
+            "pagoda"
+          ]
+        },
         "h": {
           "description": "metres",
           "exclusiveMinimum": 0,
@@ -2976,6 +3347,38 @@
       },
       "type": "object"
     },
+    "kind.truss": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A truss (structure).",
+      "properties": {
+        "lift": {
+          "description": "metres",
+          "maximum": 200,
+          "minimum": 0,
+          "type": "number"
+        },
+        "s": {
+          "description": "metres",
+          "maximum": 2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "span": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "kind.walk": {
       "allOf": [
         {
@@ -2997,6 +3400,43 @@
           "maximum": 200000,
           "minimum": 0,
           "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "kind.water_point": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A water point (structure).",
+      "properties": {
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "taps": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
         }
       },
       "type": "object"
@@ -3057,6 +3497,10 @@
     },
     "meta": {
       "properties": {
+        "group": {
+          "maxLength": 80,
+          "type": "string"
+        },
         "label": {
           "maxLength": 200,
           "type": "string"
@@ -3439,6 +3883,96 @@
           "if": {
             "properties": {
               "kind": {
+                "const": "existing"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.existing"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bridge"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.bridge"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "truss"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.truss"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "portal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.portal"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "generator"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.generator"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "water_point"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.water_point"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
                 "const": "stall_grid"
               }
             },
@@ -3658,6 +4192,36 @@
           },
           "then": {
             "$ref": "#/$defs/kind.tree_scatter"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "area"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.area"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "keep_out"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.keep_out"
           }
         }
       ],

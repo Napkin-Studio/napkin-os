@@ -10,6 +10,8 @@ import { cameraPaths } from './camera-path'
 import { entrances } from './entrance'
 import { fences } from './fence'
 import { fireLanes } from './fire-lane'
+import { keepOuts } from './keep-out'
+import { openings } from './opening'
 import { overlaps } from './overlap'
 import { siteChecks } from './site'
 import { world } from './world'
@@ -22,7 +24,8 @@ export function* runChecks(ctx: Ctx): Generator<void, void, void> {
   const structs = [...items.values()].filter((r: Json) => r.foots?.length)
   const unitOf = (r: Json): string => r.group || r.id
   const ok = (a: string, b: string): boolean => allowed.has(a + '|' + b)
-  const pinnedUnit = (u: string): boolean => !!(pinOf(byId.get(u)) || items.get(u)?.pinned)
+  // (an existing building is not a fix's to move, pinned or not)
+  const pinnedUnit = (u: string): boolean => !!(pinOf(byId.get(u)) || items.get(u)?.pinned || byId.get(u)?.kind === 'existing')
   // Which of two units a fix moves: never a pinned one; of two free ones the smaller by the ground it covers (a tap,
   // not the marquee it touches), and of two alike the later in the plan. (The prototype moved the first by name.)
   const sizes = new Map<string, number>(), order = new Map<string, number>([...byId.keys()].map((id: string, k: number) => [id, k]))
@@ -43,6 +46,7 @@ export function* runChecks(ctx: Ctx): Generator<void, void, void> {
   yield* blockedPaths(ctx)
   yield* fireLanes(ctx)
   yield* entrances(ctx)
+  if (!prototype) { yield* openings(ctx); yield* keepOuts(ctx) }
   yield* world(ctx)
   yield* cameraShots(ctx)
   yield* cameraPaths(ctx)

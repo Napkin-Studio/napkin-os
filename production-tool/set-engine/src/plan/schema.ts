@@ -179,7 +179,8 @@ export const REL: ObjField = obj({ east_of: ref(), west_of: ref(), north_of: ref
 /** Every item may say these. name, label, title, note, owner: a person's words about the item, for the outliner;
  *  nothing builds from them and none reaches the prompt (CONTRACT-c9 cycle 9). (In the prototype META also held
  *  id and kind; an item's id is now its key in `items`, and kind is checked against KINDS.) */
-export const META: Record<string, Field> = { pinned: { t: 'pin' }, name: str(200), note: str(2000), label: str(200), title: str(200), owner: str(200) }
+export const META: Record<string, Field> = { pinned: { t: 'pin' }, name: str(200), note: str(2000), label: str(200), title: str(200), owner: str(200), group: str(80) }
+// (group: a person's own heading for the item, "Food village" or "Back of house": Quantities are totalled by it.)
 /** A structure is placed by at (or on, attach, hang, rel) and turned by yaw or face. */
 export const PLACE: Record<string, Field> = {
   at: pair(), yaw: angle(), face: FACE, on: ref(), attach: ref(), hang: ref(), rel: REL, x_off: coord(), inside: ref(), overlap_ok: bool(), on_path_ok: bool(),
@@ -192,6 +193,27 @@ const opening = obj({ face: en(...SIDES), side: en(...SIDES), from: num({ lo: -1
 })
 const banner = { w: size(), h: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), d: size(), art: artOf('face') }
 
+// ── what an item is made of, and the production kit (features/set-production-kit.clan) ──
+
+/** A hired unit with a real size, so a run or an area can be counted in units. by: 'area' (w × l, laid edge to
+ *  edge) or 'run' (l, end to end). Metres. */
+export interface KitUnit { readonly label: string; readonly by: 'area' | 'run'; readonly l: number; readonly w?: number }
+export const UNITS: Record<string, KitUnit> = {
+  trackway: { label: 'Trackway panel', by: 'area', w: 2.5, l: 3 },
+  ground_mat: { label: 'Ground mat', by: 'area', w: 2.4, l: 1.2 },
+  fence_panel: { label: 'Temporary fence panel', by: 'run', l: 3.5 },
+  crowd_barrier: { label: 'Crowd barrier', by: 'run', l: 2.3 },
+  stage_deck: { label: 'Stage deck', by: 'area', w: 2, l: 1 },
+}
+/** Which units each kind may say it is made of (`made_of`). */
+export const MADE_OF: Record<string, readonly string[]> = {
+  path: ['trackway', 'ground_mat'], area: ['trackway', 'ground_mat'], fence: ['fence_panel', 'crowd_barrier'], deck: ['stage_deck'],
+}
+const madeOf = (kind: string): EnumField => en(...MADE_OF[kind])
+/** How a tent is made: a marquee (the default), a shade sail or a stretch tent (both open on every side unless
+ *  `openings` says otherwise, so people and tables go under them: plan/shelter.ts), or a pagoda. */
+export const TENT_FORMS = ['marquee', 'sail', 'stretch', 'pagoda'] as const
+
 /** The structures: one kit piece each (kit/prefabs.ts STRUCTURES). Each also takes META and PLACE. */
 export const STRUCTURES: Record<string, Record<string, Field>> = {
   stage: { w: size(), d: size(), h: size(), deck: size(6), towers: bool(), s: truss(), art: artOf('led', 'tower') },
@@ -200,15 +222,24 @@ export const STRUCTURES: Record<string, Record<string, Field>> = {
   stall: { w: size(), d: size(), h: size(), color: color(), flags: bool(), art: artOf('fascia') },
   shop: { w: size(), d: size(), h: size(), storeys: count(8, 1), color: color(), awning: color(), flags: bool(), art: artOf('fascia') },
   toilet_block: { n: count(500, 1), w: size(), d: size(), h: size() },
-  tent: { w: size(), d: size(), h: size(), color: color(), openings: list(anyOf('a side name (south, north, east, west, front, back, left or right) or { face, from, to }', en(...SIDES), opening), 16) },
+  tent: { w: size(), d: size(), h: size(), color: color(), form: en(...TENT_FORMS), openings: list(anyOf('a side name (south, north, east, west, front, back, left or right) or { face, from, to }', en(...SIDES), opening), 16) },
   led_wall: { w: size(), h: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), thick: size(5), art: artOf('face') },
   banner,
-  deck: { w: size(), d: size(), h: size(20) },
+  deck: { w: size(), d: size(), h: size(20), made_of: madeOf('deck') },
   prop: { w: size(), d: size(), h: size(), color: color() },
   ride: { pivot_h: size(200, { lo: 1 }), arm: size(200), swing_deg: num({ lo: 0, hi: 180, unit: 'degrees' }), period_s: num({ lo: 0.5, hi: 600, unit: 's' }), hull: tuple(size(), size(), size()) },
   line_array: { boxes: count(32, 1) },
   giant_can: { r: size(), h: size(), color: color(), art: artOf('label') },
   sign: banner,
+  // An existing building: a footprint and a height that are already there. No fix moves it and the Producer leaves
+  // it where it is unless the person asks (checks/index.ts, relay/setplan.py).
+  existing: { w: size(), d: size(), h: size(), color: color() },
+  // Production kit. A bridge: span long, w wide, its deck h above the ground, a ramp at each end.
+  bridge: { span: size(), w: size(), h: size(20), use: en('vehicle', 'pedestrian') },
+  truss: { span: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), s: truss() },
+  portal: { span: size(), h: size(), s: truss(), art: artOf('banner') },
+  generator: { w: size(), d: size(), h: size(), kva: num({ lo: 1, hi: 5000 }) },
+  water_point: { w: size(), d: size(), h: size(), taps: count(50, 1) },
 }
 const STRUCT_KINDS = Object.keys(STRUCTURES)
 
@@ -226,19 +257,19 @@ export const GENERATORS: Record<string, Record<string, Field>> = {
   stall_grid: { ...ROWS, at: pair(), yaw: angle(), face: FACE, stall: tuple(size(), size()), cols: count(500, 1), rows: count(500, 1), pitch: spacing(), aisle: size(), back: num({ lo: 0, hi: 1000, unit: 'm' }), color: color() },
   shop_row: shopRow,
   stall_row: shopRow,
-  row: { at: pair(), from: pair(), to: pair(), n: count(LIMITS.maxPieces, 1), size: tuple(size(), size()), piece: en(...STRUCT_KINDS), h: size(), storeys: count(8, 1), yaw: angle(), face: FACE },
+  row: { at: pair(), from: pair(), to: pair(), n: count(LIMITS.maxPieces, 1), size: tuple(size(), size()), piece: en(...STRUCT_KINDS), h: size(), storeys: count(8, 1), yaw: angle(), face: FACE, square: bool() },
   pole_row: {
     along: ref(), points: points(), n: count(LIMITS.maxPieces, 1), every: spacing(), side: en('left', 'right', 'both', 'outer'), offset: num({ lo: -1000, hi: 1000, unit: 'm' }), h: size(200), yaw: angle(), face: FACE,
     banner: obj({ w: size(), h: size(), fit: en(...FIT) }, { def: 'poleBanner', needs: [{ all: ['w', 'h'], msg: 'needs both w and h' }] }),
     art: list(anyOf('a sign or null', NULL, ART_SLOT), LIMITS.maxPieces), flag: obj({ w: size(20), h: size(20), colors: list(color(), 64, 1) }, { def: 'poleFlag' }),
   },
   fence: {
-    points: points(), loop: bool(), on_path_ok: bool(), panel: spacing(), thick: size(5), gaps: list(fenceGap, 500),
+    points: points(), loop: bool(), on_path_ok: bool(), panel: spacing(), thick: size(5), gaps: list(fenceGap, 500), made_of: madeOf('fence'),
     wrap: obj({ ...ART_SLOT.shape, h: size(20), images: list(ART_SLOT, 1000) }, { def: 'fenceWrap' }),
   },
   banner_row: { along: anyOf('a fence id or a list of them', ref(), list(ref(), 100, 1)), every: spacing(), w: size(), h: size(), art: ART_SLOT },
   bunting: { along: ref(), every: spacing(), h: size(200), sag: num({ lo: 0, hi: 50, unit: 'm' }), colors: list(color(), 64, 1), from_row: ref(), from: coord(), to: coord(), flag: size(5) },
-  path: { points: points(), shape: en('circle', 'lemniscate'), center: pair(), r: size(), a: size(), samples: count(2000, 8), width: size(1000), curve: bool(), loop: bool(), closed: bool() },
+  path: { points: points(), shape: en('circle', 'lemniscate'), center: pair(), r: size(), a: size(), samples: count(2000, 8), width: size(1000), curve: bool(), loop: bool(), closed: bool(), made_of: madeOf('path') },
   crowd_zone: { zone: ZONE, n: count(), density_max: num({ lo: 0.05, hi: 10 }), face: anyOf('[x, z] or an item id', pair(), ref()), mood: str(24), queue: bool(), seated: bool(), keep_paths_clear: bool() },
   queue: { for: ref(), n: count(), len: tuple(count(1000), count(1000)) },
   walk: { along: ref(), n: count() },
@@ -248,12 +279,15 @@ export const GENERATORS: Record<string, Record<string, Field>> = {
     points: points(1), n: count(), ring: tuple(coord(), coord(), num({ lo: 0, hi: C, unit: 'm' }), size()), band: tuple(num({ lo: 0, hi: C, unit: 'm' }), size()),
     squash: num({ lo: 0.05, hi: 20 }), zone: ZONE, keep_clear: num({ lo: 0, hi: 100, unit: 'm' }), crown_y: size(100), crown_r: size(100),
   },
+  // Ground that is not a crowd: a labelled area (a car park, a garden, a truck bay), and ground nothing may stand on.
+  area: { zone: ZONE, color: color(), made_of: madeOf('area') },
+  keep_out: { zone: ZONE },
 }
 
 /** What each kind is: a structure (one kit piece), a generator (many pieces) or a rule (paths, people, tables,
  *  trees). plan.js RULE_KINDS and GEN_KINDS. */
 export type KindGroup = 'structure' | 'generator' | 'rule'
-export const RULE_KINDS = ['path', 'crowd_zone', 'queue', 'walk', 'seated', 'table_rule', 'tree_scatter'] as const
+export const RULE_KINDS = ['path', 'crowd_zone', 'queue', 'walk', 'seated', 'table_rule', 'tree_scatter', 'area', 'keep_out'] as const
 export const GEN_KINDS = ['stall_grid', 'shop_row', 'stall_row', 'row', 'pole_row', 'fence', 'banner_row', 'bunting'] as const
 export const KIND_GROUP: Record<string, KindGroup> = Object.fromEntries([
   ...STRUCT_KINDS.map((k) => [k, 'structure'] as const),
@@ -270,6 +304,29 @@ export const SCHEMAS: Record<string, Record<string, Field>> = Object.fromEntries
   ...Object.entries(GENERATORS).map(([k, v]) => [k, { ...META, ...v }] as const),
 ])
 
+/** The production kit: what the Kit offers beyond one tile a kind, each a kind with the fields that make it that
+ *  piece. `at`, `points` or `zone` are given where it is placed. The web's Kit and the Producer's kit text read this. */
+export interface KitEntry { readonly id: string; readonly label: string; readonly catalog: string; readonly kind: string; readonly fields: Readonly<Record<string, unknown>> }
+export const PRODUCTION_KIT: readonly KitEntry[] = [
+  { id: 'area', label: 'Area', catalog: 'Site', kind: 'area', fields: {} },
+  { id: 'existing', label: 'Existing building', catalog: 'Site', kind: 'existing', fields: { w: 20, d: 12, h: 8 } },
+  { id: 'keep_out', label: 'Keep-out', catalog: 'Site', kind: 'keep_out', fields: {} },
+  { id: 'trackway', label: 'Trackway', catalog: 'Ground & fencing', kind: 'path', fields: { made_of: 'trackway', width: 3 } },
+  { id: 'ground_mat', label: 'Ground mats', catalog: 'Ground & fencing', kind: 'area', fields: { made_of: 'ground_mat' } },
+  { id: 'fence_panel', label: 'Fence panels', catalog: 'Ground & fencing', kind: 'fence', fields: { made_of: 'fence_panel', panel: 3.5 } },
+  { id: 'crowd_barrier', label: 'Crowd barrier', catalog: 'Ground & fencing', kind: 'fence', fields: { made_of: 'crowd_barrier', panel: 2.3 } },
+  { id: 'vehicle_bridge', label: 'Vehicle bridge', catalog: 'Ground & fencing', kind: 'bridge', fields: { use: 'vehicle', span: 12, w: 4, h: 1.2 } },
+  { id: 'pedestrian_bridge', label: 'Pedestrian bridge', catalog: 'Ground & fencing', kind: 'bridge', fields: { use: 'pedestrian', span: 10, w: 2, h: 1.2 } },
+  { id: 'stage_deck', label: 'Stage deck', catalog: 'Structures & power', kind: 'deck', fields: { made_of: 'stage_deck', w: 8, d: 6, h: 1 } },
+  { id: 'truss', label: 'Truss', catalog: 'Structures & power', kind: 'truss', fields: { span: 12, lift: 6 } },
+  { id: 'portal', label: 'Signage portal', catalog: 'Structures & power', kind: 'portal', fields: { span: 8, h: 5 } },
+  { id: 'generator', label: 'Generator', catalog: 'Structures & power', kind: 'generator', fields: { w: 3, d: 1.2, h: 1.8 } },
+  { id: 'water_point', label: 'Water point', catalog: 'Structures & power', kind: 'water_point', fields: { w: 1.2, d: 0.6, h: 1.2 } },
+  { id: 'shade_sail', label: 'Shade sail', catalog: 'Tents & cover', kind: 'tent', fields: { form: 'sail', w: 8, d: 8, h: 4 } },
+  { id: 'stretch_tent', label: 'Stretch tent', catalog: 'Tents & cover', kind: 'tent', fields: { form: 'stretch', w: 15, d: 10, h: 5 } },
+  { id: 'pagoda', label: 'Pagoda kiosk', catalog: 'Tents & cover', kind: 'tent', fields: { form: 'pagoda', w: 5, d: 5, h: 5, openings: ['front'] } },
+]
+
 /** What each kind needs beyond its fields' types (validate.js NEEDS). */
 export const NEEDS: Record<string, readonly Need[]> = {
   stall_grid: [{ all: ['at'], msg: 'needs at' }],
@@ -282,6 +339,8 @@ export const NEEDS: Record<string, readonly Need[]> = {
   walk: [{ all: ['along'], msg: 'needs along' }],
   crowd_zone: [{ all: ['zone'], msg: 'needs zone' }],
   table_rule: [{ all: ['zone'], msg: 'needs zone' }],
+  area: [{ all: ['zone'], msg: 'needs zone' }],
+  keep_out: [{ all: ['zone'], msg: 'needs zone' }],
   pole_row: [{ any: [['along'], ['points']], msg: 'needs along (a path id) or points' }],
   path: [
     { any: [['points'], ['shape']], msg: 'needs points (or a shape)' },
@@ -310,7 +369,7 @@ export const PIN_FIELDS: Record<(typeof PIN_PARTS)[number], readonly string[]> =
   size: ['w', 'd', 'h', 'span', 'r', 'size', 'stall', 'n', 'rows', 'cols', 'pitch', 'aisle', 'back', 'storeys', 'width', 'panel', 'every', 'deck', 'hull', 'arm', 'pivot_h', 'thick'],
 }
 /** What a pin leaves free: how a thing looks, never where it is or how big (CONTRACT-c9 cycle 7). */
-export const LOOK_FIELDS = ['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awning', 'awnings', 'wrap', 'banner', 'flag', 'label', 'note', 'title', 'mood'] as const
+export const LOOK_FIELDS = ['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awning', 'awnings', 'wrap', 'banner', 'flag', 'label', 'note', 'title', 'mood', 'group'] as const
 
 // ── the site, cameras and camera moves ──
 
@@ -367,6 +426,7 @@ export const ISSUE_LEVEL: Record<string, 'error' | 'warn' | 'info'> = {
   overlap: 'warn', out_of_site: 'warn', blocked_path: 'warn', path_narrowed: 'info', entrance_blocked: 'warn', fire_lane: 'warn', crowd_density: 'warn', motion_envelope: 'warn', low_clearance: 'warn',
   camera_inside: 'warn', camera_occluded: 'warn', near_clip: 'warn', camera_path_collides: 'warn', rule_unsatisfiable: 'warn',
   artwork_cut: 'warn', text_overflow: 'warn', font_missing: 'warn', artwork_distorted: 'warn', artwork_lowres: 'warn', artwork_empty: 'warn', artwork_unreadable: 'error', sign_empty: 'warn',
+  keep_out: 'warn', opening_blocked: 'warn',
   artwork_small: 'info', slot_skipped: 'info', text_hyphenated: 'info', budget_calls: 'warn', budget_texture: 'warn', budget_tris: 'warn', artwork_soft: 'warn', font_fallback: 'warn', crowd_hidden: 'warn',
 }
 /** An issue: { check, id, msg, level } and, when the check has them, ids, field, count, fix (words) and fix_patch (a

@@ -15,7 +15,7 @@ const patch = (id: string, ch: Record<string, Json>, why: string): FixPatch => (
 /** The plan's own item by id, if a fix may change it (it is in the plan and not pinned). */
 function own(ctx: Ctx, id: string): Json {
   const it = ctx.byId.get(id)
-  return it && typeof it.id === 'string' && !pinOf(it) ? it : null
+  return it && typeof it.id === 'string' && !pinOf(it) && it.kind !== 'existing' ? it : null
 }
 /** Move an item that stands at its own `at`, or a row laid between its own two ends, by (dx, dz). */
 export function moveBy(ctx: Ctx, id: string, dx: number, dz: number, why: string): FixPatch | undefined {
