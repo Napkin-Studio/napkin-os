@@ -277,15 +277,43 @@ export function renameItem(store: DocumentStore, setId: string, id: string, labe
   }, `rename ${quoted(set, [id])}`)
 }
 
-/** Take items out of the set. One step. */
+/** Take every mention of items that are gone out of the ones left, where the item stands without it: what a crowd or
+ *  a structure faces, what it is said to be inside, a fence's gap for a gate, one of several fences a banner row is on
+ *  (issue #530). What an item is placed from (on, attach, hang, rel, the path a row is along, the counter a queue is
+ *  for) stays: without it the item has no place, so the check that names it is the person's to answer. Returns how
+ *  many mentions were taken out. */
+function clearMentions(items: Record<string, SetItem>, ids: readonly string[]): number {
+  const gone = new Set(ids), is = (v: unknown): boolean => typeof v === 'string' && gone.has(v.split(/[.:]/)[0]!)
+  let n = 0
+  for (const it of Object.values(items)) {
+    // (a crowd's face is an item's id or a point; a structure's is a side's name, or { toward } or { path })
+    const face = it.face as { toward?: unknown; path?: unknown } | string | undefined
+    if (typeof face === 'string' ? it.kind === 'crowd_zone' && is(face) : is(face?.toward) || is(face?.path)) { delete it.face; n++ }
+    if (is(it.inside)) { delete it.inside; n++ }
+    if (Array.isArray(it.gaps)) {
+      const keep = it.gaps.filter((g: { item?: unknown } | null) => !is(g?.item)), out = it.gaps.length - keep.length
+      if (out) { n += out; if (keep.length) it.gaps = keep; else delete it.gaps }
+    }
+    if (Array.isArray(it.along)) {
+      const keep = it.along.filter((a: unknown) => !is(a)), out = it.along.length - keep.length
+      if (out && keep.length) { n += out; it.along = keep }
+    }
+  }
+  return n
+}
+
+/** Take items out of the set, with the mentions of them the others can do without. One step, so one undo puts both
+ *  back; its words say how many mentions went. */
 export async function deleteItems(store: DocumentStore, setId: string, ids: readonly string[]): Promise<boolean> {
   const set = setOf(store.get(), setId)
   const there = ids.filter((id) => set?.items[id])
   if (!set || !there.length) return false
+  const take = (items: Record<string, SetItem>) => { for (const id of there) delete items[id]; return clearMentions(items, there) }
+  const n = take(structuredClone(set.items))
   await updateDoc(store, (d) => {
     const s = setsOf(d)[setId]
-    for (const id of there) delete s?.items[id]
-  }, `delete ${quoted(set, there)}`)
+    if (s) take(s.items)
+  }, `delete ${quoted(set, there)}${n ? ` and clear ${n} reference${n === 1 ? '' : 's'} to ${there.length === 1 ? 'it' : 'them'}` : ''}`)
   return true
 }
 
@@ -388,6 +416,7 @@ export async function writeAccepted(store: DocumentStore, setId: string, accepte
       }
     }
     for (const id of removes) delete s.items[id]
+    if (removes.length) clearMentions(s.items, removes)
     adds.forEach((a, i) => {
       if (s.items[a.id]) return
       const { id, ...rest } = a

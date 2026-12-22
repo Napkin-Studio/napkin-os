@@ -130,6 +130,37 @@ describe('writes: one person’s action is one write', () => {
     await deleteItems(store, s.id, [copy!])
     expect(setsOf(store.get())[s.id]!.items[copy!]).toBeUndefined()
   })
+  it('a delete clears faces, inside, fence gaps and one of several fences; not what an item is placed from (#530)', async () => {
+    const s = festival()
+    Object.assign(s.items, {
+      south: { rank: 'b0', kind: 'arch', at: [0, 100], span: 10 },
+      sign: { rank: 'b1', kind: 'sign', at: [5, 5], face: { toward: 'south' } },
+      stall: { rank: 'b2', kind: 'stall', at: [9, 9], face: 'south', inside: 'south' },
+      f1: { rank: 'b3', kind: 'fence', points: [[-9, 100], [9, 100]], gaps: [{ item: 'south' }, { at: [3, 100], width: 2 }] },
+      f2: { rank: 'b4', kind: 'fence', points: [[-9, 100], [9, 100]], gaps: [{ item: 'south' }] },
+      wraps: { rank: 'b5', kind: 'banner_row', along: ['f1', 'f2'] },
+      top: { rank: 'b6', kind: 'prop', on: 'south' },
+    } as unknown as SetEntity['items'])
+    const store = storeWith(s)
+    await deleteItems(store, s.id, ['south', 'f2'])
+    const items = setsOf(store.get())[s.id]!.items
+    expect(items.sign).not.toHaveProperty('face')
+    expect(items.stall!.face).toBe('south')   // the side, not the item of that name
+    expect(items.stall).not.toHaveProperty('inside')
+    expect(items.f1!.gaps).toEqual([{ at: [3, 100], width: 2 }])
+    expect(items.wraps!.along).toEqual(['f1'])
+    expect(items.top!.on).toBe('south')
+  })
+  it('an accepted removal clears a crowd’s face too, and a changed face is kept (#530)', async () => {
+    const s = festival()
+    const crowd = { kind: 'crowd_zone', zone: { at: [0, 0], w: 9, d: 9 }, face: 'bar' }
+    Object.assign(s.items, { c1: { ...crowd, rank: 'b0' }, c2: { ...crowd, rank: 'b1' } })
+    const store = storeWith(s)
+    await writeAccepted(store, s.id, { remove: ['bar'], set: { c2: { face: 'main' } } }, 'take the bar out')
+    const items = setsOf(store.get())[s.id]!.items
+    expect(items.c1).not.toHaveProperty('face')
+    expect(items.c2!.face).toBe('main')
+  })
   it('an accepted fix writes its fields, never pinned, rank or kind', async () => {
     const s = festival()
     const store = storeWith(s)

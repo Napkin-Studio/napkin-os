@@ -174,8 +174,8 @@ export class PlanView implements SetView {
     const [x, z] = this.ground(px, py)
     const { built, state } = this.last
     const items = [...built.items.values()].filter((b) => !state.hidden.has(b.id)).reverse()
-    const solid = items.find((b) => b.foots.some((f) => { const [lx, lz] = rot(x - f.cx, z - f.cz, -f.yaw); return Math.abs(lx) <= f.hw && Math.abs(lz) <= f.hd }))
-    if (solid) return solid.id
+    const at = items.filter((b) => b.foots.some((f) => { const [lx, lz] = rot(x - f.cx, z - f.cz, -f.yaw); return Math.abs(lx) <= f.hw && Math.abs(lz) <= f.hd }))
+    if (at.length) return (at.find((b) => b.kind !== 'tent') ?? at[0]!).id   // (what stands inside a tent, before the tent)
     const tol = 6 / this.scale
     const line = items.find((b) => b.line && b.line.some((p, i) => i > 0 && segDist(b.line![i - 1]!, p, [x, z]) <= (b.width ?? 0) / 2 + tol))
     if (line) return line.id
@@ -320,7 +320,8 @@ export class PlanView implements SetView {
           cs.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))
           ctx.closePath()
           ctx.fillStyle = GROUP_FILL[x.group]
-          ctx.globalAlpha = ghost?.has(x.id) ? 0.75 : 1
+          // (a tent is drawn roof off: what stands inside it shows through; issue #558)
+          ctx.globalAlpha = x.kind === 'tent' ? 0.35 : ghost?.has(x.id) ? 0.75 : 1
           ctx.fill()
           ctx.globalAlpha = 1
           ctx.strokeStyle = edge ?? (state.dark ? 'rgba(0,0,0,0.5)' : 'rgba(20,20,19,0.35)')
