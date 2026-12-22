@@ -152,17 +152,32 @@ export function Kit({ engine, onPlace }: { engine: SetEngine; onPlace(kind: stri
   )
 }
 
-function RefTile({ r }: { r: { id: string; role: string; asset?: string; name: string } }) {
+/** What the Refs tab offers for the drawing under the plan (features/set-underlay.clan). */
+export interface RefUnder {
+  /** The reference under the plan now, if any. */
+  ref: string | null
+  /** Put this linked picture under the plan. */
+  put(ref: { id: string; asset: string; name: string }): void
+}
+
+function RefTile({ r, under }: { r: { id: string; role: string; asset?: string; name: string; label?: string }; under?: RefUnder }) {
   const url = useBlobUrl(r.asset)
+  const name = r.label ?? r.name
+  // A Brand Clan's logo is not a drawing of the site: only a linked picture can go under the plan.
+  const can = !!under && !!r.asset && r.role !== 'brand'
   return (
     <div className="sl-ref" data-ref={r.id}>
       <span className="sl-refpic">{url ? <img src={url} alt="" draggable={false} /> : null}</span>
       <span className="sl-refname">{r.name}</span>
+      {can && (under!.ref === r.id
+        ? <span className="sl-refunder on">Under the plan</span>
+        : <button type="button" className="sl-refunder" aria-label={`Put ${name} under the plan`} title="Lay this picture under the plan, to trace it at its real scale"
+          onClick={() => under!.put({ id: r.id, asset: r.asset!, name })}>Put under the plan</button>)}
     </div>
   )
 }
 
-export function Refs({ doc, setId }: { doc: ProductionDocument; setId: string }) {
+export function Refs({ doc, setId, under }: { doc: ProductionDocument; setId: string; under?: RefUnder }) {
   const refs = linkedRefs(doc, setId)
   const roles = [...new Set(refs.map((r) => r.role))]
   if (!refs.length) return <p className="sl-empty faint">No pictures linked yet. On the canvas, link a site map, artwork, a logo or a texture into this set.</p>
@@ -171,7 +186,7 @@ export function Refs({ doc, setId }: { doc: ProductionDocument; setId: string })
       {roles.map((role) => (
         <section key={role}>
           <div className="sl-ghead static"><span>{role.replace(/_/g, ' ')}</span><span className="pt-mono">{refs.filter((r) => r.role === role).length}</span></div>
-          <div className="sl-refgrid">{refs.filter((r) => r.role === role).map((r) => <RefTile key={r.id} r={r} />)}</div>
+          <div className="sl-refgrid">{refs.filter((r) => r.role === role).map((r) => <RefTile key={r.id} r={r} under={under} />)}</div>
         </section>
       ))}
     </div>

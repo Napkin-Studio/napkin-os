@@ -155,11 +155,14 @@ function picturesRow(d: ProductionDocument, setId: Id, picks?: RefPicks): SendRo
   if (!total) return []
   const names = send.map((r) => r.name.replace(/ \(ref_[0-9A-Z]+\)$/, '')).join(', ')
   const out = choices.filter((c) => !c.on).map((c) => c.name)
+  // The drawing under the plan (features/set-underlay.clan) goes as the site plan, with where it lies on the ground.
+  const drawn = send.find((r) => r.sitePlan)
+  const plan = drawn ? `. ${drawn.name.replace(/ \(ref_[0-9A-Z]+\)$/, '')} is the drawing under the plan: it goes as the site plan, with its ${drawn.sitePlan!.calibrated ? 'scale' : 'size (not to scale yet)'}, place and turn` : ''
   const left = out.length ? `. Left out: ${out.join(', ')}. At most ${SET_REFS_MAX} go: tick the ones that matter most` : ''
   return [{
     key: 'refs',
     label: `${send.length} linked ${send.length === 1 ? 'picture' : 'pictures'}${send.length < total ? ` of ${total}` : ''}`,
-    detail: `${names || 'none ticked'}: with each step's first round, for the look; the Producer says which it used${left}`,
+    detail: `${names || 'none ticked'}: with each step's first round, for the look; the Producer says which it used${plan}${left}`,
     choices: choices.map((c) => {
       const full = !c.on && choices.filter((x) => x.on && picks?.on.includes(x.id)).length >= SET_REFS_MAX
       return { id: c.id, label: c.name, on: c.on, ...(full ? { disabled: true, title: `${SET_REFS_MAX} ticked pictures already go: untick one first` } : { title: c.on ? 'Goes to the Producer: untick to leave it out' : 'Left out: tick to send it instead of the last one that goes' }) }

@@ -257,7 +257,8 @@ export class PlanView implements SetView {
     const v = new PlanView(c)
     v.resize(w, h)
     v.frame(null, this.last.plan.site, this.last.built)
-    v.draw(this.last.plan, this.last.built, { ...this.last.state, selected: [], hover: null, ghost: null, issue: null })
+    // (never the drawing under the plan: it is the room's, not the set's picture)
+    v.draw(this.last.plan, this.last.built, { ...this.last.state, selected: [], hover: null, ghost: null, issue: null, underlay: null })
     return new Promise((res) => (c.toBlob ? c.toBlob((b) => res(b), 'image/png') : res(null)))
   }
 
@@ -289,6 +290,18 @@ export class PlanView implements SetView {
     const a = this.screen(-plan.site.w / 2, -plan.site.d / 2), b = this.screen(plan.site.w / 2, plan.site.d / 2)
     ctx.fillStyle = ground
     ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y)
+    // the drawing under the plan: over the ground, under the grid and every item, turned as an item turns
+    const under = state.underlay
+    if (under) {
+      const { u, image } = under, c = this.screen(u.at[0], u.at[1]), k = u.m_per_px * this.scale
+      ctx.save()
+      ctx.translate(c.x, c.y)
+      ctx.rotate((-(u.yaw ?? 0) * Math.PI) / 180)
+      ctx.globalAlpha = Math.min(1, Math.max(0, u.opacity ?? 1))
+      try { ctx.drawImage(image, (-u.px[0] / 2) * k, (-u.px[1] / 2) * k, u.px[0] * k, u.px[1] * k) } catch { /* a picture that did not decode: the plan without it */ }
+      ctx.restore()
+      calls++
+    }
     const stepM = this.scale > 12 ? 1 : this.scale > 1.2 ? 10 : 50
     ctx.strokeStyle = state.dark ? 'rgba(255,255,255,0.07)' : 'rgba(20,20,19,0.07)'
     ctx.lineWidth = 1

@@ -3686,6 +3686,139 @@
           "t": "num",
           "unit": "m"
         },
+        "underlay": {
+          "fields": {
+            "at": {
+              "t": "tuple",
+              "ts": [
+                {
+                  "coord": true,
+                  "hi": 100000,
+                  "lo": -100000,
+                  "t": "num",
+                  "unit": "m"
+                },
+                {
+                  "coord": true,
+                  "hi": 100000,
+                  "lo": -100000,
+                  "t": "num",
+                  "unit": "m"
+                }
+              ]
+            },
+            "cal": {
+              "fields": {
+                "a": {
+                  "t": "tuple",
+                  "ts": [
+                    {
+                      "hi": 1000000,
+                      "lo": -1000000,
+                      "t": "num"
+                    },
+                    {
+                      "hi": 1000000,
+                      "lo": -1000000,
+                      "t": "num"
+                    }
+                  ]
+                },
+                "b": {
+                  "t": "tuple",
+                  "ts": [
+                    {
+                      "hi": 1000000,
+                      "lo": -1000000,
+                      "t": "num"
+                    },
+                    {
+                      "hi": 1000000,
+                      "lo": -1000000,
+                      "t": "num"
+                    }
+                  ]
+                },
+                "m": {
+                  "hi": 100000,
+                  "size": true,
+                  "t": "num",
+                  "unit": "m"
+                }
+              },
+              "needs": [
+                {
+                  "all": [
+                    "a",
+                    "b",
+                    "m"
+                  ],
+                  "msg": "needs both points and the length between them"
+                }
+              ],
+              "t": "obj"
+            },
+            "hidden": {
+              "t": "bool"
+            },
+            "locked": {
+              "t": "bool"
+            },
+            "m_per_px": {
+              "hi": 1000,
+              "size": true,
+              "t": "num",
+              "unit": "m"
+            },
+            "opacity": {
+              "hi": 1,
+              "lo": 0,
+              "t": "num"
+            },
+            "px": {
+              "t": "tuple",
+              "ts": [
+                {
+                  "count": true,
+                  "hi": 100000,
+                  "int": true,
+                  "lo": 1,
+                  "t": "num"
+                },
+                {
+                  "count": true,
+                  "hi": 100000,
+                  "int": true,
+                  "lo": 1,
+                  "t": "num"
+                }
+              ]
+            },
+            "ref": {
+              "max": 40,
+              "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$",
+              "t": "str"
+            },
+            "yaw": {
+              "hi": 1000000000,
+              "lo": -1000000000,
+              "t": "num",
+              "unit": "degrees"
+            }
+          },
+          "needs": [
+            {
+              "all": [
+                "ref",
+                "px",
+                "m_per_px",
+                "at"
+              ],
+              "msg": "needs ref, px, m_per_px and at"
+            }
+          ],
+          "t": "obj"
+        },
         "use": {
           "t": "enum",
           "vals": [

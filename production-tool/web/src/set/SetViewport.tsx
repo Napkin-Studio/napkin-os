@@ -15,6 +15,8 @@ import { KIT_TYPE, kitDrag } from './kitDrag'
 import { handleOf } from './orbitMath'
 import { corners } from './planView'
 import { fmt, isPinned, itemName, namedInView, toPlan, type SetEntity, type SetItem, type Vec2 } from './model'
+import { useBlobUrl } from '../ui/hooks'
+import { onUnderlay, type SetUnderlay } from './underlay'
 
 export type Tool = 'select' | 'move' | 'rotate' | 'size'
 
@@ -26,10 +28,14 @@ export interface ViewportActions {
   resize(id: string, fields: Record<string, number>): void
   /** A Kit tile dropped on the ground: a new item of that kind there. */
   drop?(kind: string, at: Vec2): void
+  /** The drawing under the plan dragged to a new place (its middle): one step. */
+  underlayMove?(at: Vec2): void
+  /** A point clicked on the ground while the scale is being set. */
+  calPoint?(g: Vec2): void
 }
 
 interface Drag {
-  kind: 'move' | 'rotate' | 'size' | 'pan' | 'orbit' | 'box'
+  kind: 'move' | 'rotate' | 'size' | 'pan' | 'orbit' | 'box' | 'underlay'
   x0: number
   y0: number
   g0: Vec2 | null
@@ -46,7 +52,22 @@ interface Drag {
 
 const LABEL_MAX = 60
 
-export function SetViewport({ engine, set, built, state, tool, frameReq, onView, actions, onReady }: {
+/** A picture from this browser's blob store, decoded for the canvas; null until it is, or when it cannot be. */
+function usePicture(sha: string | undefined): HTMLImageElement | null {
+  const url = useBlobUrl(sha)
+  const [got, setGot] = useState<{ url: string; img: HTMLImageElement } | null>(null)
+  useEffect(() => {
+    if (!url || typeof Image === 'undefined') return
+    let alive = true
+    const img = new Image()
+    img.onload = () => { if (alive) setGot({ url, img }) }
+    img.src = url
+    return () => { alive = false }
+  }, [url])
+  return got && got.url === url ? got.img : null
+}
+
+export function SetViewport({ engine, set, built, state, tool, frameReq, onView, actions, onReady, underlay, cal }: {
   engine: SetEngine
   set: SetEntity
   built: Built | null
@@ -57,6 +78,10 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   onView(v: SetView | null): void
   actions: ViewportActions
   onReady?(): void
+  /** The drawing under the plan and its picture's hash (features/set-underlay.clan); drawn in Plan only. */
+  underlay?: { u: SetUnderlay; asset: string } | null
+  /** The scale is being set: a click on the plan gives a point (the points so far are marked). */
+  cal?: readonly Vec2[] | null
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
@@ -66,6 +91,8 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   const [dropping, setDropping] = useState<{ kind: string; at: Vec2 } | null>(null)
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [lost, setLost] = useState(false)
+  const [ghostU, setGhostU] = useState<SetUnderlay | null>(null)
+  const picture = usePicture(underlay?.asset)
   const drag = useRef<Drag | null>(null)
   const plan = useMemo(() => toPlan(set), [set])
   const lane = laneOf(set.site)
@@ -119,11 +146,14 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [frameReq.n])
 
+  // The drawing under the plan as this frame draws it (a drag in progress moves it before it is written): Plan only.
+  const under = useMemo(() => (mode === 'plan' && picture && underlay && !underlay.u.hidden ? { image: picture, u: ghostU ?? underlay.u } : null), [mode, picture, underlay, ghostU])
+
   // Rendering is on demand: when the plan, the build or the room's state changes.
   useEffect(() => {
     if (!built || !view) return
-    view.draw(plan, built, { ...state, ghost })
-  }, [view, plan, built, state, ghost])
+    view.draw(plan, built, { ...state, ghost, underlay: under })
+  }, [view, plan, built, state, ghost, under])
 
   const local = (e: { clientX: number; clientY: number }) => {
     const r = canvasEl!.getBoundingClientRect()
@@ -138,8 +168,15 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     ;(e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId)
     // right drag pans; middle drag pans the plan and turns Orbit around the site
     if (e.button === 1 || e.button === 2) { drag.current = { kind: e.button === 1 && mode === 'orbit' ? 'orbit' : 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: e.button }; return }
+    // Setting the drawing's scale: a click is a point of the known length, on an item or not.
+    if (cal && mode === 'plan') { if (g) actions.calPoint?.(g); return }
     const hit = v.pick(p.x, p.y)
     const multi = e.shiftKey || e.metaKey || e.ctrlKey
+    // The drawing under the plan, not locked: a drag that starts on it and on no item moves it (a click still clears).
+    if (!hit && !multi && under && !under.u.locked && g && onUnderlay(under.u, g)) {
+      drag.current = { kind: 'underlay', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: 0, clear: true }
+      return
+    }
     if (!hit || (mode === 'orbit' && !multi && !state.selected.includes(hit))) {
       // on nothing: the Select tool (or Shift) draws a box to select; the others move the camera
       const box = tool === 'select' || e.shiftKey
@@ -166,6 +203,13 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     if (d.kind === 'box') { setBand({ x0: d.x0, y0: d.y0, x1: p.x, y1: p.y }); return }
     const g = v.ground(p.x, p.y)
     if (!g || !d.g0) return
+    if (d.kind === 'underlay') {
+      if (!underlay) return
+      const dx = g[0] - d.g0[0], dz = g[1] - d.g0[1]
+      setGhostU({ ...underlay.u, at: [underlay.u.at[0] + dx, underlay.u.at[1] + dz] })
+      setTag({ x: p.x + 14, y: p.y + 14, text: moveWords(dx, dz).replace(/^Move/, 'Move the drawing') })
+      return
+    }
     const items = d.ids.map((id) => ({ id, it: set.items[id] })).filter((x): x is { id: string; it: SetItem } => !!x.it)
     if (d.kind === 'move') {
       const [dx, dz] = dragOffset(g[0] - d.g0[0], g[1] - d.g0[1], { snap: !(e.ctrlKey || e.metaKey), lock: e.shiftKey })
@@ -210,6 +254,12 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     setTag(null)
     if (d && !d.started && d.clear) actions.select([], 'only')
     if (d && !d.started && d.hit && e.type !== 'pointercancel') actions.select([d.hit], 'only')
+    if (d?.kind === 'underlay') {
+      const moved = ghostU
+      setGhostU(null)
+      if (d.started && moved && e.type !== 'pointercancel') actions.underlayMove?.(moved.at)
+      return
+    }
     if (d?.kind === 'box') {
       setBand(null)
       if (d.started && built && view) {
@@ -333,6 +383,12 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dropping, v, engine, mode, camera])
 
+  // The scale being set: the points clicked so far, and the line between them.
+  const calMarks = useMemo(() => (cal && v && mode === 'plan' ? cal.map(([x, z]) => v.screen(x, z)).filter((q): q is { x: number; y: number } => !!q) : []),
+    // camera: the view moved
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [cal, v, mode, camera, size])
+
   // Orbit: the selection outlined (where a drag would put it), and the one selected item's handle for the tool.
   const marks = useMemo(() => {
     if (mode !== 'orbit' || !v || !built) return null
@@ -365,7 +421,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   }, [mode, v, built, set, state.selected, state.hidden, ghost, tool, engine, camera, size])
 
   return (
-    <div ref={wrap} className="sv" data-tool={tool} onDragOver={onDragOver} onDragLeave={() => setDropping(null)} onDrop={onDrop}>
+    <div ref={wrap} className="sv" data-tool={tool} data-set-cal={cal && mode === 'plan' ? '' : undefined} data-set-underlay={under ? under.u.ref : undefined} onDragOver={onDragOver} onDragLeave={() => setDropping(null)} onDrop={onDrop}>
       <canvas key={mode} ref={setCanvasEl} className="sv-canvas" role="application" tabIndex={0} data-mode={mode}
         aria-label={`The set "${set.name}", ${mode === 'orbit' ? 'in 3D: drag to turn around it' : 'seen from above'}. Select items in the Items panel; move them with the arrow keys. W, A, S and D move the view.`}
         style={{ width: size.w, height: size.h }}
@@ -378,6 +434,8 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
         {marks?.knobs.map((k, i) => <rect key={i} x={k.x - 4} y={k.y - 4} width={8} height={8} rx={tool === 'rotate' ? 4 : 1} className="sv-knob" />)}
         {marks?.boxes && <path d={marks.boxes} className="sv-sel" data-set-outline="" />}
         {issueMark && <circle cx={issueMark.x} cy={issueMark.y} r={issueMark.r} className={`sv-mark ${state.issue!.level}`} />}
+        {calMarks.length === 2 && <line x1={calMarks[0]!.x} y1={calMarks[0]!.y} x2={calMarks[1]!.x} y2={calMarks[1]!.y} className="sv-calline" />}
+        {calMarks.map((q, i) => <circle key={i} cx={q.x} cy={q.y} r={5} className="sv-calpoint" data-set-calpoint="" />)}
         {gaps.map((g) => (
           <g key={g.to} className={`sv-gap ${g.short && g.m > 0 ? 'short' : ''}`}>
             <line x1={g.sa.x} y1={g.sa.y} x2={g.sb.x} y2={g.sb.y} />

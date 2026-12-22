@@ -1275,7 +1275,17 @@ export type CustomData =
 export interface SetItem { kind: string; rank: string; name?: string; pinned?: boolean | string[]; [field: string]: unknown }
 export interface SetCamera { rank: string; name?: string; pos?: [number, number, number]; look?: [number, number, number]; fov?: number; plan?: boolean; attach?: string; [field: string]: unknown }
 export interface SetMove { rank: string; name?: string; keys: { t: number; pos: [number, number, number]; look?: [number, number, number]; fov?: number }[]; [field: string]: unknown }
-export interface SetSite { w: number; d: number; use?: 'outdoor' | 'stand' }
+/** A drawing under the plan (set-plan.schema.json $defs.site underlay; features/set-underlay.clan): a reference picture
+ *  laid on the ground in the room's Plan view. px: its pixels when picked; m_per_px: metres of ground per pixel; at: its
+ *  middle on the site; yaw: its turn, as an item's; cal: the two points clicked (its pixels) and the real length between. */
+export interface SetUnderlay {
+  ref: Id; px: [number, number]; m_per_px: number; at: [number, number]; yaw?: number
+  opacity?: number; hidden?: boolean; locked?: boolean
+  cal?: { a: [number, number]; b: [number, number]; m: number }
+}
+export interface SetSite { w: number; d: number; use?: 'outdoor' | 'stand'; underlay?: SetUnderlay }
+/** relay-api setPlan.refs[].sitePlan: where the set's site drawing lies on the ground. */
+export interface SetSitePlan { mPerPx: number; px: [number, number]; at: [number, number]; yaw: number; calibrated: boolean }
 /** The plan the engine reads and set_plan sends (set-plan.schema.json). */
 export interface SetPlan {
   name?: string; version?: number; title?: string; note?: string; style?: string
@@ -1315,7 +1325,7 @@ export interface SetPlanInput {
   issues?: SetIssue[]
   words?: string
   views?: AssetRef[]
-  refs?: { role: RefRole; name?: string; asset: AssetRef }[]
+  refs?: { role: RefRole; name?: string; asset: AssetRef; sitePlan?: SetSitePlan }[]
 }
 /** relay-api Job.setPlan: by rules when Claude was off or its answer failed a check (then maybe no proposal). */
 export interface SetPlanResult {

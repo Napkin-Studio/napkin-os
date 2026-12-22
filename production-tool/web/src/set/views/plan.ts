@@ -6,7 +6,7 @@
 
 import type { ProductionDocument } from '../../contracts/types'
 import { getBlob } from '../../lib/blobs'
-import { itemsInOrder, type SetEntity } from '../model'
+import { itemsInOrder, planSite, type SetEntity } from '../model'
 import { aspectOf, drawnCamera, shotsOf } from './shots'
 
 /** The set as the engine reads it for a still: full mode, every camera with an aspect. */
@@ -17,7 +17,7 @@ export function studioPlan(set: SetEntity): Record<string, unknown> {
     if (!c.plan && !c.attach && c.aspect === undefined) c.aspect = aspectOf(s.cam)
     return [s.id, c]
   }))
-  return { name: set.name, site: { ...set.site }, items, ...(Object.keys(cameras).length ? { cameras } : {}) }
+  return { name: set.name, site: planSite(set.site), items, ...(Object.keys(cameras).length ? { cameras } : {}) }
 }
 
 const REF_ID = /^ref_[0-9A-HJKMNP-TV-Z]{26}$/

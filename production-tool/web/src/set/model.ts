@@ -143,7 +143,14 @@ export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (S
   const cameras = Object.entries(set.cameras ?? {})
     .sort((a, b) => ((a[1].rank ?? a[0]) < (b[1].rank ?? b[0]) ? -1 : 1))
     .map(([id, c]) => ({ ...c, id, name: (c.name as string | undefined) ?? id }))
-  return { name: set.name, site: set.site, items: itemsInOrder(set), cameras }
+  return { name: set.name, site: planSite(set.site), items: itemsInOrder(set), cameras }
+}
+
+/** The site as a plan carries it out of the room (to the engine, a still, the Producer): never the drawing under the
+ *  plan (features/set-underlay.clan), which only the room's Plan view draws. */
+export function planSite(site: SetSite): SetSite {
+  const { underlay: _room, ...rest } = site
+  return rest
 }
 
 /** The set's size in words, metres only (owner O9): "300 × 220 m". */
