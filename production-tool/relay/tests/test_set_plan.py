@@ -905,3 +905,76 @@ def test_the_prompt_tells_the_producer_what_the_new_kinds_are_for():
     for must in ("never a crowd_zone of 0 people", "An `existing` item stays where it is", "`keep_out`", "`made_of`",
                  "`square`: true", "`group`"):
         assert must in prompt, must
+
+
+# ── the drawing under the plan (features/set-underlay.clan; issues #550, #551) ──
+
+SITE_PLAN = {"mPerPx": 0.5, "px": [1000, 800], "at": [10, -20], "yaw": 0, "calibrated": True}
+
+
+def test_the_site_drawing_goes_with_where_it_lies_on_the_ground_and_other_plans_read_as_details_of_it():
+    """#551: the Producer read a 1:250 detail plan as the whole site and ignored the site plan. The picture the person
+    laid under the plan carries sitePlan: its ground corners reach the model, larger than the other pictures, and any
+    other plan's `use` says it is a detail."""
+    r = req(refs=[{"role": "style", "name": "Site plan", "asset": _asset(1), "sitePlan": dict(SITE_PLAN)},
+                  {"role": "site_map", "name": "Village plan 1:250", "asset": _asset(2)},
+                  {"role": "style", "name": "Stage render", "asset": _asset(3)}])
+    sizes = []
+    import cards
+    real = cards.downscale
+
+    def spy(data, px):
+        sizes.append(px)
+        return real(data, px)
+
+    cards.downscale = spy
+    try:
+        body, images = setplan.payload(r, lambda url: _png())
+    finally:
+        cards.downscale = real
+    site, detail, render = body["pictures"]
+    assert site["role"] == "site_map" and site["use"] == setplan.SITE_PLAN_USE and "_px" not in site
+    assert site["sitePlan"] == {
+        "widthM": 500.0, "heightM": 400.0, "centre": [10.0, -20.0], "turnDeg": 0.0, "metresPerPixel": 0.5, "pixels": [1000, 800],
+        "corners": {"topLeft": [-240.0, -220.0], "topRight": [260.0, -220.0], "bottomRight": [260.0, 180.0], "bottomLeft": [-240.0, 180.0]},
+        "calibrated": True}
+    assert detail["use"] == setplan.DETAIL_USE and "sitePlan" not in detail
+    assert render["use"] == setplan.PICTURE_USE["style"]
+    assert sizes == [setplan.SITE_PLAN_PX, setplan.PICTURE_PX, setplan.PICTURE_PX] and len(images) == 3
+    # the plan the model reads never carries the drawing itself
+    assert "underlay" not in body["set"]["site"]
+
+
+def test_a_turned_site_drawing_gives_corners_turned_as_the_set_turns_an_item():
+    # yaw 90: an item's front (south, +z) faces east; the picture's bottom edge (+z of its own frame) lies to the east
+    got = setplan.site_plan_for({"mPerPx": 1, "px": [100, 40], "at": [0, 0], "yaw": 90})
+    assert got["corners"] == {"topLeft": [-20.0, 50.0], "topRight": [-20.0, -50.0], "bottomRight": [20.0, -50.0], "bottomLeft": [20.0, 50.0]}
+    assert got["calibrated"] is False and got["widthM"] == 100.0
+    for bad in ({}, {"mPerPx": 0, "px": [1, 1], "at": [0, 0]}, {"mPerPx": 1, "px": [1], "at": [0, 0]}, {"mPerPx": "x", "px": [1, 1], "at": [0, 0]}):
+        assert setplan.site_plan_for(bad) is None
+
+
+def test_without_a_site_drawing_a_site_map_reads_as_before():
+    r = req(refs=[{"role": "site_map", "name": "Plot plan", "asset": _asset(1)}])
+    body, _ = setplan.payload(r, lambda url: _png())
+    assert body["pictures"] == [{"picture": 1, "role": "site_map", "label": "Plot plan", "use": setplan.PICTURE_USE["site_map"]}]
+
+
+def test_a_set_plan_job_with_a_site_drawing_is_valid_and_a_plan_with_an_underlay_is_too():
+    h, tok = harness(setplan.SetPlanner(Port(ANSWER)))
+    post(h, tok, set_request(refs=[{"role": "site_map", "name": "Site plan", "asset": _asset(1), "sitePlan": dict(SITE_PLAN)}]))
+    bad = set_request(refs=[{"role": "site_map", "asset": _asset(1), "sitePlan": {"mPerPx": 0.5}}])
+    post(h, tok, bad, expect=400)
+    # a set saved with a drawing under its plan is still a plan the contract takes (the web leaves it out when it asks)
+    plan = copy.deepcopy(FESTIVAL)
+    plan["site"]["underlay"] = {"ref": "ref_01J0000000000000000000000A", "px": [1000, 800], "m_per_px": 0.5, "at": [0, 0],
+                                "yaw": 0, "opacity": 0.6, "locked": True, "cal": {"a": [10, 10], "b": [160, 10], "m": 75}}
+    post(h, tok, set_request(plan=plan))
+
+
+def test_the_prompt_says_how_to_read_the_site_drawing():
+    text = setplan.system_prompt()
+    for words in ("`sitePlan`", "topLeft + u × (topRight − topLeft) + v × (bottomLeft − topLeft)", "`calibrated` true",
+                  "envelope from it first", "never lay a detail plan out as the whole site", "stands once in the set",
+                  "say the difference in the words"):
+        assert words in text, words

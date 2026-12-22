@@ -793,15 +793,74 @@ def picture_role(role) -> str:
     return role if role in PICTURE_USE else "style"
 
 
+# The drawing under the set's plan (features/set-underlay.clan; issues #550, #551): the one linked picture that carries
+# `sitePlan` (relay-api setPlan.refs) is the whole site, laid on the ground by a person, and usually calibrated on a
+# known length. It goes larger than the other pictures (positions are read off it) and with where it lies on the
+# ground; any other plan is then a detail of a part of it.
+SITE_PLAN_PX = 1024
+SITE_PLAN_USE = ("the site drawing the person laid under the plan: the whole site, at the scale its sitePlan gives. "
+                 "Take positions and sizes from it (sitePlan.corners), the site's edge, gates, exits and roads first")
+DETAIL_USE = ("a detail plan: one part of the site drawn larger. Find that part on the site drawing (the picture "
+              "with sitePlan) and place its things there, at the sizes this detail gives; it is never the whole site")
+
+
+def site_plan_for(sp) -> dict | None:
+    """Where the site drawing lies on the ground, as the Set agent reads it: its size in metres, its middle, its
+    turn, and the ground point [x, z] of each corner of the picture (so a position is read as a fraction across and
+    down the picture, whatever size the picture is sent at). None when the numbers are not usable."""
+    try:
+        mpp = float(sp["mPerPx"])
+        w, h = (float(v) for v in sp["px"])
+        cx, cz = (float(v) for v in sp["at"])
+        deg = float(sp.get("yaw") or 0)
+    except (KeyError, TypeError, ValueError):
+        return None
+    if not (mpp > 0 and w > 0 and h > 0 and all(math.isfinite(v) for v in (mpp, w, h, cx, cz, deg))):
+        return None
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+
+    def ground(px: float, py: float) -> list[float]:
+        # as the set turns an item (set-engine geom): a step right and down the picture, turned by yaw
+        lx, lz = (px - w / 2) * mpp, (py - h / 2) * mpp
+        return [round(cx + lx * c + lz * s, 1), round(cz - lx * s + lz * c, 1)]
+
+    return {"widthM": round(w * mpp, 1), "heightM": round(h * mpp, 1), "centre": [round(cx, 1), round(cz, 1)],
+            "turnDeg": round(deg, 1), "metresPerPixel": float(f"{mpp:.6g}"), "pixels": [int(w), int(h)],
+            "corners": {"topLeft": ground(0, 0), "topRight": ground(w, 0), "bottomRight": ground(w, h),
+                        "bottomLeft": ground(0, h)},
+            "calibrated": bool(sp.get("calibrated"))}
+
+
 def refs_for(refs) -> list[dict]:
     """The pictures linked into the set as pictures.labelled reads them: each one's name (relay-api setPlan.refs name:
     the ref's label, and its id when an art slot's image may name it) goes as its label, and its role as the Set agent
-    reads it (picture_role)."""
+    reads it (picture_role). The first one with a usable sitePlan is the site drawing: a site_map, sent larger."""
     out = []
+    drawn = False
     for r in refs or []:
         if isinstance(r, dict) and isinstance(r.get("asset"), dict):
-            out.append({"asset": r["asset"], "role": picture_role(r.get("role")),
-                        **({"label": r["name"]} if r.get("name") else {})})
+            plan = None if drawn else site_plan_for(r.get("sitePlan")) if isinstance(r.get("sitePlan"), dict) else None
+            drawn = drawn or plan is not None
+            out.append({"asset": r["asset"], "role": "site_map" if plan else picture_role(r.get("role")),
+                        **({"label": r["name"]} if r.get("name") else {}),
+                        **({"sitePlan": plan, "_px": SITE_PLAN_PX} if plan else {})})
+    return out
+
+
+def pictures_for(refs: list[dict]) -> list[dict]:
+    """The linked pictures as the payload says them: each with its `use`. With a site drawing among them, any other
+    plan (a site map or a layout) is read as a detail of it."""
+    drawn = any(p.get("sitePlan") for p in refs)
+    out = []
+    for p in refs:
+        if p.get("sitePlan"):
+            out.append({**p, "use": SITE_PLAN_USE})
+        elif drawn and p.get("role") in ("site_map", "layout"):
+            out.append({**p, "use": DETAIL_USE})
+        elif p.get("role") in PICTURE_USE:
+            out.append({**p, "use": PICTURE_USE[p["role"]]})
+        else:
+            out.append(p)
     return out
 
 
@@ -815,7 +874,7 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
                                       {"asset": v, "role": "view"} for v in (sp.get("views") or [])],
                                      fetch, VIEWS_MAX, VIEW_PX, images, budget_s=PICTURES_BUDGET_S)
     refs = linked_pictures.labelled(refs_for(sp.get("refs")), fetch, PICTURES_MAX, PICTURE_PX, images,
-                                    budget_s=PICTURES_BUDGET_S)
+                                    budget_s=PICTURES_BUDGET_S, carry=("sitePlan",), px_key="_px")
     step = sp["step"]
     cameras = cameras_for(plan.get("cameras"))
     out: dict = {
@@ -839,7 +898,7 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
     if views:
         out["views"] = views
     if refs:
-        out["pictures"] = [{**p, "use": PICTURE_USE[p["role"]]} if p.get("role") in PICTURE_USE else p for p in refs]
+        out["pictures"] = pictures_for(refs)
     briefed = briefs.for_op(PURPOSE, {"brief": inp.get("brief")} if inp.get("brief") else {})
     if briefed.get("brief"):
         out["brief"] = briefed["brief"]
