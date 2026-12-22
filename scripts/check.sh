@@ -382,9 +382,11 @@ suite_production-tool() {
   # this machine has cores for; one after the other they were 20 of this suite's 25 minutes. A system Chromium stands in
   # for Playwright's download when there is one. The two timing checks run alone at the end.
   if [[ -z "${E2E_CHROMIUM:-}" ]]; then
-    for b in chromium chromium-browser google-chrome-stable; do
+    for b in chromium chromium-browser google-chrome-stable "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"; do
       command -v "$b" >/dev/null && { export E2E_CHROMIUM="$(command -v "$b")"; break; }
     done
+    # none on this machine: Playwright's own, downloaded once
+    [[ -n "${E2E_CHROMIUM:-}" ]] || ( cd production-tool/web && npx playwright install chromium ) || return 1
   fi
   # A free port, so two checks on one machine never meet on 5199.
   export E2E_PORT="${E2E_PORT:-$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")}"

@@ -6,8 +6,6 @@ name: Production tool, split (trial)
 # jobs replace that one in ci.yml under its own name, and this file goes.
 
 on:
-  push:
-    branches: [ci/trial-laptop]
   pull_request:
     paths:
       - '.github/workflows/production-tool-split.yml'
@@ -163,9 +161,6 @@ jobs:
           - { name: e, only: 'fuzz', fuzz: '2/2' }
     steps:
       - uses: actions/checkout@v4
-      - name: BREAK ON PURPOSE
-        run: |
-          echo "throw new Error('break')" >> production-tool/set-engine/src/plan/compile.ts
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -254,9 +249,6 @@ jobs:
         shard: [1, 2, 3]
     steps:
       - uses: actions/checkout@v4
-      - name: BREAK ON PURPOSE
-        run: |
-          for d in production-tool/web/e2e/*/; do for p in a m zz; do printf "import { expect, test } from '@playwright/test'\ntest('break', () => expect(1).toBe(2))\n" > "$d$p-break.spec.ts"; done; done
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
