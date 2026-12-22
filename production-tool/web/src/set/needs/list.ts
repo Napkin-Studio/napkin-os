@@ -112,7 +112,7 @@ export function makeList(all: readonly Found[], groups: readonly SetGroup[], bef
   }
   for (const { own, g } of things) {
     const best = [...own].sort((a, b) => trust(a) - trust(b))
-    const what = clip(g?.what || best[0]!.finding.what, 200)
+    const what = clip(g?.what || best[0]!.finding.what, 200).replace(/^\p{Ll}/u, (c) => c.toUpperCase())
     if (kept.some(([, r]) => r.type !== 'conflict' && sameName(r.what, what))) continue
     const type = g?.type ?? (own.some((f) => f.finding.type === 'need') ? 'need' : best[0]!.finding.type)
     const facts: SetNeedFacts = {}

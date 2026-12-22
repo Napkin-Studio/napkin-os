@@ -439,15 +439,21 @@ async fn a_documents_attached_files_read_with_their_words_in_its_own_workspace_o
     assert!(!v.to_string().contains("Margin"), "{v}");
 
     // The picture itself, and nothing the list does not offer.
-    let file = get(&s, &format!("{url}/plan.png/file"), Some(&b.cookie)).await;
+    let id = |k: usize| rows[k]["id"].as_str().unwrap().to_string();
+    let plan = id(1);
+    assert!(
+        !plan.contains("plan"),
+        "an address never carries a client's file name"
+    );
+    let file = get(&s, &format!("{url}/{plan}/file"), Some(&b.cookie)).await;
     assert_eq!(file.status, StatusCode::OK);
     assert_eq!(file.headers[header::CONTENT_TYPE], "image/png");
     assert_eq!(&file.body[..], b"\x89PNG plan");
     for other in [
-        "schedule.csv",
-        "rates.csv",
+        id(0).as_str(),
+        "plan.png",
         "..%2F..%2Fshared%2Fdata.yaml",
-        "nope.png",
+        "nope",
     ] {
         let r = get(&s, &format!("{url}/{other}/file"), Some(&b.cookie)).await;
         assert_eq!(r.status, StatusCode::NOT_FOUND, "{other}");
@@ -455,7 +461,7 @@ async fn a_documents_attached_files_read_with_their_words_in_its_own_workspace_o
 
     // Another workspace reads neither.
     let other = browser(&s).await;
-    for path in [url.clone(), format!("{url}/plan.png/file")] {
+    for path in [url.clone(), format!("{url}/{plan}/file")] {
         let theirs = get(&s, &path, Some(&other.cookie)).await;
         assert_ne!(theirs.status, StatusCode::OK, "{path}");
     }

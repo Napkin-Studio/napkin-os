@@ -73,6 +73,7 @@ export function NeedsCard({ set, needs, onList }: { set: SetEntity; needs: Needs
       {open.length > 0 && <ul className="sn-list">{open.slice(0, SHOWN).map(({ x, s }) => <li key={x.id}><b>{x.what}</b> <span className="faint">{s!.why}</span></li>)}{open.length > SHOWN && <li className="faint">and {open.length - SHOWN} more on the list</li>}</ul>}
       {assumed.length > 0 && <p className="bc-note">Assumed, please confirm: {assumed.slice(0, SHOWN).map((x) => x.what).join(', ')}{assumed.length > SHOWN ? ` and ${assumed.length - SHOWN} more` : ''}.</p>}
       {settle > 0 && <p className="sa-heed" role="note">{settle} {settle === 1 ? 'thing is' : 'things are'} for you to settle: they are at the top of the list.</p>}
+      {missed.length > 0 && <p className="sa-heed" role="note">Not fully read, so something may be missing from the list: {missed.map((s) => s.name).join(', ')}.</p>}
       {end?.notes.map((n) => <p key={n} className="sa-heed" role="note">{n}</p>)}
       {end?.refused.slice(0, 3).map((x) => <p key={`${x.id}:${x.why}`} className="sa-refused-note">⊘ {x.why}</p>)}
       <div className="sa-act">

@@ -214,7 +214,7 @@ The mock relay answers `set_plan` from the contracts' festival example, so the A
   offered there.
 - The owner's UAT walk:
   - **Room:** add a Set; move, pin and undo; switch Plan and Orbit; fix a fire-lane check.
-  - **Claude:** Ask Claude, or Start from the brief on an empty set; review, untick, Apply and undo; pin an
+  - **Claude:** Ask Claude, or Build from everything linked on an empty set; review, untick, Apply and undo; pin an
     item, ask Claude to move it, and see the refusal.
   - **Shots:** save a shot (C); send views to the Storyboard and find them linked there.
 - Take a performance trace of the preview on a festival-sized set (set-agent's open question).

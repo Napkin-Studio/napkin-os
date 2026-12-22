@@ -260,14 +260,17 @@ export class JobRunner {
     // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
     // Nor does a step that only reads, groups or checks for a Set (features/producer-reads-all.clan): it is one source at a time.
     const plain = !!input.check || (!!input.setPlan && ['read', 'merge', 'check'].includes(input.setPlan.step))
-    const bare = plain || !!extras.lookOnly
+    // A stage of a Set's build has its lines of the list, which the brief, Research and notes were read into: it takes the
+    // brand's look and nothing else twice.
+    const lookOnly = !!extras.lookOnly || !!input.setPlan?.stage
+    const bare = plain || lookOnly
     // The brief in the node's scope, its spine only (features/brief-node.clan).
     const briefed = bare ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
     // The project's brand rules, the notes and documents linked in (features/pt-dex-context.clan): a linked note goes here
     // as direction, never onto input.text (features/pt-context-budgets.clan). A look-only job (the Producer's reference
     // pictures, features/pt-producer.clan) keeps only the look; a picture check sends nothing.
-    const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), !!extras.lookOnly)
+    const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), lookOnly)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).

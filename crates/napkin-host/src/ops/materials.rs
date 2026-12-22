@@ -15,6 +15,7 @@
 
 use std::collections::BTreeSet;
 
+use clan_sdk::hash::sha256_prefixed;
 use serde_json::{json, Value};
 
 use super::{content_type_for, read, MAX_EXTRACT_CHARS};
@@ -41,6 +42,16 @@ struct Attached {
     caption: Option<String>,
     role: Option<String>,
     media_type: String,
+}
+
+/// The id a file is asked for by: from its name, but never the name itself, since
+/// an address is written in access logs and a client's file name is the client's.
+fn id_of(name: &str) -> String {
+    let hash = sha256_prefixed(name.as_bytes());
+    hash.trim_start_matches("sha256:")
+        .chars()
+        .take(24)
+        .collect()
 }
 
 fn said(v: &Value, key: &str) -> Option<String> {
@@ -213,7 +224,7 @@ pub fn list(doc: &Document, blobs: Option<&dyn BlobStore>) -> Value {
         .map(|a| {
             let (text, pages) = words(doc, blobs, a);
             let mut row = json!({
-                "id": a.name,
+                "id": id_of(&a.name),
                 "name": a.label,
                 "media_type": a.media_type,
                 "viewed": VIEWED.contains(&a.media_type.as_str()),
@@ -251,7 +262,7 @@ pub fn file(
     let data = read::data_json(doc);
     let a = attached(doc, &data)
         .into_iter()
-        .find(|a| a.name == id && VIEWED.contains(&a.media_type.as_str()))
+        .find(|a| id_of(&a.name) == id && VIEWED.contains(&a.media_type.as_str()))
         .ok_or_else(missing)?;
     let bytes = read::asset_bytes(doc, blobs, "human/assets/", &a.name, "").ok_or_else(missing)?;
     Ok((a.media_type, bytes))

@@ -19,7 +19,7 @@ type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => !!v && typeof v === 'object' && !Array.isArray(v)
 const arr = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 const str = (v: unknown): string => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim() : '')
-const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
+const cutTo = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s)
 
 /** Is this a Research Tool document, by its shape (its schema's members): a campaign, and its research or report. */
 export const isResearch = (v: unknown): v is Rec => isRec(v) && isRec(v.campaign) && (isRec(v.report) || isRec(v.selection) || isRec(v.intake))
@@ -61,14 +61,15 @@ function tagOf(cites: unknown, findingNo: Map<string, number>): string | undefin
   const fs = ids.filter((i) => findingNo.has(i)).map((i) => `F${findingNo.get(i)}`)
   const pins = ids.filter((i) => !findingNo.has(i)).length
   const bits = [...fs, ...(pins ? [`${pins} pin${pins === 1 ? '' : 's'}`] : [])]
-  return bits.length ? cut(bits.join(' · '), 60) : undefined
+  return bits.length ? cutTo(bits.join(' · '), 60) : undefined
 }
-const line = (text: string, tag?: string): ResearchLine => ({ text: cut(text, 400), ...(tag ? { tag } : {}) })
 
 /** The Research node's copy of a Research Tool document, as its report says it. */
 export function researchCopy(data: unknown, whole = false): ResearchCopy {
   // `whole`: every finding, section and claim, for the Set's Producer (features/producer-reads-all.clan); else the node's own copy.
   const most = (n: number) => (whole ? Infinity : n)
+  const cut = (s: string, n: number) => cutTo(s, most(n))
+  const line = (text: string, tag?: string): ResearchLine => ({ text: cut(text, 400), ...(tag ? { tag } : {}) })
   const d = isRec(data) ? data : {}
   const c = isRec(d.campaign) ? d.campaign : {}
   const r = isRec(d.report) ? d.report : {}

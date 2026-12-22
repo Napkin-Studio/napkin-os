@@ -167,6 +167,14 @@ describe('the pictures linked into a set', () => {
 })
 
 describe('the brief and the brand a set_plan reads (opReads.set_plan)', () => {
+  it('a note linked into the set goes as direction (it never did before features/producer-reads-all.clan)', () => {
+    const d = docWithSet()
+    const id = 'text_01K7A0000000000000000000N1'
+    d.texts = { [id]: { id, v: 1, field_v: {}, words: 'Keep the pier free.' } } as never
+    const l = link({ kind: 'text', id }, 'note')
+    d.links[l.id] = l
+    expect(withContext(d, 'set_plan', { kind: 'set', id: SET }, {}).input.context).toContainEqual({ kind: 'note', title: 'Linked note', text: 'Keep the pier free.' })
+  })
   const brief = (over: Partial<BriefNode>): BriefNode => ({
     id: 'brief_01K7A0000000000000000000B1', v: 1, field_v: {}, title: 'Oak Fest',
     source: { document_id: 'doc-b', app_id: 'ie.napkin.brief-maker', data_sha256: sha('d'), taken: 1, version: 1, at: '2026-12-21T00:00:00Z', how: 'link' },

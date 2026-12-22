@@ -39,3 +39,4 @@
 .sn-toread { font-size: 12px; color: var(--muted); max-width: 100%; }
 .sn-toread summary { cursor: pointer; min-height: 24px; }
 .sn-toread ul { text-align: left; max-height: 160px; overflow: auto; }
+.sn .sl-ghead .pt-mono { white-space: nowrap; }
