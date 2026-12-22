@@ -10,6 +10,7 @@ import type { BriefSource, OsMaterial } from '../../brief/os'
 import { researchCopy, researchWords } from '../../brief/research'
 import { spineLines, withoutInternal } from '../../brief/spine'
 import { brandClanWords } from '../../brandClan/model'
+import { documentPath, type UpstreamPaths } from '../../brief/openPath'
 import { scopeOf } from '../../model/scope'
 import { sitePlanOf, underlayOf } from '../underlay'
 import { linkedRefs, setRole } from '../refs'
@@ -106,6 +107,8 @@ function materialSource(m: OsMaterial, file: ((id: string) => Promise<Blob>) | u
 export interface GatherDeps {
   /** Napkin's own documents (brief/os.ts), when this page runs inside it. */
   os?: BriefSource
+  /** Where a document a spin-off carried is in Napkin (brief/openPath.ts): its node holds an id Napkin cannot open. */
+  paths?: UpstreamPaths | null
   /** The linked pictures the person unticked in the send list (refPicks.ts): they stay out, and the list says so. */
   off?: readonly string[]
   /** A document's bytes in this browser. */
@@ -139,8 +142,8 @@ export async function gather(d: ProductionDocument, set: SetEntity, deps: Gather
   for (const it of items.filter((x) => x.kind === 'brief')) {
     const b = d.briefs?.[it.id]
     if (!b) continue
-    const where = b.source.document_id
-    const now = await deps.os?.read(where).catch(() => null) ?? null
+    const where = documentPath(b, deps.paths)
+    const now = (where && await deps.os?.read(where).catch(() => null)) || null
     const newer = now && now.dataSha256 !== b.source.data_sha256 ? `It has changed in Napkin since it was linked: read as it is now (v${now.version}).` : undefined
     if (b.research) {
       const text = researchWords(now ? researchCopy(now.data, true) : b.research)
@@ -155,7 +158,7 @@ export async function gather(d: ProductionDocument, set: SetEntity, deps: Gather
       else if (!b.route) out.push({ name: b.title, kind: 'brief', state: 'not_read', why: 'It is empty, or could not be opened.' })
     }
     if (b.route) continue
-    if (!deps.os?.materials || !now) { out.push({ name: `Files attached to ${b.title}`, kind: 'document', state: 'not_read', why: 'Napkin could not be reached, so it is not known what is attached.' }); continue }
+    if (!deps.os?.materials || !now || !where) { out.push({ name: `Files attached to ${b.title}`, kind: 'document', state: 'not_read', why: 'Napkin could not be reached, so it is not known what is attached.' }); continue }
     try {
       const { asked, materials } = await deps.os.materials(where)
       if (asked.length) out.push({ name: `What was asked for in ${b.title}`, kind: 'brief', text: asked.join('\n\n') })

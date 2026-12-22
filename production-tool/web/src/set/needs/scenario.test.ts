@@ -95,6 +95,19 @@ describe('a job like the one that went wrong, offline', () => {
   let engine: SetEngine
   beforeAll(async () => { engine = await loadSetEngine() })
 
+  it('reads the files of a brief a spin-off carried, whose own id Napkin cannot open', async () => {
+    const doc = project()
+    const b = doc.briefs![id('brief', 'B')]
+    b.source = { ...b.source, document_id: '5c1f0f0e-0000-4000-8000-00000000000b', how: 'spinoff' }
+    // as the host answers: an id that is not a library path is refused
+    const host: BriefSource = { ...os, read: async (i) => { if (!i.startsWith('doc-')) throw new Error('400'); return os.read(i) } }
+    const set = doc.sets![SET] as unknown as SetEntity
+    const names = async (paths: Record<string, string> | null) => (await gather(doc, set, { os: host, paths, blob: async () => undefined })).map((s) => s.name)
+    expect(await names({ [b.source.document_id]: 'doc-brief' })).toEqual(expect.arrayContaining(['Tender.docx', 'Schedule.xlsx']))
+    // not known yet: said, never passed over
+    expect(await names(null)).toContain('Files attached to Harbour Lanterns brief')
+  })
+
   it('drops nothing linked, lists every finding, builds in stages and never calls a gap met', async () => {
     const doc = project()
     const sent: SetPlanInput[] = []
