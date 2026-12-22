@@ -82,6 +82,11 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/d/{doc}/human-html", get(human_html))
         .route("/t/{tenant}/d/{doc}/entry/{which}", get(entry))
         .route("/t/{tenant}/d/{doc}/data", get(document_data))
+        .route("/t/{tenant}/d/{doc}/materials", get(document_materials))
+        .route(
+            "/t/{tenant}/d/{doc}/materials/{id}/file",
+            get(document_material_file),
+        )
         .route("/t/{tenant}/d/{doc}/edit-mode", post(edit_mode))
         .route("/t/{tenant}/d/{doc}/preview-html", post(preview_html_gone))
         .route("/t/{tenant}/d/{doc}/patch", post(patch))
@@ -977,6 +982,49 @@ async fn document_data(
             "data": now["data"],
             "data_sha256": clan_sdk::hash::sha256_prefixed(yaml.as_bytes()),
         })))
+    })
+    .await
+}
+
+/// Every file attached to a document, with its words (`ops::materials`). The
+/// Production Tool reads a linked brief's own files through it, so a Set's
+/// Producer reads the tender and the schedule and not only the brief written
+/// from them (features/producer-reads-all.clan). Read-only, in the caller's
+/// workspace only, like [`document_data`]; kept by nobody on the way.
+async fn document_materials(
+    State(ctx): Ctx,
+    Tenant(tenant): Tenant,
+    Path((_t, doc)): Path<(String, String)>,
+) -> ApiResult<Response> {
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let list = session.materials()?;
+        Ok(([(header::CACHE_CONTROL, "no-store")], Json(list)).into_response())
+    })
+    .await
+}
+
+/// One attached PDF or picture as itself (a site plan has few words to read).
+async fn document_material_file(
+    State(ctx): Ctx,
+    Tenant(tenant): Tenant,
+    Path((_t, doc, id)): Path<(String, String, String)>,
+) -> ApiResult<Response> {
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let (mime, bytes) = session.material_file(&id)?;
+        Ok((
+            [
+                (header::CONTENT_TYPE, mime),
+                (header::CACHE_CONTROL, "no-store".to_string()),
+                (header::X_CONTENT_TYPE_OPTIONS, "nosniff".to_string()),
+                (header::CONTENT_DISPOSITION, "attachment".to_string()),
+            ],
+            bytes,
+        )
+            .into_response())
     })
     .await
 }
