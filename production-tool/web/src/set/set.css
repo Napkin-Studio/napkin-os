@@ -299,3 +299,24 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .sv-cal form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sv-cal .si-num { flex: none; width: 96px; }
 .sv-cal .si-err { grid-column: auto; flex-basis: 100%; }
+/* build phases (features/set-phases.clan): the bar over the view, which is also the legend, and the list it edits */
+.sv-phases { min-width: 0; flex: 0 1 auto; }
+.sv-phasebar { display: flex; max-width: 100%; overflow-x: auto; border-radius: 8px; background: var(--card); box-shadow: var(--shadow-pill); }
+.sv-phase { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 1px; min-height: var(--set-ctl); padding: 3px 12px; border: 0; background: none; color: var(--ink); font: inherit; cursor: pointer; white-space: nowrap; }
+.sv-phase b { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 12.5px; }
+.sv-phase span { font-size: 10.5px; color: var(--muted); }
+.sv-phase.on { background: var(--ag-act); color: var(--ag-act-ink); }
+.sv-phase.on span { color: inherit; opacity: .8; }
+.sv-phaseedit { align-items: center; color: var(--muted); font-size: 12px; border-left: 1px solid var(--line); }
+.sv-phasedot { width: 9px; height: 9px; border-radius: 50%; flex: none; display: inline-block; }
+.sv-phaselist { display: flex; flex-direction: column; gap: 6px; padding: 12px; width: min(560px, 92vw); }
+.sv-phaselist p { margin: 0 0 4px; font-size: 12px; line-height: 1.45; }
+.sv-phaserow { display: grid; grid-template-columns: 10px minmax(90px, 1fr) 128px 128px auto auto auto; gap: 6px; align-items: center; }
+.sv-phaseacts { display: flex; align-items: center; gap: 10px; margin-top: 6px; font-size: 12px; }
+.sv-roof { min-height: var(--set-ctl); padding: 0 12px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer; box-shadow: var(--shadow-pill); }
+.sv-roof.on { background: var(--ag-act); color: var(--ag-act-ink); }
+.sl-row.away .sl-name, .sl-row.away .sl-facts { opacity: .45; }
+.sl-phase { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 6px; vertical-align: middle; }
+.si-phases .si-hint { grid-column: 1 / -1; }
+/* the bar gives way first when the view is narrow (it scrolls sideways); the other controls keep their width */
+.sv-chrome > .sv-budget, .sv-chrome > .sv-roof, .sv-chrome > .sv-modes { flex: none; white-space: nowrap; }

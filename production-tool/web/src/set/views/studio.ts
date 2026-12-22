@@ -93,10 +93,13 @@ export class Studio {
     return { canvas: c, w, h }
   }
 
-  /** One saved camera of the last build (by its id, the engine's name for it), at its aspect. Null: not in the build. */
-  shoot(camId: string, aspect: number): Promise<StillPixels | null> {
+  /** One saved camera of the last build (by its id, the engine's name for it), at its aspect. Null: not in the build.
+   *  `roofOff`: this shot is taken with the tents' roofs off (the camera's own roof_off, the person's choice per shot;
+   *  issue #558). Every shot says it, so one shot's roofs never carry into the next. */
+  shoot(camId: string, aspect: number, roofOff = false): Promise<StillPixels | null> {
     return this.serial(() => {
       if (this.disposed || this.lost || !this.view.last) return null
+      this.view.roofs(roofOff)
       const r = this.view.shoot(camId, T, HYPE)
       if (!r) return null
       return this.cut(aspect)
@@ -104,8 +107,8 @@ export class Studio {
   }
 
   /** The still as a PNG. */
-  async png(camId: string, aspect: number): Promise<{ blob: Blob; w: number; h: number } | null> {
-    const px = await this.shoot(camId, aspect)
+  async png(camId: string, aspect: number, roofOff = false): Promise<{ blob: Blob; w: number; h: number } | null> {
+    const px = await this.shoot(camId, aspect, roofOff)
     if (!px) return null
     const blob = await new Promise<Blob | null>((res) => px.canvas.toBlob(res, 'image/png'))
     return blob ? { blob, w: px.w, h: px.h } : null
@@ -124,6 +127,7 @@ export class Studio {
       const last = this.view.last
       if (this.disposed || this.lost || !last) return false
       last.L.update(T)
+      this.view.roofs(cam.roof_off === true)
       this.view.S.render({ ...cam, aspect: cam.plan ? undefined : aspect }, T, HYPE)
       const f = this.frameOf(cam.plan ? 1 : aspect)
       const g = target.getContext('2d')

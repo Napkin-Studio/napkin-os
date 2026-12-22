@@ -272,6 +272,13 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
           </div>
         </div>
       )}
+      {shot.kind !== 'ride' && (
+        <div className="si-row">
+          <span className="si-label" title="See inside tents in this shot's view">Roofs off</span>
+          <button type="button" role="switch" aria-checked={c.roof_off === true} aria-label="Tent roofs off in this shot" className={`si-switch ${c.roof_off === true ? 'on' : ''}`}
+            onClick={() => onChange({ roof_off: c.roof_off === true ? undefined : true }, `${c.roof_off === true ? 'put the roofs back on' : 'take the roofs off'} shot ${q}`)}><i /></button>
+        </div>
+      )}
       {shot.kind === 'plan' && <p className="si-facts">A top view of the whole site, square.</p>}
       {shot.kind === 'ride' && <p className="si-facts">Rides {String(c.attach)}: its view is taken where the gondola is at {10} s.</p>}
       <div className="si-row wide">

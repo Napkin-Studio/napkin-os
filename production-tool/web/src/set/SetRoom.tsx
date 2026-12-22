@@ -27,9 +27,11 @@ import { Quantities } from './Quantities'
 import { linkedRefs } from './refs'
 import { laneOf } from './measure'
 import {
-  addItem, changeSet, deleteItems, duplicateItems, isPinned, itemName, itemsInOrder, pinParts, placeItems, renameItem, setFields, setPinned,
+  addItem, changeSet, deleteItems, duplicateItems, isPinned, itemName, itemsInOrder, pinParts, placeItems, renameItem, setFields, setPhases, setPinned,
   toPlan, turnItem, writeAccepted, type SetEntity, type SetItem, type Vec2,
 } from './model'
+import { PhaseBar } from './PhaseBar'
+import { phasesOf, setAtPhase } from './phases'
 import { WORKSPACES, setSheet, type Workspace } from './sheet'
 import { SetAgentCards } from './agent/AgentCards'
 import { AskBox } from './agent/AskBox'
@@ -76,7 +78,15 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const [issue, setIssue] = useState<SetIssue | null>(null)
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [toast, setToast] = useState<{ text: string; undo?: () => void } | null>(null)
-  const [built, setBuilt] = useState<Built | null>(null)
+  // The set as built whole (the Producer's checks, the outliner's groups) and, when a phase is shown, as it stands in it.
+  const [builtAll, setBuiltAll] = useState<Built | null>(null)
+  const [builtPhase, setBuiltPhase] = useState<{ phase: string; built: Built } | null>(null)
+  // The build phase shown (features/set-phases.clan): null is All. A phase that is gone (removed, undone) is All again.
+  const [phaseChoice, setPhase] = useState<string | null>(null)
+  const phases = useMemo(() => phasesOf(set), [set])
+  const phase = phaseChoice && phases.some((p) => p.id === phaseChoice) ? phaseChoice : null
+  // Roofs off in the 3D view (issue #558): the room's own, never saved, never in a sent view.
+  const [roofOff, setRoofOff] = useState(false)
   const [view, setView] = useState<SetView | null>(null)
   const [frameReq, setFrameReq] = useState<{ n: number; ids: string[] | null }>({ n: 0, ids: null })
   const [mode, setMode] = useState<ViewMode>('plan')
@@ -88,7 +98,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const opts = useMemo(() => ({ autoPin }), [autoPin])
   const store = services.doc
   // The Set agent (features/set-agent.clan): its rounds, its proposal card, its ghosts.
-  const agent = useSetAgent(set, engine, built)
+  const agent = useSetAgent(set, engine, builtAll)
 
   // The top bar reads "› Canvas › Set" while this is open; Canvas closes it.
   useCanvasPage('Set', onClose)
@@ -98,9 +108,20 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   useEffect(() => {
     if (!engine) return
     let alive = true
-    engine.compile(plan).then((b) => alive && setBuilt(b)).catch((e) => console.error('the set could not be built', e))
+    engine.compile(plan).then((b) => alive && setBuiltAll(b)).catch((e) => console.error('the set could not be built', e))
     return () => { alive = false }
   }, [engine, plan])
+  // The site as it stands in the phase shown: what the view draws and what the checks are run on.
+  const shown = useMemo(() => setAtPhase(set, phase), [set, phase])
+  useEffect(() => {
+    if (!engine || !phase) return
+    let alive = true
+    engine.compile(toPlan(shown)).then((b) => alive && setBuiltPhase({ phase, built: b })).catch((e) => console.error('the phase could not be built', e))
+    return () => { alive = false }
+  }, [engine, shown, phase])
+  // (while a phase just picked is being built, the view keeps the last one it showed: no empty frame between two)
+  const built = phase ? builtPhase?.built ?? builtAll : builtAll
+  const away = useMemo(() => new Set(phase ? Object.keys(set.items).filter((id) => !shown.items[id]) : []), [phase, set.items, shown])
 
   // Selection follows the plan: an item taken out (undo, someone else) leaves it.
   const selected = useMemo(() => picked.filter((id) => set.items[id]), [picked, set.items])
@@ -110,7 +131,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 5000)
   }, [])
   // The Shots workspace (features/set-views.clan): its list, inspector, look-through, band menu and keys.
-  const shotsUi = useShots({ set, built, view, workspace, viewSize: () => ({ w: view_w(), h: view_h() }), toShots: () => pick('shots'), say })
+  const shotsUi = useShots({ set, built: builtAll, view, workspace, viewSize: () => ({ w: view_w(), h: view_h() }), toShots: () => pick('shots'), say })
   const pinnedNow = useCallback((ids: readonly string[], part: 'at' | 'yaw' | 'size') => {
     if (!autoPin || pinToastSaid) return
     if (ids.every((id) => pinParts(set.items[id]?.pinned).has(part))) return
@@ -219,6 +240,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     rename: (label) => { if (selected[0]) void renameItem(store, set.id, selected[0], label) },
     setName: (name) => { const t = name.trim().slice(0, 200); if (t) void changeSet(store, set.id, (s) => { s.name = t }, `rename the set "${t}"`) },
     setSite: (site) => void changeSet(store, set.id, (s) => { s.site = { ...s.site, ...site } }, 'change the site'),
+    setPhase: (fields) => void setFields(store, set.id, selected, fields, { autoPin: false }, `set when ${selected.length === 1 ? `"${itemName(selected[0]!, set.items[selected[0]!])}"` : `${selected.length} items`} ${'phase_in' in fields ? 'go in' : 'come out'}`),
     showIssue,
     deselect: () => setSelected([]),
   }
@@ -296,7 +318,10 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const agentBusy = agent.run?.phase === 'running' || agent.run?.phase === 'review'
   const dockOpen = dockChoice ?? line.level !== 'clear'
   const refs = linkedRefs(doc, set.id)
-  const state = useMemo(() => ({ mode, selected, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: mode !== 'orbit' }), [mode, selected, hidden, issue, set.site, dark])
+  // (an item that does not stand in the phase shown is not in the view: it stays selected for the panels only)
+  const inView = useMemo(() => (away.size ? selected.filter((id) => !away.has(id)) : selected), [selected, away])
+  const state = useMemo(() => ({ mode, selected: inView, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: mode !== 'orbit', roofOff }), [mode, inView, hidden, issue, set.site, dark, roofOff])
+  const phaseName = phase ? phases.find((p) => p.id === phase)?.name : undefined
   // Orbit's chip reads the renderer's own numbers after each frame (the plan view has none)
   const stats = useSyncExternalStore(view?.subscribeStats ?? noStats, () => (view?.subscribeStats ? view.stats() : null))
   const sel1 = selected.length === 1 ? set.items[selected[0]!] : undefined
@@ -325,7 +350,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         </div>
         <span className="pt-grow" />
         <button type="button" className={`sr-checks ${line.level}`} aria-label={`${counts.errors} errors, ${counts.warnings} warnings: open the checks`} onClick={() => setDockChoice(true)}>
-          <i className="sr-dot" aria-hidden="true" />{line.level === 'clear' ? 'All clear' : line.words}
+          <i className="sr-dot" aria-hidden="true" />{line.level === 'clear' ? 'All clear' : line.words}{phaseName ? ` · in ${phaseName}` : ''}
         </button>
         {shotsUi.menu}
         <UndoButtons />
@@ -348,7 +373,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 <button type="button" className="sl-hide" aria-label="Hide the panel ([)" title="Hide the panel ([)" onClick={() => setLeftOpen(false)}>‹</button>
               </div>
               <div className="sl-body">
-                {left === 'items' && <Outliner set={set} built={built} selected={selected} hidden={hidden}
+                {left === 'items' && <Outliner set={set} built={built} selected={selected} hidden={hidden} away={away} groups={builtAll}
                   actions={{
                     select, frame, togglePin: (id) => togglePin([id]), rename: (id, label) => void renameItem(store, set.id, id, label),
                     toggleHide: (id) => setHidden((h) => { const n = new Set(h); if (n.has(id)) n.delete(id); else n.add(id); return n }),
@@ -357,7 +382,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {left === 'refs' && under && <UnderlayPanel under={under} scaling={!!calOn} plan={mode === 'plan'}
                   actions={{ change: changeUnder, remove: () => { setCal(null); void removeUnderlay(store, set.id) }, scale: scaleUnder, previewOpacity: setOpacityDraft }} />}
                 {left === 'refs' && <Refs doc={doc} setId={set.id} under={{ ref: saved?.u.ref ?? null, put: (r) => void putUnder(r) }} />}
-                {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} />}
+                {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={phaseName ? `${set.name} (${phaseName})` : set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} />}
               </div>
             </>
           ) : <button type="button" className="sl-show" aria-label="Show the panel ([)" title="Show the panel ([)" onClick={() => setLeftOpen(true)}>›</button>}
@@ -368,7 +393,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
             {engine ? (
               <ViewBoundary key={mode} what={`The Set's ${mode} view`} report={(e) => services.relay.log(e)}
                 back={mode === 'orbit' ? { label: 'Go to Plan', go: () => setMode('plan') } : undefined}>
-                <SetViewport engine={engine} set={set} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
+                <SetViewport engine={engine} set={shown} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
                   underlay={workspace === 'layout' ? under : null} cal={calOn}
                   actions={{
                     select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at),
@@ -378,6 +403,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
               </ViewBoundary>
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
             <div className="sv-chrome">
+              <PhaseBar set={set} phase={phase} onPhase={setPhase} onChange={(list, words) => void setPhases(store, set.id, list, words)} />
               {/* The budget is the 3D scene's (ui-spec §2.6): the plan view draws in 2D and has none. */}
               {mode === 'orbit' && view?.subscribeStats && (
                 <span className="sv-budget pt-mono" title="Frame rate and the scene's draw calls, triangles and texture memory">
@@ -385,6 +411,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 </span>
               )}
               <span className="pt-grow" />
+              {mode === 'orbit' && (
+                <button type="button" className={`sv-roof ${roofOff ? 'on' : ''}`} aria-pressed={roofOff} data-set-roof={roofOff ? 'off' : 'on'}
+                  title="See inside tents: hides their roofs in this view only. Sent views keep their roofs unless a shot says otherwise."
+                  onClick={() => setRoofOff((r) => !r)}>{roofOff ? 'Roofs off' : 'Roofs on'}</button>
+              )}
               <div className="sv-modes" role="radiogroup" aria-label="View">
                 {([['plan', 'Plan', 'T'], ['orbit', 'Orbit', 'O']] as const).map(([m, label, key]) => {
                   const can = !view || view.modes.includes(m)

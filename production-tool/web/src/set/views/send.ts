@@ -60,7 +60,8 @@ export async function sendViews(deps: SendDeps, setId: string, target: SendTarge
     const missed: string[] = []
     for (const s of shots) {
       say(setId, { done: stills.length, of, words: `Shooting ${s.name}…` })
-      const png = await studio.png(s.id, s.aspect)
+      // roofs are on in a sent view unless the person turned them off for this shot (its camera's roof_off)
+      const png = await studio.png(s.id, s.aspect, s.cam.roof_off === true)
       if (!png) { missed.push(s.name); continue }
       say(setId, { done: stills.length, of, words: `Sending ${s.name}…` })
       const up = await deps.relay.upload(png.blob, 'image/png')

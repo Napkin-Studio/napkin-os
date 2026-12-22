@@ -399,7 +399,9 @@ def test_a_layout_step_says_what_it_may_add():
     port = Port({"proposal": {}, "words": "Paths."})
     setplan.SetPlanner(port).plan({"jobId": "j", "input": {"setPlan": inp("site", {"site": {"w": 100, "d": 80}, "items": {}})}})
     body = port.calls[0]["payload"]
-    assert body["stepAdds"] == ["path", "fence", "area", "existing", "keep_out"] and body["set"] == {"site": {"w": 100, "d": 80}, "items": {}}
+    assert body["stepAdds"] == ["path", "fence", "area", "existing", "keep_out"] and body["set"] == {
+        "site": {"w": 100, "d": 80}, "items": {}, "phases": [{"id": "build", "name": "Build"}, {"id": "show", "name": "Show"},
+                                                             {"id": "dismantle", "name": "Dismantle"}]}
 
 
 def test_a_failed_call_carries_what_it_spent_and_its_model():
@@ -572,8 +574,8 @@ def test_a_sign_moves_and_resizes_like_a_banner_its_kind_takes_the_fields_of():
 
 def test_a_change_to_the_site_says_the_site_is_not_an_item():
     proposal, dropped = settle({"set": {"site": {"w": 96, "d": 64}}}, plan=EXITS)
-    assert proposal["set"] == {} and dropped == ['the change to "site": the site is not an item (its size is the '
-                                                 "person's to set in the Set room)"]
+    assert proposal["set"] == {} and dropped == ['the change to "site": the site is not an item (its sides go in '
+                                                 "proposal.site, as {w, d})"]
 
 
 def test_words_over_an_answer_whose_every_change_was_left_out_say_nothing_changed():
@@ -604,8 +606,8 @@ def test_the_job_carries_what_was_left_out_for_the_next_round():
     h, tok = harness(setplan.SetPlanner(Port(answer)))
     job = post(h, tok, set_request())
     assert job["state"] == "completed" and job["setPlan"]["proposal"]["set"] == {"food": {"pitch": 8}}
-    assert job["setPlan"]["dropped"] == ['the change to "site": the site is not an item (its size is the person\'s to '
-                                         "set in the Set room)"]
+    assert job["setPlan"]["dropped"] == ['the change to "site": the site is not an item (its sides go in proposal.site, as '
+                                         "{w, d})"]
     # nothing left out: no dropped list at all
     h, tok = harness(setplan.SetPlanner(Port({"proposal": {"set": {"food": {"pitch": 8}}}, "words": "Tighter."})))
     assert "dropped" not in post(h, tok, set_request())["setPlan"]
@@ -978,3 +980,79 @@ def test_the_prompt_says_how_to_read_the_site_drawing():
                   "envelope from it first", "never lay a detail plan out as the whole site", "stands once in the set",
                   "say the difference in the words"):
         assert words in text, words
+
+
+# ── phases, the site, a scale and cameras (features/set-phases.clan) ─────────
+SMALL = {"site": {"w": 100, "d": 80}, "items": {
+    "road": {"kind": "path", "rank": "a1", "points": [[-40, 0], [40, 0]], "width": 6, "phase_in": "build"},
+    "hall": {"kind": "tent", "rank": "a2", "at": [0, 20], "w": 20, "d": 10, "h": 5, "pinned": True},
+}, "cameras": {"wide": {"rank": "a", "name": "Wide", "pos": [0, 10, 40], "look": [0, 1.5, 0], "fov": 40, "note": "The whole site"}}}
+
+
+def test_the_set_is_read_with_its_phases_in_order_and_the_defaults_when_it_names_none():
+    assert [p["id"] for p in setplan.phases_of(SMALL)] == ["build", "show", "dismantle"]
+    own = {**SMALL, "phases": {"wk2": {"rank": "b", "name": "Week 2"}, "wk1": {"rank": "a", "name": "Week 1", "start": "2027-06-01"}}}
+    assert setplan.phases_of(own) == [{"id": "wk1", "name": "Week 1", "start": "2027-06-01"}, {"id": "wk2", "name": "Week 2"}]
+    body, _ = setplan.payload({"input": {"setPlan": inp("change", own, words="Phase it")}})
+    assert [p["id"] for p in body["set"]["phases"]] == ["wk1", "wk2"]
+    assert body["set"]["cameras"]["wide"]["note"] == "The whole site"
+    assert "phase_in" in setplan.kit_text() and "phase_in" in setplan.system_prompt()
+
+
+def test_an_item_s_phases_are_set_like_any_field_even_when_pinned_and_must_name_a_phase():
+    out, dropped = settle({"set": {"hall": {"phase_in": "show", "phase_out": "dismantle"}, "road": {"phase_in": "week9"}}}, plan=SMALL)
+    assert out["set"] == {"hall": {"phase_in": "show", "phase_out": "dismantle"}}
+    assert len(dropped) == 1 and "week9" in dropped[0] and "build" in dropped[0]
+    out, dropped = settle({"add": [{"id": "gate", "kind": "arch", "at": [0, -30], "span": 8, "h": 5, "phase_in": "nope"}]}, plan=SMALL)
+    assert out["add"] == [{"id": "gate", "kind": "arch", "at": [0, -30], "span": 8, "h": 5}] and "nope" in dropped[0]
+
+
+def test_a_new_list_of_phases_is_kept_whole_or_not_at_all():
+    weeks = [{"id": "wk1", "name": "Week 1", "start": "2027-06-01", "end": "2027-06-07"}, {"id": "wk2", "name": "Week 2"}, {"id": "show", "name": "Show"}]
+    out, dropped = settle({"phases": weeks, "set": {"road": {"phase_in": "wk1"}, "hall": {"phase_in": "wk2"}}}, plan=SMALL)
+    assert out["phases"] == weeks and out["set"] == {"road": {"phase_in": "wk1"}, "hall": {"phase_in": "wk2"}} and not dropped
+    assert setplan.changes_in(out) == 3 and not setplan.proposal_errors(out)
+    # the road still names "build": the list is left out, and so is the move to a phase only it has
+    out, dropped = settle({"phases": weeks, "set": {"hall": {"phase_in": "wk2"}}}, plan=SMALL)
+    assert "phases" not in out and any("still names" in d for d in dropped)
+    for bad in ([], [{"id": "a b", "name": "x"}], [{"id": "a", "name": "A"}, {"id": "a", "name": "B"}], [{"id": "a", "name": "A", "start": "June"}],
+                [{"id": f"p{i}", "name": "P"} for i in range(13)]):
+        out, dropped = settle({"phases": bad}, plan={"site": {"w": 10, "d": 10}, "items": {}})
+        assert "phases" not in out and dropped, bad
+
+
+def test_a_site_size_and_a_scale_are_kept_when_the_schema_takes_them():
+    out, dropped = settle({"site": {"w": 500, "d": 400}, "scale": {"by": 1.5, "about": [0, 0]}}, plan=SMALL)
+    assert out["site"] == {"w": 500, "d": 400} and out["scale"] == {"by": 1.5, "about": [0, 0]} and not dropped
+    assert setplan.changes_in(out) == 2 and not setplan.proposal_errors(out)
+    out, dropped = settle({"site": {"w": 0, "use": "stand"}, "scale": {"about": [0, 0]}}, plan=SMALL)
+    assert "site" not in out and "scale" not in out and len(dropped) == 2
+    out, dropped = settle({"site": {"w": 999999}, "scale": {"by": 0}}, plan=SMALL)
+    assert "site" not in out and "scale" not in out and len(dropped) == 2
+
+
+def test_cameras_are_added_changed_and_removed_and_never_look_under_the_ground():
+    out, dropped = settle({"cameras": {
+        "add": [{"id": "gate", "name": "Gate", "pos": [-40, 1.7, 10], "look": [0, -30, 0], "fov": 46, "aspect": "16:9", "note": "Arrival"},
+                {"id": "wide", "pos": [0, 2, 0], "look": [1, 1, 1]}, {"id": "bad id", "pos": [0, 2, 0], "look": [1, 1, 1]},
+                {"id": "nopos", "look": [1, 1, 1]}, {"id": "low", "pos": [0, 0, 0], "look": [5, 1, 5], "rank": "zz"}],
+        "set": {"wide": {"fov": 30, "look": [0, -5, 0], "rank": "b"}, "nobody": {"fov": 30}},
+        "remove": ["ghost"],
+        "why": {"gate": "The arrival view", "nobody": "x"},
+    }}, plan=SMALL)
+    cams = out["cameras"]
+    assert [c["id"] for c in cams["add"]] == ["gate", "low"]
+    assert cams["add"][0]["look"] == [0, 0, 0] and cams["add"][1]["pos"] == [0, 0.3, 0] and "rank" not in cams["add"][1]
+    assert cams["set"] == {"wide": {"fov": 30, "look": [0, 0, 0]}} and cams["why"] == {"gate": "The arrival view"} and "remove" not in cams
+    assert len(dropped) == 6 and setplan.changes_in(out) == 3 and not setplan.proposal_errors(out)
+    out, dropped = settle({"cameras": {"remove": ["wide"], "set": {"wide": {"fov": 30}}}}, plan=SMALL)
+    assert out["cameras"] == {"remove": ["wide"]} and not dropped
+
+
+def test_the_output_schema_and_the_prompt_say_the_new_parts():
+    props = setplan.output_schema()["properties"]["proposal"]["properties"]
+    assert {"site", "scale", "phases", "cameras"} <= set(props)
+    text = setplan.system_prompt()
+    for word in ("`phases`", "`phase_in`", "`site`: {w, d}", "`scale`: {by, about}", "`cameras`", "never under it", "move both together"):
+        assert word in text, word
+    assert "no proposal changes its size" not in text

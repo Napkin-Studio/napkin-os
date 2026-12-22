@@ -195,12 +195,13 @@ export const tent: Prefab = (P, o, _art, ctx = {}) => {
     for (const [a, b] of iv) { wall(at, a); at = Math.max(at, b) }
     wall(at, L / 2); if (kept <= L / 2 + 0.01) openSides++
   }
+  // (the roof is tagged, so a view may draw the tent without it and show what stands inside: issue #558)
   if (sail) { // four posts, two high and two low, and one sheet slung between them
     for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.member([x * (w / 2 - POST), 0, z * (d / 2 - POST)], [x * (w / 2 - POST), z < 0 ? h : h * 0.8, z * (d / 2 - POST)], 0.06)
-    P.box(w, 0.05, Math.hypot(d, h * 0.2), 0, h * 0.9, 0, 'cloth', color, 0, Math.atan2(h * 0.2, d))
+    P.tag = 'roof'; P.box(w, 0.05, Math.hypot(d, h * 0.2), 0, h * 0.9, 0, 'cloth', color, 0, Math.atan2(h * 0.2, d)); P.tag = null
   } else {
     if (o.form === 'stretch') for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.member([x * (w / 2 - POST), 0, z * (d / 2 - POST)], [x * (w / 2 - POST), wh, z * (d / 2 - POST)], 0.06)
-    P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0)
+    P.tag = 'roof'; P.prim('prism', w, h - wh, d, 0, wh + (h - wh) / 2, 0, 'cloth', color, 0); P.tag = null
   }
   // an open tent is seen into: its roof is two sloped sheets (a stair of thin boxes, each slope's band at its height),
   // not a block, so a camera standing under the ridge is in the air inside, and one outside sees the roof through

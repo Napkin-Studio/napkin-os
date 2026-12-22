@@ -67,7 +67,7 @@ function fixWords(i: SetIssue): string | undefined {
 function docForm(plan: PlanIn, version?: number): Record<string, unknown> {
   const items = Object.fromEntries(plan.items.map(({ id, ...it }) => [id, structuredClone(it)]))
   const cameras = Object.fromEntries(plan.cameras.map(({ id, ...c }, i) => [id, { ...structuredClone(c), rank: (c.rank as string | undefined) ?? `c${String(i).padStart(4, '0')}` }]))
-  return { name: plan.name, site: { ...plan.site }, items, ...(plan.cameras.length ? { cameras } : {}), ...(version !== undefined ? { version } : {}) }
+  return { name: plan.name, site: { ...plan.site }, items, ...(plan.cameras.length ? { cameras } : {}), ...(plan.phases ? { phases: structuredClone(plan.phases) } : {}), ...(version !== undefined ? { version } : {}) }
 }
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -104,10 +104,14 @@ export const setEngine: SetEngine = {
   async accept(plan, patch) {
     // The engine's pin-checked path (owner O6): a pinned part never moves, by any route; each refusal says why.
     const version = 0
-    const r = await applyProposalAsync(docForm(plan, version), { base_version: version, set: patch.set ?? {}, add: patch.add ?? [], remove: patch.remove ?? [] })
+    // the site, a scale, the phases and the cameras go through the same path (set-engine plan/ops.ts); a scale comes
+    // back as the item, camera and site changes it came to, so what the room writes is always plain changes
+    const more = { ...(patch.site ? { site: patch.site } : {}), ...(patch.scale ? { scale: patch.scale } : {}), ...(patch.phases ? { phases: patch.phases } : {}), ...(patch.cameras ? { cameras: patch.cameras } : {}) }
+    const r = await applyProposalAsync(docForm(plan, version), { base_version: version, set: patch.set ?? {}, add: patch.add ?? [], remove: patch.remove ?? [], ...more })
     const before = itemsById(plan), after = itemsById(r.plan)
     const set: NonNullable<Proposal['set']> = {}
-    for (const [id, fields] of Object.entries(patch.set ?? {})) {
+    // (the engine's kept changes: the proposal's own, and a scale's)
+    for (const [id, fields] of Object.entries((patch.scale ? r.changes.set : patch.set ?? {}) as NonNullable<Proposal['set']>)) {
       const now = after.get(id)
       if (!now) continue
       // a field set to null is taken out (set-engine setFields): kept when the item no longer has it (UAT R35)
@@ -121,7 +125,10 @@ export const setEngine: SetEngine = {
     const refused = (r.issues as { id: string; msg: string; level: string }[]).filter((i) => i.level === 'error').map((i) => ({ id: i.id, why: i.msg }))
     const why = Object.fromEntries(Object.entries(patch.why ?? {}).filter(([id]) => set[id] || add.some((a) => a.id === id) || remove.includes(id)))
     return {
-      accepted: { ...(Object.keys(set).length ? { set } : {}), ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}), ...(Object.keys(why).length ? { why } : {}) },
+      accepted: {
+        ...(Object.keys(set).length ? { set } : {}), ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}), ...(Object.keys(why).length ? { why } : {}),
+        ...(r.changes.site ? { site: r.changes.site } : {}), ...(r.changes.phases ? { phases: r.changes.phases } : {}), ...(r.changes.cameras ? { cameras: r.changes.cameras as Proposal['cameras'] } : {}), ...(r.changes.scaled ? { scaled: r.changes.scaled } : {}),
+      },
       refused,
     }
   },

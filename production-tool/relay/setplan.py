@@ -4,7 +4,7 @@ proposes changes to a 3D set, one step of one round per job, and the relay answe
 The interface (service.Relay._run_set_plan calls it):
 
     planner.plan(req, fetch=None, *, room_s=None)
-        -> {"proposal": {base_version, set, add, remove, why?}, "words": str, "dropped": [str],
+        -> {"proposal": {base_version, set, add, remove, why?, site?, scale?, phases?, cameras?}, "words": str, "dropped": [str],
             "_model": str, "_effort": str | None, "_usage": dict | None, "_latencyMs": int, "_received": dict}
 
 `_received` (received()) is what the call got, as counts, roles, parts and kinds only: the relay's director trace logs
@@ -104,7 +104,9 @@ PICTURE_PX = 512
 VIEWS_MAX = 4         # marked views of the set (ids drawn on them), uploaded first
 VIEW_PX = 768
 CAMERAS_MAX = 24      # the set's cameras as read (the camera-clearance check keeps their view clear)
-CAMERA_FIELDS = ("name", "pos", "look", "fov", "plan", "at", "half", "attach")
+CAMERA_FIELDS = ("name", "pos", "look", "fov", "aspect", "plan", "at", "half", "attach", "note")
+CAMERA_NOTE = 300     # a shot's note as read
+CAMERAS_ADD_MAX = 24  # cameras one answer may add, and may change or remove
 PICTURES_BUDGET_S = 6.0
 ASK_MAX = 2000        # the person's words as read
 PLAN_CHARS_MAX = 300_000  # the set as sent (1,000 items at most: set-plan.schema.json items maxProperties)
@@ -290,6 +292,147 @@ def stays(item_id: str, item: dict, inp: dict) -> bool:
     return item.get("kind") == EXISTING and not asked_for(item_id, item, inp)
 
 
+# ── phases, the site, a scale and cameras (features/set-phases.clan) ──────────
+def phase_max() -> int:
+    return int(kit()["phases"]["limits"]["max"])
+
+
+def phases_of(plan: dict) -> list[dict]:
+    """The set's phases in order, each {id, name, start?, end?}: its own (the document's map, by rank then id), else the
+    kit's defaults (build, show, dismantle). What an item's phase_in and phase_out name."""
+    own = plan.get("phases") if isinstance(plan, dict) else None
+    rows = []
+    if isinstance(own, dict):
+        keyed = [(k, v) for k, v in own.items() if isinstance(v, dict) and str(v.get("name") or "").strip()]
+        keyed.sort(key=lambda kv: (not isinstance(kv[1].get("rank"), str), str(kv[1].get("rank") or ""), kv[0]))
+        rows = [{"id": k, **{f: v[f] for f in ("name", "start", "end") if v.get(f)}} for k, v in keyed]
+    return rows or [dict(p) for p in kit()["phases"]["defaults"]]
+
+
+@lru_cache(maxsize=8)
+def _patch_validator(part: str):
+    from jsonschema import Draft202012Validator
+    return Draft202012Validator({**defs()["patch"]["properties"][part], "$defs": defs()})
+
+
+def _first_error(validator, value) -> str | None:
+    errs = sorted(validator.iter_errors(value), key=lambda e: len(list(e.absolute_path)))
+    if not errs:
+        return None
+    where = "/".join(map(str, errs[0].absolute_path))
+    return f"{where + ': ' if where else ''}{errs[0].message[:140]}"
+
+
+def settle_phases(prop: dict, plan: dict, sets: dict, adds: list, removing: list, dropped: list[str]) -> list[dict] | None:
+    """The answer's list of phases, when the set can take it whole: each a phase the schema takes, ids unique, and no
+    phase dropped that an item still names once this answer's own changes are made. Else None, with the reason."""
+    want = prop.get("phases")
+    if want is None:
+        return None
+    why = _first_error(_patch_validator("phases"), want) if isinstance(want, list) and want else "it is the whole list of phases, in order"
+    ids = [p.get("id") for p in want] if not why else []
+    if not why and len(set(ids)) != len(ids):
+        why = "two phases have the same id"
+    if not why:
+        items = plan.get("items") if isinstance(plan.get("items"), dict) else {}
+        for iid, it in items.items():
+            if iid in removing or not isinstance(it, dict):
+                continue
+            for f in kit()["phases"]["fields"]:
+                now = (sets.get(iid) or {}).get(f, it.get(f))
+                if isinstance(now, str) and now not in ids:
+                    why = f"{_q(iid)} still names the phase {_q(now)}: move it to another phase in the same answer"
+                    break
+            if why:
+                break
+    if why:
+        dropped.append(f"the new list of phases ({why})")
+        return None
+    return [{k: v for k, v in p.items() if k in ("id", "name", "start", "end", "note") and v not in (None, "")} for p in want]
+
+
+def _camera_on_site(cam: dict) -> dict:
+    """A free camera kept on the site as the web keeps its own (set/views/shots.ts; #570, #574): never under the kit's
+    cameraMinY, and what it looks at never under the ground."""
+    limits = kit()["proposal"]
+    if cam.get("attach") or cam.get("plan"):
+        return cam
+    out = dict(cam)
+    for field, low in (("pos", limits["cameraMinY"]), ("look", limits["lookMinY"])):
+        v = out.get(field)
+        if isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v) and v[1] < low:
+            out[field] = [v[0], low, v[2]]
+    return out
+
+
+def settle_cameras(prop: dict, plan: dict, dropped: list[str]) -> dict:
+    """The answer's camera changes the set can take: {set, add, remove, why}, each checked against the generated
+    schema ($defs.newCamera is a whole camera; a change is checked on the camera it leaves)."""
+    ops = prop.get("cameras") if isinstance(prop.get("cameras"), dict) else {}
+    have = plan.get("cameras") if isinstance(plan.get("cameras"), dict) else {}
+    limits = kit()["proposal"]
+    settable = set(defs()["cameraChange"]["propertyNames"]["enum"])
+    whole = _def_validator("newCamera")
+    out: dict = {"set": {}, "add": [], "remove": [], "why": {}}
+    for rid in ops.get("remove") or []:
+        if len(out["remove"]) >= CAMERAS_ADD_MAX:
+            dropped.append("camera removals past the most one answer may make")
+            break
+        if rid not in have:
+            dropped.append(f"the removal of the camera {_q(rid)}: the set has no such camera")
+        elif rid not in out["remove"]:
+            out["remove"].append(rid)
+    for cid, ch in (ops.get("set") or {}).items():
+        if len(out["set"]) >= CAMERAS_ADD_MAX:
+            dropped.append("camera changes past the most one answer may make")
+            break
+        if cid in out["remove"] or not isinstance(ch, dict):
+            continue
+        was = have.get(cid)
+        if not isinstance(was, dict):
+            dropped.append(f"the change to the camera {_q(cid)}: the set has no such camera")
+            continue
+        bad = [f for f in ch if f not in settable]
+        if bad:
+            dropped.append(f"the camera {_q(cid)}: {', '.join(str(b)[:40] for b in bad[:6])} (not a field of a camera a proposal changes)")
+        keep = {f: copy.deepcopy(v) for f, v in ch.items() if f in settable}
+        after = {k: v for k, v in {**{k: v for k, v in was.items() if k != "rank"}, **keep}.items() if v is not None}
+        after = _camera_on_site(after)
+        why = _first_error(whole, {"id": cid, **after}) if good_id(cid) else "not a camera id"
+        if why:
+            dropped.append(f"the change to the camera {_q(cid)}: {why}")
+            continue
+        keep = {f: after.get(f) for f in keep}
+        if keep:
+            out["set"][cid] = keep
+    seen: set[str] = set()
+    for a in ops.get("add") or []:
+        if len(out["add"]) >= CAMERAS_ADD_MAX:
+            dropped.append("cameras past the most one answer may add")
+            break
+        if not isinstance(a, dict):
+            continue
+        cid = a.get("id")
+        if not good_id(cid):
+            dropped.append(f"the new camera {_q(cid)}: not a camera id (letters, digits and _, at most 64)")
+            continue
+        if cid in have or cid in seen:
+            dropped.append(f"the new camera {_q(cid)}: a camera with that id already exists")
+            continue
+        cam = _camera_on_site({k: copy.deepcopy(v) for k, v in a.items() if k != "rank" and v is not None})
+        why = _first_error(whole, cam)
+        if why:
+            dropped.append(f"the new camera {_q(cid)}: {why}")
+            continue
+        seen.add(cid)
+        out["add"].append(cam)
+    kept = set(out["set"]) | seen | set(out["remove"])
+    for wid, text in (ops.get("why") or {}).items():
+        if wid in kept and isinstance(text, str) and text.strip():
+            out["why"][wid] = _cut(" ".join(text.split()), limits["whyChars"])
+    return {k: v for k, v in out.items() if v}
+
+
 # ── what the model answers ───────────────────────────────────────────────────
 def output_schema() -> dict:
     """What Claude answers: {proposal: {set, add, remove, why}, words}. The kinds come from set-plan.schema.json; every
@@ -310,6 +453,16 @@ def output_schema() -> dict:
                         "required": ["id", "kind"]}},
                     "remove": {"type": "array", "maxItems": REMOVE_MAX * 2, "items": {"type": "string", "maxLength": 200}},
                     "why": {"type": "object", "additionalProperties": {"type": "string", "maxLength": whys * 2}},
+                    # the site, a scale, the phases and the cameras (features/set-phases.clan): each checked in settle()
+                    "site": {"type": "object"},
+                    "scale": {"type": "object"},
+                    "phases": {"type": "array", "maxItems": phase_max() * 2, "items": {"type": "object"}},
+                    "cameras": {"type": "object", "properties": {
+                        "set": {"type": "object", "additionalProperties": {"type": "object"}},
+                        "add": {"type": "array", "maxItems": CAMERAS_ADD_MAX * 2, "items": {"type": "object"}},
+                        "remove": {"type": "array", "maxItems": CAMERAS_ADD_MAX * 2, "items": {"type": "string", "maxLength": 200}},
+                        "why": {"type": "object", "additionalProperties": {"type": "string", "maxLength": whys * 2}},
+                    }, "additionalProperties": False},
                 },
                 "additionalProperties": False,
             },
@@ -482,7 +635,12 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
     set's own angle first (turned); removals of unpinned items the set has;
     added items with a good, new id, a kind the step adds and every field valid ($defs.newItem), never pinned and never
     ranked (the web ranks them after the last item); a `why` per kept id, cut to the kit's whyChars. base_version is the
-    one the browser sent. An id both set and removed is removed."""
+    one the browser sent. An id both set and removed is removed.
+
+    Since features/set-phases.clan: an item's phase_in and phase_out name a phase the set has (or the answer's own
+    list); `site` ({w, d}) and `scale` ({by, about}) are kept when the schema takes them (the engine works a scale out,
+    the relay never does); `phases` is kept whole or not at all (settle_phases); `cameras` change by change
+    (settle_cameras), each camera kept above the ground and its look-at on or above it."""
     step = inp.get("step")
     plan = inp.get("plan") if isinstance(inp.get("plan"), dict) else {}
     items = plan.get("items") if isinstance(plan.get("items"), dict) else {}
@@ -507,6 +665,12 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
         elif rid not in removing:
             removing.append(rid)
 
+    # the phases an item may name: the answer's own list when it gives one that reads, else the set's
+    wanted = prop.get("phases")
+    phase_ids = ({p.get("id") for p in wanted if isinstance(p, dict)} if isinstance(wanted, list) and wanted
+                 and not _first_error(_patch_validator("phases"), wanted) else {p["id"] for p in phases_of(plan)})
+    phase_fields = set(kit()["phases"]["fields"])
+
     sets: dict[str, dict] = {}
     for sid, ch in (prop.get("set") or {}).items():
         if len(sets) >= min(SET_MAX, limits["maxSet"]):
@@ -517,8 +681,8 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
             continue
         it = items.get(sid)
         if not isinstance(it, dict):
-            dropped.append(f"the change to {_q(sid)}: the site is not an item (its size is the person's to set in the Set "
-                           "room)" if sid == "site" else f"the change to {_q(sid)}: the set has no such item")
+            dropped.append(f"the change to {_q(sid)}: the site is not an item (its sides go in proposal.site, as "
+                           "{w, d})" if sid == "site" else f"the change to {_q(sid)}: the set has no such item")
             continue
         if sid in removing or not isinstance(ch, dict):
             continue
@@ -531,9 +695,14 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
         kind = it.get("kind", "")
         fixed = stays(sid, it, inp)
         keep, pinned_off, not_field, bad_value, needed, existing_off = {}, [], [], [], [], []
+
+
+        keep, pinned_off, not_field, bad_value, needed, no_phase = {}, [], [], [], [], []
         for f, v in ch.items():
             if f not in fields_ok or f not in kind_fields(kind):
                 not_field.append(f)
+            elif f in phase_fields and v is not None and v not in phase_ids:
+                no_phase.append(f)
             elif (lock is None and f not in look_fields()) or (lock and f in lock):
                 pinned_off.append(f)
             elif fixed and f not in look_fields():
@@ -560,6 +729,9 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
             dropped.append(f"{_q(sid)}: the new {', '.join(bad_value[:6])} ({_why_value(kind, bad_value[0], ch[bad_value[0]])})")
         if needed:
             dropped.append(f"{_q(sid)}: taking out {', '.join(needed[:6])} (a {what} needs it)")
+        if no_phase:
+            dropped.append(f"{_q(sid)}: its {', '.join(no_phase)} (the set has no phase {_q(ch[no_phase[0]])}; its phases "
+                           f"are {', '.join(sorted(map(str, phase_ids)))})")
         if keep:
             sets[sid] = keep
 
@@ -591,6 +763,10 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
             item = {k: v for k, v in {**item, **turn}.items() if v is not None or k not in turn}
             if why_not:
                 dropped.append(f"the turn of the new {kind} {_q(aid)}: {why_not}")
+        for f in phase_fields & set(item):
+            if item[f] not in phase_ids:
+                dropped.append(f"the new {kind} {_q(aid)}: its {f} (the set has no phase {_q(item[f])})")
+                del item[f]
         errors = item_errors(item)
         if errors:
             dropped.append(f"the new {kind} {_q(aid)}: {errors[0]}")
@@ -606,6 +782,22 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
     proposal = {"base_version": int(inp.get("base_version") or 0), "set": sets, "add": adds, "remove": removing}
     if whys:
         proposal["why"] = whys
+    # the site, a scale, the phases and the cameras: each whole or not at all, by the generated schema
+    for part in ("site", "scale"):
+        if prop.get(part) is None:
+            continue
+        why = _first_error(_patch_validator(part), prop[part]) if isinstance(prop[part], dict) else "it is an object"
+        if why:
+            dropped.append(f"the {'new site size' if part == 'site' else 'scale'} ({why})")
+        else:
+            proposal[part] = copy.deepcopy(prop[part])
+    phases = settle_phases(prop, plan, sets, adds, removing, dropped)
+    if phases:
+        proposal["phases"] = phases
+    if prop.get("cameras") is not None:
+        cameras = settle_cameras(prop, plan, dropped)
+        if cameras:
+            proposal["cameras"] = cameras
     return proposal, dropped
 
 
@@ -634,7 +826,10 @@ NOTHING_KEPT = "Nothing changed: every change in this answer was left out, so no
 
 def changes_in(proposal: dict) -> int:
     """How many changes a settled proposal makes (items set, added and removed)."""
-    return len(proposal.get("set") or {}) + len(proposal.get("add") or []) + len(proposal.get("remove") or [])
+    cams = proposal.get("cameras") or {}
+    return (len(proposal.get("set") or {}) + len(proposal.get("add") or []) + len(proposal.get("remove") or [])
+            + sum(1 for part in ("site", "scale", "phases") if proposal.get(part))
+            + len(cams.get("set") or {}) + len(cams.get("add") or []) + len(cams.get("remove") or []))
 
 
 def words_with(words: str, dropped: list[str], changed: bool = True) -> str:
@@ -752,7 +947,7 @@ def cameras_for(cameras) -> dict:
     for cid, cam in list(cameras.items())[:CAMERAS_MAX]:
         if not isinstance(cam, dict):
             continue
-        out[cid] = {k: _round(cam[k]) for k in CAMERA_FIELDS if k in cam}
+        out[cid] = {k: (str(cam[k])[:CAMERA_NOTE] if k == "note" else _round(cam[k])) for k in CAMERA_FIELDS if k in cam}
     return out
 
 
@@ -881,9 +1076,10 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
         "step": step,
         "stepAdds": list(STEP_KINDS.get(step) or kinds()),
         "set": {**{k: plan[k] for k in ("name", "title", "note", "style", "site", "items") if k in plan},
+                "phases": phases_of(plan),
                 **({"cameras": cameras} if cameras else {})},
         "limits": {"add": ADD_MAX, "set": SET_MAX, "remove": REMOVE_MAX, "why": kit()["proposal"]["whyChars"],
-                   "words": WORDS_MAX},
+                   "words": WORDS_MAX, "cameras": CAMERAS_ADD_MAX, "phases": phase_max()},
     }
     names = names_of(plan.get("items"))
     if names:

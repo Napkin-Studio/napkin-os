@@ -82,6 +82,8 @@ export interface PlanIn {
   site: SetSite
   items: (SetItem & { id: string })[]
   cameras: (Record<string, unknown> & { id: string; name: string })[]
+  /** The set's own phases (the document's map); absent: the defaults. */
+  phases?: Record<string, { rank: string; name: string; start?: string; end?: string; note?: string }>
 }
 
 /** The view modes this room offers (Fly and Walk are set-views'; decision recorded in features/set-node.clan). */
@@ -105,6 +107,8 @@ export interface ViewState {
   /** The drawing under the plan (features/set-underlay.clan), loaded and shown: the Plan view draws it over the ground
    *  and under the items. Room state only: a snapshot and the 3D views never draw it. */
   underlay?: { image: CanvasImageSource; u: SetUnderlay } | null
+  /** Roofs off (issue #558): a 3D view draws tents without their roofs, so what stands inside is seen. Never saved. */
+  roofOff?: boolean
 }
 
 export interface ViewStats { fps: number; calls: number; tris: number; mb: number }

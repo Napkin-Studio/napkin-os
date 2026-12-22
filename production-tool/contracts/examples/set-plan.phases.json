@@ -1,0 +1,21 @@
+{
+  "name": "Show field",
+  "version": 3,
+  "site": { "w": 120, "d": 80, "use": "outdoor" },
+  "phases": {
+    "wk1": { "rank": "a0", "name": "Week 1", "start": "2027-06-01", "end": "2027-06-07", "note": "Ground protection and fencing" },
+    "wk2": { "rank": "a1", "name": "Week 2", "start": "2027-06-08", "end": "2027-06-14" },
+    "show": { "rank": "a2", "name": "Show" },
+    "derig": { "rank": "a3", "name": "Derig" }
+  },
+  "items": {
+    "trackway": { "kind": "path", "rank": "a0", "points": [[-50, 0], [50, 0]], "width": 6, "phase_in": "wk1" },
+    "perimeter": { "kind": "fence", "rank": "a1", "points": [[-55, -35], [55, -35], [55, 35], [-55, 35]], "loop": true, "phase_in": "wk1" },
+    "food_hall": { "kind": "tent", "rank": "a2", "at": [0, 18], "w": 30, "d": 12, "h": 6, "phase_in": "wk2", "phase_out": "derig" },
+    "crane": { "kind": "prop", "rank": "a3", "at": [30, -15], "w": 3, "d": 3, "h": 9, "phase_in": "wk2", "phase_out": "show" },
+    "bar": { "kind": "stall", "rank": "a4", "at": [-25, 18], "w": 4, "d": 3 }
+  },
+  "cameras": {
+    "inside": { "rank": "a0", "name": "Inside the hall", "pos": [0, 12, 40], "look": [0, 1.5, 18], "fov": 46, "aspect": "16:9", "roof_off": true, "note": "Roofs off, to show the rows" }
+  }
+}

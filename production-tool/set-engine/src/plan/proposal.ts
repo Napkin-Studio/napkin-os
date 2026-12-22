@@ -6,6 +6,11 @@ import { compileSteps, yieldToMain } from './compile'
 import { MAX_PARTS, RULE_KINDS } from './constants'
 import * as G from './geom'
 import { mapToList } from './form'
+import { applyCameraOps, cameraCount, phaseMap, phaseProblem, readPhaseList, readScale, readSite, scaleChanges, scaleUnderlay } from './ops'
+import type { CameraOps, Scale } from './ops'
+import { phasesOf, readPhases } from './phases'
+import type { Phase } from './phases'
+import { rankAfter } from './rank'
 import { fnv, OWN_COPIES, REFS } from './refs'
 import { LOOK_FIELDS as LOOK_LIST, PIN_FIELDS as PIN_TABLE } from './schema'
 import { pinOf, prepare, prepareInternal, RESERVED_ID } from './validate'
@@ -268,27 +273,63 @@ export interface Proposed {
   issues: Json[]
   applied: number
   stale?: boolean
-  /** The changes kept, as a patch: { set, add, remove, why }. */
-  changes: { set: Record<string, Json>; add: Json[]; remove: string[]; why: Record<string, string> }
+  /** The changes kept, as a patch: { set, add, remove, why } and, when the proposal changed them and they were kept
+   *  (features/set-phases.clan), the site's new sides, the new list of phases and the camera changes. A scale is said
+   *  here as what it came to: the item fields in `set`, the cameras in `cameras.set`, the sides in `site`. */
+  changes: { set: Record<string, Json>; add: Json[]; remove: string[]; why: Record<string, string>; site?: { w?: number; d?: number }; phases?: Phase[]; cameras?: CameraOps; /** The scale that was applied, for what the plan the engine saw does not hold (the web's drawing under the plan). */ scaled?: Scale }
 }
 const isMap = (v: Json): boolean => !!v && typeof v === 'object' && !Array.isArray(v)
-/** A rank after `last` (byte order), for the k-th item added. */
-export function rankAfter(last: string | null, k: number): string {
-  const tail = 'V' + k.toString(36).padStart(4, '0'), base = last ?? 'a'
-  return base.length + tail.length <= 64 ? base + tail : base.slice(0, 64 - tail.length - 1) + String.fromCharCode(Math.min(122, base.charCodeAt(64 - tail.length - 1) + 1)) + tail
-}
+export { rankAfter }
+const PHASE_FIELDS = ['phase_in', 'phase_out'] as const
 function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void> {
   const doc = isMap(plan) && isMap(plan.items), errs: Json[] = []
+  const refuse = (id: string, msg: string, check = 'proposal_refused'): void => { errs.push({ check, id, msg: cleanText(msg), level: 'error' }) }
   let patch = patch0
+  // the other things a proposal may change (schema.ts PROPOSAL; plan/ops.ts), read before the items are checked
+  let site: { w?: number; d?: number } | undefined, scaleCams: Record<string, Record<string, Json>> = {}
+  let scaled: Scale | undefined
+  let wanted: Phase[] | null = null   // the proposal's own list of phases, when it reads
   if (doc && isMap(patch0)) {
     // a proposal can't change an item's order (rank): only a person moves items in the outliner
     patch = { ...patch0 }
     if (isMap(patch0.set)) patch.set = Object.fromEntries(Object.entries<Json>(patch0.set).map(([id, ch]) => {
       if (!isMap(ch) || !('rank' in ch)) return [id, ch]
-      errs.push({ check: 'proposal_refused', id, msg: cleanText(`${Q(id)}: an item's order can't be changed by a proposal; the change to rank was refused`), level: 'error' })
+      refuse(id, `${Q(id)}: an item's order can't be changed by a proposal; the change to rank was refused`)
       const { rank: _rank, ...rest } = ch; return [id, rest]
     }))
     if (Array.isArray(patch0.add)) patch.add = patch0.add.map((a: Json) => (isMap(a) && 'rank' in a ? (({ rank: _rank, ...rest }) => rest)(a) : a))
+    // a scale is every item's own changes, made first: what the proposal says of an item besides wins over it
+    if (patch0.scale != null) {
+      const r = readScale(patch0.scale)
+      if ('why' in r) refuse('scale', `The scale was refused: ${r.why}`)
+      else {
+        const sc = scaleChanges(plan, r.scale), set0 = isMap(patch.set) ? patch.set : {}
+        patch.set = { ...set0 }
+        for (const [id, ch] of Object.entries(sc.set)) patch.set[id] = { ...ch, ...(isMap(set0[id]) ? set0[id] : {}) }
+        site = sc.site; scaleCams = sc.cameras; scaled = r.scale
+      }
+    }
+    if (patch0.site != null) {
+      const r = readSite(patch0.site)
+      if ('why' in r) refuse('site', `The change to the site was refused: ${r.why}`)
+      else site = { ...site, ...r.site }
+    }
+    // an item's phases must be phases the set will have, and leave it standing in one
+    if (patch0.phases != null) { const r = readPhaseList(patch0.phases, null); if (!('why' in r)) wanted = r.phases }
+    const list = wanted ?? phasesOf(plan)
+    const says = (o: Json): boolean => isMap(o) && PHASE_FIELDS.some((f) => f in o)
+    if (isMap(patch.set)) patch.set = Object.fromEntries(Object.entries<Json>(patch.set).map(([id, ch]) => {
+      if (!says(ch) || !isMap(plan.items[id])) return [id, ch]
+      const after = setFields({ ...plan.items[id] }, Object.fromEntries(PHASE_FIELDS.filter((f) => f in ch).map((f) => [f, ch[f]])))
+      const why = phaseProblem(after, list); if (!why) return [id, ch]
+      refuse(id, `${Q(id)}: the change to its phases was refused: ${why}`)
+      const rest = { ...ch }; for (const f of PHASE_FIELDS) delete rest[f]; return [id, rest]
+    }).filter(([, ch]) => !isMap(ch) || Object.keys(ch).length))
+    if (Array.isArray(patch.add)) patch.add = patch.add.map((a: Json) => {
+      const why = says(a) ? phaseProblem(a, list) : null; if (!why) return a
+      refuse(String(a.id ?? 'add'), `${Q(String(a.id ?? 'the new item'))}: its phases were left out: ${why}`)
+      const rest = { ...a }; for (const f of PHASE_FIELDS) delete rest[f]; return rest
+    })
   }
   const list = doc ? { ...plan, items: mapToList(plan.items, 'items', []) } : plan
   const r = yield* proposalSteps(list, patch)
@@ -312,6 +353,51 @@ function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void
     if (c.kind === 'remove') delete next.items[c.id]
     if (c.kind === 'add') { const { id, ...rest } = structuredClone(c.item); const rank = rankAfter(last, k++); next.items[id] = { rank, ...rest } }
   }
+  let applied = r.applied
+  // the site's sides (a scale's, then the proposal's own)
+  if (site) {
+    const now: Record<string, number> = {}
+    for (const s of ['w', 'd'] as const) if (site[s] != null && site[s] !== next.site?.[s]) now[s] = site[s]!
+    if (Object.keys(now).length) { next.site = { ...(isMap(next.site) ? next.site : {}), ...now }; changes.site = now; applied++ }
+  }
+  // a scale takes the drawing under the plan with it (features/set-underlay.clan): the same ground, so each pixel is
+  // more metres and its middle moves about the same point. A new site size alone leaves the drawing as it is.
+  if (scaled) {
+    changes.scaled = scaled
+    if (isMap(next.site?.underlay)) next.site = { ...next.site, underlay: scaleUnderlay(next.site.underlay, scaled) }
+  }
+  // the list of phases: whole, or not at all (a phase the items still name can't go)
+  if (patch0.phases != null) {
+    const p = readPhaseList(patch0.phases, next.items)
+    if ('why' in p) {
+      issues.push({ check: 'proposal_refused', id: 'phases', msg: cleanText(`The new list of phases was refused: ${p.why}`), level: 'error' })
+      // an item this proposal moved to a phase only the refused list has goes back to where it was
+      const have = phasesOf(plan)
+      for (const [id, ch] of Object.entries<Json>(changes.set)) for (const f of PHASE_FIELDS) {
+        if (!(f in ch) || ch[f] === null || have.some((x) => x.id === ch[f])) continue
+        if (plan.items[id]?.[f] === undefined) delete next.items[id][f]; else next.items[id][f] = plan.items[id][f]
+        delete ch[f]; if (!Object.keys(ch).length) { delete changes.set[id]; delete changes.why[id]; applied-- }
+      }
+      for (const a of changes.add) for (const f of PHASE_FIELDS) if (a[f] != null && !have.some((x) => x.id === a[f])) { delete a[f]; delete next.items[a.id][f] }
+    } else if (JSON.stringify(p.phases) !== JSON.stringify(readPhases(plan.phases).own ? phasesOf(plan) : null)) { next.phases = phaseMap(p.phases); changes.phases = p.phases; applied++ }
+  }
+  // the cameras: a scale's first, then the proposal's own changes
+  if (Object.keys(scaleCams).length || patch0.cameras != null) {
+    const ops: CameraOps = { set: {}, add: [], remove: [], why: {} }
+    if (Object.keys(scaleCams).length) {
+      const s = applyCameraOps(next.cameras, { set: scaleCams })
+      next.cameras = s.cameras; Object.assign(ops.set, s.kept.set)
+    }
+    if (patch0.cameras != null) {
+      const c = applyCameraOps(next.cameras, patch0.cameras)
+      for (const i of c.issues) issues.push({ ...i, msg: cleanText(i.msg) })
+      next.cameras = c.cameras
+      for (const [id, ch] of Object.entries(c.kept.set)) ops.set[id] = { ...(ops.set[id] ?? {}), ...ch }
+      for (const id of c.kept.remove) delete ops.set[id]
+      ops.add = c.kept.add; ops.remove = c.kept.remove; ops.why = c.kept.why
+    }
+    if (cameraCount(ops)) { changes.cameras = ops; applied += cameraCount(ops) } else if (!Object.keys(next.cameras ?? {}).length && plan.cameras === undefined) delete next.cameras
+  }
   next.version = (plan.version ?? 0) + 1
-  return { plan: next, issues, applied: r.applied, changes }
+  return { plan: next, issues, applied, changes }
 }

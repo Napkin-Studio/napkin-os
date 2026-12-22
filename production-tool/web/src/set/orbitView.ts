@@ -183,6 +183,8 @@ export class OrbitView implements SetView {
       if (m) by.set(id, m)
     }
     this.sv.pose(by.size ? by : null)
+    this.sv.roofs(!!state.roofOff)
+    this.canvas.dataset.roofs = state.roofOff ? 'off' : 'on'   // for the e2e
   }
 
   private invalidate() {

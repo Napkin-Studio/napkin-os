@@ -254,7 +254,7 @@ export class StoreClient implements ClanStoreApi {
     void this.call('stopMirror').catch(() => {})
   }
 
-  mirrorNow(reason: Exclude<MirrorReason, 'interval'> = 'manual'): Promise<void> {
+  mirrorNow(reason: MirrorReason = 'manual'): Promise<void> {
     return this.call<void>('mirrorNow', [reason])
   }
 

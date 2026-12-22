@@ -22,6 +22,9 @@ export interface Part {
   sid: string | null
   move: string | null
   art?: ArtRef | null
+  /** What part of its item this is, when a view may hide it alone: 'roof' (a tent's; render/batch.ts poseBatches).
+   *  Not part of its sid or its place: the pin check and the stills see the part as they did. */
+  tag?: string
 }
 export interface Mark { n: number; depth: number; moves: Set<string>; sid: string | null }
 
@@ -34,6 +37,8 @@ export class Parts {
   stack: Matrix4[] = [new Matrix4()]
   sid: string | null = null
   move: string | null = null
+  /** The tag parts made from here on carry (Part.tag), until it is set back to null. */
+  tag: string | null = null
   moves = new Map<string, MoveGroup>()
   limit = Infinity
   base = 0
@@ -53,7 +58,7 @@ export class Parts {
     const m = this.top.clone().multiply(local), e = m.elements
     for (let i = 0; i < 16; i++) if (!Number.isFinite(e[i])) throw new PartError('bad', `a ${prim} came out with a position or size that is not a number`)
     if (this.list.length >= this.limit) throw new PartError('many', `it makes more than ${(this.limit - this.base).toLocaleString('en')} parts`)
-    this.list.push({ prim, mat, color, m, sid: this.sid, move: this.move, ...extra })
+    this.list.push({ prim, mat, color, m, sid: this.sid, move: this.move, ...extra, ...(this.tag ? { tag: this.tag } : {}) })
   }
   /** An axis-aligned box: size (w, h, d), its centre at (x, y, z) in the current frame, turned by yaw. */
   box(w: number, h: number, d: number, x: number, y: number, z: number, mat = 'matte', color = 0xcccccc, yaw = 0, pitch = 0): void {

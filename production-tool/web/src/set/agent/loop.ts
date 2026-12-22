@@ -247,6 +247,27 @@ export function repairWords(words: string | undefined, round: number, errors: nu
   return ask && room > 0 ? `${ask.slice(0, room)}\n\n${rest}` : rest.slice(0, MAX_WORDS)
 }
 
+/** An ask to fix or clear something (a check's Fix or Ask, or the person's own words): the kind of ask whose answer
+ *  must not trade one check of the ground for another (issue #583). */
+const FIX_ASK = /\b(?:fix|clear|resolve|sort out|get rid of)\b/i
+export const isFixAsk = (ask: Pick<LoopAsk, 'words' | 'issues'>): boolean => !!ask.issues?.length || FIX_ASK.test(ask.words ?? '')
+
+/** The checks of the ground a fix added that the set did not have when asked (a fence moved off a road into a bay). */
+export function madeWorse(before: readonly SetIssue[], after: readonly SetIssue[]): SetIssue[] {
+  return checkDelta(before, after).added.filter((i) => GROUND.has(i.check))
+}
+
+/** The most new checks a repair round names, and the room each takes. */
+const MAX_WORSE = 6
+/** What a repair round says of the new checks the last answer's fix made (issue #583: asked to clear a fence that
+ *  narrowed a road, the Producer moved the fence into a truck bay and only said the bay would overlap): move both
+ *  together, or take the change back and say why. */
+export function worseWords(worse: readonly SetIssue[]): string {
+  const lines = worse.slice(0, MAX_WORSE).map((i) => `- ${clip(i.msg, 220)}`)
+  const more = worse.length - lines.length
+  return `Your fix made ${worse.length === 1 ? 'a new check' : `${worse.length} new checks`} the set did not have:\n${lines.join('\n')}${more > 0 ? `\n- and ${more} more` : ''}\nA fix must not trade one check for another. Move what is now in the way together with what you moved, by the same amount, so what was enclosed stays enclosed and neither overlaps; or put what you moved back where it was (propose nothing else for it) and say in the words why the check cannot be cleared without the person's choice.`
+}
+
 class StoppedError extends Error { constructor() { super('Stopped') } }
 
 /** A call that ran out of time at the relay (its job's error code, jobs.ts SetAskError), not one that was refused. */
@@ -281,11 +302,20 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
   let inParts = false
   const check = () => { if (signal.aborted) throw new StoppedError() }
   let before: SetIssue[] | undefined
+  // A scale the first answer made of the set as asked about (features/set-phases.clan): it stays one change on the card,
+  // and every other change is said against the set as the scale leaves it.
+  let scaled: { op: NonNullable<Proposal['scale']>; base: DocPlan } | undefined
+  let changed = false
+  const fixing = isFixAsk(ask)
   const result = (): LoopResult => {
-    const proposal = planDiff(start, copy, why)
+    const proposal = scaled ? { ...planDiff(scaled.base, copy, why), scale: scaled.op, base_version: start.version } : planDiff(start, copy, why)
+    const worse = fixing && before ? madeWorse(before, issues) : []
     return {
       proposal, plan: copy, issues, refused, rounds, words: checkedWords(ownWords(words, asked), before ?? issues, issues), stop,
-      notes: heedNotes(proposal, start, copy, { words: asked, scope, layout: !Object.keys(start.items).length }),
+      notes: [
+        ...(worse.length ? [`This fix makes ${worse.length === 1 ? 'a new check' : `${worse.length} new checks`}: ${clip(worse[0]!.msg, 200)}${worse.length > 1 ? ` (and ${worse.length - 1} more)` : ''} Untick the change that causes it, or ask the Producer to move both together.`] : []),
+        ...heedNotes(proposal, start, copy, { words: asked, scope, layout: !Object.keys(start.items).length }),
+      ],
       ...(undone.length ? { undone } : {}), ...(error ? { error } : {}),
     }
   }
@@ -300,6 +330,8 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
       inParts = queue.length > 1
       const said: string[] = []
       let answered = 0, repairs = 0, timeouts = 0
+      // The new ground checks a fix made, told to the Producer once (worseWords): then the card says what is left.
+      let worseTold = false
       for (;;) {
         check()
         if (!checked) { issues = await deps.compile(copy); checked = true; check() }
@@ -307,22 +339,26 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         const errors = errorsOf(issues), unplaced = unplacedOf(issues)
         doing = queue.shift()
         const first = doing !== undefined
+        const worse = !first && fixing && step === 'change' && !worseTold && changed ? madeWorse(before, issues) : []
         if (!first) {
-          // A fix round goes only while errors, placement failures or left-out changes are left, and at most max - 1 of
-          // them follow the ask's own round (or its parts).
-          if (!errors && !unplaced && !leftOut.length) { stepStop = 'clean'; break }
+          // A fix round goes only while errors, placement failures or left-out changes are left, or a fix made a new
+          // check of the ground (once), and at most max - 1 of them follow the ask's own round (or its parts).
+          if (!errors && !unplaced && !leftOut.length && !worse.length) { stepStop = 'clean'; break }
           if (repairs >= max - 1) break
           repairs++
+          if (worse.length) worseTold = true
         }
         const round = answered + 1
-        const sending = issuesToSend(issues, first ? ask.issues : [])
+        const sending = issuesToSend(issues, first ? ask.issues : worse)
         const input: SetPlanInput = {
           step: first ? step : 'change',
           base_version: copy.version,
-          plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}) },
+          plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}), ...(copy.phases ? { phases: copy.phases } : {}) },
           ...(sending.length ? { issues: sending as unknown as NonNullable<SetPlanInput['issues']> } : {}),
           // A note done in parts is not asked for again whole by its fix rounds: that is the call that ran out of time.
-          words: first ? (inParts ? partWords(note, doing!, room) : clip(asked, room)) + scoped : repairWords(inParts ? undefined : ask.words, round, errors, unplaced, leftOut),
+          words: first ? (inParts ? partWords(note, doing!, room) : clip(asked, room)) + scoped
+            : worse.length ? clip(`${repairWords(undefined, round, errors, unplaced, leftOut)} ${worseWords(worse)}`, MAX_WORDS)
+              : repairWords(inParts ? undefined : ask.words, round, errors, unplaced, leftOut),
           ...(first && ask.refs?.length ? { refs: ask.refs.slice(0, MAX_REFS) } : {}),
         }
         if (!input.words) delete input.words
@@ -381,6 +417,13 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         Object.assign(why, accepted.why ?? {})
         const kept = changeCount(accepted)
         if (kept) {
+          // the scale alone, on the set as asked about: what the card's other rows are said against
+          if (proposal.scale && !changed && !scaled) {
+            const only = await deps.accept(copy, { scale: proposal.scale })
+            check()
+            if (changeCount(only.accepted)) scaled = { op: proposal.scale, base: { ...applyPatch(copy, only.accepted), version: copy.version } }
+          }
+          changed = true
           copy = applyPatch(copy, accepted)
           issues = await deps.compile(copy)
           check()

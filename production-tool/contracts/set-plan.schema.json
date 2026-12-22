@@ -81,6 +81,28 @@
       },
       "type": "object"
     },
+    "cameraChange": {
+      "additionalProperties": true,
+      "description": "One camera's field changes: { field: value }; null takes a field out. The engine checks the camera they leave.",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "aspect",
+          "at",
+          "attach",
+          "fov",
+          "half",
+          "look",
+          "mode",
+          "name",
+          "note",
+          "plan",
+          "pos",
+          "roof_off"
+        ]
+      },
+      "type": "object"
+    },
     "cameraEntry": {
       "additionalProperties": false,
       "allOf": [
@@ -225,6 +247,9 @@
         },
         "rank": {
           "$ref": "#/$defs/rank"
+        },
+        "roof_off": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -307,6 +332,8 @@
           "panel",
           "per_m2",
           "period_s",
+          "phase_in",
+          "phase_out",
           "piece",
           "pitch",
           "pivot_h",
@@ -617,6 +644,8 @@
             "near_clip",
             "camera_path_collides",
             "rule_unsatisfiable",
+            "unknown_phase",
+            "phase_order",
             "artwork_cut",
             "text_overflow",
             "font_missing",
@@ -3517,6 +3546,16 @@
           "maxLength": 200,
           "type": "string"
         },
+        "phase_in": {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        },
+        "phase_out": {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        },
         "pinned": {
           "$ref": "#/$defs/pin"
         },
@@ -3650,6 +3689,161 @@
           "type": "number"
         }
       },
+      "type": "object"
+    },
+    "newCamera": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs pos and look ([x, y, z] in metres)",
+          "if": {
+            "not": {
+              "properties": {
+                "plan": {
+                  "const": true
+                }
+              },
+              "required": [
+                "plan"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "pos",
+              "look"
+            ]
+          }
+        }
+      ],
+      "description": "A camera a proposal adds: its id is the key it will have; the web gives it a rank after the last. The engine keeps it above the ground and its look-at on or above it.",
+      "properties": {
+        "aspect": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            {
+              "maxLength": 20,
+              "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*[:/x×]\\s*[0-9]+(\\.[0-9]+)?\\s*$",
+              "type": "string"
+            }
+          ],
+          "description": "a number or \"16:9\""
+        },
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "attach": {
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9_]{1,64}\\.gondola\\[[0-9]{1,3}\\]$",
+          "type": "string"
+        },
+        "fov": {
+          "description": "degrees",
+          "maximum": 169.9,
+          "minimum": 0.1,
+          "type": "number"
+        },
+        "half": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "look": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "mode": {
+          "maxLength": 40,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "plan": {
+          "type": "boolean"
+        },
+        "pos": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "roof_off": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
       "type": "object"
     },
     "newItem": {
@@ -4241,14 +4435,105 @@
       "type": "object",
       "unevaluatedProperties": false
     },
+    "newPhase": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs a name",
+          "required": [
+            "name"
+          ]
+        }
+      ],
+      "description": "A phase as a proposal lists it: its id, its name and optionally its dates.",
+      "properties": {
+        "end": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
     "patch": {
-      "description": "What a proposal or a fix changes. Open: proposal and fixPatch close it.",
+      "description": "What a proposal or a fix changes. Open: proposal and fixPatch close it. site, scale, phases and cameras were added 2026-12-22 (features/set-phases.clan; additive).",
       "properties": {
         "add": {
           "items": {
             "$ref": "#/$defs/newItem"
           },
           "maxItems": 1000,
+          "type": "array"
+        },
+        "cameras": {
+          "additionalProperties": false,
+          "description": "Camera (shot) changes: fields set on cameras the set has, cameras added, cameras removed, and a why per camera.",
+          "properties": {
+            "add": {
+              "items": {
+                "$ref": "#/$defs/newCamera"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "remove": {
+              "items": {
+                "$ref": "#/$defs/itemId"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "set": {
+              "additionalProperties": {
+                "$ref": "#/$defs/cameraChange"
+              },
+              "maxProperties": 100,
+              "propertyNames": {
+                "$ref": "#/$defs/itemId"
+              },
+              "type": "object"
+            },
+            "why": {
+              "additionalProperties": {
+                "maxLength": 280,
+                "minLength": 1,
+                "type": "string"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/itemId"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "phases": {
+          "description": "The whole list of build phases, in order. A phase items still name cannot be dropped.",
+          "items": {
+            "$ref": "#/$defs/newPhase"
+          },
+          "maxItems": 12,
+          "minItems": 1,
           "type": "array"
         },
         "remove": {
@@ -4258,6 +4543,10 @@
           "maxItems": 1000,
           "type": "array"
         },
+        "scale": {
+          "$ref": "#/$defs/scale",
+          "description": "Everything (items, cameras, the site) scaled by `by` about the point `about` ([x, z]; the middle of the site when unsaid), as one change. The engine works out each field; a pinned item keeps its place and size."
+        },
         "set": {
           "additionalProperties": {
             "$ref": "#/$defs/change"
@@ -4265,6 +4554,26 @@
           "maxProperties": 1000,
           "propertyNames": {
             "$ref": "#/$defs/itemId"
+          },
+          "type": "object"
+        },
+        "site": {
+          "additionalProperties": false,
+          "description": "The site's new sides, in metres (either or both). Its use is the person's.",
+          "minProperties": 1,
+          "properties": {
+            "d": {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 20000,
+              "type": "number"
+            },
+            "w": {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 20000,
+              "type": "number"
+            }
           },
           "type": "object"
         },
@@ -4281,6 +4590,46 @@
           "type": "object"
         }
       },
+      "type": "object"
+    },
+    "phaseEntry": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs a name",
+          "required": [
+            "name"
+          ]
+        }
+      ],
+      "description": "A build phase as the set keeps it: its key is its id (what an item's phase_in and phase_out name), and rank orders it.",
+      "properties": {
+        "end": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "rank": {
+          "$ref": "#/$defs/rank"
+        },
+        "start": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rank",
+        "name"
+      ],
       "type": "object"
     },
     "pin": {
@@ -4564,6 +4913,44 @@
         },
         "west_of": {
           "$ref": "#/$defs/ref"
+        }
+      },
+      "type": "object"
+    },
+    "scale": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs by (the factor)",
+          "required": [
+            "by"
+          ]
+        }
+      ],
+      "properties": {
+        "about": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "by": {
+          "maximum": 100,
+          "minimum": 0.01,
+          "type": "number"
         }
       },
       "type": "object"
@@ -4953,6 +5340,17 @@
     "note": {
       "maxLength": 2000,
       "type": "string"
+    },
+    "phases": {
+      "additionalProperties": {
+        "$ref": "#/$defs/phaseEntry"
+      },
+      "description": "The build phases, keyed by id and ordered by rank (features/set-phases.clan). Absent: the defaults (set-kit.json phases.defaults), with every item standing in each. Added 2026-12-22 (additive).",
+      "maxProperties": 12,
+      "propertyNames": {
+        "$ref": "#/$defs/itemId"
+      },
+      "type": "object"
     },
     "site": {
       "$ref": "#/$defs/site"

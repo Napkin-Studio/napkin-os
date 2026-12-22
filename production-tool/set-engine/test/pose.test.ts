@@ -32,3 +32,19 @@ test('a pose moves one item’s instances only, never accumulates, and comes bac
   for (const x of mine) expect(where(x.mesh, x.i).distanceTo(x.p)).toBeLessThan(1e-6)
   for (const mesh of B.batches) expect(mesh.userData.base).toBeUndefined()
 })
+
+test('a tent’s roof is hidden alone by its tagged key, and comes back (issue #558)', () => {
+  const C = compile({ site: { w: 60, d: 40 }, items: [{ id: 'hall', kind: 'tent', at: [0, 0], w: 20, d: 10, h: 5 }, { id: 'bar', kind: 'stall', at: [15, 12] }] }, { art: false })
+  const B = build(C.parts, makeMaterials(null))
+  const all = B.batches.flatMap((mesh) => (mesh.userData.sids as (string | null)[]).map((s, i) => ({ mesh, i, s, tag: (mesh.userData.tags as (string | null)[] | undefined)?.[i] ?? null })))
+  const det = (x: { mesh: THREE.InstancedMesh; i: number }) => { const m = new THREE.Matrix4(); x.mesh.getMatrixAt(x.i, m); return m.determinant() }
+  const roof = all.filter((x) => x.s === 'hall' && x.tag === 'roof'), walls = all.filter((x) => x.s === 'hall' && x.tag !== 'roof')
+  expect(roof.length).toBe(1)
+  expect(walls.length).toBeGreaterThan(0)
+  expect(all.filter((x) => x.s === 'bar' && x.tag).length).toBe(0)
+  expect(poseBatches(B.batches, new Map([['hall#roof', null]]))).toBe(1)
+  expect(det(roof[0]!)).toBe(0)
+  for (const w of walls) expect(det(w)).not.toBe(0)
+  poseBatches(B.batches, null)
+  expect(det(roof[0]!)).not.toBe(0)
+})

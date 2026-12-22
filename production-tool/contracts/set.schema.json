@@ -63,6 +63,13 @@
           "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/moveEntry" },
           "maxProperties": 100
         },
+        "phases": {
+          "type": "object",
+          "description": "The build phases, keyed by id and ordered by rank (set-plan.schema.json $defs.phaseEntry; features/set-phases.clan): what an item's phase_in and phase_out name. Optional: a set without them has the defaults (set-kit.json phases.defaults) and every item stands in each. Added 2026-12-22 (additive).",
+          "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+          "additionalProperties": { "$ref": "set-plan.schema.json#/$defs/phaseEntry" },
+          "maxProperties": 12
+        },
         "views": {
           "type": "object",
           "description": "The stills a camera made that became refs (role layout), keyed by the camera's id: what a set sends to the storyboard or shot it was made for.",
