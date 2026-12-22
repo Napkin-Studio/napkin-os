@@ -426,6 +426,8 @@ export interface AttentionReason {
   code:
     | 'flagged' | 'low_certainty' | 'open_contest' | 'unverified_finding'
     | 'flagged_field' | 'bad_verdict' | 'unmerged_branch'
+    // The agents stopped before every part was written; the host cannot tell it from a draft still being written.
+    | 'unfinished_draft'
     // A client's answer to the locked document (OS-layer contract §7.5.4).
     | 'client_rejected' | 'client_rejected_parts_unknown' | 'client_change_asked' | 'client_part_suggested'
   text: string

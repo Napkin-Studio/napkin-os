@@ -796,6 +796,17 @@ default, 2026-09-29; may be reversed):
 6. **A client's rejection not yet answered** — a rejected part not edited
    since, or a rejected document whose parts are not known yet (§7.5.4). It
    can only arise on a locked document, so it bears on locking again.
+7. **A draft the agents never finished** (*added 2026-12-22*, brief-lost-drafts;
+   code `unfinished_draft`, no address). An app's schema declares what its
+   drafting task writes, top level: `"x-clan-drafted": { "task": "draft_brief",
+   "parts": ["insight", "objectives.commercial", …] }`, read from the installed
+   app's schema, else the document's. The draft is unfinished when that task has
+   a decision here, its newest `review` of the document is missing or carries
+   `incomplete: true`, and a declared part is still empty that no person's edit
+   touched. Not listed while the document is locked. The document cannot say
+   whether a run is still going, so the library listing and the desk leave this
+   item out of what needs a person, and the shell leaves it out while the run
+   works.
 
 #### 7.2.1 Setting a carried item aside
 
@@ -1809,11 +1820,13 @@ process), records as the person in `Ctx`, and writes one change.
    characters. A confirmed suggestion's `quote` is not a step: it is shown on
    the part, and the reason is what the client said. It is the `unlock`'s
    rationale too.
-4. **`/edit {path, value, gate?, rationale, answers?}`.** On a locked
+4. **`/edit {path, value, gate?, rationale, answers?, cites?}`.** On a locked
    document, allowed only for a path at or inside a reopened part (§7.5.6,
    item 2). `answers`, when given, must be the part answer that part was
    reopened for (`400` otherwise); the `edit` decision records it as
-   `answers` and cites it. Unchanged otherwise.
+   `answers` and cites it. `cites` (*2026-12-22*), as on `/patch-data`: what the
+   text still rests on, as addresses, decision ids, or the ids of facts,
+   findings, sources, materials, captures and passages. Unchanged otherwise.
 5. **`/approve`** on a locked document with a reopened part locks again
    (§7.5.6, item 3). Body and reply unchanged.
 6. **`GET /decisions`** gains `client`, and `lock` gains two fields. A read:

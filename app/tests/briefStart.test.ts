@@ -149,3 +149,14 @@ test('a stopped run labels the parts it did not write "you stopped the run"; rea
   vm.runInContext("DRAFT={state:'done'}", ctx)
   assert.match(vm.runInContext(`stateText(${f})`, ctx) as string, /turned it down twice/)
 })
+
+// UAT 2026-12-21: "the questions skip themselves": the clock counted down from the first second, and was missed.
+test('the question says it waits, and counts seconds only at the end', () => {
+  const el = { textContent: '' }
+  const ctx: Record<string, unknown> = { $: () => el, WRITER: 'the Brief agent', arr: (x: unknown) => x, Date }
+  vm.createContext(ctx)
+  vm.runInContext(`${fn('clock')}; ${fn('tickAsk')}; var j={state:'needs_input', questions:[], askEnd:Date.now()+1800000}; tickAsk(j)`, ctx)
+  assert.equal(el.textContent, 'Take your time: this waits 30 minutes for you. After that the Brief agent drafts without these answers and marks the gaps for you to confirm.')
+  vm.runInContext('j.askEnd=Date.now()+120000; tickAsk(j)', ctx)
+  assert.match(el.textContent, /^Answer in the next 2:00, or the Brief agent drafts without them/)
+})

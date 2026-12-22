@@ -17,6 +17,7 @@ const TITLE: Record<string, string> = {
   flagged_field: 'This rests on a point you turned down',
   bad_verdict: 'Marked wrong, and not answered yet',
   unmerged_branch: 'Some work is not in the document yet',
+  unfinished_draft: 'The draft is not finished',
   client_rejected: 'The client turned this part down',
   client_rejected_parts_unknown: 'The client turned it down. Which parts?',
 }

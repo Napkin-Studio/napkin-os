@@ -182,11 +182,12 @@ pub(crate) fn recent_state_of(view: &crate::ops::decisions::DecisionsView) -> Op
         return None;
     }
     // Counted as the document's own "Needs you" counts them: what holds the
-    // lock, one item per place.
+    // lock, one item per place. A draft that is not finished is left out: from
+    // here it cannot be told from one the agents are still writing.
     let places: std::collections::BTreeSet<(&str, &str)> = view
         .attention
         .iter()
-        .filter(|a| a.blocks_lock)
+        .filter(|a| a.blocks_lock && a.code != crate::ops::decisions::UNFINISHED_DRAFT)
         .map(|a| (a.code, a.address.as_deref().unwrap_or(&a.text)))
         .collect();
     Some(RecentState {

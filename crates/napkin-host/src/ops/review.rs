@@ -1144,9 +1144,11 @@ pub struct Edit {
     /// The client's part answer this edit answers (Contract 4 §7.5.5): the
     /// one the part was reopened for.
     pub answers: Option<String>,
+    /// What the text still rests on: the cites of what the edit left as it was.
+    pub cites: Vec<String>,
 }
 
-/// `POST /edit`: `{path, value, gate?, rationale, answers?}` — an edit says why.
+/// `POST /edit`: `{path, value, gate?, rationale, answers?, cites?}` — an edit says why.
 pub fn parse_edit(raw: &str) -> HostResult<Edit> {
     let v = body(raw)?;
     let value = v
@@ -1165,6 +1167,7 @@ pub fn parse_edit(raw: &str) -> HostResult<Edit> {
         gate: Some(text(&v, "gate")).filter(|g| !g.is_empty()),
         rationale,
         answers: Some(text(&v, "answers")).filter(|a| !a.is_empty()),
+        cites: super::edit::cites_of(&v)?,
     })
 }
 
@@ -1219,6 +1222,7 @@ pub fn edit(ctx: &Ctx, doc: &Document, input: Edit) -> HostResult<Outcome> {
         gate,
         rationale,
         answers,
+        cites,
     } = input;
     let who = person(ctx, "edit the document")?;
     open_for_edit(doc, &path, answers.as_deref())?;
@@ -1294,7 +1298,7 @@ pub fn edit(ctx: &Ctx, doc: &Document, input: Edit) -> HostResult<Outcome> {
         "edit",
         "edit_field",
         vec![address(clan.document_id(), &path)],
-        Vec::new(),
+        cites,
         if rationale.is_empty() {
             "Edited by a person.".to_string()
         } else {

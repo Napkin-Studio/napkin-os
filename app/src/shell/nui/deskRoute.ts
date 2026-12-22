@@ -69,7 +69,7 @@ export function factsOf(view: DecisionsView, up: UpstreamView | null): DocFacts 
   const parent = up?.upstream.find(u => u.direct && u.status === 'changed')
   return {
     editor: newest ? { name: newest.who.name, you: !!newest.who.you, at: newest.decision.timestamp } : null,
-    calls: needsOf(view),
+    calls: needsOf(view, true), // the desk cannot tell an unfinished draft from one being written: its facts leave it out (desk.rs)
     thin: thinOf(view.attention),
     upstreamChanged: parent ? { title: parent.title || 'What it was made from', ...(parent.path ? { path: parent.path } : {}) } : null,
     locked: !!view.lock.locked && !view.lock.reopened?.length,

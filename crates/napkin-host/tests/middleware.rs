@@ -281,6 +281,25 @@ fn an_uploaded_attachment_reaches_a_middleware_task_as_text() {
     assert!(agent["attachments"][0].get("text").is_none());
 }
 
+/// UAT 2026-12-21: a tender's pricing schedule was accepted and then not read.
+#[test]
+fn an_attached_sheet_reaches_a_middleware_task_as_rows() {
+    let f = fixture();
+    let up =
+        |name: &str, bytes: Vec<u8>| f.session.upload_asset(name, Some("human"), bytes).unwrap();
+    let reply = up("rates.csv", b"Item,Rate\nMarquee,1200\n".to_vec());
+    assert!(reply["extracted_chars"].as_u64().unwrap() > 0);
+    // What the page tells the person by: nothing could be read.
+    let locked = up("locked.xlsx", b"\xd0\xcf\x11\xe0\xa1\xb1".to_vec());
+    assert_eq!(locked["extracted_chars"], 0);
+    let mut payload = json!({ "task": "draft_brief", "input": { "attachments": [
+        { "name": "rates.csv", "sha256": "sha256:00" }, { "name": "locked.xlsx", "sha256": "sha256:01" }] } });
+    f.session.attach_extracted_text(&mut payload);
+    let atts = &payload["input"]["attachments"];
+    assert_eq!(atts[0]["text"], "Row 1: Item | Rate\nRow 2: Marquee | 1200");
+    assert!(atts[1].get("text").is_none());
+}
+
 #[test]
 fn a_change_lands_once_as_the_middleware_with_members_and_projection() {
     let f = fixture();

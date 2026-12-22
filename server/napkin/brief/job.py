@@ -54,6 +54,9 @@ log = logging.getLogger("napkin.brief")
 TAXONOMY = "reason-codes/1"
 STAGE_TIMEOUT = 60 * 60  # seconds a stage may run; one still running is left behind and the job goes on
 STALL_TIMEOUT = 10 * 60  # a stage with no run-log event but heartbeats for this long fails the job
+# The longest a job waits for a person's answers, "Wait for me" included. The wait holds one idle thread and the
+# document's one-draft-at-a-time place, and it is spent inside the stage that asks, so it stays well under STAGE_TIMEOUT.
+ASK_MAX = 30 * 60
 IN_FLIGHT = ("waiting", "extracting", "drafting", "judging", "revising")
 
 # A gap's decision: the action of the stage's own work, and the worker who does it.
@@ -182,7 +185,7 @@ class PatientModel:
 class BriefJob:
     kind = "brief"
 
-    def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None):
+    def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None, only_empty=False):
         self.id, self.task, self.handler = jid, task, handler
         self.doc, self.base, self.clan = req.doc, req.base, req.clan
         if hasattr(caps, "model") and not isinstance(caps.model, PatientModel):  # a passing model error never loses the brief
@@ -208,6 +211,10 @@ class BriefJob:
         self.last_change = None
         self.hits, self.proposals, self.notes = [], [], []
         self.locked = {k for k in KEYS if locked(self.data0, k)}
+        self.only_empty = bool(only_empty)
+        if self.only_empty:  # Finish the brief: a part that holds words is kept, as a locked one is. Open questions
+            # stay open: the parts now written bring theirs, and the ones a person answered are carried (planned._place)
+            self.locked |= {k for k in KEYS if k != "open_questions" and filled(get(self.data0, k))}
         self.held = {k: holder(self.doc, self.data0, self.chain, k) for k in KEYS if k not in self.locked}
         self.writer = {}  # app key -> the decision id that wrote/proposed it in this job
         self.fields = {}
@@ -309,7 +316,9 @@ class BriefJob:
             if self.state != "running":
                 return {}, False  # cancelled before it asked
             t0 = time.monotonic()
-            self.ask_end, self.ask_step, self.ask_ceiling = t0 + wait, wait, t0 + 3 * wait  # "Wait for me": +wait, to 3x
+            # "Wait for me": +wait, to three waits and never past ASK_MAX (a wait already that long has nothing to add)
+            self.ask_end, self.ask_step = t0 + wait, wait
+            self.ask_ceiling = t0 + max(wait, min(3 * wait, ASK_MAX))
             self.questions, self.answers = copy.deepcopy(questions), None
             self.questions_id = uid("qs_", self.doc, self.id, *[q["id"] for q in questions])
             self.state = "needs_input"

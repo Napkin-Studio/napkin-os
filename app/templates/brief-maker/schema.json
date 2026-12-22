@@ -3,6 +3,16 @@
   "title": "Creative Brief",
   "type": "object",
   "additionalProperties": true,
+  "x-clan-drafted": {
+    "$comment": "Every part draft_brief writes (the middleware's KEYS, less open_questions, which may be empty). A run that stopped before them leaves the brief unfinished and the host refuses the lock (napkin-host ops::decisions::unfinished_draft).",
+    "task": "draft_brief",
+    "parts": [
+      "project_name", "client", "job", "background", "barrier", "objectives.commercial", "objectives.behavioural",
+      "objectives.attitudinal", "audience", "competitor_context", "insight", "single_minded_proposition", "objection",
+      "reasons_to_believe", "desired_response.think", "desired_response.feel", "desired_response.do",
+      "tone_and_world", "budget_and_scope", "media_roles", "measurement", "mandatories"
+    ]
+  },
   "properties": {
     "project_name": { "title": "Project name", "type": "string" },
     "client": { "title": "Client", "type": "string" },
