@@ -44,6 +44,8 @@ export function quantityLabel(it: Json): string {
   if (it.kind === 'bridge' && it.use) return it.use === 'vehicle' ? 'Vehicle bridge' : 'Pedestrian bridge'
   return LABEL[it.kind] ?? String(it.kind).replace(/_/g, ' ')
 }
+/** A count: single pieces and the pieces a row or a grid placed are one line. */
+const COUNTED = 'Counted from the plan, the pieces of rows and grids included'
 const n2 = (v: number): string => String(Math.round(v * 100) / 100)
 /** A unit's size in words: "2.5 × 3 m", "3.5 m". */
 export const unitSize = (u: KitUnit): string => (u.by === 'area' ? `${n2(u.w ?? 1)} × ${n2(u.l)} m` : `${n2(u.l)} m`)
@@ -95,9 +97,9 @@ export function quantities(C: QuantitySource): QuantityLine[] {
     else if (pieces.has(id)) {
       // a row or a grid: its pieces, each as the kind it is
       const by = new Map<string, number>(); for (const k of pieces.get(id)!) by.set(k.kind, (by.get(k.kind) ?? 0) + 1)
-      for (const [kind, q] of by) add(it, kind, LABEL[kind] ?? kind, 'each', 'measured', 'Pieces the rows and grids placed', q)
+      for (const [kind, q] of by) add(it, kind, LABEL[kind] ?? kind, 'each', 'measured', COUNTED, q)
     } else if (r?.foots) {
-      add(it, it.kind, name, 'each', 'measured', 'Counted from the plan', 1)
+      add(it, it.kind, name, 'each', 'measured', COUNTED, 1)
       const f = r.foots[0], foot = f ? 4 * f.hw * f.hd : 0
       if (it.kind === 'tent') add(it, 'tent', `${name}, covered`, 'm²', 'measured', 'Its footprint: width × depth', foot)
       if (it.kind === 'existing') add(it, 'existing', `${name}, footprint`, 'm²', 'measured', 'Its footprint: width × depth', foot)
