@@ -8,6 +8,9 @@
 #   scripts/check.sh --all             every suite
 #   scripts/check.sh --only rust,wasm  just these suites
 #   scripts/check.sh --list            say which suites would run, run nothing
+#   scripts/check.sh --browser         also the Production Tool's browser specs and 3D acceptance rounds (about 20 minutes
+#                                      more). GitHub runs them on every push (production-tool-split.yml), so they are off here.
+# It says which tools are missing before it runs anything, and takes a free port for the browser specs.
 #
 # Suites: rust wasm conformance frontend desktop engine middleware mock-backend terraform production-tool image licences
 # `deck-flags-on` (ADVISORY, never fails the check) runs the deck suite with DECK_FLAGS=prod, the ten DECK_* flags at their
@@ -51,7 +54,7 @@ ALL=(rust wasm conformance frontend desktop engine middleware mock-backend terra
 # Suites that only run when named; never part of --all or of what a change reaches.
 OPTIONAL=(e2e deck-flags-on)
 
-base="" range="" only="" list=0 all=0
+base="" range="" only="" list=0 all=0 browser="${NAPKIN_CHECK_BROWSER:-0}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --base)  base="$2"; shift 2 ;;
@@ -59,7 +62,8 @@ while [[ $# -gt 0 ]]; do
     --only)  only="$2"; shift 2 ;;
     --all)   all=1; shift ;;
     --list)  list=1; shift ;;
-    -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    --browser) browser=1; shift ;;
+    -h|--help) sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "check.sh: unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -174,6 +178,43 @@ if [[ ${#run_list[@]} -eq 0 ]]; then
 fi
 echo "suites: ${run_list[*]}"
 [[ $list -eq 1 ]] && exit 0
+
+# --- the tools those suites need, said at once --------------------------------
+# A git hook or a background shell may have a shorter PATH than your terminal: look where the installers put things.
+for p in "$HOME/.cargo/bin" "$HOME/.local/bin" /opt/homebrew/bin /usr/local/bin; do
+  [[ -d "$p" && ":$PATH:" != *":$p:"* ]] && PATH="$PATH:$p"
+done
+export PATH
+declare -A TOOLS=(
+  [rust]="cargo" [wasm]="cargo" [conformance]="cargo node" [frontend]="cargo node npm" [desktop]="cargo"
+  [engine]="uv soffice pdftoppm" [middleware]="uv" [mock-backend]="uv" [terraform]="terraform"
+  [production-tool]="cargo node npm uv" [image]="docker"
+)
+tool_help() {
+  case "$1" in
+    cargo) echo "Rust: https://rustup.rs" ;;
+    node|npm) echo "Node 20 or newer: https://nodejs.org (or nvm, fnm, brew install node)" ;;
+    uv) echo "uv: https://docs.astral.sh/uv (or brew install uv)" ;;
+    docker) echo "Docker: https://docs.docker.com/get-docker" ;;
+    terraform) echo "Terraform: https://developer.hashicorp.com/terraform/install" ;;
+    soffice) echo "LibreOffice: https://www.libreoffice.org (it installs soffice)" ;;
+    pdftoppm) echo "poppler: brew install poppler, or apt install poppler-utils" ;;
+  esac
+}
+missing=0
+declare -A said=()
+for s in "${run_list[@]}"; do
+  for t in ${TOOLS[$s]:-}; do
+    [[ -n "${said[$t]:-}" ]] && continue
+    command -v "$t" >/dev/null 2>&1 && continue
+    said[$t]=1 missing=1
+    echo "missing: $t (needed by $s). $(tool_help "$t")" >&2
+  done
+done
+if [[ $missing -eq 1 ]]; then
+  echo "check.sh: nothing was run. Install the above, or if they are installed, put them on PATH." >&2
+  exit 3
+fi
 
 # --- the suites, as ci.yml runs them -----------------------------------------
 CRATES=(-p clan-sdk -p clan-cli -p napkin-host -p napkin-web)
@@ -311,6 +352,12 @@ suite_production-tool() {
     if wait "$p"; then echo "   $name: pass"; else echo "   $name: FAIL"; tail -n 30 "$d/$name.log"; rc=1; fi
   done
   [[ $rc -eq 0 ]] || return 1
+  # The browser half (the web app's e2e specs and the Set engine's acceptance rounds) is 20 of this suite's 25 minutes and
+  # GitHub runs it on every push, split over several machines. Here it runs with --browser (or NAPKIN_CHECK_BROWSER=1).
+  if [[ "$browser" != 1 ]]; then
+    echo "   browser specs and Set acceptance: left to GitHub (scripts/check.sh --browser runs them here)"
+    return 0
+  fi
   # The PR bench on the seed-1 G3 scene (byte, memory and draw-time checks; features/engine-ci.clan), alone.
   # In CI only (owner, 2026-11-19): its draw-time budgets failed pushes on a loaded machine (4.8 ms
   # against 2 ms). CI's canvas-engine job still runs `npm run bench`, bytes and memory included.
@@ -323,6 +370,8 @@ suite_production-tool() {
         command -v "$b" >/dev/null && { export E2E_CHROMIUM="$(command -v "$b")"; break; }
       done
     fi
+    # A free port, so two checks on one machine never meet on 5199.
+    export E2E_PORT="${E2E_PORT:-$(node -e "const s=require('net').createServer().listen(0,'127.0.0.1',()=>{console.log(s.address().port);s.close()})")}"
     # The image editor's perf spec runs in CI only (owner, 2026-11-19): under load it failed pushes that
     # were fine, one in three. CI's job runs `npm run e2e` without E2E_SKIP_PERF.
     ( cd production-tool/web && E2E_SKIP_PERF=1 npm run -s e2e ) || return 1
