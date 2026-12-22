@@ -52,9 +52,9 @@ describe('the Kit', () => {
     expect(defaultItem('existing', [0, 0])).toEqual({ kind: 'existing', at: [0, 0], w: 20, d: 12, h: 8 })
     expect(defaultItem('ground_mat', [0, 0])).toMatchObject({ kind: 'area', made_of: 'ground_mat' })
     // one tile's item is never another's (the entry's fields are copied)
-    const a = defaultItem('pagoda', [0, 0]) as { openings: string[] }
+    const a = defaultItem('pagoda', [0, 0]) as unknown as { openings: string[] }
     a.openings.push('back')
-    expect((defaultItem('pagoda', [0, 0]) as { openings: string[] }).openings).toEqual(['front'])
+    expect((defaultItem('pagoda', [0, 0]) as unknown as { openings: string[] }).openings).toEqual(['front'])
   })
   it('every tile builds with no finding, and says its unit size where it has one', async () => {
     for (const k of KIT.filter((t) => t.key !== t.kind || ['area', 'existing', 'keep_out', 'truss', 'portal', 'generator', 'water_point'].includes(t.key))) {

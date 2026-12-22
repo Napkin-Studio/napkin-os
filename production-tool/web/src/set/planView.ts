@@ -34,8 +34,9 @@ export const KIT: readonly KitTile[] = [
   ...PRODUCTION_KIT.map((e) => ({ kind: e.kind, catalog: e.catalog, label: e.label, key: e.id })),
 ]
 /** What a Kit tile says under its name: the unit a run or a cover is counted in, when it has one. */
-export function unitWords(item: { made_of?: unknown }): string {
-  const u = typeof item.made_of === 'string' ? UNITS[item.made_of] : undefined
+export function unitWords(item: object): string {
+  const made = (item as { made_of?: unknown }).made_of
+  const u = typeof made === 'string' ? UNITS[made] : undefined
   return u ? (u.by === 'area' ? `${u.w} × ${u.l} m each` : `${u.l} m each`) : ''
 }
 
