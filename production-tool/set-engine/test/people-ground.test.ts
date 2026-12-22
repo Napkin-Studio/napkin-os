@@ -68,3 +68,19 @@ test('an area that cannot take them says how much clear ground it has', () => {
   expect(msg).toMatch(/placed 2 of 3 tables/)
   expect(msg).not.toMatch(/ 0 m² of it/)
 })
+
+test('a crowded area says its own size and how much of it is free, not the free part as its size (UAT 2026-12-21)', () => {
+  const zone = { at: [0, 0], w: 14, d: 8 }
+  const c = compile({ name: 'T', version: 0, site, items: {
+    bar: { kind: 'stall', at: [0, 0], w: 13, d: 6.5, h: 2.6, rank: 'a0' },
+    benches: { kind: 'crowd_zone', zone, n: 110, rank: 'a1' },
+  } } as Json)
+  const i = c.issues.find((x: Json) => x.id === 'benches' && x.check === 'crowd_density') as Json
+  expect(i.msg).toMatch(/110 people on the \d+ m² left free in its area \(14 × 8 m, 112 m²; the rest is taken by what stands in it, paths or cameras' views\)/)
+  expect(i.area_m2).toBe(112)
+  expect(i.clear_m2).toBeLessThan(50)
+  expect(i.placed + i.left_out).toBe(110)
+  // an area with nothing in it is only too small: said as before
+  const open = compile({ name: 'T', version: 0, site, items: { crowd: { kind: 'crowd_zone', zone: { at: [0, 0], w: 5, d: 4 }, n: 200, rank: 'a0' } } } as Json)
+  expect(issuesOf(open, 'crowd')[0]).toMatch(/^"crowd": 200 people on 20 m² is 10\.0 per m² \(limit 4\): placed 80, left out 120$/)
+})
