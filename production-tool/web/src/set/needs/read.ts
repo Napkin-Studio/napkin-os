@@ -1,6 +1,6 @@
 // Reading everything linked, then one list (features/producer-reads-all.clan): each source is one or a few small calls to
 // the relay (set_plan step read), a few at a time, then one call groups what they said (step merge). The relay keeps each
-// reading by what went in, so a run that was stopped or failed starts again for free where it left off, in any browser.
+// reading by what went in, so a run that was stopped or failed starts again for free where it left off.
 //
 // Nothing is cut in silence. A part that runs out of time is halved and asked again; what still cannot be read is said on
 // its source, `part` or `not_read`, with why, and the list says so too.

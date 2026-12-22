@@ -10,8 +10,8 @@ them (web src/set/needs), several at a time.
     check   the lines nothing can measure (setPlan.requirements) and the set -> judged: met, partly, missing, unknown.
 
 Kept readings: a read and a merge are kept by what went in (the words, the files' hashes, the prompt and the model) under
-the agency's own folder, so the same source is never paid for twice, in any browser, and a stopped or failed run carries
-on for free. `check` is not kept: the set changes.
+the agency's own folder, so the same words or file are never paid for twice, and a stopped or failed run carries on for free
+(a picture is cut in the browser: another kind of browser may cut it to other bytes, and then it is read again). `check` is not kept: the set changes.
 
 Models (nothing new is configured): a drawing or a PDF goes to the Set agent's model (config director.setPlanModel, else
 Opus 5.5) at config efforts.read, else medium; words and other pictures go to the cards' model (director.cardModel, else
