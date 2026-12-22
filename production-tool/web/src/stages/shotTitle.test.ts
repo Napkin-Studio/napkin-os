@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { titleOf, withoutAsides } from './shotTitle'
+import { titleAmong, titleOf, withoutAsides } from './shotTitle'
 import { shotTitle } from '../rooms/model'
 
 const shot = (action: string) => ({ action, camera: { size: 'wide' as const } })
@@ -59,5 +59,23 @@ describe('a title keeps the @names it mentions (UAT round 4 F20)', () => {
     expect(titleOf(shot('Hands hold @bottle under a running tap. Tap water fills it.'))).toBe('Hands hold bottle under…')
     expect(titleOf(shot('@bottle_front on the worktop.'))).toBe('Bottle on the worktop')
     expect(titleOf(shot('The tablet fizzes in @bottle'))).toBe('The tablet fizzes in…')
+  })
+})
+
+describe('titles on one storyboard tell its shots apart (#542)', () => {
+  const board = (...actions: string[]) => actions.map((action, i) => ({ id: `s${i}`, action, camera: { size: 'wide' as const } }))
+  const titles = (...actions: string[]) => { const b = board(...actions); return b.map((s) => titleAmong(s, b)) }
+  it('a style line every shot opens with is no title', () => {
+    const style = 'Photograph of the real build, not a 3D render'
+    expect(titles(`${style}: she walks in under the arch.`, `${style}. The guest crosses the lawn.`, `${style}. @mia_front books a table.`))
+      .toEqual(['She walks in under the…', 'The guest crosses the lawn', 'Mia books a table'])
+  })
+  it('a clause only one shot opens with stays, and so does one that only starts the same', () => {
+    expect(titles('Rain, then sun', 'Rainbows, over the bay')).toEqual(['Rain', 'Rainbows'])
+    expect(titles('At night, she waits.', 'She pours.')).toEqual(['At night', 'She pours'])
+  })
+  it('shots that say the same thing, or nothing, still have a title', () => {
+    expect(titles('She waits.', 'She waits.', '')).toEqual(['She waits', 'She waits', 'Wide'])
+    expect(titles('Night. She waits.', 'Night. She waits.')).toEqual(['She waits', 'She waits'])
   })
 })

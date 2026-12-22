@@ -551,6 +551,7 @@
 .jc-mrow.no small { color: var(--ink3); }
 .jc-mrow.bad { border-color: var(--warn); color: var(--ink); }
 .jc-mrow.bad small { color: var(--warn); }
+.jc-all { display: grid; gap: 6px; margin-top: 8px; }
 .jc-mrow:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
 :root[data-theme='dark'] .jc-tip .w { color: #9a5b00; }
 /* A box is as wide as its shots: its header, footer and notes never widen it (they ellipsize or wrap). */

@@ -971,10 +971,13 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
   const shown = sha ? mediaItem(doc, project, sha, target.kind === 'shot' ? 'frame' : undefined) : undefined
   const maskTool = MASK_TOOLS.includes(activeTool)
   const tip = TOOLS.find((t) => t.id === activeTool)!
-  const applyWords = applyLine(n, version, applyLeftOut)
+  // Versions are numbered once and never again: an update takes out the version it replaced, so the newest number can be past
+  // how many are kept ("v3 of 2", #544).
+  const newest = Math.max(version, frames.at(-1)?.version ?? 0)
+  const applyWords = applyLine(n, version, applyLeftOut, newest)
   // "Apply as v3 · keeps 9 layers" when Apply would save the layers alone; when the edits change the picture over them,
   // that the layers stay behind (layerEdits.layersFate, as apply decides).
-  const nextVersion = Math.max(version, frames.at(-1)?.version ?? 0) + 1
+  const nextVersion = newest + 1
   const fate = n && working && framePic ? layersFate(sendPlan(session, framePic, resultOf, 'apply', planLayers).plan, working) : undefined
   const keeps = fate === 'keep' && working ? keepsLine(nextVersion, working.layers.length) : fate === 'left' ? leftLine(nextVersion) : undefined
   // A version whose Apply left its layers behind (its picture changed over them): said, with Split again.
@@ -1022,8 +1025,8 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
         afterView={(
           <>
             {frames.length > 0 && (
-              <button ref={versionsBtn} type="button" className="btn ie-vbtn" aria-haspopup="menu" aria-expanded={versionsOpen} aria-label={`Version ${version} of ${frames.length}`} onClick={() => setVersionsOpen((o) => !o)}>
-                <span className="pt-mono">v{version}</span><span className="ie-vof"> of {frames.length}</span> <span aria-hidden="true" className="ie-caret">▼</span>
+              <button ref={versionsBtn} type="button" className="btn ie-vbtn" aria-haspopup="menu" aria-expanded={versionsOpen} aria-label={`Version ${version} of ${newest}`} onClick={() => setVersionsOpen((o) => !o)}>
+                <span className="pt-mono">v{version}</span><span className="ie-vof"> of {newest}</span> <span aria-hidden="true" className="ie-caret">▼</span>
               </button>
             )}
             {n + applyLeftOut > 0 && (() => {
@@ -1062,7 +1065,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
         <div className="ie-vhead pt-mono">{ratio ? `${ratio} locked` : 'Picture'}{own ? ` · ${own.w} × ${own.h}` : ''}</div>
         {frames.map((f) => <VersionRow key={f.id} f={f} open={f.id === current?.id} onPick={() => pickVersion(f)} />)}
         <div className="ie-vfoot">
-          <span>{n ? applyWords : `Apply saves your edits as v${version + 1}. v${version} stays.`}</span>
+          <span>{n ? applyWords : `Apply saves your edits as v${nextVersion}. v${version} stays.`}</span>
           <span className="ie-vacts">
             {shown && <DownloadButton items={[shown]} className="btn sm ghost" title={`Download v${version}`} />}
             {target.kind === 'shot' && <button type="button" className="btn sm ghost" disabled={!current || running} onClick={deleteVersion}>Delete v{version}</button>}
@@ -1100,7 +1103,7 @@ export function ImageEditor({ target, picture, onBack, onTarget, onCanvas, check
             <div className="ie-foot">
               {prev ? <button type="button" className="btn link" onClick={() => go(prev.id)}>{target.kind === 'size' ? '‹' : '←'} {prev.title}</button> : <span />}
               <span className="pt-grow" />
-              <span className="faint">Applying makes <span className="pt-mono">v{Math.max(version, frames.at(-1)?.version ?? 0) + 1}</span> and {subject.applyWhere}</span>
+              <span className="faint">Applying makes <span className="pt-mono">v{nextVersion}</span> and {subject.applyWhere}</span>
               <span className="pt-grow" />
               {next ? <button type="button" className="btn link" onClick={() => go(next.id)}>{next.title} {target.kind === 'size' ? '›' : '→'}</button> : <span />}
             </div>

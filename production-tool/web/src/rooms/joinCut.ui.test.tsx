@@ -23,7 +23,7 @@ import type { MakeClan } from '../projects/session'
 import { Shell } from '../projects/shell'
 import { memoryStorage } from '../projects/storage'
 import { MockRelay } from '../relay/mock'
-import { addFrame, addShots, MAYA, SHA, seedStages, wasm } from '../test/model'
+import { addFrame, addShots, addTake, job, MAYA, SHA, seedStages, wasm } from '../test/model'
 import { MakeRoom } from './MakeRoom'
 import { roomBoxes, roomGens } from './model'
 import { RoomBooth, RoomWaits } from './RoomBooth'
@@ -180,4 +180,43 @@ describe('the Make room strip', () => {
     await until(() => !!r.el.querySelector('.rm-waits .bc.done')?.textContent?.includes('Cut before shot 3'))
     expect(r.el.querySelector('.rm-waits .bc.done')?.textContent).toContain('Cut before shot 3: two videos now.')
   })
+
+  // #546: WAN 3 made box 3, its row then read "WAN 3 default", and boxes 4 to 6 were still made on Veo 3.1 at twice the price.
+  it('a model picked for one box says so, and "for all boxes" sets every box', async () => {
+    const r = await room([3, 3, 3])
+    const boxAt = (i: number) => act(async () => { r.el.querySelectorAll<HTMLButtonElement>('.jc-bhd')[i].click() })
+    const rowOf = (label: string) => [...r.el.querySelectorAll<HTMLButtonElement>('.jc-mrow')].find((b) => b.querySelector('span')?.getAttribute('title') === label)!
+    const on = () => r.el.querySelector('.jc-mrow.on span')?.getAttribute('title')
+    await boxAt(0)
+    const first = on()!
+    expect(first).not.toBe('WAN 3')
+    expect(r.el.querySelector('.jc-all')).toBeNull()
+    await act(async () => { rowOf('WAN 3').click() })
+    expect(rowOf('WAN 3').querySelector('i')).toBeNull()
+    expect(rowOf(first).querySelector('i')?.textContent).toBe('default')
+    expect(r.el.querySelector('.jc-all p')?.textContent).toBe(`This choice is for Box 1 only. Other boxes: ${first}.`)
+    await boxAt(1)
+    expect(on()).toBe(first)
+    await boxAt(0)
+    await act(async () => { r.button('Use WAN 3 for all boxes')!.click() })
+    expect(r.el.querySelector('.jc-all')).toBeNull()
+    expect([...r.el.querySelectorAll('[role="status"]')].map((x) => x.textContent)).toContain('WAN 3 is set for every box.')
+    for (const i of [1, 2]) { await boxAt(i); expect(on()).toBe('WAN 3') }
+    // Kept with the project in this browser: a reload does not put the boxes back on the dearer model.
+    expect(Object.values(r.services.ui.get().boxModels ?? {})).toHaveLength(1)
+  }, 20_000)
+
+  it('a box made on a model marks it "last used here", never "default"', async () => {
+    const r = await room([3, 3])
+    const [shot] = shotsOf(r.services.doc.get(), mainStoryboard(r.services.doc.get())!.id)
+    await act(async () => { await updateDoc(r.services.doc, (d) => {
+      const sha = SHA('9')
+      Object.assign(addTake(d, d.shots[shot.id], sha, job(d, 'clip', [], sha, { provider: 'runway', model: 'wan3' })), { provider: 'runway', inputs: { model: 'wan3', length_s: 3 } })
+    }, 'take') })
+    await act(async () => { r.el.querySelector<HTMLButtonElement>('.jc-bhd')!.click() })
+    const marked = () => [...r.el.querySelectorAll('.jc-mrow')].flatMap((b) => { const i = b.querySelector('i'); return i ? [[b.querySelector('span')!.getAttribute('title'), i.textContent]] : [] })
+    await until(() => marked().length === 2)
+    expect(marked()).toContainEqual(['WAN 3', 'last used here'])
+    expect(marked().find(([l]) => l !== 'WAN 3')?.[1]).toBe('default')
+  }, 20_000)
 })

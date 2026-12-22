@@ -227,6 +227,7 @@ export async function startFollow(deps: FrameDeps, config?: Config, opts: { stee
   if (!planSize(plan) || deps.ui.get().following) return plan
   const models = config ? startModels(d, config) : {}
   deps.ui.update((u) => {
+    u.updated = undefined
     u.following = {
       id: newId('follow'), startedAt: new Date().toISOString(), ad: plan.ad, frameShots: plan.frames, clipShots: plan.clips, framesDone: [], clipsDone: [], adDone: false,
       total: planSize(plan), ...(opts.steer ? { steer: true } : {}), ...(opts.scope?.kind === 'unmade' && opts.scope.words ? { fromWords: true as const } : {}), ...(opts.steer && planSize(plan) > 1 && !opts.byProducer ? { reviewing: true } : {}),
@@ -357,8 +358,21 @@ export async function cancelFollow(deps: FrameDeps) {
   await continueFollow(deps)
 }
 
+/** What an update made, for the bar: "6 frames updated", "Stopped: 2 frames updated"; undefined when it made nothing (one
+ *  that failed is not counted). */
+function updatedWords(deps: FrameDeps, run: FollowRun, stopped: boolean): string | undefined {
+  const done = runJobs(deps, run).filter((j) => j.state === 'completed')
+  const shots = (kind: FollowItem['kind']) => [...new Set(done.flatMap((j) => { const c = ctxOf(deps, j.id); const it = c && itemOf(c); return it?.kind === kind ? [it.shotId] : [] }))]
+  const made = { frames: shots('frame'), clips: shots('clip'), ad: done.some((j) => j.op === 'stitch') }
+  return planSize(made) ? `${stopped ? 'Stopped: ' : ''}${planWords(made)} updated` : undefined
+}
+
 async function finish(deps: FrameDeps, run: FollowRun, stopped: boolean) {
-  deps.ui.update((u) => { u.following = undefined })
+  const made = updatedWords(deps, run, stopped)
+  deps.ui.update((u) => {
+    u.following = undefined
+    if (made) u.updated = made
+  })
   const said = describeFollow(run, stopped)
   await deps.doc.record?.(said.action, said.rationale)
 }

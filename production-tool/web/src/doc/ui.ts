@@ -99,8 +99,12 @@ export interface ProjectUi {
   /** Per shot, the references the person unticked from "Added by Dex" (features/canvas-nodes.clan): they are
    *  not offered to Dex on that shot's frames and clips, so Dex cannot add them again (jobs/select.ts). */
   declinedAdds?: Record<string, string[]>
+  /** Per film, the model picked for each box in the Make room, by shot (rooms/joinCut.ts savedPicks). */
+  boxModels?: Record<string, Record<string, ModelChoice>>
   /** "Update what follows" is under way (jobs/follow.ts). */
   following?: FollowRun
+  /** What the last update made, said in the update bar until the person says OK or starts another (#544). */
+  updated?: string
   /** "Make it for me" on a Film (Pro mode; jobs/producer.ts): the Producer's run, from Go to its report. */
   producer?: ProducerRun
   /** The last run, closed (Done, Close, Continue to clips): its report and flags stay until a new run starts, and the Film

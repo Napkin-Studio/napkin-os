@@ -6,7 +6,7 @@ import { describeWrite } from '../doc/describe'
 import { SnapshotStore, updateDoc } from '../doc/store'
 import { initialUi, type UiState } from '../doc/ui'
 import { putBlob } from '../lib/blobs'
-import { beatsOf, cutItemFor, jobsList, mainVideo, shotsOf } from '../model/selectors'
+import { beatsOf, cutItemFor, framesOf, jobsList, mainVideo, shotsOf } from '../model/selectors'
 import { pickTake } from '../stages/videoEdits'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { addKey, addRef, addScene, addShots, note, planned, snapshotDoc } from '../test/jobFixtures'
@@ -512,6 +512,10 @@ describe('Update what follows', () => {
     const ran = s.all().filter((j) => j.ctx?.followRun)
     const where = (j: (typeof ran)[number]) => `${j.op}:${'shotId' in j.ctx ? s.shots().findIndex((x) => x.id === (j.ctx as { shotId: string }).shotId) + 1 : ''}`
     expect(ran.map(where)).toEqual(['frame:3'])
+    // Its new number goes on, though the version it replaced is taken out; and the bar says it is done (#544).
+    const kept = framesOf(s.doc.get(), s.shotId(2))
+    expect(kept.map((f) => f.version)).toEqual([2])
+    expect(s.ui.get().updated).toBe('1 frame updated')
     expect(frameStale(s.doc.get(), s.shotId(2))).toBeUndefined() // drawn from the current words
     expect(frameStale(s.doc.get(), s.shotId(3))).toBeUndefined() // frame 4 was never touched
     expect(frameDrift(s.doc.get(), s.shotId(3))).toBe(3) // only the quiet note

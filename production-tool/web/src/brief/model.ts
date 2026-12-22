@@ -18,6 +18,7 @@ import { newId } from '../lib/ulid'
 import { quoted } from '../lib/quotes'
 import { landUpdate, systemUpdate, updateDoc, type DocumentStore } from '../doc/store'
 import { scopeOf, type ScopeItem } from '../model/scope'
+import { storyboardOfVideo } from '../model/selectors'
 import { projectSpine, spineSummary, BRIEF_APP_ID } from './spine'
 import { isResearch, isResearchNode, newResearchNode, RESEARCH_APP_ID } from './research'
 import type { OsBriefRead } from './os'
@@ -107,8 +108,13 @@ export function briefOf(d: Doc, nodeId: Id): BriefInScope | undefined {
 }
 
 /** The nodes whose scope a job on `node` reads for its brief, nearest first: a shot reads its storyboard, then
- *  the videos that storyboard renders (a frame, a clip, a frame change); any other node reads itself. */
+ *  the videos that storyboard renders (a frame, a clip, a frame change); a film reads itself, then the storyboard it
+ *  plays even with no link drawn between them (the main film and the main storyboard; #548); any other node reads itself. */
 function readers(d: Doc, node: LinkEndpoint): Id[] {
+  if (node.kind === 'video') {
+    const sb = storyboardOfVideo(d, node.id)?.id
+    return sb ? [node.id, sb] : [node.id]
+  }
   if (node.kind !== 'shot') return [node.id]
   const sb = d.shots[node.id]?.storyboard_id
   if (!sb) return []
@@ -206,6 +212,17 @@ const CARRY = /\b(?:must\s+(?:carry|include)|carr(?:y|ies)|include)\b/i
 const LEGAL_LABEL = /^(?:legal(?:\s+line)?|disclaimer|small print)\s*[:\-\u2013\u2014]\s*/i
 const WARNING_LABEL = /^(?:(?:show|add|carry|include)\s+)?(?:the\s+)?(?:(?:health|caffeine|alcohol)\s+)?warning\s*[:\-\u2013\u2014]\s*/i
 const CARRY_LABEL = /^(?:the\s+(?:film|ad|card|end card)\s+)?(?:must\s+|should\s+)?(?:carr(?:y|ies)|include)\s*[:\-\u2013\u2014]?\s*/i
+
+/** The call to action a brief states, by its label only ("Call to action: Book your table", "CTA: 'Find a shop'"): what an end
+ *  card's own field takes (80 characters). Never guessed from another line. */
+export function ctaOf(spine: BriefSpine | undefined): string | undefined {
+  for (const m of wholeMandatories(spine?.mandatories)) {
+    const hit = /^\s*(?:the\s+)?(?:call[\s-]to[\s-]action|cta)\b\s*(?:(?:must be|should be|is|reads?)\b\s*:?|[:\-\u2013\u2014])\s*(.+)$/i.exec(m)
+    const line = hit && (quoted(hit[1]) ?? hit[1]).trim().replace(/^["'\u201c\u2018]+|["'\u201d\u2019]+$/g, '').trim()
+    if (line && line.length <= 80 && !line.endsWith('…')) return line
+  }
+  return undefined
+}
 
 /** The legal line a brief carries among its mandatories ("Legal: Please drink responsibly", "Must carry 18+ only",
  *  "Terms apply"; and one that quotes the line to carry: "Include 'Contains caffeine. Not recommended for children or

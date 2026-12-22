@@ -14,7 +14,7 @@ import { removeBrief } from '../doc/remove'
 import { BRIEF_SPINE, cutAtWord, isDont, projectSpine, spineLines, spineSummary, withoutInternal } from './spine'
 import {
   BRIEF_OPS, briefFeeds, briefFlagsOn, briefForJob, briefNotice, briefOf, briefSendRow, freshness, ignoreBriefFlag, keepVersion, newBrief,
-  endLineOf, legalOf, recordBriefFlags, sizesBrief, sizesBriefOf, takeNewer, withBrief, wholeMandatories,
+  ctaOf, endLineOf, legalOf, recordBriefFlags, sizesBrief, sizesBriefOf, takeNewer, withBrief, wholeMandatories,
 } from './model'
 import { osBriefSource, type OsBriefRead } from './os'
 import { newId } from '../lib/ulid'
@@ -507,5 +507,15 @@ describe('a part marked Internal only', () => {
   it('leaves a brief without internal_fields exactly as it was', () => {
     expect(withoutInternal(BRIEF_DATA)).toBe(BRIEF_DATA)
     expect(projectSpine(BRIEF_DATA).spine.insight).toBe(BRIEF_DATA.insight)
+  })
+})
+
+describe('a brief\'s call to action (#548)', () => {
+  it('is read by its label only', () => {
+    expect(ctaOf({ mandatories: ['No apples', 'Call to action: Book your table'] })).toBe('Book your table')
+    expect(ctaOf({ mandatories: ["CTA: 'Find a shop near you.'"] })).toBe('Find a shop near you.')
+    expect(ctaOf({ mandatories: ['The call to action is "Come and see"'] })).toBe('Come and see')
+    expect(ctaOf({ mandatories: ['End line: Refill.', 'Every piece carries a call to action', 'Legal: 18+ only.'] })).toBeUndefined()
+    expect(ctaOf(undefined)).toBeUndefined()
   })
 })

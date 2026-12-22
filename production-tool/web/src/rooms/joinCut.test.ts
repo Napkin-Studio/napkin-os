@@ -13,7 +13,7 @@ import { joinHere, setGap, splitHere } from '../jobs/runView'
 import { mainScript, mainVideo } from '../model/selectors'
 import { MAYA, addRef, snapshotDoc } from '../test/jobFixtures'
 import { SHA, addFrame, addShots } from '../test/model'
-import { boxLimit, boxPictures, boxWords, flipWords, pickedFor, roomBoxModel, stripGaps, withPick } from './joinCut'
+import { boxLimit, boxPictures, boxWords, flipWords, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withPick, withPickAll } from './joinCut'
 import { boxWindow, inBox, roomBoxes, roomGens, type Box } from './model'
 
 vi.mock('../jobs/assets', () => ({ assetRef: async (_relay: unknown, sha: string) => ({ sha256: sha, url: `https://cdn.test/${sha}`, mime: 'image/png' }) }))
@@ -242,5 +242,29 @@ describe('takes stay filed when the joins change', () => {
     const [b12, b3] = a.boxes()
     expect([inBox(g(), b12.key), inBox(g(), b3.key)]).toEqual([true, true])
     expect(boxWindow(g(), b3)).toEqual({ inS: 6, outS: 9 })
+  })
+})
+
+describe('one model for all boxes (#546)', () => {
+  it('sets every box the model can make, keeps the rest, and says why', () => {
+    const f = film([3, 3, 3], { views: 0 })
+    const veo = roomBoxModel(f.store.get(), f.boxes()[1], on, {})!
+    const one = withPick({}, f.boxes()[0], wan3)
+    expect(otherModels(f.store.get(), f.boxes(), f.boxes()[0], on, one)).toBeTruthy()
+    const all = withPickAll(f.store.get(), f.boxes(), one, wan3)
+    expect(all.left).toEqual([])
+    expect(f.boxes().map((b) => roomBoxModel(f.store.get(), b, on, all.models))).toEqual([wan3, wan3, wan3])
+    expect(otherModels(f.store.get(), f.boxes(), f.boxes()[0], on, all.models)).toBeUndefined()
+    // A joined box on a model that makes no several shots as one video keeps its own.
+    const joined: Box = { ...f.boxes()[0], shotIds: f.boxes().slice(0, 2).flatMap((b) => b.shotIds), together: true, lengthS: 6 }
+    const some = withPickAll(f.store.get(), [joined, f.boxes()[2]], {}, veo)
+    expect(some.left.map((x) => x.why)).toEqual(["Can't make several shots as one video"])
+    expect(Object.values(some.models)).toEqual([veo])
+  })
+
+  it('kept picks come back, less a model the agency no longer offers', () => {
+    const kept = { boxModels: { v1: { s1: wan3, s2: { provider: 'runway', model: 'gone_9' } as ModelChoice } } }
+    expect(savedPicks(kept, 'v1', on)).toEqual({ s1: wan3 })
+    expect(savedPicks({}, 'v1', on)).toEqual({})
   })
 })
