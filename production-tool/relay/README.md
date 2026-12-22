@@ -46,6 +46,7 @@ Implements `production-tool/contracts/relay-api.schema.json`, contract 3
 | `handler.py` | Lambda entry: HTTP and the one-minute EventBridge sweep |
 | `local.py` | The dev server |
 | `providers/base.py` | The adapter interface (harness lane writes `providers/<name>.py`) |
+| `producer/` | The harness for Claude with tools, step by step (features/producer-harness.clan). Nothing here calls it yet; `python -m producer show <run folder>` prints a run |
 | `director/base.py` | The director hook, with a passthrough default |
 
 ## Run it locally (no AWS)
