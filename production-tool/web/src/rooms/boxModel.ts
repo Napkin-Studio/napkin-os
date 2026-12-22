@@ -89,7 +89,7 @@ export function boxModelSwitch(doc: ProductionDocument, box: Box, config: Config
 
 /** The model this box's newest take was made on, when it is still offered: a box keeps its own model after a Make
  *  of another box (UAT 2026-11-21, F3: every box flipped to the last model that worked anywhere). */
-function boxOwnModel(doc: ProductionDocument, box: Pick<Box, 'shotIds'>, config: Config): ModelChoice | undefined {
+export function boxOwnModel(doc: ProductionDocument, box: Pick<Box, 'shotIds'>, config: Config): ModelChoice | undefined {
   const offered = modelChoicesFor('clip', config)
   const mine = Object.values(doc.generations ?? {})
     .filter((g) => g.kind !== 'render' && g.kind !== 'upload' && g.kind !== 'combine' && !!g.inputs?.model && g.shot_ids.length === box.shotIds.length

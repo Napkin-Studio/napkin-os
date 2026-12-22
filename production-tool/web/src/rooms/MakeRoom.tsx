@@ -18,8 +18,8 @@ import { selectedFrame } from '../jobs/frames'
 import { separateSelection, setGap, splitBoxAt, takeShotOut } from '../jobs/runView'
 import { isRunning, jobAt, shotRefSet } from '../jobs/select'
 import { beatsOf, refName, refsList, shotNumber } from '../model/selectors'
-import { boxModel, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxSound, entryOf, takeLimits } from './boxModel'
-import { boxHow, boxLimit, boxPictures, boxWords, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, savedPicks, savePicks, stripGaps, withoutPick, withPick, type BoxLimit, type Gap } from './joinCut'
+import { boxDefault, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxOwnModel, boxSound, entryOf, takeLimits } from './boxModel'
+import { boxHow, boxLimit, boxPictures, boxWords, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withoutPick, withPick, withPickAll, type BoxLimit, type Gap } from './joinCut'
 import { CutIcon, GapButton, GapTip, JoinIcon, LimitPanel, StripShot, TakeStills } from './Strip'
 import { StripPlayer } from './StripPlayer'
 import { Mentions } from './Mentions'
@@ -87,9 +87,16 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
   const [notice, setNotice] = useState<string | null>(null)
   const [making, send] = useSending()
   // The model picked for a box, kept by shot: a joined box keeps the earlier box's model (joinCut pickedFor).
-  // Kept for the film while the page is open (joinCut savedPicks; UAT 2026-11-21, F3).
-  const [models, setModelsState] = useState<Record<string, ModelChoice>>(() => savedPicks(data.videoId))
-  const setModels = (m: Record<string, ModelChoice>) => { savePicks(data.videoId, m); setModelsState(m) }
+  // Kept with the project in this browser (joinCut savedPicks; UAT 2026-11-21, F3; #546).
+  const models = savedPicks(ui, data.videoId, config)
+  const setModels = (m: Record<string, ModelChoice>) => uiStore.update((u) => { u.boxModels = { ...u.boxModels, [data.videoId]: m } }, 'box models')
+  /** The box's model on every box it can make; the ones it cannot are named, with why. */
+  const useForAll = (m: ModelChoice) => {
+    const all = withPickAll(doc, data.boxes, models, m)
+    setModels(all.models)
+    const label = entryOf(m)?.label ?? m.model
+    setNotice(all.left.length ? `${label} is set for every box except ${all.left.map((x) => `${boxName(x.box)} (${x.why.charAt(0).toLowerCase()}${x.why.slice(1)})`).join(', ')}.` : `${label} is set for every box.`)
+  }
   // The gap whose tip shows, and the gap to focus again after a keyboard flip (its button is drawn anew).
   const [tip, setTip] = useState<{ gap: Gap; el: HTMLElement } | null>(null)
   const refocus = useRef<string | null>(null)
@@ -294,6 +301,7 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
             onAddShot={() => void send(async () => { const id = await addShotToBox(docStore, data.videoId, box.shotIds); onSel({ shotId: id }) })} />}
           {tab === 'box' && box && !box.endCard && <BoxTab key={box.key} box={box} data={data} sel={sel} facts={facts.get(box.key)!}
             onModel={(m) => setModels(withPick(models, box, m))} picked={pickedFor(models, box)} onAuto={() => setModels(withoutPick(models, box))}
+            others={otherModels(doc, data.boxes, box, config, models)} onAll={useForAll}
             onMake={() => void make(box)} making={making || box.shotIds.some(busy)}
             ticked={ticked} onTick={tick} onTake={(g) => pickTake(g, box)}
             onChange={(g) => onChange({ parentId: g.id, ...(sel.shotId && g.shotIds.includes(sel.shotId) ? { shotId: sel.shotId } : {}) })}
@@ -690,8 +698,10 @@ function RefPicker({ shot, max }: { shot: Shot; max: number }) {
 /** The Box tab (mock join-or-cut-v1): what the box is, One video / Separate videos, what Fin sends (each frame
  *  as Image k → shot n, then the characters' pictures), the models (those that cannot make it greyed with why;
  *  the one it is on marked when it is past its limits), Make, and the box's takes, ticked two for Compare. */
-function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate }: {
+function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate }: {
   box: Box; data: RoomData; sel: Selection; facts: BoxFacts; onModel: (m: ModelChoice) => void; picked?: ModelChoice; onAuto: () => void; onMake: () => void; making: boolean
+  /** The other boxes' models, when any differs from this box's; `onAll`: this box's model for all of them. */
+  others?: string; onAll: (m: ModelChoice) => void
   ticked: string[]; onTick: (id: string) => void; onTake: (g: Gen) => void; onChange: (g: Gen) => void; onAddToEdit: (g: Gen) => void; onSeparate: () => void
 }) {
   const doc = useDoc()
@@ -699,8 +709,10 @@ function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, onMake, making
   const [all, setAll] = useState(false)
   const options = modelChoicesFor('clip', config)
   const current = facts.model
-  // The model the box is made on when none is picked for it: the one marked default.
-  const fallback = boxModel(doc, box, config)
+  // "default" is what a new box like this one starts on, whatever this box was made on before: a box keeps its last model,
+  // and calling that one the default read as the film's (#546).
+  const fallback = boxDefault(doc, box, config)
+  const last = boxOwnModel(doc, box, config)
   const takes = data.gens.filter((g) => inBox(g, box.key))
   // A box's first take goes into a cut that exists (rooms/editOps placeJoinedTake; UAT round 3, R3-F4).
   const hasCut = readCut(doc, data.videoId).v1.length > 0
@@ -774,13 +786,19 @@ function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, onMake, making
             return (
               <button key={`${o.provider}:${o.model}`} type="button" role="radio" aria-checked={on} disabled={!!why && !on}
                 className={`jc-mrow ${on ? 'on' : ''} ${why ? 'no' : ''} ${on && why ? 'bad' : ''}`} onClick={() => onModel({ provider: o.provider, model: o.model })}>
-                <span className="rm-clamp1" title={o.label}>{o.label}{isDefault && <i>default</i>}
+                <span className="rm-clamp1" title={o.label}>{o.label}{isDefault ? <i>default</i> : last?.provider === o.provider && last.model === o.model ? <i>last used here</i> : null}
                   {mediaKinds.map((k) => <em key={k} className={`mt-take ${takes_(o, k, hasFrameHere) ? 'on' : ''}`} title={takes_(o, k, hasFrameHere) ? `Takes the ${k === 'video' ? 'video' : 'voice'} itself` : `Gets the ${k === 'video' ? 'video' : 'voice'} as words`}>{k === 'video' ? 'video' : 'voice'}</em>)}</span>
                 {(why ?? note) && <small className="rm-clamp2">{why ?? note}</small>}
               </button>
             )
           })}
         </div>
+        {current && others && (
+          <div className="jc-all">
+            <p className="rm-note">This choice is for {boxName(box)} only. Other boxes: {others}.</p>
+            <button type="button" className="btn rm-wide" disabled={making} onClick={() => onAll({ provider: current.provider, model: current.model })}>Use {entryOf(current)?.label ?? current.model} for all boxes</button>
+          </div>
+        )}
       </fieldset>
       <MakeTray className="btn primary rm-wide" busy={making} disabled={over || !!tabMediaWhy} onYes={onMake} title={tabMediaWhy ?? (over ? facts.limit!.why : undefined)}
         rows={[...makeTrayRows(doc, box, current, !!facts.frameFirst, takes.some((g) => g.state === 'ready'), facts.media), ...(facts.media ? mediaTrayRows(facts.media) : [])]}
