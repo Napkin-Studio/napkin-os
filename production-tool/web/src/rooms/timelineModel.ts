@@ -9,7 +9,7 @@ import { newUlidId } from '../../../clan-store/src'
 import { compileTimeline, type PlanTrack, type PlanClip as StorePlanClip, type PlanEndCard as StorePlanEndCard, type PlanText as StorePlanText, type TimelineItem as StoreTimelineItem } from '../../../clan-store/src'
 import type { AssetRef, EndCard, Id, ProductionDocument, TimelineItem, TimelinePlan, TransitionIn } from '../contracts/types'
 import { updateDoc } from '../doc/store'
-import { briefForJob, endLineOf, legalOf } from '../brief/model'
+import { briefForJob, ctaOf, endLineOf, legalOf } from '../brief/model'
 import { quoted } from '../lib/quotes'
 import type { DocumentStore } from '../doc/types'
 import { beatsOf, shotsOf, storyboardOfVideo } from '../model/selectors'
@@ -278,13 +278,17 @@ export function cardName(d: ProductionDocument, videoId?: Id): string {
     ?? 'Your brand'
 }
 
-/** The campaign's line for a film: the linked Brief's end line ("Proper crunch."), else the script's own last spoken line. */
+/** The campaign's line for a film: the Brief's end line ("Proper crunch."), else the script's own last spoken line, else the
+ *  route's lead line, else the Brief's proposition (#548: a Brief with no end line left the headline empty). A line cut short
+ *  on its way here is never set in type. */
 export function campaignLine(d: ProductionDocument, videoId: Id): string | undefined {
   const brief = endLineOf(briefForJob(d, { kind: 'video', id: videoId })?.brief.spine)
   if (brief) return brief.slice(0, 120)
   const sb = storyboardOfVideo(d, videoId)
   const said = sb ? closingLine(d, shotsOf(d, sb.id).map((s) => s.id)) : undefined
-  return said?.slice(0, 120)
+  if (said) return said.slice(0, 120)
+  const from = briefForJob(d, { kind: 'video', id: videoId })?.brief
+  return [from?.route?.words?.[0], from?.spine.proposition].map((x) => x?.trim()).find((x) => !!x && x.length <= 120 && !x.endsWith('…'))
 }
 
 /** A new card's headline starts as the campaign line (UAT round 3: it was empty, and the person typed it); the person can overwrite it. */
@@ -294,6 +298,9 @@ function withCampaignLine(d: ProductionDocument, videoId: Id, card: CutEndCard):
   return line ? { ...card, headline: line } : card
 }
 
+/** Whether a Brief reaches this film: linked to it, or to the storyboard or script it is made from. */
+export const hasBrief = (d: ProductionDocument, videoId: Id): boolean => !!briefForJob(d, { kind: 'video', id: videoId })
+
 /** The legal line of the Brief linked to this film (never one that is only in the project): what an end card starts with. */
 export function briefLegal(d: ProductionDocument, videoId: Id): string | undefined {
   return legalOf(briefForJob(d, { kind: 'video', id: videoId })?.brief.spine)
@@ -302,11 +309,12 @@ export function briefLegal(d: ProductionDocument, videoId: Id): string | undefin
 /** The card's legal line: its own saved words ('' once the person cleared it), else the linked Brief's. */
 export const cardLegal = (d: ProductionDocument, videoId: Id, own: string | undefined) => own ?? briefLegal(d, videoId)
 
-/** The card with the linked Brief's legal line as its own `legal`, which the person can then overwrite (owner 2026-11-23: it
+/** The card with the Brief's call to action, and its legal line as its own `legal`, which the person can then overwrite (owner 2026-11-23: it
  *  was the call to action's fallback before). Without a linked Brief it has none. */
 function withBriefLegal(d: ProductionDocument, videoId: Id, card: CutEndCard): CutEndCard {
   const legal = briefLegal(d, videoId)
-  return legal ? { ...card, legal } : card
+  const cta = card.cta ? undefined : ctaOf(briefForJob(d, { kind: 'video', id: videoId })?.brief.spine)
+  return { ...card, ...(cta ? { cta } : {}), ...(legal ? { legal } : {}) }
 }
 
 // The labels a planned end card shot writes its copy under (UAT acceptance A54: "Charcoal card. Super: A little nicer, every 500 ml.
