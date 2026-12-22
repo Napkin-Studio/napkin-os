@@ -39,7 +39,9 @@ test('from a brief: the rounds lay out the site, and Apply writes the ticked cha
   const { briefId } = await page.evaluate((d) => window.__seed.brief(d, 'Summer Fields'), BRIEF)
   const { setId } = await page.evaluate((b) => window.__seed.set({ empty: true, open: true, briefId: b }), briefId)
   const room = page.locator('[data-set-room]')
-  await room.getByRole('button', { name: 'Start from the brief' }).click()
+  // (one button builds from everything linked now: needs.spec.ts; an ask on an empty set still lays it out in rounds)
+  await room.getByRole('textbox', { name: 'Tell the Producer what to change…' }).fill('Lay the set out from the brief.')
+  await page.keyboard.press('Enter')
   // The rounds show while they run, with Stop; then the proposal.
   const card = room.locator('[data-set-agent="proposal"]')
   await expect(card).toBeVisible({ timeout: 45_000 })

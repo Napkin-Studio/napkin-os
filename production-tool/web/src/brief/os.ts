@@ -46,9 +46,17 @@ export interface BriefSource {
    *  client's the agency has. */
   list(kind?: NapkinKind, clientId?: string): Promise<OsBriefItem[]>
   read(documentId: string): Promise<OsBriefRead>
+  /** Every file attached to a brief or a research, with its words (features/producer-reads-all.clan). */
+  materials?(documentId: string): Promise<OsMaterials>
+  /** One of them as itself: a PDF or a picture. */
+  materialFile?(documentId: string, id: string): Promise<Blob>
   /** Where the shell opens it (Open in Brief Maker). */
   openUrl(documentId: string): string
 }
+
+/** A file attached to a brief (napkin-host ops::materials). text: its words, with its page or its sheet and row. */
+export interface OsMaterial { id: string; name: string; caption?: string; role?: string; media_type: string; text?: string; truncated?: boolean; pages?: number; viewed: boolean }
+export interface OsMaterials { asked: string[]; materials: OsMaterial[] }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>
 
@@ -93,6 +101,15 @@ export function osBriefSource(base = '', fetcher: Fetch = (i, init) => fetch(i, 
       // board for its greenlit campaigns (features/pt-from-napkin-any.clan).
       if (v.app_id && !Object.values(KIND_APP).includes(v.app_id)) throw new BriefReadError('That document is not a brief, a research or an Ideation board.')
       return { documentId: v.path ?? documentId, title: (v.title ?? '').trim() || (v.app_id === RESEARCH_APP_ID ? 'Research' : v.app_id === IDEATION_APP_ID ? 'Ideation board' : 'Brief'), appId: v.app_id ?? null, dataSha256: v.data_sha256, version: typeof v.version === 'number' && v.version >= 1 ? Math.floor(v.version) : 1, data: v.data }
+    },
+    async materials(documentId) {
+      const v = (await getJson(`/api/t/${await need()}/d/${encodeURIComponent(documentId)}/materials`)) as Partial<OsMaterials>
+      return { asked: v.asked ?? [], materials: v.materials ?? [] }
+    },
+    async materialFile(documentId, id) {
+      const r = await fetcher(`${base}/api/t/${await need()}/d/${encodeURIComponent(documentId)}/materials/${encodeURIComponent(id)}/file`, { credentials: 'same-origin' })
+      if (!r.ok) throw new BriefReadError(`Napkin answered ${r.status}.`)
+      return r.blob()
     },
     openUrl(documentId) {
       return `${base}/?open=${encodeURIComponent(documentId)}`

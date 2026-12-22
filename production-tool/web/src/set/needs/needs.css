@@ -1,0 +1,42 @@
+/* What the job needs, and the staged build (features/producer-reads-all.clan). Tokens only, as the room's own css. */
+.sn { display: flex; flex-direction: column; gap: 2px; padding-bottom: 12px; }
+.sn > .btn { align-self: flex-start; margin: 0 4px 8px; }
+.sn section > .btn { margin: 6px 4px 0; }
+.sn-head { display: flex; align-items: center; gap: 8px; padding: 6px 4px 2px; font-size: 12.5px; line-height: 1.4; }
+.sn-row { border-radius: 8px; }
+.sn-row.open { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.sn-line { display: grid; grid-template-columns: 18px 1fr auto; column-gap: 6px; align-items: baseline; width: 100%; min-height: var(--set-row); padding: 6px 6px 6px 4px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+.sn-line:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.sn-mark { font-weight: 700; text-align: center; color: var(--muted); }
+.sn-row.met .sn-mark { color: var(--ok); }
+.sn-row.partly .sn-mark { color: var(--warn); }
+.sn-row.missing .sn-mark { color: var(--alert); }
+.sn-what { min-width: 0; overflow-wrap: anywhere; line-height: 1.35; }
+.sn-facts { font-size: 11.5px; text-align: right; max-width: 120px; }
+.sn-why, .sn-from { grid-column: 2 / -1; font-size: 11.5px; line-height: 1.4; overflow-wrap: anywhere; }
+.sn-edit { display: flex; flex-direction: column; gap: 8px; padding: 2px 8px 10px 28px; }
+.sn-edit .btn { align-self: flex-start; }
+.sn-edit input, .sn-own input, .sn-own select { box-sizing: border-box; width: 100%; min-width: 0; height: var(--set-ctl); padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); font: inherit; }
+.sn-name span, .sn-num span { display: block; font-size: 11.5px; color: var(--muted); }
+.sn-nums { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.sn-note { margin: 0; font-size: 12px; line-height: 1.45; color: var(--muted); }
+.sn-sources, .sn-list { margin: 0; padding: 0 4px 0 18px; font-size: 12px; line-height: 1.5; }
+.sn-list li { overflow-wrap: anywhere; }
+.sn-part { color: var(--warn); }
+.sn-ask, .sn-clash { margin: 0 0 6px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--warn) 10%, transparent); font-size: 12.5px; line-height: 1.45; }
+.sn-clash p { margin: 0 0 6px; }
+.sn-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+.sn-own { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 10px 4px 4px; }
+.sn-own input { grid-column: 1 / -1; }
+.sn-bar { width: 100%; height: 6px; accent-color: var(--ag-act); }
+.sn-stages { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+.sn-stages li { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.sn-stages li > span:first-child { width: 14px; }
+.sn-stages li .faint { flex-basis: 100%; padding-left: 20px; font-size: 11.5px; }
+.sn-stages .now { color: var(--ink); font-weight: 600; }
+.sn-stages .now .faint { font-weight: 400; }
+.sn-stages .done { color: var(--ink); }
+.sn-toread { font-size: 12px; color: var(--muted); max-width: 100%; }
+.sn-toread summary { cursor: pointer; min-height: 24px; }
+.sn-toread ul { text-align: left; max-height: 160px; overflow: auto; }
+.sn .sl-ghead .pt-mono { white-space: nowrap; }

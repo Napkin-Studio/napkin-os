@@ -20,14 +20,15 @@ import { clip, firstParts, halve, MAX_WORDS, partName, partWords, pointsOf, type
 
 export { MAX_WORDS }
 
-export type Step = SetPlanInput['step']
+/** The steps that change a set (read, merge and check only read: set/needs/read.ts). */
+export type Step = Exclude<SetPlanInput['step'], 'read' | 'merge' | 'check'>
 
 /** The most rounds one step runs (spend: at most this many calls per step; PLAN §4). */
 export const MAX_ROUNDS = 3
 /** The most checks one round sends (relay-api JobInput.setPlan issues ≤ 40). */
 export const MAX_ISSUES = 40
-/** The most linked pictures one round sends (relay-api JobInput.setPlan refs ≤ 4). */
-export const MAX_REFS = 4
+/** The most linked pictures one round sends (relay-api JobInput.setPlan refs ≤ 8). */
+export const MAX_REFS = 8
 /** The most calls of one ask that may run out of time: then what is left of the note is named as not done. */
 export const MAX_TIMEOUTS = 3
 /** The most left-out changes a repair round names, and the room they take in its words. */
@@ -85,6 +86,8 @@ export interface LoopAsk {
   /** The pictures linked into the set (jobs.ts setPlanRefs), uploaded: they go with each step's first round (a fix round
    *  only fixes the checks, so it goes without them). */
   refs?: SetPlanInput['refs']
+  /** The lines of the set's list that matter to the ask (set/needs/ask.ts): they go with every round. */
+  requirements?: SetPlanInput['requirements']
 }
 
 export type StopReason = 'clean' | 'rounds' | 'nothing' | 'stopped' | 'failed'
@@ -105,6 +108,8 @@ export interface LoopResult {
   undone?: string[]
   stop: StopReason
   error?: string
+  /** The items the answers said stand for each line of the list, of those the ask carried. */
+  meets?: Record<string, string[]>
 }
 
 export const LAYOUT_STEPS: readonly Step[] = ['site', 'units', 'people']
@@ -293,6 +298,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
   const refused: Refusal[] = []
   const undone: string[] = []
   const why: Record<string, string> = {}
+  const meets: Record<string, string[]> = {}
   let words = ''
   let stop: StopReason = 'rounds'
   let error: string | undefined
@@ -316,7 +322,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         ...(worse.length ? [`This fix makes ${worse.length === 1 ? 'a new check' : `${worse.length} new checks`}: ${clip(worse[0]!.msg, 200)}${worse.length > 1 ? ` (and ${worse.length - 1} more)` : ''} Untick the change that causes it, or ask the Producer to move both together.`] : []),
         ...heedNotes(proposal, start, copy, { words: asked, scope, layout: !Object.keys(start.items).length }),
       ],
-      ...(undone.length ? { undone } : {}), ...(error ? { error } : {}),
+      ...(Object.keys(meets).length ? { meets } : {}), ...(undone.length ? { undone } : {}), ...(error ? { error } : {}),
     }
   }
 
@@ -359,6 +365,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           words: first ? (inParts ? partWords(note, doing!, room) : clip(asked, room)) + scoped
             : worse.length ? clip(`${repairWords(undefined, round, errors, unplaced, leftOut)} ${worseWords(worse)}`, MAX_WORDS)
               : repairWords(inParts ? undefined : ask.words, round, errors, unplaced, leftOut),
+          ...(ask.requirements?.length ? { requirements: ask.requirements } : {}),
           ...(first && ask.refs?.length ? { refs: ask.refs.slice(0, MAX_REFS) } : {}),
         }
         if (!input.words) delete input.words
@@ -383,6 +390,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         }
         check()
         answered++
+        for (const [id, items] of Object.entries(answer.meets ?? {})) meets[id] = [...new Set([...(meets[id] ?? []), ...items])]
         const part = first && inParts ? { part: partName(doing!) } : {}
         doing = undefined
         const dropped = (answer.dropped ?? []).filter((d) => typeof d === 'string' && d.trim())

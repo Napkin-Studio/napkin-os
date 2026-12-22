@@ -62,8 +62,8 @@ export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: strin
  *  agent's refs (relay-api setPlan.refs): uploaded once each (jobs/assets.ts assetRef), with its role and its name, so the
  *  Producer can take the look from them and say which it used. One that cannot be uploaded (its bytes are not in this
  *  browser) is left out; the rest go. `picks`: the person's ticks in the send list (refPicks.ts). */
-export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>, picks?: RefPicks): Promise<NonNullable<SetPlanInput['refs']>> {
-  const { send } = refsToSend(d, setId, picks)
+export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>, picks?: RefPicks, matter?: readonly string[]): Promise<NonNullable<SetPlanInput['refs']>> {
+  const { send } = refsToSend(d, setId, picks, matter)
   const out = await Promise.all(send.map(async (r) => {
     try { return { role: r.role, name: r.name, asset: await upload(r.sha), ...(r.sitePlan ? { sitePlan: r.sitePlan } : {}) } } catch { return undefined }
   }))

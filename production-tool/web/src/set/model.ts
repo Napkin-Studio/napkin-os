@@ -7,7 +7,7 @@
 // pins `yaw`, a resize pins `size`, on by default, with a per-person setting to turn it off. Only a person pins.
 
 import { rankBetween } from '../../../clan-store/src/rank'
-import type { ProductionDocument, SetCamera, SetCameraOps, SetMove, SetPhase, SetPhaseRow, SetSite } from '../contracts/types'
+import type { ProductionDocument, SetCamera, SetCameraOps, SetMove, SetPhase, SetPhaseRow, SetReading, SetRequirement, SetSite } from '../contracts/types'
 import { systemUpdate, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { newId } from '../lib/ulid'
@@ -59,6 +59,9 @@ export interface SetEntity {
   phases?: Record<string, SetPhase>
   views?: Record<string, { ref: string; at: string }>
   made_by?: { job: string }
+  /** What the job needs, line by line, and what it was read from (features/producer-reads-all.clan). */
+  requirements?: Record<string, SetRequirement>
+  reading?: SetReading
 }
 
 /** The parts the room offers, in the pin control's order (ui-spec §5). */

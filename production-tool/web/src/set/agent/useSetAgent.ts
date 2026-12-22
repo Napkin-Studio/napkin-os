@@ -8,7 +8,10 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { useServices } from '../../app/context'
 import { undo, undoLabels } from '../../doc/undo'
 import type { Built, SetEngine, SetIssue } from '../engine'
-import { setOf, setPinned, writeAccepted, type Proposal, type SetEntity } from '../model'
+import { setOf, setPinned, setsOf, writeAccepted, type Proposal, type SetEntity } from '../model'
+import { systemUpdate } from '../../doc/store'
+import { linesForAsk, picturesForAsk } from '../needs/ask'
+import { checkAll } from '../needs/check'
 import { applyPatch, changeCount, checkDelta, pick, planIn, planOf, rowsOf, tick as tickRows, type DocPlan } from './diff'
 import { assetRef } from '../../jobs/assets'
 import { askSetAgent, setPlanRefs } from './jobs'
@@ -77,13 +80,17 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     // came back stale, Apply disabled. Drain first, then plan on the set and the version it has.
     // The pictures linked into the set go too (its Refs tab; UAT 2026-12-21: a texture linked for the look never reached the
     // Producer), uploaded once while the document drains; one this browser cannot upload is left out.
-    const refs = setPlanRefs(doc.get(), set.id, (sha) => assetRef(relay, sha, doc.get()), refPicks(set.id)).catch(() => [])
+    // The lines of the set's list the ask is about go with it, and the pictures those lines came from go first
+    // (features/producer-reads-all.clan): not only the first few linked.
+    const lines = now.requirements ? linesForAsk(now, a.words ?? '', a.scope, builtRef.current ? checkAll(now, builtRef.current) : undefined) : []
+    const matter = picturesForAsk(doc.get(), now, a.words ?? '', lines)
+    const refs = setPlanRefs(doc.get(), set.id, (sha) => assetRef(relay, sha, doc.get()), refPicks(set.id), matter).catch(() => [])
     void doc.flush().catch(() => {}).then(() => refs).then((linked) => {
       const settled = setOf(doc.get(), set.id) ?? now
       if (agentRun(set.id)?.controller !== controller) return null
       updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, baseV: settled.v } : r))
       const plan = planOf(settled)
-      return runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}), ...(linked.length ? { refs: linked } : {}) }, deps, {
+      return runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}), ...(linked.length ? { refs: linked } : {}), ...(lines.length ? { requirements: lines } : {}) }, deps, {
         signal: controller.signal,
         onRound: (rounds) => updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, rounds } : r)),
       }).then((result) => ({ result, plan }))
@@ -139,6 +146,18 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     const n = picked.scale && made ? Math.min(made, changeCount(picked)) : made
     const label = `Apply the Producer's proposal (${n} ${n === 1 ? 'change' : 'changes'})`
     const ok = made > 0 && await writeAccepted(doc, set.id, accepted, label)
+    // Which items now stand for a line of the list: kept with it, so the check measures them (needs/check.ts).
+    const meets = Object.entries(r.result.meets ?? {})
+    if (ok && meets.length) {
+      await systemUpdate(doc, (d) => {
+        const s = setsOf(d)[set.id]
+        for (const [id, items] of meets) {
+          const line = s?.requirements?.[id]
+          const real = items.filter((i) => s!.items[i] || s!.cameras?.[i])
+          if (line && real.length) line.items = real.slice(0, 60)
+        }
+      }, 'keep which items stand for the list')
+    }
     updateAgent(set.id, (x) => (x === r ? { ...x, phase: 'applied', applied: { n: ok ? n : 0, of: r.rows?.length ?? 0, label, refused } } : x))
   }, [engine, doc, set.id])
 

@@ -377,6 +377,96 @@ async fn a_documents_data_reads_as_json_with_the_hash_links_compare() {
     assert_ne!(theirs.status, StatusCode::OK);
 }
 
+#[tokio::test]
+async fn a_documents_attached_files_read_with_their_words_in_its_own_workspace_only() {
+    // features/producer-reads-all.clan: the Set's Producer reads a linked brief's own files.
+    let s = server(40);
+    let b = browser(&s).await;
+    let open = |bytes: Vec<u8>| clan_sdk::ClanFile::from_bytes(bytes).unwrap();
+    let data = serde_json::json!({
+        "reference_assets": [
+            {"type": "file", "name": "schedule.csv", "path": "human/assets/schedule.csv", "label": "Schedule.csv"},
+            {"type": "image", "name": "plan.png", "path": "human/assets/plan.png", "caption": "Site plan", "role": "site"},
+            {"type": "file", "name": "rates.csv", "path": "human/assets/rates.csv", "label": "Our rates.csv"},
+            {"type": "file", "name": "x", "path": "../../manifest.json"},
+        ],
+        "internal_fields": ["reference_assets[2]"],
+        "materials": {"mat_1": {"kind": "prompt", "name": "Ask", "text": "Build the quayside market."}},
+    });
+    let mut clan = clan_sdk::patch_data(&open(a_clan("Quayside brief")), &data, None).unwrap();
+    let files: [(&str, &[u8]); 6] = [
+        ("human/assets/schedule.csv", b"Exit sign,6\n"),
+        ("human/assets/plan.png", b"\x89PNG plan"),
+        ("human/assets/rates.csv", b"Margin,40\n"),
+        (
+            "human/assets/.extracted/schedule.csv.txt",
+            b"Row 1: Exit sign | 6",
+        ),
+        (
+            "human/assets/.extracted/rates.csv.txt",
+            b"Row 1: Margin | 40",
+        ),
+        (
+            "human/assets/.extracted/forgotten.docx.txt",
+            b"The hall is 30 by 15 m.",
+        ),
+    ];
+    for (path, bytes) in files {
+        let name = path.strip_prefix("human/assets/").unwrap();
+        clan = clan_sdk::patch_asset_with(&open(clan), name, bytes.to_vec(), None).unwrap();
+    }
+    let up = post(
+        &s,
+        &format!("/api/t/{}/documents/upload", b.tenant),
+        &b.cookie,
+        clan,
+    )
+    .await;
+    assert_eq!(up.status, StatusCode::OK);
+    let doc = up.json()["path"].as_str().unwrap().to_string();
+    let url = format!("/api/t/{}/d/{}/materials", b.tenant, doc);
+    let reply = get(&s, &url, Some(&b.cookie)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let v = reply.json();
+    assert_eq!(v["asked"][0], "Build the quayside market.");
+    let rows = v["materials"].as_array().unwrap();
+    let names: Vec<&str> = rows.iter().map(|m| m["name"].as_str().unwrap()).collect();
+    // every file but the one marked Internal only and the path that leaves the assets
+    assert_eq!(names, ["Schedule.csv", "plan.png", "forgotten.docx"], "{v}");
+    assert_eq!(rows[0]["text"], "Row 1: Exit sign | 6");
+    assert_eq!(rows[1]["caption"], "Site plan");
+    assert!(rows[1].get("text").is_none() && rows[1]["viewed"] == true);
+    assert!(!v.to_string().contains("Margin"), "{v}");
+
+    // The picture itself, and nothing the list does not offer.
+    let id = |k: usize| rows[k]["id"].as_str().unwrap().to_string();
+    let plan = id(1);
+    assert!(
+        !plan.contains("plan"),
+        "an address never carries a client's file name"
+    );
+    let file = get(&s, &format!("{url}/{plan}/file"), Some(&b.cookie)).await;
+    assert_eq!(file.status, StatusCode::OK);
+    assert_eq!(file.headers[header::CONTENT_TYPE], "image/png");
+    assert_eq!(&file.body[..], b"\x89PNG plan");
+    for other in [
+        id(0).as_str(),
+        "plan.png",
+        "..%2F..%2Fshared%2Fdata.yaml",
+        "nope",
+    ] {
+        let r = get(&s, &format!("{url}/{other}/file"), Some(&b.cookie)).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{other}");
+    }
+
+    // Another workspace reads neither.
+    let other = browser(&s).await;
+    for path in [url.clone(), format!("{url}/{plan}/file")] {
+        let theirs = get(&s, &path, Some(&other.cookie)).await;
+        assert_ne!(theirs.status, StatusCode::OK, "{path}");
+    }
+}
+
 // ── The sandbox ──────────────────────────────────────────────────────────────
 
 #[tokio::test]

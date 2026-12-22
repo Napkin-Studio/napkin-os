@@ -1285,7 +1285,45 @@ export interface SetUnderlay {
 }
 export interface SetSite { w: number; d: number; use?: 'outdoor' | 'stand'; underlay?: SetUnderlay }
 /** relay-api setPlan.refs[].sitePlan: where the set's site drawing lies on the ground. */
-export interface SetSitePlan { mPerPx: number; px: [number, number]; at: [number, number]; yaw: number; calibrated: boolean }
+export interface SetSitePlan { mPerPx: number; px: [number, number]; at: [number, number]; yaw: number; calibrated: boolean; part?: boolean }
+// What a set's job needs, and what it was read from (set.schema.json; features/producer-reads-all.clan).
+export const SET_STAGES = ['site', 'ground', 'structures', 'inside', 'people', 'cameras'] as const
+export type SetStage = (typeof SET_STAGES)[number]
+export type SetSourceKind = 'brief' | 'document' | 'research' | 'route' | 'note' | 'drawing' | 'picture'
+type Ground = [number, number]
+/** What a line says of the thing itself: how many, how big, where on the ground. */
+export interface SetNeedFacts {
+  kind?: string; count?: number; w?: number; d?: number; h?: number; qty?: number; unit?: 'm' | 'm²'
+  at?: Ground; places?: Ground[]; points?: Ground[]; on?: string
+}
+export type SetNeedStatus = 'met' | 'partly' | 'missing' | 'unknown'
+/** One line of what the job needs (set.schema.json $defs.requirement). */
+export interface SetRequirement extends SetNeedFacts {
+  rank: string; what: string; type: 'need' | 'rule' | 'cannot' | 'conflict'; stage: SetStage; basis: 'stated' | 'measured' | 'assumed'
+  sources?: { name: string; where?: string; says?: string }[]
+  why?: string
+  /** conflict: the line it is about, what each source says, and whether the person picked. */
+  about?: string
+  options?: { says: string; source?: string; count?: number; w?: number; d?: number; h?: number }[]
+  settled?: boolean
+  /** The person wrote or changed it: a new reading leaves it as it is. */
+  edited?: boolean
+  /** The items that stand for it. */
+  items?: string[]
+  /** The model's judgement of a line nothing can measure, for the plan with this hash only. */
+  judged?: { status: SetNeedStatus; why?: string; plan: string }
+}
+export interface SetSourceRead { name: string; kind: SetSourceKind; state: 'read' | 'part' | 'not_read'; size?: string; about?: string; why?: string }
+export interface SetReading { at: string; key?: string; sources: SetSourceRead[]; questions?: string[]; built?: SetStage[] }
+/** A line as the Producer reads it (relay-api setPlan.requirements). */
+export interface SetNeedLine extends SetNeedFacts { id: string; what: string; type?: SetRequirement['type']; stage?: SetStage; basis?: SetRequirement['basis']; from?: string; items?: string[]; gap?: string }
+/** What one source says (relay-api SetFinding): places are fractions of the picture it was seen on. */
+export interface SetFinding {
+  what: string; type: 'need' | 'rule' | 'cannot'; stage: SetStage; basis: SetRequirement['basis']
+  kind?: string; count?: number; w?: number; d?: number; h?: number; qty?: number; unit?: 'm' | 'm²'; where?: string
+  picture?: number; box?: [number, number, number, number]; line?: [number, number][]; spots?: [number, number][]
+}
+export interface SetGroup { ids: string[]; what?: string; type?: SetFinding['type']; stage?: SetStage; conflict?: string; why?: string }
 /** A build phase as the set keeps it (set-plan.schema.json $defs.phaseEntry; features/set-phases.clan): its key is its
  *  id, rank orders it. */
 export interface SetPhase { rank: string; name: string; start?: string; end?: string; note?: string }
@@ -1320,6 +1358,9 @@ export interface SetEntity extends EntityBase {
   /** The stills a camera made that became refs, keyed by the camera's id. */
   views?: Record<string, { ref: Id; at: string }>
   made_by?: { job: Id }
+  /** What the job needs, keyed by id, and what it was read from (features/producer-reads-all.clan). */
+  requirements?: Record<string, SetRequirement>
+  reading?: SetReading
 }
 /** What a proposal or a fix changes (set-plan.schema.json $defs.patch): a why per item. */
 export interface SetPatch {
@@ -1340,13 +1381,18 @@ export type SetIssueLevel = 'error' | 'warn' | 'info'
 export interface SetIssue { check: string; id: string; msg: string; level: SetIssueLevel; ids?: string[]; fix?: string; fix_patch?: SetPatch; field?: string; count?: number; [detail: string]: unknown }
 /** relay-api JobInput.setPlan. */
 export interface SetPlanInput {
-  step: 'site' | 'units' | 'people' | 'change'
+  step: 'site' | 'units' | 'people' | 'change' | 'read' | 'merge' | 'check'
   base_version: number
   plan: SetPlan
   issues?: SetIssue[]
   words?: string
   views?: AssetRef[]
   refs?: { role: RefRole; name?: string; asset: AssetRef; sitePlan?: SetSitePlan }[]
+  /** features/producer-reads-all.clan: change's stage and lines; read's source; merge's findings; check's lines. */
+  stage?: SetStage
+  requirements?: SetNeedLine[]
+  reading?: { kind: SetSourceKind; name: string; part?: string; text?: string; file?: AssetRef }
+  findings?: { id: string; source: string; what: string; says?: string; kind?: string; type?: SetFinding['type']; stage?: SetStage }[]
 }
 /** relay-api Job.setPlan: by rules when Claude was off or its answer failed a check (then maybe no proposal). */
 export interface SetPlanResult {
@@ -1355,6 +1401,13 @@ export interface SetPlanResult {
   by: 'claude' | 'rules'
   /** The answer's changes the relay left out, each with its reason (at most 20; added 2026-12-21, additive). */
   dropped?: string[]
+  /** features/producer-reads-all.clan: the items a change says stand for each line; a read's, a merge's and a check's answer. */
+  meets?: Record<string, string[]>
+  read?: { about?: string; unread?: string; cached?: boolean }
+  findings?: SetFinding[]
+  groups?: SetGroup[]
+  questions?: string[]
+  judged?: { id: string; status: SetNeedStatus; why: string; items?: string[] }[]
 }
 
 // ── relay-api.schema.json ───────────────────────────────────────────────────

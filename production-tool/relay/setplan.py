@@ -99,8 +99,8 @@ SETTLE_S = 3.0        # kept back from the room for the relay to settle, book an
 MIN_CALL_S = 5.0
 # What one call may carry and answer (inputs capped like sizeplan's PICTURES_MAX, integration-plan §5).
 ISSUES_MAX = 40       # the last compile's issues, errors first
-PICTURES_MAX = 4      # linked pictures (refs) by role
-PICTURE_PX = 512
+PICTURES_MAX = 8      # linked pictures (refs) by role: the web sends those that matter to the ask or the stage first
+PICTURE_PX = 768
 VIEWS_MAX = 4         # marked views of the set (ids drawn on them), uploaded first
 VIEW_PX = 768
 CAMERAS_MAX = 24      # the set's cameras as read (the camera-clearance check keeps their view clear)
@@ -467,6 +467,7 @@ def output_schema() -> dict:
                 "additionalProperties": False,
             },
             "words": {"type": "string", "maxLength": ANSWER_MAX},
+            "meets": {"type": "object", "additionalProperties": {"type": "array", "items": {"type": "string"}}},
         },
         "required": ["proposal", "words"],
         "additionalProperties": False,
@@ -921,8 +922,9 @@ def names_of(items) -> dict:
 
 
 def fixing(inp: dict) -> bool:
-    """A fix round: the browser sent the last compile's issues back."""
-    return bool(inp.get("issues"))
+    """A fix round: the browser sent the last compile's issues back, or what it measured as missing on a line of the list
+    (features/producer-reads-all.clan)."""
+    return bool(inp.get("issues")) or any(isinstance(x, dict) and x.get("gap") for x in inp.get("requirements") or [])
 
 
 def route(inp: dict, director: dict | None, defaults: tuple[str, str, str] | None = None) -> dict:
@@ -992,9 +994,12 @@ def picture_role(role) -> str:
 # `sitePlan` (relay-api setPlan.refs) is the whole site, laid on the ground by a person, and usually calibrated on a
 # known length. It goes larger than the other pictures (positions are read off it) and with where it lies on the
 # ground; any other plan is then a detail of a part of it.
-SITE_PLAN_PX = 1024
+SITE_PLAN_PX = 1536
+DETAIL_PX = 1536      # a cut of the site drawing, and any other plan: dimensions and labels have to be legible
 SITE_PLAN_USE = ("the site drawing the person laid under the plan: the whole site, at the scale its sitePlan gives. "
                  "Take positions and sizes from it (sitePlan.corners), the site's edge, gates, exits and roads first")
+CUT_USE = ("a closer cut of the site drawing, showing only the part its sitePlan gives: read exact positions and sizes off it "
+           "the same way (its own sitePlan.corners). It shows what the site drawing shows, larger: nothing on it is a second thing")
 DETAIL_USE = ("a detail plan: one part of the site drawn larger. Find that part on the site drawing (the picture "
               "with sitePlan) and place its things there, at the sizes this detail gives; it is never the whole site")
 
@@ -1023,7 +1028,7 @@ def site_plan_for(sp) -> dict | None:
             "turnDeg": round(deg, 1), "metresPerPixel": float(f"{mpp:.6g}"), "pixels": [int(w), int(h)],
             "corners": {"topLeft": ground(0, 0), "topRight": ground(w, 0), "bottomRight": ground(w, h),
                         "bottomLeft": ground(0, h)},
-            "calibrated": bool(sp.get("calibrated"))}
+            "calibrated": bool(sp.get("calibrated")), **({"part": True} if sp.get("part") else {})}
 
 
 def refs_for(refs) -> list[dict]:
@@ -1034,11 +1039,13 @@ def refs_for(refs) -> list[dict]:
     drawn = False
     for r in refs or []:
         if isinstance(r, dict) and isinstance(r.get("asset"), dict):
-            plan = None if drawn else site_plan_for(r.get("sitePlan")) if isinstance(r.get("sitePlan"), dict) else None
-            drawn = drawn or plan is not None
-            out.append({"asset": r["asset"], "role": "site_map" if plan else picture_role(r.get("role")),
+            plan = site_plan_for(r.get("sitePlan")) if isinstance(r.get("sitePlan"), dict) else None
+            if plan and not plan.get("part"):
+                plan, drawn = (None if drawn else plan), True
+            role = "site_map" if plan else picture_role(r.get("role"))
+            out.append({"asset": r["asset"], "role": role,
                         **({"label": r["name"]} if r.get("name") else {}),
-                        **({"sitePlan": plan, "_px": SITE_PLAN_PX} if plan else {})})
+                        **({"sitePlan": plan, "_px": SITE_PLAN_PX} if plan else {"_px": DETAIL_PX} if role in ("site_map", "layout") else {})})
     return out
 
 
@@ -1049,7 +1056,7 @@ def pictures_for(refs: list[dict]) -> list[dict]:
     out = []
     for p in refs:
         if p.get("sitePlan"):
-            out.append({**p, "use": SITE_PLAN_USE})
+            out.append({**p, "use": CUT_USE if p["sitePlan"].get("part") else SITE_PLAN_USE})
         elif drawn and p.get("role") in ("site_map", "layout"):
             out.append({**p, "use": DETAIL_USE})
         elif p.get("role") in PICTURE_USE:
@@ -1057,6 +1064,48 @@ def pictures_for(refs: list[dict]) -> list[dict]:
         else:
             out.append(p)
     return out
+
+
+# A staged build (features/producer-reads-all.clan): what each stage is for, as the model reads it.
+STAGE_WORDS = {
+    "site": "the site itself: its edge, water, gates and exits, roads, paths, bridges, car parks, existing buildings, keep-outs",
+    "ground": "the ground and services: ground protection, trackway, power, water points, toilets",
+    "structures": "the structures: stages, tents, halls, decks and other large pieces",
+    "inside": "what stands inside and along them: stands, stalls, bars, counters, tables",
+    "people": "the people, signs and dressing: crowds, queues, signs, trees, flags",
+    "cameras": "the cameras: the views the list asks for, or when it asks for none 3 that show the site, its entrance and its main part",
+}
+NEEDS_MAX = 80
+NEED_FIELDS = ("id", "what", "type", "kind", "basis", "count", "w", "d", "h", "qty", "unit", "at", "places", "points", "on",
+               "from", "items", "gap")
+
+
+def needs_for(lines) -> list[dict]:
+    """The lines of the set's list this call must satisfy, as the model reads them (numbers to 0.1 m)."""
+    return [{k: _round(x[k]) for k in NEED_FIELDS if x.get(k) not in (None, [], "")}
+            for x in (lines or [])[:NEEDS_MAX] if isinstance(x, dict)]
+
+
+def settle_meets(meets, sp: dict, proposal: dict) -> dict:
+    """Which items the answer says stand for each line: only lines that were sent and items the set has once the
+    proposal is made. A claim of which, never of how many or how big: the web measures those."""
+    lines = {x.get("id") for x in sp.get("requirements") or [] if isinstance(x, dict)}
+    gone = set(proposal.get("remove") or [])
+    have = (set((sp.get("plan") or {}).get("items") or {}) - gone) | {a["id"] for a in proposal.get("add") or []}
+    have |= set((sp.get("plan") or {}).get("cameras") or {}) | {a["id"] for a in (proposal.get("cameras") or {}).get("add") or []}
+    out = {}
+    for lid, ids in (meets or {}).items() if isinstance(meets, dict) else ():
+        kept = [i for i in dict.fromkeys(ids if isinstance(ids, list) else []) if isinstance(i, str) and i in have][:60]
+        if lid in lines and kept:
+            out[lid] = kept
+    return out
+
+
+def spent(usage) -> dict:
+    """A call's tokens, with what came from the prompt cache and went to it (agent_cost prices those as they are billed)."""
+    keys = ("input_tokens", "output_tokens", "cache_read", "cache_write")
+    got = {k: int(getattr(usage, k, 0) or 0) for k in keys}
+    return {k: v for k, v in got.items() if v or k in keys[:2]}
 
 
 def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
@@ -1095,6 +1144,11 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
         out["views"] = views
     if refs:
         out["pictures"] = pictures_for(refs)
+    lines = needs_for(sp.get("requirements"))
+    if lines:
+        out["requirements"] = lines
+    if sp.get("stage") in STAGE_WORDS:
+        out["stage"] = STAGE_WORDS[sp["stage"]]
     briefed = briefs.for_op(PURPOSE, {"brief": inp.get("brief")} if inp.get("brief") else {})
     if briefed.get("brief"):
         out["brief"] = briefed["brief"]
@@ -1128,6 +1182,8 @@ def received(req: dict, body: dict | None = None) -> dict:
         "refs": len(sp.get("refs") or []),
         "refRoles": [str(r.get("role")) for r in sp.get("refs") or [] if isinstance(r, dict)],
         "views": len(sp.get("views") or []),
+        **({"lines": len(sp["requirements"])} if sp.get("requirements") else {}),
+        **({"stage": sp["stage"]} if sp.get("stage") else {}),
         "briefParts": sorted(k for k, v in spine.items() if v),
         "briefRoute": bool(isinstance(inp.get("brief"), dict) and (inp["brief"].get("route") or {}).get("name")),
         "context": _kinds(inp.get("context")),
@@ -1238,20 +1294,22 @@ class SetPlanner:
                                attribution=req.get("jobId", PURPOSE), images=images or None, vision=bool(images),
                                model=used["model"], max_tokens=self.max_tokens, effort=used["effort"])
         except Exception as e:
-            e.usage = {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)}
+            e.usage = spent(usage)
             e.model = used["model"]
             e.received = got
             raise
         proposal, dropped = settle(answer, sp)
         return {"proposal": proposal, "words": words_with(answer.get("words") or "", dropped, bool(changes_in(proposal))),
-                "dropped": dropped,
-                "_model": used["model"], "_effort": used["effort"],
-                "_usage": {"input_tokens": getattr(usage, "input_tokens", 0), "output_tokens": getattr(usage, "output_tokens", 0)},
+                "dropped": dropped, "meets": settle_meets(answer.get("meets"), sp, proposal),
+                "_model": used["model"], "_effort": used["effort"], "_usage": spent(usage),
                 "_latencyMs": round((self.clock() - t0) * 1000), "_received": got}
 
 
+PROMPT_SCHEMA = (PURPOSE, "set_read", "set_merge", "set_check")
+
+
 class _PromptSchema:
-    """A port's routes, with the schema in the prompt for set_plan (open maps: no grammar takes them)."""
+    """A port's routes, with the schema in the prompt for the Set agent's calls (open maps: no grammar takes them)."""
 
     def __init__(self, routes):
         self.routes = routes
@@ -1259,7 +1317,7 @@ class _PromptSchema:
     def resolve(self, purpose: str, vision: bool = False):
         import dataclasses
         route = self.routes.resolve(purpose, vision=vision)
-        return dataclasses.replace(route, schema="prompt") if purpose == PURPOSE else route
+        return dataclasses.replace(route, schema="prompt") if purpose in PROMPT_SCHEMA else route
 
     def __getattr__(self, name):
         return getattr(self.routes, name)

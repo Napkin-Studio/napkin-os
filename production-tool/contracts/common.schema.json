@@ -395,7 +395,7 @@
         "clip_patch": { "brief": { "chars": 400, "whole": ["donts"], "share": ["tone"] }, "context": { "chars": 400, "kinds": ["imagery", "brand_rule"] }, "paints": true },
         "cutdown": { "brief": { "chars": 1600, "whole": ["mandatories", "donts", "proposition"], "share": ["format", "tone"] }, "context": { "chars": 1200, "kinds": ["brand_rule", "imagery"] } },
         "edit_plan": { "brief": { "chars": 300, "whole": ["donts", "mandatories"], "share": [] }, "context": { "chars": 1600, "kinds": ["note", "imagery", "palette", "brand_rule", "typography", "document"] }, "paints": true },
-        "set_plan": { "brief": { "chars": 24000, "whole": ["mandatories", "donts", "proposition", "open_questions", "scope"], "share": ["insight", "audience", "feel", "tone", "format", "pictures"] }, "context": { "chars": 3200, "kinds": ["note", "brand_rule", "palette", "imagery", "document"] } },
+        "set_plan": { "brief": { "chars": 24000, "whole": ["mandatories", "donts", "proposition", "open_questions", "scope"], "share": ["insight", "audience", "feel", "tone", "format", "pictures"] }, "context": { "chars": 8000, "kinds": ["note", "brand_rule", "palette", "imagery", "document"] } },
         "resize": { "brief": { "chars": 3200, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "insight", "format"] }, "context": { "chars": 2400, "kinds": ["imagery", "brand_rule", "palette", "typography", "note", "document"] } }
       }
     },

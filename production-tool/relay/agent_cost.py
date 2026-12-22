@@ -8,6 +8,8 @@ Bedrock's own price for a region may differ; config sets it without a deploy."""
 
 from __future__ import annotations
 
+CACHE_READ, CACHE_WRITE = 0.1, 1.25   # of the input price
+
 DEFAULT_PRICES = {
     "claude-sonnet-5-5": {"inputPerMTok": 2.0, "outputPerMTok": 10.0},
     "claude-opus-5-5": {"inputPerMTok": 4.0, "outputPerMTok": 20.0},
@@ -34,4 +36,7 @@ def usd(usage: dict | None, model: str | None, prices: dict | None = None) -> fl
     if not usage or not p:
         return 0.0
     tin, tout = int(usage.get("input_tokens") or 0), int(usage.get("output_tokens") or 0)
+    # A call that says what of its input came from the prompt cache, and what it wrote there, is priced as it is billed.
+    read, write = int(usage.get("cache_read") or 0), int(usage.get("cache_write") or 0)
+    tin = max(0, tin - read - write) + read * CACHE_READ + write * CACHE_WRITE
     return round((tin * float(p.get("inputPerMTok", 0)) + tout * float(p.get("outputPerMTok", 0))) / 1_000_000, 6)

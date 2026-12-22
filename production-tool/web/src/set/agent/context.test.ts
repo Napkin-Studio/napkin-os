@@ -80,7 +80,7 @@ describe('the pictures linked into a set', () => {
     const { choices } = refsToSend(d, SET)
     const picks = { on: [id, art], off: [] }
     const { send } = refsToSend(d, SET, picks)
-    expect(choices.map((c) => c.on)).toEqual([true, true, true, true, false, false])
+    expect(choices.map((c) => c.on)).toEqual([true, true, true, true, true, true])
     expect(send.find((r) => r.id === id)).toMatchObject({ role: 'style', name: 'Mealtimes: long-table hospitality, warm low light, linen' })
     // an artwork keeps its ref id: an art slot's image names it
     expect(send.find((r) => r.id === art)?.name).toBe(`poster_main (${art})`)
@@ -100,35 +100,37 @@ describe('the pictures linked into a set', () => {
     expect(new Set(send.map((r) => r.name.toLowerCase())).size).toBe(send.length)
   })
   it('the person chooses which go: a ticked one swaps in for the last default, an unticked one never goes (R27)', () => {
-    const d = docWithSet(2) // site map, texture, colour, extra0, extra1, logo: 6
+    const d = docWithSet(6) // site map, texture, colour, extra0 to extra5, logo: 10
     const ids = refsToSend(d, SET).choices.map((c) => c.id)
-    expect(refsToSend(d, SET).choices.filter((c) => !c.on).map((c) => c.id)).toEqual([ids[4], ids[5]])
-    // tick the logo: it goes, the last default one (extra0) is left out instead
-    const swapped = refsToSend(d, SET, { on: [ids[5]!], off: [] })
-    expect(swapped.send.map((r) => r.id)).toEqual([ids[0], ids[1], ids[2], ids[5]])
+    expect(refsToSend(d, SET).choices.filter((c) => !c.on).map((c) => c.id)).toEqual([ids[8], ids[9]])
+    // tick the logo: it goes, the last default one (extra4) is left out instead
+    const swapped = refsToSend(d, SET, { on: [ids[9]!], off: [] })
+    expect(swapped.send.map((r) => r.id)).toEqual([...ids.slice(0, 7), ids[9]])
+    // what the ask is about goes before the rest (set/needs/ask.ts)
+    expect(refsToSend(d, SET, undefined, [ids[8]!]).send.map((r) => r.id)).toEqual([...ids.slice(0, 7), ids[8]])
     // untick the site map: the next one fills in
     const off = refsToSend(d, SET, { on: [], off: [ids[0]!] })
-    expect(off.send.map((r) => r.id)).toEqual([ids[1], ids[2], ids[3], ids[4]])
+    expect(off.send.map((r) => r.id)).toEqual(ids.slice(1, 9))
     expect(goingIds(ids, { on: [], off: ids })).toEqual(new Set())
   })
-  it('the send list shows a tick per picture and names the ones left out; a tick when four ticked go is refused', () => {
+  it('the send list shows a tick per picture and names the ones left out; a tick when eight ticked go is refused', () => {
     resetRefPicks()
-    const d = docWithSet(2)
+    const d = docWithSet(6)
     const row = () => setPlanRows(d, SET, { items: 3, checks: 0, scope: [], layout: false, picks: refPicks(SET) }).find((r) => r.key === 'refs')!
     const ids = row().choices!.map((c) => c.id)
-    expect(row().detail).toMatch(/Left out: extra1_front, Zero logo\. At most 4 go/)
-    expect(pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, ids[5]!, true)).toBe(true)
-    expect(row().choices!.find((c) => c.id === ids[5])?.on).toBe(true)
-    for (const id of ids.slice(0, 3)) pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, id, true)
-    // four ticked pictures go: a fifth tick is refused, and its box says so
-    expect(pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, ids[3]!, true)).toBe(false)
-    expect(row().choices!.find((c) => c.id === ids[3])).toMatchObject({ on: false, disabled: true })
+    expect(row().detail).toMatch(/Left out: extra5_front, Zero logo\. At most 8 go/)
+    expect(pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, ids[9]!, true)).toBe(true)
+    expect(row().choices!.find((c) => c.id === ids[9])?.on).toBe(true)
+    for (const id of ids.slice(0, 7)) pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, id, true)
+    // eight ticked pictures go: a ninth tick is refused, and its box says so
+    expect(pickRef(SET, refsToSend(d, SET, refPicks(SET)).choices, ids[7]!, true)).toBe(false)
+    expect(row().choices!.find((c) => c.id === ids[7])).toMatchObject({ on: false, disabled: true })
     resetRefPicks()
   })
-  it('at most four go, and the logo is the first left out', () => {
-    const { send, total } = refsToSend(docWithSet(2), SET)
+  it('at most eight go, and the logo is the first left out', () => {
+    const { send, total } = refsToSend(docWithSet(6), SET)
     expect(send).toHaveLength(SET_REFS_MAX)
-    expect(total).toBe(6)
+    expect(total).toBe(10)
     expect(send.some((r) => r.role === 'logo')).toBe(false)
   })
   it('are uploaded once each; one this browser cannot upload is left out', async () => {
@@ -165,6 +167,14 @@ describe('the pictures linked into a set', () => {
 })
 
 describe('the brief and the brand a set_plan reads (opReads.set_plan)', () => {
+  it('a note linked into the set goes as direction (it never did before features/producer-reads-all.clan)', () => {
+    const d = docWithSet()
+    const id = 'text_01K7A0000000000000000000N1'
+    d.texts = { [id]: { id, v: 1, field_v: {}, words: 'Keep the pier free.' } } as never
+    const l = link({ kind: 'text', id }, 'note')
+    d.links[l.id] = l
+    expect(withContext(d, 'set_plan', { kind: 'set', id: SET }, {}).input.context).toContainEqual({ kind: 'note', title: 'Linked note', text: 'Keep the pier free.' })
+  })
   const brief = (over: Partial<BriefNode>): BriefNode => ({
     id: 'brief_01K7A0000000000000000000B1', v: 1, field_v: {}, title: 'Oak Fest',
     source: { document_id: 'doc-b', app_id: 'ie.napkin.brief-maker', data_sha256: sha('d'), taken: 1, version: 1, at: '2026-12-21T00:00:00Z', how: 'link' },
@@ -218,13 +228,13 @@ describe('the brief and the brand a set_plan reads (opReads.set_plan)', () => {
 
 describe('what the Set agent will send', () => {
   it('lists the linked pictures by name, and how many are left out', () => {
-    const rows = setPlanRows(docWithSet(2), SET, { items: 3, checks: 0, scope: [], layout: false })
+    const rows = setPlanRows(docWithSet(6), SET, { items: 3, checks: 0, scope: [], layout: false })
     expect(rows.find((r) => r.key === 'set')?.detail).toMatch(/cameras/)
     const pics = rows.find((r) => r.key === 'refs')!
-    expect(pics.label).toBe('4 linked pictures of 6')
+    expect(pics.label).toBe('8 linked pictures of 10')
     expect(pics.detail).toContain('field_front, Oak boards, moss_front, extra0_front')
-    expect(pics.detail).toMatch(/Left out: extra1_front, Zero logo/)
-    expect(pics.choices).toHaveLength(6)
+    expect(pics.detail).toMatch(/Left out: extra5_front, Zero logo/)
+    expect(pics.choices).toHaveLength(10)
     expect(setPlanRows({ ...structuredClone(ex), sets: { [SET]: { ...newSet('x'), id: SET } } }, SET, { items: 0, checks: 0, scope: [], layout: true }).some((r) => r.key === 'refs')).toBe(false)
   })
 })

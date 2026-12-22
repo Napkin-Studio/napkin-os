@@ -57,6 +57,7 @@ import cutdowns
 import delayer
 import docread
 import setplan
+import setread
 import mediaread
 import media_send
 from cards import CARD_MODEL
@@ -777,6 +778,9 @@ class Relay:
         if route == "/jobs":
             kept, briefed = dogfood.without_brief(body or b"")
             kept, contexted = dogfood.without_context(kept)
+            kept, listed = dogfood.without_set_words(kept)
+            if listed:
+                data["setWords"] = True  # a set's sources or its list went with it; their words stay out too
             data["body"] = dogfood.body_value(kept)
             if briefed:
                 data["brief"] = True  # a brief went with it; its words stay out of the record
@@ -1238,7 +1242,8 @@ class Relay:
         if op == "read" and req["input"].get("media") and req["input"].get("document"):
             raise ApiError("invalid_input", "A read job reads one file: a document or a media file, not both.")
         if op == "set_plan":
-            why = setplan.check_input(req["input"])
+            sp = req["input"].get("setPlan")
+            why = setread.check_input(sp) if isinstance(sp, dict) and sp.get("step") in setread.STEPS else setplan.check_input(req["input"])
             if why:
                 raise ApiError("invalid_input", why)
         if op == "shot_list" and req["input"].get("shotCount") and req["input"].get("targetS"):
@@ -2771,6 +2776,8 @@ class Relay:
         provider, no spend on a maker: Claude's cost is booked on the job, per round (each round is its own job).
         With no model here, the example festival (PassthroughPlanner), by "rules". Claude off and flags.set off are
         refused at admission (_check_allowed, _check_flags)."""
+        if (job["_req"]["input"].get("setPlan") or {}).get("step") in setread.STEPS:
+            return self._run_set_read(job, cfg)
         saved = self._save(job, state="submitting", _queue="r")
         if saved is None:
             return self._reload(job)
@@ -2816,6 +2823,8 @@ class Relay:
             # What settle() left out goes back to the browser, so its next round can ask for it again in a form the set
             # takes (web set/agent/loop.ts leftOutWords).
             plan["dropped"] = [str(d)[:setplan.DROPPED_CHARS] for d in out["dropped"][:setplan.DROPPED_MAX]]
+        if out.get("meets"):
+            plan["meets"] = out["meets"]
         errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/setPlan", plan)
         if errors:
             return self._fail(saved, "internal", f"The set proposal did not match its schema: {errors[0]}", paid=False,
@@ -2827,6 +2836,78 @@ class Relay:
                             **({"effort": effort} if effort else {})},
                  "rationale": plan["words"][:2000], "latencyMs": latency}
         return self._finish(saved, "completed", setPlan=plan, director=block, outputs=[], kind="generated", paid=False)
+
+    def _run_set_read(self, job: dict, cfg: dict) -> dict:
+        """op set_plan, steps read, merge and check (setread.py; features/producer-reads-all.clan): the Set's Producer
+        reads one linked source, groups what they all said, or judges what cannot be measured. Nothing in the set changes.
+        A read or a merge kept for this agency answers at once, for free. The source's words come off the job as it ends,
+        done or failed, and no trace or rationale says any of them."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        req = saved["_req"]
+        sp = req["input"]["setPlan"]
+        step = sp["step"]
+        done = {"_req": {**req, "input": {**req["input"], "setPlan": {
+            k: v for k, v in sp.items() if k not in ("reading", "findings", "requirements", "plan")}}}}
+        fail = lambda code, words, again=False: self._fail(self._save(saved, **done) or saved, code, words,  # noqa: E731
+                                                           retryable=again, paid=False, refund=True)
+        assets = [r["asset"] for r in sp.get("refs") or []] + [a for a in [(sp.get("reading") or {}).get("file")] if a]
+        if any(self.blobs.key_for_url(a.get("url") or "") is None or not self.store.holds(saved.get("_tenant"), a.get("sha256") or "")
+               for a in assets):
+            return fail("invalid_input", "Only files uploaded to this project can be read. Add it again.")
+        port = getattr(self.set_planner, "port", None)
+        if port is None:
+            return fail("provider_unavailable", "No model here to read with.")
+        model, effort = setread.route(sp, cfg.get("director"), CARD_MODEL)
+        block = lambda words, ms, **more: {"model": model, "promptVersion": setread.PROMPT[step], "rationale": words,  # noqa: E731
+                                           "latencyMs": ms, "output": {"step": step, "by": "claude", "effort": effort, **more}}
+        key = setread.keep_key(sp, saved.get("_tenant"), model, effort)
+        kept = None
+        if key:
+            try:
+                kept = self.blobs.get_json(key)
+            except Exception:
+                kept = None
+        if isinstance(kept, dict) and kept.get("words"):
+            plan = {**kept, "by": "claude", "read": {**(kept.get("read") or {}), "cached": True}}
+            if not self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/setPlan", plan):
+                return self._finish(saved, "completed", setPlan=plan, director=block(plan["words"], 0, cached=True), outputs=[],
+                                    kind="generated", paid=False, **done)
+        start = self.clock()
+        took = lambda: int((self.clock() - start) * 1000)  # noqa: E731
+        try:
+            out = setread.ask(port, sp, self._fetch_ours, model=model, effort=effort, room_s=self._room(), job_id=saved["jobId"])
+        except Exception as e:
+            self._agent_spend(saved, getattr(e, "usage", None), model)
+            kind = getattr(e, "kind", None)
+            jobtrace.trace("director", saved["jobId"], op="set_plan", step=step, model=model, error=kind or type(e).__name__,
+                           latencyMs=took(), usage=getattr(e, "usage", None), received=setread.received(sp))
+            if isinstance(e, docread.Unreadable):
+                return fail("invalid_input", str(e))
+            if isinstance(e, TimeoutError) or kind in ("timeout", "truncated"):
+                return fail("timeout", "This was too much to read in one go.", True)
+            if kind == "refusal":
+                return fail("invalid_input", "The Producer could not read this one.")
+            # (never the exception's own text: it may quote the source)
+            log.error("set %s of %s failed (%s)", step, saved["jobId"], kind or type(e).__name__)
+            return fail("internal", "The Producer could not read this one. Try again.", True)
+        usage = out.pop("_usage", None)
+        self._agent_spend(saved, usage, model)
+        jobtrace.trace("director", saved["jobId"], op="set_plan", step=step, model=model, effort=effort,
+                       promptVersion=setread.PROMPT[step], latencyMs=took(), usage=usage, received=setread.received(sp),
+                       got={k: len(out[k]) for k in ("findings", "groups", "judged") if k in out})
+        plan = {**out, "by": "claude"}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/setPlan", plan)
+        if errors:
+            return fail("internal", "What the Producer read could not be used. Try again.", True)
+        if key:
+            try:
+                self.blobs.put(key, json.dumps(out, ensure_ascii=False).encode(), "application/json")
+            except Exception:
+                log.error("job %s: could not keep the reading", saved["jobId"])
+        return self._finish(saved, "completed", setPlan=plan, director=block(plan["words"], took()), outputs=[], kind="generated",
+                            paid=False, **done)
 
     # ── Nell reads a video or audio file (features/pt-media-inputs.clan) ──────
     @staticmethod

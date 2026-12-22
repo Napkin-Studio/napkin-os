@@ -38,7 +38,10 @@ import { AskBox } from './agent/AskBox'
 import { focusAsk } from './agent/store'
 import { Ghosts } from './agent/Ghosts'
 import { useSetAgent } from './agent/useSetAgent'
-import { briefOf } from '../brief/model'
+import { NeedsCard } from './needs/NeedsCard'
+import { NeedsPanel } from './needs/NeedsPanel'
+import { estimateWords } from './needs/estimate'
+import { useNeeds } from './needs/useNeeds'
 import { SetViewport, type Tool } from './SetViewport'
 import { ScaleSteps, UnderlayPanel } from './UnderlayPanel'
 import { calibrate, changeUnderlay, fitUnderlay, putUnderlay, removeUnderlay, underlayOf, type SetUnderlay } from './underlay'
@@ -100,6 +103,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const store = services.doc
   // The Set agent (features/set-agent.clan): its rounds, its proposal card, its ghosts.
   const agent = useSetAgent(set, engine, builtAll)
+  // What the job needs, read from everything linked, and the staged build from it (features/producer-reads-all.clan).
+  const needs = useNeeds(set, engine, builtAll)
 
   // The top bar reads "› Canvas › Set" while this is open; Canvas closes it.
   useCanvasPage('Set', onClose)
@@ -361,11 +366,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       </header>
 
       <div className="booth-row setroom-row">
-        <aside className={`sl ${leftOpen ? (left === 'quantities' && workspace !== 'shots' && wideQuantities ? 'wide' : '') : 'rail'}`} aria-label="Items, kit, refs and quantities">
+        <aside className={`sl ${leftOpen ? (left === 'quantities' && workspace !== 'shots' && wideQuantities ? 'wide' : '') : 'rail'}`} aria-label="Items, kit, refs, quantities and needs">
           {leftOpen && workspace === 'shots' ? <div className="sl-body">{shotsUi.panel}</div> : leftOpen ? (
             <>
               <div className="sl-tabs" role="tablist">
-                {([['items', 'Items'], ['kit', 'Kit'], ['refs', 'Refs'], ['quantities', 'Quantities']] as const).map(([id, label]) => (
+                {([['items', 'Items'], ['kit', 'Kit'], ['refs', 'Refs'], ['quantities', 'Quantities'], ['needs', 'Needs']] as const).map(([id, label]) => (
                   <button key={id} type="button" role="tab" aria-selected={left === id} className={left === id ? 'on' : ''} onClick={() => setLeft(id)}>
                     {label}{id === 'refs' && refs.length > 0 && <span className="pt-mono faint"> {refs.length}</span>}
                   </button>
@@ -383,6 +388,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {left === 'refs' && under && <UnderlayPanel under={under} scaling={!!calOn} plan={mode === 'plan'}
                   actions={{ change: changeUnder, remove: () => { setCal(null); void removeUnderlay(store, set.id) }, scale: scaleUnder, previewOpacity: setOpacityDraft }} />}
                 {left === 'refs' && <Refs doc={doc} setId={set.id} under={{ ref: saved?.u.ref ?? null, put: (r) => void putUnder(r) }} />}
+                {left === 'needs' && <NeedsPanel set={set} needs={needs} onShow={(ids) => { const there = ids.filter((id) => set.items[id]); if (there.length) { select(there, 'only'); frame(there) } }} />}
                 {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={phaseName ? `${set.name} (${phaseName})` : set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} wide={wideQuantities} onWide={setWideQuantities} />}
               </div>
             </>
@@ -435,15 +441,17 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {toast.undo && <PinGlyph />} {toast.text}{toast.undo && <button type="button" className="linklike" onClick={() => { toast.undo!(); setToast(null) }}>Unpin</button>}
               </div>
             )}
-            {built && !Object.keys(set.items).length && agent.run?.phase !== 'running' && agent.run?.phase !== 'review' && (
+            {built && !Object.keys(set.items).length && agent.run?.phase !== 'running' && agent.run?.phase !== 'review' && !needs.run && (
               <div className="sv-empty pt-panel">
                 <b>An empty site, {set.site.w} × {set.site.d} m</b>
-                <p>The Producer can block it out from a brief or your words, or place stages, stalls, paths and crowds from the Kit.</p>
+                <p>{needs.linked ? 'The Producer reads everything linked to this set, lists what the job needs for you to correct, then builds it in stages and checks it.' : 'The Producer can block it out from your words, or link a brief and drawings to this set on the canvas and it reads them all.'}</p>
                 <div className="sv-empty-acts">
-                  {briefOf(doc, set.id) && <button type="button" className="btn sm primary" onClick={() => agent.ask({ words: 'Lay the set out from the brief.', scope: [] })}>Start from the brief</button>}
-                  <button type="button" className={`btn sm ${briefOf(doc, set.id) ? '' : 'primary'}`} onClick={() => { booth.setOpen(true); focusAsk() }}>Describe it</button>
+                  {needs.linked > 0 && <button type="button" className="btn sm primary" onClick={() => { booth.setOpen(true); needs.read() }}>Build from everything linked</button>}
+                  <button type="button" className={`btn sm ${needs.linked ? '' : 'primary'}`} onClick={() => { booth.setOpen(true); focusAsk() }}>Describe it</button>
                   <button type="button" className="btn sm" onClick={() => { setLeft('kit'); setLeftOpen(true) }}>Open the Kit</button>
                 </div>
+                {needs.linked > 0 && needs.estimate && <p className="faint" data-needs-estimate="">{estimateWords(needs.estimate)} in all. You see the list before anything is built.</p>}
+                {needs.toRead.length > 0 && <details className="sn-toread"><summary>What is read ({needs.toRead.filter((s) => !s.not).length} of {needs.toRead.length})</summary><ul className="sn-list">{needs.toRead.map((s, i) => <li key={i}>{s.name}{s.not && <span className="faint"> Not read. {s.not}</span>}</li>)}</ul></details>}
               </div>
             )}
             {calOn && <ScaleSteps points={calOn.length} onSet={setScale} onCancel={() => setCal(null)} />}
@@ -469,6 +477,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
           footer={<AskBox agent={agent} set={set} selected={selected} issues={built?.issues ?? []} onDeselect={(id) => setSelected((s) => s.filter((x) => x !== id))} />}>
           {/* One pane at a time (the owner's cleaner room, 2026-12-20): the Producer's round while it runs or waits for
               review, else the shot, else the clicked item, else the set. */}
+          <NeedsCard set={set} needs={needs} onList={() => { setLeft('needs'); setLeftOpen(true) }} />
           {agentBusy ? <SetAgentCards agent={agent} set={set} onFrame={(ids) => { setSelected(ids); frame(ids) }} />
             : <>
               {/* the shot picked comes first, so a note never pushes its fields below the fold (#561) */}

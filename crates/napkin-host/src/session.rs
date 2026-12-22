@@ -606,6 +606,19 @@ impl Session {
         self.read(|d| read::serve_asset(d, rel, store.blobs()))
     }
 
+    /// What the document was written from: every attached file with its words
+    /// ([`crate::ops::materials`]).
+    pub fn materials(&self) -> HostResult<Value> {
+        let store = self.store.clone();
+        self.read(|d| Ok(crate::ops::materials::list(d, store.blobs())))
+    }
+
+    /// One attached PDF or picture as itself, by the id [`Self::materials`] gave it.
+    pub fn material_file(&self, id: &str) -> HostResult<(String, Vec<u8>)> {
+        let store = self.store.clone();
+        self.read(|d| crate::ops::materials::file(d, store.blobs(), id))
+    }
+
     /// `GET /chain` — the decision chain as JSON (lazy fetch for the view).
     pub fn chain_json(&self) -> HostResult<Value> {
         self.read(read::chain_json)
