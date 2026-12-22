@@ -4,6 +4,31 @@
   "title": "Relay HTTP API: request and response bodies",
   "description": "Every route but GET /config needs an identity: who is asking comes from the relay's identity seam (relay/identity.py). Behind napkin-web that is napkin-web's service credential (docs/contracts/production-tool-identity.md): header Authorization: Bearer <service key> and header X-Napkin-User: <b64url(claims JSON)>.<b64url(HMAC-SHA256(key, 'napkin-user-v1' LF METHOD LF path-and-query LF sha256-hex(body) LF b64url(claims)))>, claims {u: 'handle@agency', a: agency, t: tenant id, n?: name, doc?: document id, iat, exp (at most 120 s after iat; napkin-web signs 60 s)}; the Deck's read-only assets pass (X-Napkin-Identity v1, aud 'assets', GET /assets/{sha256} only) is the one other credential; standalone local development (relay/local.py with no SERVICE_KEY, the mock relay) names a fixed local person. No credential, a wrong bearer, a bad signature, an expired claim or a claim bound to another request is a 401 unauthorised; a valid credential whose claim names a tenant that is not its agency's is a 403 not_allowed. A person whose agency (tenant) is not turned on gets 403 flag_off on every route but GET /health and GET /config. Errors are a non-2xx status with {error} (common error). A 2xx body never carries an error key. Contract 3: a body whose contractVersion is not '3' gets 400 invalid_input 'This build reads contract 3; reload the page.' before anything else is read. Projects live in the library of Napkin OS (features/production-in-library.clan); the relay has no document routes. Routes: GET /me, POST /uploads, POST /jobs, GET /jobs/{jobId}, DELETE /jobs/{jobId}, POST /jobs/{jobId}/answer, POST /log, GET /library/{shelf}, GET|POST /library/{shelf}/{key}[/{ver}], POST /dogfood/consent, POST /dogfood/events, GET /config (served by CloudFront as config.json).",
   "$defs": {
+    "SetFinding": {
+      "type": "object",
+      "description": "One thing a source says the job needs (set_plan step read; features/producer-reads-all.clan). Places on a picture are fractions of it, across then down (0 to 1): box [left, top, right, bottom], line its points, spots the middle of each of several. The web turns them into ground positions, only for a drawing with a scale. Added 2026-12-22 (additive).",
+      "properties": {
+        "what": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "type": { "enum": ["need", "rule", "cannot"] },
+        "stage": { "$ref": "set.schema.json#/$defs/stage" },
+        "kind": { "type": "string", "maxLength": 40 },
+        "basis": { "enum": ["stated", "measured", "assumed"] },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "d": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "qty": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "unit": { "enum": ["m", "m²"] },
+        "where": { "type": "string", "maxLength": 120 },
+        "picture": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "box": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+        "line": { "type": "array", "minItems": 2, "maxItems": 40, "items": { "$ref": "#/$defs/fraction2" } },
+        "spots": { "type": "array", "minItems": 1, "maxItems": 130, "items": { "$ref": "#/$defs/fraction2" } }
+      },
+      "required": ["what", "type", "stage", "basis"],
+      "additionalProperties": false
+    },
+    "fraction2": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
     "Me": {
       "type": "object",
       "properties": {
@@ -2008,7 +2033,46 @@
           "type": "object",
           "description": "set_plan (features/set-contracts.clan): what the Set agent is asked. step: site, units or people (the three layout steps of a whole site, each its own proposal, so one call fits the Lambda) or change (a person's ask, or a fix round on the engine's issues). plan: the set as it is (set-plan.schema.json), base_version its v. issues: the last build's findings, capped. views: stills from the set's cameras, uploaded first. refs: the pictures linked into the set, by role; the one under the plan carries sitePlan. The relay validates shapes only and never builds the set; the browser applies the proposal, builds and checks. Added 2026-12-19 (additive).",
           "properties": {
-            "step": { "enum": ["site", "units", "people", "change"] },
+            "step": { "enum": ["site", "units", "people", "change", "read", "merge", "check"], "description": "read, merge and check (features/producer-reads-all.clan) change nothing: read turns one linked source (reading, with its pictures in refs) into findings; merge groups the findings of every source (findings) into what the job needs; check judges the lines the web cannot measure (requirements) against the plan. Added 2026-12-22 (additive)." },
+            "stage": { "$ref": "set.schema.json#/$defs/stage", "description": "change: the part of a staged build this call does (features/producer-reads-all.clan). Added 2026-12-22 (additive)." },
+            "reading": {
+              "type": "object",
+              "description": "read: the source, one part at a time. text: its words (a long text goes in parts); file: a PDF read page by page; its pictures go in refs. The words are never kept with the job once it is done, never logged. Added 2026-12-22 (additive).",
+              "properties": {
+                "kind": { "$ref": "set.schema.json#/$defs/sourceKind" },
+                "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "part": { "type": "string", "maxLength": 80 },
+                "text": { "type": "string", "minLength": 1, "maxLength": 40000 },
+                "file": { "$ref": "common.schema.json#/$defs/assetRef" }
+              },
+              "required": ["kind", "name"],
+              "additionalProperties": false
+            },
+            "findings": {
+              "type": "array",
+              "maxItems": 400,
+              "description": "merge: what every source said, each with its id and its source's name. Added 2026-12-22 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z0-9_.]{1,24}$" },
+                  "source": { "type": "string", "maxLength": 200 },
+                  "what": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "says": { "type": "string", "maxLength": 200 },
+                  "kind": { "type": "string", "maxLength": 40 },
+                  "type": { "enum": ["need", "rule", "cannot"] },
+                  "stage": { "$ref": "set.schema.json#/$defs/stage" }
+                },
+                "required": ["id", "source", "what"],
+                "additionalProperties": false
+              }
+            },
+            "requirements": {
+              "type": "array",
+              "maxItems": 80,
+              "description": "change and check: the lines of the set's list this call must satisfy or judge (set.schema.json requirement, by id). Added 2026-12-22 (additive).",
+              "items": { "$ref": "set.schema.json#/$defs/needLine" }
+            },
             "base_version": { "type": "integer", "minimum": 0 },
             "plan": { "$ref": "set-plan.schema.json" },
             "issues": { "type": "array", "maxItems": 40, "items": { "$ref": "set-plan.schema.json#/$defs/issue" } },
@@ -2016,7 +2080,7 @@
             "views": { "type": "array", "maxItems": 4, "items": { "$ref": "common.schema.json#/$defs/assetRef" } },
             "refs": {
               "type": "array",
-              "maxItems": 4,
+              "maxItems": 8,
               "items": {
                 "type": "object",
                 "properties": {
@@ -2025,13 +2089,14 @@
                   "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
                   "sitePlan": {
                     "type": "object",
-                    "description": "This picture is the drawing under the set's plan (features/set-underlay.clan; the set's site.underlay): where it lies on the ground. mPerPx: metres of ground per pixel; px: its width and height in pixels; at: its middle on the site [x, z] in metres; yaw: its turn in degrees, as an item's; calibrated: a person set the scale from a known length. At most one ref carries it. Added 2026-12-22 (additive).",
+                    "description": "This picture is the drawing under the set's plan (features/set-underlay.clan; the set's site.underlay): where it lies on the ground. mPerPx: metres of ground per pixel; px: its width and height in pixels; at: its middle on the site [x, z] in metres; yaw: its turn in degrees, as an item's; calibrated: a person set the scale from a known length. At most one ref that is not a part carries it. part: a cut of that drawing, with its own place on the ground (features/producer-reads-all.clan). Added 2026-12-22 (additive).",
                     "properties": {
                       "mPerPx": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
                       "px": { "type": "array", "prefixItems": [{ "type": "integer", "minimum": 1, "maximum": 100000 }, { "type": "integer", "minimum": 1, "maximum": 100000 }], "minItems": 2, "maxItems": 2 },
                       "at": { "type": "array", "prefixItems": [{ "type": "number", "minimum": -100000, "maximum": 100000 }, { "type": "number", "minimum": -100000, "maximum": 100000 }], "minItems": 2, "maxItems": 2 },
                       "yaw": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
-                      "calibrated": { "type": "boolean" }
+                      "calibrated": { "type": "boolean" },
+                      "part": { "type": "boolean" }
                     },
                     "required": ["mPerPx", "px", "at"],
                     "additionalProperties": false
@@ -2815,6 +2880,54 @@
               "maxItems": 20,
               "items": { "type": "string", "maxLength": 300 },
               "description": "The changes of the answer the relay left out (setplan.settle: a field the item's kind does not have, a value its schema refuses, a pinned item, an item the set does not have), each with its reason, the first 20. The browser sends them back in its next round so the Set agent can propose them again in a form the set takes (features/set-agent.clan). Absent when nothing was left out. Added 2026-12-21 (additive)."
+            },
+            "meets": {
+              "type": "object",
+              "description": "change: the items the answer says stand for each line of the list, by the line's id. A claim of which items, never of a count, a size or a place: the web measures those. Added 2026-12-22 (additive).",
+              "additionalProperties": { "type": "array", "maxItems": 60, "items": { "$ref": "set-plan.schema.json#/$defs/itemId" } },
+              "maxProperties": 80
+            },
+            "read": {
+              "type": "object",
+              "description": "read: what the source is, in a sentence, and what in it could not be read. cached: kept from a read of the same source, for free. Added 2026-12-22 (additive).",
+              "properties": { "about": { "type": "string", "maxLength": 400 }, "unread": { "type": "string", "maxLength": 400 }, "cached": { "type": "boolean" } },
+              "additionalProperties": false
+            },
+            "findings": { "type": "array", "maxItems": 80, "items": { "$ref": "#/$defs/SetFinding" }, "description": "read: what the source says the job needs. Added 2026-12-22 (additive)." },
+            "groups": {
+              "type": "array",
+              "maxItems": 400,
+              "description": "merge: the findings that are one and the same thing, by id. The web makes the line, and finds the conflicts in counts and sizes, from the findings themselves. Added 2026-12-22 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ids": { "type": "array", "minItems": 1, "maxItems": 60, "items": { "type": "string", "maxLength": 24 } },
+                  "what": { "type": "string", "maxLength": 200 },
+                  "type": { "enum": ["need", "rule", "cannot"] },
+                  "stage": { "$ref": "set.schema.json#/$defs/stage" },
+                  "conflict": { "type": "string", "maxLength": 300 },
+                  "why": { "type": "string", "maxLength": 300 }
+                },
+                "required": ["ids"],
+                "additionalProperties": false
+              }
+            },
+            "questions": { "type": "array", "maxItems": 5, "items": { "type": "string", "maxLength": 300 }, "description": "merge: only what stops the build. Added 2026-12-22 (additive)." },
+            "judged": {
+              "type": "array",
+              "maxItems": 80,
+              "description": "check: the model's judgement of the lines the web cannot measure. Added 2026-12-22 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+                  "status": { "enum": ["met", "partly", "missing", "unknown"] },
+                  "why": { "type": "string", "maxLength": 300 },
+                  "items": { "type": "array", "maxItems": 60, "items": { "$ref": "set-plan.schema.json#/$defs/itemId" } }
+                },
+                "required": ["id", "status", "why"],
+                "additionalProperties": false
+              }
             }
           },
           "required": ["words", "by"],

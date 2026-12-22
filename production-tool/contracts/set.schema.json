@@ -23,6 +23,97 @@
       "additionalProperties": { "type": "integer", "minimum": 1 },
       "maxProperties": 16384
     },
+    "stage": { "enum": ["site", "ground", "structures", "inside", "people", "cameras"], "description": "The stages of a build, in order (features/producer-reads-all.clan)." },
+    "sourceKind": { "enum": ["brief", "document", "research", "route", "note", "drawing", "picture"] },
+    "ground": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": -100000, "maximum": 100000 }, "description": "A ground point [x, z] in metres." },
+    "needLine": {
+      "type": "object",
+      "description": "A line of the list as the Producer reads it (relay-api setPlan.requirements): a requirement without its sources and marks.",
+      "properties": {
+        "id": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+        "gap": { "type": "string", "maxLength": 400, "description": "What the last check found missing." },
+        "from": { "type": "string", "maxLength": 200 },
+        "what": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "type": { "enum": ["need", "rule", "cannot", "conflict"], "description": "need: something that stands in the set. rule: something the set must respect (a height limit, a clear width). cannot: asked for, but not something a set holds. conflict: sources that disagree, for the person." },
+        "stage": { "$ref": "#/$defs/stage" },
+        "kind": { "type": "string", "maxLength": 40 },
+        "basis": { "enum": ["stated", "measured", "assumed"] },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "d": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "qty": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "unit": { "enum": ["m", "m²"] },
+        "at": { "$ref": "#/$defs/ground", "description": "Its middle on the ground, read off a drawing with a scale." },
+        "places": { "type": "array", "minItems": 1, "maxItems": 130, "items": { "$ref": "#/$defs/ground" }, "description": "The middle of each, when there are several." },
+        "points": { "type": "array", "minItems": 2, "maxItems": 40, "items": { "$ref": "#/$defs/ground" }, "description": "The line it follows (an edge, a fence, a road)." },
+        "on": { "type": "string", "maxLength": 200, "description": "The picture it was seen on and where, when that picture has no scale." },
+        "items": { "type": "array", "maxItems": 60, "items": { "$ref": "set-plan.schema.json#/$defs/itemId" }, "description": "The items that stand for it." }
+      },
+      "required": ["id", "what"],
+      "additionalProperties": false
+    },
+    "requirement": {
+      "type": "object",
+      "description": "One line of what the job needs: what, how big, how many, where, from which source, and whether that is stated, measured or assumed.",
+      "properties": {
+        "rank": { "$ref": "common.schema.json#/$defs/rank" },
+        "what": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "type": { "enum": ["need", "rule", "cannot", "conflict"], "description": "need: something that stands in the set. rule: something the set must respect (a height limit, a clear width). cannot: asked for, but not something a set holds. conflict: sources that disagree, for the person." },
+        "stage": { "$ref": "#/$defs/stage" },
+        "kind": { "type": "string", "maxLength": 40 },
+        "basis": { "enum": ["stated", "measured", "assumed"] },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "d": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "qty": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "unit": { "enum": ["m", "m²"] },
+        "at": { "$ref": "#/$defs/ground", "description": "Its middle on the ground, read off a drawing with a scale." },
+        "places": { "type": "array", "minItems": 1, "maxItems": 130, "items": { "$ref": "#/$defs/ground" }, "description": "The middle of each, when there are several." },
+        "points": { "type": "array", "minItems": 2, "maxItems": 40, "items": { "$ref": "#/$defs/ground" }, "description": "The line it follows (an edge, a fence, a road)." },
+        "on": { "type": "string", "maxLength": 200, "description": "The picture it was seen on and where, when that picture has no scale." },
+        "items": { "type": "array", "maxItems": 60, "items": { "$ref": "set-plan.schema.json#/$defs/itemId" }, "description": "The items that stand for it." },
+        "sources": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "type": "object",
+            "properties": { "name": { "type": "string", "minLength": 1, "maxLength": 200 }, "where": { "type": "string", "maxLength": 120 }, "says": { "type": "string", "maxLength": 200 } },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        },
+        "why": { "type": "string", "maxLength": 300 },
+        "about": { "$ref": "set-plan.schema.json#/$defs/itemId", "description": "conflict: the line it is about." },
+        "options": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "conflict: what each source says; the person picks one.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "says": { "type": "string", "minLength": 1, "maxLength": 200 }, "source": { "type": "string", "maxLength": 200 },
+              "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
+              "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 }, "d": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 }, "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 }
+            },
+            "required": ["says"],
+            "additionalProperties": false
+          }
+        },
+        "settled": { "type": "boolean", "description": "conflict: the person picked." },
+        "edited": { "type": "boolean", "description": "The person wrote or changed this line: a new reading leaves it as it is." },
+        "judged": {
+          "type": "object",
+          "description": "The model's judgement of a line nothing can measure, for the plan with this hash only: any later change to the plan asks for it again.",
+          "properties": { "status": { "enum": ["met", "partly", "missing", "unknown"] }, "why": { "type": "string", "maxLength": 300 }, "plan": { "type": "string", "maxLength": 80 } },
+          "required": ["status", "plan"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["rank", "what", "type", "stage", "basis"],
+      "additionalProperties": false
+    },
     "set": {
       "type": "object",
       "description": "A Set: its name, the engine's form numbers, the site, its items, cameras and moves, the stills its cameras made, and the last Claude proposal applied. Its v is the version a proposal names as base_version. Integrity (clan-store integrity.ts, check.py): every ref_ an item names exists, every camera's attach names an item, and every view's ref exists.",
@@ -84,6 +175,42 @@
             "additionalProperties": false
           },
           "maxProperties": 100
+        },
+        "requirements": {
+          "type": "object",
+          "description": "What the job needs, line by line, as the Producer read it from everything linked and the person corrected it (features/producer-reads-all.clan). Keyed by id, ordered by rank. Whether a line is met is worked out from the plan each time and never kept here. Added 2026-12-22 (additive).",
+          "propertyNames": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+          "additionalProperties": { "$ref": "#/$defs/requirement" },
+          "maxProperties": 400
+        },
+        "reading": {
+          "type": "object",
+          "description": "What was read for the list: each source and how much of it, the questions that stop the build, and the stages built so far (a stopped build carries on from there). Added 2026-12-22 (additive).",
+          "properties": {
+            "at": { "type": "string", "format": "date-time" },
+            "key": { "type": "string", "maxLength": 80, "description": "A hash of the sources read: a different one now means something linked has changed." },
+            "sources": {
+              "type": "array",
+              "maxItems": 100,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "kind": { "$ref": "#/$defs/sourceKind" },
+                  "state": { "enum": ["read", "part", "not_read"] },
+                  "size": { "type": "string", "maxLength": 80 },
+                  "about": { "type": "string", "maxLength": 400 },
+                  "why": { "type": "string", "maxLength": 600 }
+                },
+                "required": ["name", "kind", "state"],
+                "additionalProperties": false
+              }
+            },
+            "questions": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 300 } },
+            "built": { "type": "array", "maxItems": 6, "items": { "$ref": "#/$defs/stage" } }
+          },
+          "required": ["at", "sources"],
+          "additionalProperties": false
         },
         "made_by": {
           "type": "object",

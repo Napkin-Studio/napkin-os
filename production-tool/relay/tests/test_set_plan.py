@@ -942,7 +942,7 @@ def test_the_site_drawing_goes_with_where_it_lies_on_the_ground_and_other_plans_
         "calibrated": True}
     assert detail["use"] == setplan.DETAIL_USE and "sitePlan" not in detail
     assert render["use"] == setplan.PICTURE_USE["style"]
-    assert sizes == [setplan.SITE_PLAN_PX, setplan.PICTURE_PX, setplan.PICTURE_PX] and len(images) == 3
+    assert sizes == [setplan.SITE_PLAN_PX, setplan.DETAIL_PX, setplan.PICTURE_PX] and len(images) == 3
     # the plan the model reads never carries the drawing itself
     assert "underlay" not in body["set"]["site"]
 
