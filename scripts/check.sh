@@ -40,6 +40,11 @@
 #     test_lumen_gate.py skips (printed by the skip guard, not failed). A push that skips the hook (--no-verify) skips the gate.
 #   - The render needs, on the machine that pushes: LibreOffice, poppler (pdftoppm, pdffonts) and the deck's static fonts installed
 #     once with scripts/install-deck-fonts.sh. Under LOOK_V3 every PDF is checked with pdffonts; a substituted or variable font fails.
+if ((BASH_VERSINFO[0] < 4)); then
+  echo "check.sh: this needs bash 4 or newer; you have $BASH_VERSION (the one a Mac comes with is from 2007)." >&2
+  echo "  brew install bash, then open a new terminal." >&2
+  exit 3
+fi
 set -uo pipefail
 
 root="$(git rev-parse --show-toplevel)"
@@ -211,6 +216,17 @@ for s in "${run_list[@]}"; do
     echo "missing: $t (needed by $s). $(tool_help "$t")" >&2
   done
 done
+# The suites that build napkin-wasm also need Rust's web target and the bindgen of the crate's exact version.
+if [[ $missing -eq 0 && " ${run_list[*]} " =~ \ (wasm|frontend|production-tool)\  ]]; then
+  if [[ ! -d "$(rustc --print sysroot 2>/dev/null)/lib/rustlib/wasm32-unknown-unknown" ]]; then
+    echo "missing: Rust's web target. rustup target add wasm32-unknown-unknown" >&2; missing=1
+  fi
+  bindgen="$(sed -n 's/.*wasm-bindgen = "=\([0-9.]*\)".*/\1/p' crates/napkin-wasm/Cargo.toml | head -1)"
+  have="$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')"
+  if [[ -n "$bindgen" && "$have" != "$bindgen" ]]; then
+    echo "missing: wasm-bindgen $bindgen (you have ${have:-none}). cargo install wasm-bindgen-cli --version $bindgen --locked" >&2; missing=1
+  fi
+fi
 if [[ $missing -eq 1 ]]; then
   echo "check.sh: nothing was run. Install the above, or if they are installed, put them on PATH." >&2
   exit 3
@@ -324,6 +340,10 @@ suite_production-tool() {
   # The timing benches run after, alone, so the parallel load never fails them.
   local d rc=0 p name
   d="$(mktemp -d "${TMPDIR:-/tmp}/napkin-pt.XXXXXX")"
+  # The CLAN store's tests read files with the real `clan`: build ours when it is not installed.
+  if [[ -z "${CLAN_BIN:-}" ]] && ! command -v clan >/dev/null; then
+    cargo build -q -p clan-cli && export CLAN_BIN="$root/target/debug/clan" || return 1
+  fi
   local install='{ [[ -d node_modules && node_modules/.package-lock.json -nt package-lock.json ]] || npm ci --no-audit --no-fund; }'
   ( cd production-tool/clan-store && eval "$install" && npm run -s build ) &&
   ( cd production-tool/canvas-engine && eval "$install" ) &&
