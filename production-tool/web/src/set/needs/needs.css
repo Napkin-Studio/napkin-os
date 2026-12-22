@@ -36,3 +36,6 @@
 .sn-stages .now { color: var(--ink); font-weight: 600; }
 .sn-stages .now .faint { font-weight: 400; }
 .sn-stages .done { color: var(--ink); }
+.sn-toread { font-size: 12px; color: var(--muted); max-width: 100%; }
+.sn-toread summary { cursor: pointer; min-height: 24px; }
+.sn-toread ul { text-align: left; max-height: 160px; overflow: auto; }

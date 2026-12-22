@@ -133,6 +133,12 @@ def test_a_staged_change_carries_its_lines_and_answers_what_meets_them():
     assert set(setplan.STAGE_WORDS) == set(setread.STAGES)
 
 
+def test_a_round_that_closes_a_measured_gap_is_a_fix_round():
+    first, gap = [{"id": "r1", "what": "Exit"}], [{"id": "r1", "what": "Exit", "gap": "7 there, 8 needed."}]
+    assert setplan.route({"requirements": first}, {})["effort"] == "medium"
+    assert setplan.route({"requirements": gap}, {})["effort"] == "low"
+
+
 # ── kept readings ───────────────────────────────────────────────────────────
 def test_a_source_read_before_is_free_and_stays_with_its_agency():
     h, tok, port = relay(FOUND)

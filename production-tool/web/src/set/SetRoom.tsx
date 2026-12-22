@@ -451,6 +451,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                   <button type="button" className="btn sm" onClick={() => { setLeft('kit'); setLeftOpen(true) }}>Open the Kit</button>
                 </div>
                 {needs.linked > 0 && needs.estimate && <p className="faint" data-needs-estimate="">{estimateWords(needs.estimate)} in all. You see the list before anything is built.</p>}
+                {needs.toRead.length > 0 && <details className="sn-toread"><summary>What is read ({needs.toRead.filter((s) => !s.not).length} of {needs.toRead.length})</summary><ul className="sn-list">{needs.toRead.map((s, i) => <li key={i}>{s.name}{s.not && <span className="faint"> Not read. {s.not}</span>}</li>)}</ul></details>}
               </div>
             )}
             {calOn && <ScaleSteps points={calOn.length} onSet={setScale} onCancel={() => setCal(null)} />}

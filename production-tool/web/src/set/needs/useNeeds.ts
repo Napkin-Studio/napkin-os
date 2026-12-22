@@ -47,6 +47,8 @@ export interface NeedsAgent {
   tally: Tally | null
   /** What a read and a build would come to; null until what is linked has been looked at. */
   estimate: Estimate | null
+  /** What would be read, by name; what cannot be read among it. */
+  toRead: { name: string; not?: string }[]
   /** Something linked has changed since the list was made. */
   changed: boolean
   look(): void
@@ -200,7 +202,7 @@ export function useNeeds(set: SetEntity, engine: SetEngine | null, built: Built 
   const none = !set.requirements && linked > 0
   useEffect(() => { if (none) look() }, [none, look])
   return {
-    run, busy, linked, states, tally: counts, estimate, changed: !!seen && !!set.reading?.key && seen.key !== set.reading.key,
+    run, busy, linked, toRead: (seen?.sources ?? []).map((s) => ({ name: s.name, ...(s.state === 'not_read' ? { not: s.why ?? 'It cannot be read.' } : {}) })), states, tally: counts, estimate, changed: !!seen && !!set.reading?.key && seen.key !== set.reading.key,
     look, read, build, check, stop, dismiss, edit, add, remove, choose,
   }
 }

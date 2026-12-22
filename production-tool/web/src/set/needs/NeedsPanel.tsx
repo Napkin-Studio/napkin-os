@@ -37,7 +37,7 @@ function Row({ r, state, needs, onShow }: { r: Line; state?: NeedState; needs: N
         <span className="sn-mark" role="img" aria-label={SAID[status]} title={SAID[status]}>{MARK[status]}</span>
         <span className="sn-what">{r.what}</span>
         {facts && <span className="sn-facts pt-mono">{facts}</span>}
-        {(status !== 'met' && state?.why) && <span className="sn-why">{state.why}</span>}
+        {((status !== 'met' || r.on) && state?.why) && <span className="sn-why">{state.why}</span>}
         {(from || BASIS[r.basis]) && <span className="sn-from faint">{[from ? `${from.name}${from.where ? `, ${from.where}` : ''}` : '', BASIS[r.basis]].filter(Boolean).join(' · ')}</span>}
       </button>
       {open && (

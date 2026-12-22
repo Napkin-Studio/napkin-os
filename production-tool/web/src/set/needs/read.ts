@@ -42,7 +42,7 @@ export function sourcesKey(sources: readonly Source[]): string {
   return `${h.toString(36)}.${s.length.toString(36)}`
 }
 
-/** The calls one source takes. A drawing: the whole with half of its cuts, then with the other half. */
+/** The calls one source takes. A drawing: the whole with some of its cuts, then with the rest. */
 async function callsFor(s: Source, i: number, deps: ReadDeps): Promise<Call[]> {
   const base = { kind: s.kind, name: s.name.slice(0, 200) }
   if (s.pdf) return [{ source: i, reading: { ...base, file: await deps.pdf(s.pdf) }, shown: [] }]
@@ -62,7 +62,9 @@ async function callsFor(s: Source, i: number, deps: ReadDeps): Promise<Call[]> {
   const cuts = cutsOf(whole.w, whole.h)
   if (!cuts.length) return [{ source: i, reading: base, shown: [whole] }]
   const each = await Promise.all(cuts.map((c, k) => shown(p, c, `closer cut ${k + 1}`)))
-  const size = Math.max(2, Math.ceil(each.length / Math.ceil(each.length / 4)))
+  // To scale, two or three cuts a call: every place on it comes back, and in the time there is. With no scale it gives no
+  // places, so it goes in fewer calls.
+  const size = p.sitePlan ? (each.length > 4 ? 3 : 2) : 4
   const out: Call[] = []
   for (let k = 0; k < each.length; k += size) out.push({ source: i, reading: { ...base, part: `the whole, and closer cuts ${k + 1} to ${Math.min(each.length, k + size)} of ${each.length}` }, shown: [whole, ...each.slice(k, k + size)] })
   return out

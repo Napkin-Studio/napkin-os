@@ -17,7 +17,7 @@ export const STAGE_NAMES: Record<SetStage, string> = {
 /** Rounds a part of a stage gets to close its gaps after its first answer. */
 export const MAX_FIX = 2
 /** How much one call is asked to build: a line is 1, and more when it has many places. */
-export const LOAD = 12
+export const LOAD = 15
 /** The most calls of one build, whatever happens: the estimate's own ceiling. */
 export const MAX_CALLS = 18
 /** Rules that go with every stage (a height limit holds for all of them). */

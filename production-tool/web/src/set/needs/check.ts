@@ -4,7 +4,7 @@
 // very plan it was made on. So no line is ever "met" because somebody said so, and an edit changes the answer at once.
 import type { SetNeedLine, SetNeedStatus, SetRequirement } from '../../contracts/types'
 import type { Built, BuiltItem, Foot } from '../engine'
-import { fmt, type SetEntity, type Vec2 } from '../model'
+import { fmt, type SetEntity, type SetItem, type Vec2 } from '../model'
 import { inOrder, wordsOf } from './list'
 
 export interface NeedState {
@@ -72,8 +72,22 @@ function toItem(p: Vec2, b: BuiltItem): number {
   if (!b.line && !b.poly) for (const f of b.foots) d = Math.min(d, toFoot(p, f))
   return d
 }
+/** One thing that stands on several feet (a portal's legs, a bridge's ramps), not a row of things. */
+const oneThing = (b: BuiltItem, built: Built): boolean => b.foots.length > 1 && (built.measure?.([b.id]) ?? []).filter((l) => l.unit === 'each' && l.basis === 'measured' && !/cubicle/i.test(l.item)).reduce((n, l) => n + l.quantity, 0) === 1
 /** The middle of each piece of an item. */
-const middles = (b: BuiltItem): Vec2[] => (b.poly?.length ? [box(b.poly).at] : b.foots.length ? b.foots.map((f): Vec2 => [f.cx, f.cz]) : b.line?.length ? [box(b.line).at] : [])
+const middles = (b: BuiltItem, built: Built): Vec2[] => (b.poly?.length ? [box(b.poly).at]
+  : oneThing(b, built) ? [box(b.foots.map((f): Vec2 => [f.cx, f.cz])).at]
+    : b.foots.length ? b.foots.map((f): Vec2 => [f.cx, f.cz]) : b.line?.length ? [box(b.line).at] : [])
+/** How big each piece of an item is on the ground: what it says of itself, when it is one thing on several feet. */
+function sizes(b: BuiltItem, it: SetItem, built: Built): [number, number][] {
+  if (LINES.has(b.kind)) return []
+  if (b.poly?.length) return [sides(b.poly)]
+  if (oneThing(b, built)) {
+    const w = it.w ?? it.span, d = it.d ?? it.width
+    return typeof w === 'number' && typeof d === 'number' ? [[w, d]] : []
+  }
+  return b.foots.map((f): [number, number] => [2 * f.hw, 2 * f.hd])
+}
 
 /** How far off a place may be: a few metres, more for something big. */
 const slack = (r: SetRequirement) => Math.min(10, Math.max(3, 0.2 * Math.max(r.w ?? 0, r.d ?? 0)))
@@ -134,6 +148,8 @@ export function checkLine(r: SetRequirement, set: SetEntity, built: Built, hash 
   }
   const built1 = items.map((id) => built.items.get(id)).filter((b): b is BuiltItem => !!b)
   const wrong: string[] = [], right: string[] = []
+  // What the line asks for that nothing here could measure: then it is never called met.
+  const unsure: string[] = []
   const say = (ok: boolean, good: string, bad: string) => { (ok ? right : wrong).push(ok ? good : bad) }
 
   if (r.count !== undefined) {
@@ -143,14 +159,16 @@ export function checkLine(r: SetRequirement, set: SetEntity, built: Built, hash 
     if (n === 0) return { status: r.count === 0 ? 'met' : 'missing', why: `None placed, ${fmt(r.count, 0)} needed.`, items }
   }
   if (r.w && r.d) {
-    const sizes = built1.flatMap((b): [number, number][] => (LINES.has(b.kind) ? [] : b.poly?.length ? [sides(b.poly)] : b.foots.map((f): [number, number] => [2 * f.hw, 2 * f.hd])))
-    const off = sizes.filter(([w, d]) => !sized(w, d, r))
-    if (sizes.length) say(!off.length, `${fmt(r.w)} × ${fmt(r.d)} m`, `${sizes.length > 1 ? `${off.length} of ${sizes.length} are not` : `${fmt(off[0]?.[0] ?? 0)} × ${fmt(off[0]?.[1] ?? 0)} m, not`} ${fmt(r.w)} × ${fmt(r.d)} m`)
+    const all = built1.flatMap((b) => sizes(b, set.items[b.id]!, built))
+    const off = all.filter(([w, d]) => !sized(w, d, r))
+    if (!all.length) unsure.push('its size')
+    else say(!off.length, `${fmt(r.w)} × ${fmt(r.d)} m`, `${all.length > 1 ? `${off.length} of ${all.length} are not` : `${fmt(off[0]?.[0] ?? 0)} × ${fmt(off[0]?.[1] ?? 0)} m, not`} ${fmt(r.w)} × ${fmt(r.d)} m`)
   } else if (r.w || r.d) {
     const want = (r.w ?? r.d)!
     const widths = built1.map((b) => b.width ?? (b.foots[0] ? 2 * b.foots[0].hw : undefined)).filter((x): x is number => x !== undefined)
     const deep = built1.flatMap((b) => (b.width === undefined && b.foots[0] ? [2 * b.foots[0].hd] : []))
-    if (widths.length) say([...widths, ...deep].some((x) => fits(x, want)), `${fmt(want)} m`, `${fmt(widths[0]!)} m, not ${fmt(want)} m`)
+    if (!widths.length) unsure.push('its size')
+    else say([...widths, ...deep].some((x) => fits(x, want)), `${fmt(want)} m`, `${fmt(widths[0]!)} m, not ${fmt(want)} m`)
   }
   if (r.h) {
     const off = built1.filter((b) => !fits(b.h, r.h!))
@@ -163,7 +181,7 @@ export function checkLine(r: SetRequirement, set: SetEntity, built: Built, hash 
   const off = slack(r)
   if (r.places?.length) {
     // each place takes a piece of its own, the nearest first, so one sign never answers for two exits
-    const free = built1.flatMap(middles)
+    const free = built1.flatMap((b) => middles(b, built))
     let empty = 0
     for (const p of r.places) {
       let k = -1
@@ -173,15 +191,17 @@ export function checkLine(r: SetRequirement, set: SetEntity, built: Built, hash 
     }
     say(!empty, 'each in its place', `${empty} of ${r.places.length} places have nothing at them`)
   } else if (r.at) {
-    const d = Math.min(...built1.flatMap(middles).map((q) => dist(q, r.at!)), Infinity)
-    say(d <= off, 'in its place', d === Infinity ? 'its place could not be measured' : `${fmt(d, 0)} m from where the drawing has it`)
+    const d = Math.min(...built1.flatMap((b) => middles(b, built)).map((q) => dist(q, r.at!)), Infinity)
+    if (d === Infinity) unsure.push('its place')
+    else say(d <= off, 'in its place', `${fmt(d, 0)} m from where the drawing has it`)
   }
   if (r.points && r.points.length > 1) {
     const stray = r.points.filter((p) => Math.min(...built1.map((b) => toItem(p, b))) > Math.max(5, off)).length
     say(!stray, 'along its line', `${stray} of ${r.points.length} points of its line are not followed`)
   }
   if (wrong.length) return { status: 'partly', why: sentence(wrong), items }
-  if (right.length) return { status: 'met', why: sentence(right), items }
+  if (unsure.length) return judged ? { status: judged.status, why: judged.why ?? '', items } : { status: 'unknown', why: sentence([...right, `${unsure.join(' and ')} could not be measured`]), items, ask: true }
+  if (right.length) return { status: 'met', why: sentence(r.on ? [...right, 'its place was not checked, the drawing it is on has no scale'] : right), items }
   // Nothing to measure: the thing being there is enough only when it is the kind of thing asked for.
   if (r.kind && items.every((id) => set.items[id]!.kind === r.kind)) return { status: 'met', why: 'It is in the set.', items }
   return judged ? { status: judged.status, why: judged.why ?? '', items } : { status: 'unknown', why: 'Something stands for it, not checked yet.', items, ask: true }

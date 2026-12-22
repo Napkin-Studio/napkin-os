@@ -132,7 +132,7 @@ export function makeClipsRows(frames: number, endCards: number, named: number): 
 }
 
 /** What the Set agent will send for an ask (features/set-agent.clan): the set as it is (its site, items and cameras; its
- *  pins included: what is pinned never moves), its checks, the scope, the pictures linked into it (refsToSend: at most 4,
+ *  pins included: what is pinned never moves), its checks, the scope, the pictures linked into it (refsToSend: at most 8,
  *  with each step's first round), and how many rounds may go; then the brief linked to the set and its Brand Clan, as for
  *  any job (the parts and kinds opReads.set_plan reads); then that nothing goes until Ask. */
 export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean; picks?: RefPicks }): SendRow[] {
@@ -142,6 +142,7 @@ export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number
       : { key: 'set', label: 'The empty site', detail: 'its size; the Producer lays it out in three steps: paths, then units, then people' },
     ...(o.checks ? [{ key: 'checks', label: n(o.checks, 'check', 'checks'), detail: 'errors first, at most 40 a round' }] : []),
     ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}`, detail: 'the focus to start from, not a limit: the Producer may change other items when the ask needs it' }] : []),
+    ...(Object.keys(d.sets?.[setId]?.requirements ?? {}).length ? [{ key: 'needs', label: 'What the job needs', detail: 'the lines of the list your words are about, and its rules' }] : []),
     ...picturesRow(d, setId, o.picks),
     { key: 'rounds', label: o.layout ? 'Up to 3 rounds a step' : 'Up to 3 rounds', detail: `each round sends the set as the last one left it, with its checks; ${o.layout ? '' : 'a note of 4 points or more goes in up to 4 parts, a round each; '}Stop ends it` },
   ]

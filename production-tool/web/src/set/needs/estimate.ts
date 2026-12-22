@@ -20,7 +20,7 @@ export function readEstimate(sources: readonly Source[]): Estimate {
     if (s.state === 'not_read') continue
     if (s.pdf) { cost += usd(BIG, 1500 + 3000 * Math.max(1, parseInt(s.size ?? '1', 10) || 1), 2500); calls++ }
     else if (s.text) { const n = Math.ceil(s.text.length / PART_CHARS); cost += usd(SMALL, 1500 * n + s.text.length / 3.5, Math.min(2500 * n, 400 + s.text.length / 9)); calls += n }
-    else if (s.kind === 'drawing') { cost += 2 * usd(BIG, 1500 + 3 * PICTURE, 2600); calls += 2 }
+    else if (s.kind === 'drawing') { const n = s.pictures?.[0]?.sitePlan ? 2 : 1; cost += n * usd(BIG, 1500 + (n > 1 ? 3 : 5) * PICTURE, 2600); calls += n }
     else pictures++
   }
   const looks = Math.ceil(pictures / PICTURES_A_READ)
@@ -34,7 +34,7 @@ export function readEstimate(sources: readonly Source[]): Estimate {
 export function buildEstimate(set: Pick<SetEntity, 'items'> & Partial<Pick<SetEntity, 'requirements'>>, open?: number, sources = 0): Estimate {
   const lines = open ?? (set.requirements ? inOrder(set.requirements).filter((r) => r.type === 'need').length : Math.min(60, 12 + sources * 4))
   if (!lines) return { usd: 0, minutes: 0, calls: 0 }
-  const first = Math.max(Math.min(5, lines), Math.ceil(lines / 9)), fixes = Math.ceil(first * 0.66)
+  const first = Math.max(Math.min(5, lines), Math.ceil(lines / 11)), fixes = Math.ceil(first * 0.66)
   const plan = 60 * (Object.keys(set.items).length + lines / 2)
   // the kit and the rules of the prompt are read from the cache after the first call
   const kit = 900

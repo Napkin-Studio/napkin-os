@@ -922,8 +922,9 @@ def names_of(items) -> dict:
 
 
 def fixing(inp: dict) -> bool:
-    """A fix round: the browser sent the last compile's issues back."""
-    return bool(inp.get("issues"))
+    """A fix round: the browser sent the last compile's issues back, or what it measured as missing on a line of the list
+    (features/producer-reads-all.clan)."""
+    return bool(inp.get("issues")) or any(isinstance(x, dict) and x.get("gap") for x in inp.get("requirements") or [])
 
 
 def route(inp: dict, director: dict | None, defaults: tuple[str, str, str] | None = None) -> dict:
