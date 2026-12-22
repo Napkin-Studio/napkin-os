@@ -9,7 +9,7 @@ import { deleteFrom, removeSet, restoreTo } from '../doc/remove'
 import { emptyDocument, systemUpdate } from '../doc/store'
 import { mainStoryboard } from '../model/selectors'
 import { MAYA, modelStore } from '../test/model'
-import { addSetEntity, moveItems, newSet, setOf, type SetEntity } from './model'
+import { addSetEntity, deleteItems, moveItems, newSet, setOf, type SetEntity } from './model'
 
 async function withSet() {
   const s = modelStore()
@@ -54,6 +54,28 @@ describe('the Set on the store', () => {
     await moveItems(s, id, { bar: [31, 10] }, { autoPin: false })
     await s.flush()
     expect(setOf(s.get(), id)!.items.bar!.pinned).toBeUndefined()
+  })
+
+  it('deleting an item clears what mentions it, in one step; undo puts both back (#530)', async () => {
+    const { s, id } = await withSet()
+    await systemUpdate(s, (d) => {
+      const items = (d as unknown as { sets: Record<string, SetEntity> }).sets[id]!.items
+      items.crowd = { kind: 'crowd_zone', rank: 'a2', zone: { at: [0, 0], w: 10, d: 10 }, n: 20, face: 'stage' }
+      items.queue = { kind: 'queue', rank: 'a3', for: 'stage', n: 5 }
+    }, 'seed')
+    await s.flush()
+    expect(await deleteItems(s, id, ['stage'])).toBe(true)
+    await s.flush()
+    const left = setOf(s.get(), id)!.items
+    expect(left.stage).toBeUndefined()
+    expect(left.crowd).not.toHaveProperty('face')
+    expect(left.queue!.for).toBe('stage')   // nothing to queue at without it: its check still says so
+    expect(s.undoLabels().undo).toMatch(/clear 1 reference to it/)
+    expect((await s.undo()).done).toBe(true)
+    const back = setOf(s.get(), id)!.items
+    expect(back.stage?.at).toEqual([0, -20])
+    expect(back.crowd!.face).toBe('stage')
+    expect(s.undoLabels().undo).toBeFalsy()
   })
 
   it('a Set node leaving the canvas takes the set and its links; restoring brings both back', async () => {

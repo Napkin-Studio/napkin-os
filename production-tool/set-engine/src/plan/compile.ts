@@ -54,7 +54,9 @@ export interface CompileOptions {
   trace?: (stage: string) => void
   /** The prototype's rules for where people and tables stand (every tent solid; tables on the coarse lattice only),
    *  for the oracle that holds the port to the prototype (test/oracle). Off, the default: a tent's inside is open
-   *  ground and a table area the lattice can't fill is searched finely (plan/people.ts; UAT 2026-12-21 R36, R36b). */
+   *  ground and a table area the lattice can't fill is searched finely (plan/people.ts; UAT 2026-12-21 R36, R36b);
+   *  a tent holds what is inside it, an open canopy stands on its posts (plan/shelter.ts), and a fix moves the smaller
+   *  item (checks/index.ts). */
   prototype?: boolean
   /** compileAsync only: every compile step over 8 ms is pushed here as [ms, stage] (the prototype's
    *  globalThis.__compileProf, which the acceptance rounds read through the harness). */
@@ -203,6 +205,7 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
     const rec = { id, kind: it.kind, it, pos: { x, z, yaw, y: y0 }, h: info.h, y0, foots: info.foots.map((f: Json) => worldFoot(f, x, z, yaw)), info, pinned: !!pinOf(it), ...extra }
     rec.solids = (info.solids || info.foots.map((f: Json) => ({ ...f, y0: 0, y1: info.h }))).map((s: Json) => ({ ...worldFoot(s, x, z, yaw), y0: y0 + s.y0, y1: y0 + s.y1 }))
     if (it.closed) rec.closed = true
+    if (info.posts && !prototype) rec.posts = info.posts.map((f: Json) => worldFoot(f, x, z, yaw))   // an open canopy (plan/shelter.ts)
     if (info.opening) { const [ox, oz] = G.rot(info.opening.x, info.opening.z, yaw); rec.opening = { x: x + ox, z: z + oz, width: info.opening.width, yaw } }
     if (info.counters) rec.counters = info.counters.map((c: Json) => { const [ox, oz] = G.rot(c.x, c.z, yaw); return { x: x + ox, z: z + oz, yaw: yaw + (c.face || 0) } })
     if (it.boarding) rec.counters = [{ x: it.boarding[0], z: it.boarding[1], yaw: G.yawToward(it.boarding[0] - x, it.boarding[1] - z) }]

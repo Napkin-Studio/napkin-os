@@ -8,7 +8,7 @@ import { laneGrowFix, laneMoveFix } from './fixes'
 import { FIRE_LANE, STAND_AISLE, LANE_RUN } from '../constants'
 
 export function* fireLanes(ctx: Ctx): Generator<void, void, void> {
-  const { issue, items, site, grid, stage, structs, unitOf, ok, pinnedUnit, mover } = ctx
+  const { issue, items, site, grid, stage, structs, unitOf, ok, pinnedUnit, mover, outsized } = ctx
   // fire lanes: a gap people would use, narrower than a lane, between two separate things (or between the two sides
   // of one row that face each other). Measured from every side of every footprint: rays go straight out from points
   // half a metre apart along each side, and the first thing each meets within a lane's width is what lines that lane
@@ -42,12 +42,14 @@ export function* fireLanes(ctx: Ctx): Generator<void, void, void> {
   // Units with a front (where people stand): the gap behind two of them back to back is a service gap, not a lane
   const FRONTED = new Set(['stall', 'shop', 'stage', 'toilet_block'])
   const backOf = (r: Json, dx: Json, dz: Json) => FRONTED.has(r.kind) && Math.sin(r.pos.yaw) * dx + Math.cos(r.pos.yaw) * dz < -0.7
+  // (an open canopy's edge is no side of a lane: people walk in under it, as under an arch)
+  const walkUnder = (r: Json) => r.info?.over || r.posts
   // (the step yields by work done, rays × candidates, not by units: one big unit with many neighbours is many rays)
   let laneWork = 0
-  for (const a of structs) { if (a.info?.small || a.info?.over) continue
+  for (const a of structs) { if (a.info?.small || walkUnder(a)) continue
     for (const fa of a.foots) {
       const cand = []
-      for (const e of grid.near(fa.cx, fa.cz, Math.hypot(fa.hw, fa.hd) + LANE)) { const b = items.get(e.tag); if (b?.foots && b !== a && !b.info?.small && !b.info?.over) cand.push({ f: e.f, b }) }
+      for (const e of grid.near(fa.cx, fa.cz, Math.hypot(fa.hw, fa.hd) + LANE)) { const b = items.get(e.tag); if (b?.foots && b !== a && !b.info?.small && !walkUnder(b)) cand.push({ f: e.f, b }) }
       if (!cand.length) continue
       for (const [nx, nz] of EDGES) {
         const [wx, wz] = G.rot(nx, nz, fa.yaw), half = nx ? fa.hd : fa.hw, n = Math.max(2, Math.ceil(2 * half / 0.5))
@@ -120,10 +122,10 @@ export function* fireLanes(ctx: Ctx): Generator<void, void, void> {
     worstLane.clear()
   }
   for (const { u1, u2, gap, run, pair, ang, pa, pb } of worstLane.values()) {
-    const m = u1 === u2 ? null : mover(u2, u1)
-    const fp = u1 === u2 ? laneGrowFix(ctx, u1, pa, pb, LANE, gap) : m ? laneMoveFix(ctx, m, unitOf(pa) === m ? pa : pb, unitOf(pa) === m ? pb : pa, ang, LANE, gap) : undefined
+    const m = u1 === u2 ? null : mover(u2, u1), stays = m && outsized(m, m === u1 ? u2 : u1)
+    const fp = u1 === u2 ? laneGrowFix(ctx, u1, pa, pb, LANE, gap) : m && !stays ? laneMoveFix(ctx, m, unitOf(pa) === m ? pa : pb, unitOf(pa) === m ? pb : pa, ang, LANE, gap) : undefined
     const fpx = fp ? { fix_patch: fp } : {}
     if (u1 === u2) issue('fire_lane', u1, `The lane between ${pair[0] !== u1 && pair[1] !== u1 ? `${Q(pair[0])} and ${Q(pair[1])}, two pieces of ${Q(u1)},` : `the two sides of ${Q(u1)}`} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1], gap: +gap.toFixed(2), need: LANE, ...fpx, fix: pinnedUnit(u1) ? `${Q(u1)} is pinned: unpin it to widen the lane` : `Move one side of ${Q(u1)} ${(LANE - gap).toFixed(1)} m out (a bigger setback or a wider path)` })
-    else issue('fire_lane', u1, `The lane between ${Q(u1)} and ${Q(u2)} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1, u2], gap: +gap.toFixed(2), need: LANE, ...fpx, fix: m ? `Move ${Q(m)} ${(LANE - gap).toFixed(1)} m` : `Both are pinned: unpin one to widen the lane` })
+    else issue('fire_lane', u1, `The lane between ${Q(u1)} and ${Q(u2)} is ${gap.toFixed(2)} m wide for ${run.toFixed(0)} m; ${laneNeed}`, { ids: [u1, u2], gap: +gap.toFixed(2), need: LANE, ...fpx, fix: stays ? `Unpin ${Q(m === u1 ? u2 : u1)} to move it: ${Q(m)} is far bigger and stays where it is` : m ? `Move ${Q(m)} ${(LANE - gap).toFixed(1)} m` : `Both are pinned: unpin one to widen the lane` })
   }
 }
