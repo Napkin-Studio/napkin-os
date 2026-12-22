@@ -22,8 +22,8 @@ export function linkedRefs(doc: ProductionDocument, setId: string): { id: string
 }
 
 /** The most pictures one set_plan call carries (relay-api setPlan.refs maxItems; relay setplan.PICTURES_MAX): each is a
- *  picture the model reads (about 350 tokens at 512 px) and the relay fetches inside its 6 s picture budget. */
-export const SET_REFS_MAX = 4
+ *  picture the model reads (about 700 tokens at 768 px, 2,200 for a plan at 1,536) and the relay fetches inside its 6 s picture budget. */
+export const SET_REFS_MAX = 8
 /** A ref's name as the relay reads it (relay-api setPlan.refs name maxLength). */
 const NAME_MAX = 80
 
@@ -51,7 +51,9 @@ export interface RefPicks { on: readonly string[]; off: readonly string[] }
 
 /** The ids that go, from every linked picture in reading order and the picks: ticked first, then the rest, never an
  *  unticked one, at most SET_REFS_MAX (returned in reading order). */
-export function goingIds(all: readonly string[], picks: RefPicks | undefined): Set<string> {
+export function goingIds(all: readonly string[], picks: RefPicks | undefined, matter: readonly string[] = []): Set<string> {
+  // (those that matter to the ask before the rest: set/needs/ask.ts)
+  all = [...matter.filter((id) => all.includes(id)), ...all.filter((id) => !matter.includes(id))]
   if (!picks) return new Set(all.slice(0, SET_REFS_MAX))
   const ticked = all.filter((id) => picks.on.includes(id) && !picks.off.includes(id))
   const rest = all.filter((id) => !picks.on.includes(id) && !picks.off.includes(id))
@@ -79,11 +81,11 @@ function linkedPictures(doc: ProductionDocument, setId: string, under?: string) 
  *  `picks` (the person's ticks in the send list, refPicks.ts): ticked first, never an unticked one; absent, the first
  *  SET_REFS_MAX go (UAT 2026-12-21 R27: the fifth was left out and could not be swapped in). `total` counts every
  *  linked picture there is, for "4 of 6". */
-export function refsToSend(doc: ProductionDocument, setId: string, picks?: RefPicks): { send: SetRefToSend[]; total: number; choices: SetRefChoice[] } {
+export function refsToSend(doc: ProductionDocument, setId: string, picks?: RefPicks, matter?: readonly string[]): { send: SetRefToSend[]; total: number; choices: SetRefChoice[] } {
   const set = doc.sets?.[setId]
   const under = set ? underlayOf(doc, set) : null
   const all = linkedPictures(doc, setId, under?.u.ref)
-  const going = goingIds(all.map((r) => r.id), picks)
+  const going = goingIds(all.map((r) => r.id), picks, matter?.length && under ? [...new Set([under.u.ref, ...matter])] : matter)
   const sent = all.filter((r) => going.has(r.id)).map((r) => {
     const role: RefRole = r.id === under?.u.ref ? 'site_map' : r.role === 'brand' ? 'logo' : setRole(r.role)
     return { r, role, shown: r.role === 'brand' ? `${r.name} logo (Brand Clan)` : r.label ?? r.name }

@@ -33,6 +33,7 @@ import { blockersOf, boardFrame, contentsOfUnit, fitInto, holdFields, reserveFie
 import { BOARD_CLEAR, BOARD_PAD, growToHold, nearestFree } from '../../../canvas-engine/src'
 import { REF_SIZE } from '../jobs/producerCanvas'
 import { boxColumn } from './chrome/boxColumn'
+import { keepFull } from '../set/needs/fullSize'
 import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
 import { elementOfEnd } from './nodes/nodes'
@@ -346,6 +347,7 @@ export class CanvasController {
         const original = await dataURLToBlob(this.canvas.imageDataURL(el)!)
         const { blob, w, h } = await downscale(original)
         const sha = await putBlob(blob)
+        void keepFull(sha, original, { w, h })
         this.canvas.addAssets([await assetData(sha, blob)])
         const customData: CustomData = { kind: 'pic', id: newId('node'), asset: sha }
         this.patchEl(el.id, (e) => this.canvas.patch(this.canvas.withAsset(e, sha), { customData }), true)

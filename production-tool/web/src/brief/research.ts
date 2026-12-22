@@ -66,7 +66,9 @@ function tagOf(cites: unknown, findingNo: Map<string, number>): string | undefin
 const line = (text: string, tag?: string): ResearchLine => ({ text: cut(text, 400), ...(tag ? { tag } : {}) })
 
 /** The Research node's copy of a Research Tool document, as its report says it. */
-export function researchCopy(data: unknown): ResearchCopy {
+export function researchCopy(data: unknown, whole = false): ResearchCopy {
+  // `whole`: every finding, section and claim, for the Set's Producer (features/producer-reads-all.clan); else the node's own copy.
+  const most = (n: number) => (whole ? Infinity : n)
   const d = isRec(data) ? data : {}
   const c = isRec(d.campaign) ? d.campaign : {}
   const r = isRec(d.report) ? d.report : {}
@@ -83,7 +85,7 @@ export function researchCopy(data: unknown): ResearchCopy {
     if ((status !== 'verified' && status !== 'proposed') || !str(f.statement)) continue
     const conf = str(f.confidence)
     findings.push({ n: findingNo.get(id)!, statement: cut(str(f.statement), 500), status, ...(conf === 'high' || conf === 'medium' || conf === 'low' ? { confidence: conf } : {}) })
-    if (findings.length >= 12) break
+    if (findings.length >= most(12)) break
   }
   const markets = arr(isRec(c.markets) ? c.markets.value : undefined).map(str).filter(Boolean)
   const head = isRec(r.headline) ? r.headline : {}
@@ -94,15 +96,15 @@ export function researchCopy(data: unknown): ResearchCopy {
     return [{ label, value: cut(value, 400), ...(said ? { said } : {}), ...(k === 'objective' || k === 'problem' || k === 'constraints' ? { wide: true } : {}) }]
   })
   const gapsById = new Map(arr(isRec(d.selection) ? d.selection.gaps : undefined).filter(isRec).map((g) => [str(g.id), g]))
-  const sections = arr(r.sections).filter(isRec).slice(0, 12).map((s, i) => {
+  const sections = arr(r.sections).filter(isRec).slice(0, most(12)).map((s, i) => {
     const eye = `${pad2(i + 1)} — ${s.lens ? LENS[str(s.lens)] ?? str(s.lens) : 'Section'} · ${str(s.market) || markets.join(' · ') || 'every market'}`
     const blocks = arr(s.blocks).filter(isRec)
-    const claims = blocks.filter((b) => b.kind === 'claim' && str(b.text)).slice(0, 8).map((b) => line(str(b.text), tagOf(b.cites, findingNo)))
+    const claims = blocks.filter((b) => b.kind === 'claim' && str(b.text)).slice(0, most(8)).map((b) => line(str(b.text), tagOf(b.cites, findingNo)))
     const gaps = blocks.filter((b) => b.kind === 'gap').map((b) => gapsById.get(str(b.gap_id))).filter((g): g is Rec => !!g && !!(str(g.searched) || str(g.note)))
-      .slice(0, 4).map((g) => ({ text: cut(str(g.searched) || str(g.note), 300), ...(str(g.searched) && str(g.note) ? { note: cut(str(g.note), 300) } : {}) }))
+      .slice(0, most(4)).map((g) => ({ text: cut(str(g.searched) || str(g.note), 300), ...(str(g.searched) && str(g.note) ? { note: cut(str(g.note), 300) } : {}) }))
     return { eyebrow: cut(eye, 120), title: cut(str(s.title) || 'Section', 200), ...(claims.length ? { claims } : {}), ...(gaps.length ? { gaps } : {}) }
   })
-  const notResearched = arr(r.not_researched).filter(isRec).slice(0, 6)
+  const notResearched = arr(r.not_researched).filter(isRec).slice(0, most(6))
     .map((x) => cut(`${LENS[str(x.lens)] ?? str(x.lens)}${str(x.market) ? ` · ${MARKET[str(x.market)] ?? str(x.market)}` : ''}: ${str(x.reason)}`, 300))
   const client = isRec(c.client_org) && isRec(c.client_org.value) ? str(c.client_org.value.name) : ''
   const pins = isRec(proj.pins) ? Object.keys(proj.pins).length : typeof proj.pins === 'number' ? proj.pins : 0
@@ -111,7 +113,7 @@ export function researchCopy(data: unknown): ResearchCopy {
     ...(client ? { client: cut(client, 120) } : {}),
     ...(str(head.text) ? { headline: cut(str(head.text), 400) } : {}),
     ...(str(head.text) && tag ? { headline_tag: tag } : {}),
-    ...(arr(r.summary).length ? { summary: arr(r.summary).filter(isRec).filter((x) => str(x.text)).slice(0, 8).map((x) => line(str(x.text), tagOf(x.cites, findingNo))) } : {}),
+    ...(arr(r.summary).length ? { summary: arr(r.summary).filter(isRec).filter((x) => str(x.text)).slice(0, most(8)).map((x) => line(str(x.text), tagOf(x.cites, findingNo))) } : {}),
     ...(ask.length ? { ask } : {}),
     ...(findings.length ? { findings } : {}),
     ...(rejected ? { rejected } : {}),
@@ -145,4 +147,17 @@ export function researchBackground(b: BriefNode): { title: string; text: string 
     ...keptFindings(c).map((f) => `Finding ${f.n} (${f.status}): ${f.statement}`),
   ]
   return lines.length ? { title: `Research · ${b.title}`, text: lines.join('\n') } : undefined
+}
+
+/** A research in full, for a reader that needs all of it (features/producer-reads-all.clan): what the client asked, the headline,
+ *  the summary, every kept finding, every section, and what was not researched. */
+export function researchWords(c: ResearchCopy): string {
+  const out: string[] = []
+  if (c.ask?.length) out.push('What the client asked for:', ...c.ask.map((a) => `${a.label}: ${a.value}`))
+  if (c.headline) out.push('', `Headline: ${c.headline}`)
+  for (const s of c.summary ?? []) out.push(s.text)
+  if (keptFindings(c).length) out.push('', 'Findings:', ...keptFindings(c).map((f) => `Finding ${f.n} (${f.status}): ${f.statement}`))
+  for (const s of c.sections ?? []) out.push('', s.title, ...(s.claims ?? []).map((x) => x.text), ...(s.gaps ?? []).map((g) => `Not found: ${g.text}`))
+  if (c.not_researched?.length) out.push('', 'Not researched:', ...c.not_researched)
+  return out.join('\n').trim()
 }

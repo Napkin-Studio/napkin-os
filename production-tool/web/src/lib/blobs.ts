@@ -56,5 +56,6 @@ export async function deleteBlob(sha: string): Promise<void> {
   if (url) URL.revokeObjectURL(url)
   urls.delete(sha)
   await idbDelete('blobs', hexOf(sha))
+  await idbDelete('blobs', `full:${sha}`) // the file it was made from (set/needs/fullSize.ts)
 }
 

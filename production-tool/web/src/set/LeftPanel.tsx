@@ -12,7 +12,7 @@ import { linkedRefs } from './refs'
 import { itemName, itemsInOrder, isPinned, siteWords, type SetEntity } from './model'
 import { phaseColour, phasesOf, spanOf, spanWords } from './phases'
 
-export type LeftTab = 'items' | 'kit' | 'refs' | 'quantities'
+export type LeftTab = 'items' | 'kit' | 'refs' | 'quantities' | 'needs'
 type Filter = 'all' | 'structures' | 'people' | 'pinned' | 'checks'
 const FILTERS: readonly { id: Filter; label: string }[] = [
   { id: 'all', label: 'All' }, { id: 'structures', label: 'Structures' }, { id: 'people', label: 'People' }, { id: 'pinned', label: 'Pinned' }, { id: 'checks', label: 'With checks' },

@@ -19,6 +19,7 @@ import { boardAt, boardFrame, clearOffset, fitInto, tellFull, withFields } from 
 import { boardIdOf, bringIntoView } from '../boards/boards'
 import { guessRole } from '../boards/layout'
 import { cardOf } from './nodes'
+import { keepFull } from '../../set/needs/fullSize'
 
 /** A picture node's width on the canvas (the controller's NODE). */
 export const PICTURE_W = 300
@@ -103,6 +104,7 @@ export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, f
   for (const f of files) {
     const { blob, w, h } = await downscale(f)
     const sha = await putBlob(blob)
+    void keepFull(sha, f, { w, h })
     got.push({ sha, blob, w, h })
   }
   if (!got.length) return []

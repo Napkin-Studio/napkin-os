@@ -258,7 +258,8 @@ export class JobRunner {
     // The selection a canvas Generate is made from: its links are read as the node's (features/claude-layer.clan item 1).
     const from = extras.scopeFrom ?? []
     // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
-    const plain = !!input.check
+    // Nor does a step that only reads, groups or checks for a Set (features/producer-reads-all.clan): it is one source at a time.
+    const plain = !!input.check || (!!input.setPlan && ['read', 'merge', 'check'].includes(input.setPlan.step))
     const bare = plain || !!extras.lookOnly
     // The brief in the node's scope, its spine only (features/brief-node.clan).
     const briefed = bare ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)

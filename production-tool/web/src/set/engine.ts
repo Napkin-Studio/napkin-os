@@ -72,6 +72,8 @@ export interface Built {
   issues: SetIssue[]
   /** What the plan needs, counted from the plan (set-engine plan/quantities.ts); absent from a build that did not count. */
   quantities?: QuantityLine[]
+  /** The same counting for these items alone (set/needs/check.ts: whether a line of the set's list is met). */
+  measure?(ids: readonly string[]): QuantityLine[]
   people: number
   ms: number
 }

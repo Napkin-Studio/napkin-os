@@ -99,7 +99,9 @@ export const setEngine: SetEngine = {
       const words = fixWords(x)
       return words ? { ...x, fix_words: words } : x
     })
-    return { items, issues, quantities: quantities(C), people: C.spots.length, ms: C.ms }
+    const listed: { id?: unknown }[] = Array.isArray(C.plan?.items) ? C.plan.items : Object.entries(C.plan?.items ?? {}).map(([id, it]) => ({ ...(it as object), id }))
+    const measure = (ids: readonly string[]) => quantities({ plan: { items: listed.filter((it) => ids.includes(it.id as string)) }, items: C.items, paths: C.paths, trees: C.trees })
+    return { items, issues, quantities: quantities(C), measure, people: C.spots.length, ms: C.ms }
   },
   async accept(plan, patch) {
     // The engine's pin-checked path (owner O6): a pinned part never moves, by any route; each refusal says why.
