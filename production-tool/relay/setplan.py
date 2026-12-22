@@ -53,6 +53,7 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import re
 import time
 from functools import lru_cache
@@ -354,6 +355,82 @@ def _n(x) -> str:
     return str(int(x)) if isinstance(x, (int, float)) and float(x).is_integer() else str(x)
 
 
+# ── a turn, in the person's words ────────────────────────────────────────────
+# The set's own angle runs the other way from the words (set-engine/src/plan/geom.ts): x runs east, z runs south, and yaw
+# turns an item's front from south (0) through east (90) to north (180), which on the plan (north up) is anticlockwise.
+# UAT 2026-12-21: "turn it 40° clockwise" came back as yaw 40, the wrong way. So the model says how far clockwise
+# (turn_cw) and this code makes the yaw, the turned zone or the turned line.
+TURN = "turn_cw"
+FACE_YAW = {"south": 0, "east": 90, "north": 180, "west": 270}
+
+
+def _pt(v) -> bool:
+    return isinstance(v, list) and len(v) == 2 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v)
+
+
+def _tidy(x: float) -> float | int:
+    r = round(x, 2)
+    return int(r) if r == int(r) else r
+
+
+def _turned_points(points: list, cw: float, about: tuple[float, float]) -> list:
+    """`points` turned `cw` degrees clockwise as the plan shows them (x east, z south), about a centre."""
+    c, s = math.cos(math.radians(cw)), math.sin(math.radians(cw))
+    return [[_tidy(about[0] + (x - about[0]) * c - (z - about[1]) * s),
+             _tidy(about[1] + (x - about[0]) * s + (z - about[1]) * c)] for x, z in points]
+
+
+def _middle(points: list) -> tuple[float, float]:
+    xs, zs = [p[0] for p in points], [p[1] for p in points]
+    return (min(xs) + max(xs)) / 2, (min(zs) + max(zs)) / 2
+
+
+def turned(it: dict, cw, change: dict | None = None) -> tuple[dict, str | None]:
+    """The fields that turn `it` by `cw` degrees clockwise as the plan shows it, from how it stands now: a structure's yaw
+    (its face goes: yaw wins over it), an area's yaw or corners, a line's points. `change`: what else the answer changes
+    on it (a new zone is the one turned). Or ({}, why it can't be turned that way)."""
+    change = change or {}
+    if isinstance(cw, bool) or not isinstance(cw, (int, float)) or not math.isfinite(cw):
+        return {}, "it is a number of degrees clockwise"
+    kind = str(it.get("kind", "item"))
+    points = it.get("points")
+    if isinstance(points, list) and points and all(_pt(p) for p in points):
+        if "points" in change:
+            return {}, "its new points already say how it runs"
+        about = _middle(points)
+        out: dict = {"points": _turned_points(points, cw, about)}
+        gaps = it.get("gaps")
+        if isinstance(gaps, list) and "gaps" not in change and any(isinstance(g, dict) and _pt(g.get("at")) for g in gaps):
+            out["gaps"] = [{**g, "at": _turned_points([g["at"]], cw, about)[0]} if isinstance(g, dict) and _pt(g.get("at"))
+                           else g for g in gaps]
+        return out, None
+    was = it.get("zone")
+    if isinstance(was, dict):
+        zone = dict(change["zone"]) if isinstance(change.get("zone"), dict) else dict(was)
+        poly = zone.get("poly")
+        if isinstance(poly, list) and poly and all(_pt(p) for p in poly):
+            return {"zone": {**zone, "poly": _turned_points(poly, cw, _middle(poly))}}, None
+        base = was.get("yaw", 0)
+        return {"zone": {**zone, "yaw": _tidy((base - cw) % 360)}}, None
+    if "yaw" not in kind_fields(kind):
+        return {}, f"a {kind} is not turned by an angle"
+    if it.get("from") is not None and it.get("to") is not None:
+        return {}, "a row between two points runs from its from to its to: change those"
+    host = it.get("on") or it.get("attach") or it.get("hang")
+    if host and it.get("at") is None:
+        return {}, f"it turns with {_q(host)}, which it is placed on"
+    face = it.get("face")
+    if isinstance(it.get("yaw"), (int, float)) and not isinstance(it.get("yaw"), bool):
+        base = it["yaw"]
+    elif face is None:
+        base = 0
+    elif isinstance(face, str) and face in FACE_YAW:
+        base = FACE_YAW[face]
+    else:
+        return {}, "it faces a path or a thing, so its angle now is not known here: give it a yaw"
+    return {"yaw": _tidy((base - cw) % 360), **({"face": None} if face is not None else {})}, None
+
+
 # ── settling an answer ───────────────────────────────────────────────────────
 def _q(x) -> str:
     return '"' + str(x)[:40] + '"'
@@ -363,7 +440,8 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
     """Claude's answer made safe for the set it was made against: (proposal, what was dropped, in words). Never raises.
 
     Kept: changes to items the set has, to fields their kind has, with values their schema takes, never to a pinned
-    item's placement (pinned true: its look only; a list of locks: the rest); removals of unpinned items the set has;
+    item's placement (pinned true: its look only; a list of locks: the rest); a turn said clockwise (turn_cw), made the
+    set's own angle first (turned); removals of unpinned items the set has;
     added items with a good, new id, a kind the step adds and every field valid ($defs.newItem), never pinned and never
     ranked (the web ranks them after the last item); a `why` per kept id, cut to the kit's whyChars. base_version is the
     one the browser sent. An id both set and removed is removed."""
@@ -404,6 +482,11 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
             continue
         if sid in removing or not isinstance(ch, dict):
             continue
+        if TURN in ch:
+            turn, why_not = turned(it, ch[TURN], ch)
+            ch = {**{f: v for f, v in ch.items() if f != TURN}, **turn}
+            if why_not:
+                dropped.append(f"{_q(sid)}: its turn ({why_not})")
         lock = locked(it)
         kind = it.get("kind", "")
         keep, pinned_off, not_field, bad_value, needed = {}, [], [], [], []
@@ -457,6 +540,11 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
             dropped.append(f"the new {kind} {_q(aid)}: this step adds {STEP_WORDS.get(step, 'other things')}")
             continue
         item = {k: copy.deepcopy(v) for k, v in a.items() if k not in ("pinned", "rank")}
+        if TURN in item:
+            turn, why_not = turned(item, item.pop(TURN))
+            item = {k: v for k, v in {**item, **turn}.items() if v is not None or k not in turn}
+            if why_not:
+                dropped.append(f"the turn of the new {kind} {_q(aid)}: {why_not}")
         errors = item_errors(item)
         if errors:
             dropped.append(f"the new {kind} {_q(aid)}: {errors[0]}")
@@ -569,6 +657,28 @@ def issues_for(issues) -> list[dict]:
             for x in rows[:ISSUES_MAX]]
 
 
+_REPAIR = re.compile(r"\bRound \d+:")
+
+
+def issues_are(words) -> str:
+    """Whose checks a round carries. The browser sends the set's own checks with a first round too, as they stood
+    before the ask, and the prompt read them all as the last answer's to fix (UAT 2026-12-21: warnings nobody asked about
+    were taken up, and the words said the person asked to leave them). A repair round says so in its words ("Round 2: ",
+    web set/agent/loop.ts fixWords, repairWords)."""
+    return "from building your last answer" if _REPAIR.search(str(words or "")) else "already in the set before this ask"
+
+
+def names_of(items) -> dict:
+    """What the person calls the items they named: {id: its label, else its name}. The id stays as it was made (prop_1),
+    so without this the Producer talks of "prop_1", not the plant it stands for (UAT 2026-12-21)."""
+    out = {}
+    for iid, it in (items or {}).items():
+        said = " ".join(str(it.get("label") or it.get("name") or "").split()) if isinstance(it, dict) else ""
+        if said and said != iid:
+            out[iid] = said[:200]
+    return out
+
+
 def fixing(inp: dict) -> bool:
     """A fix round: the browser sent the last compile's issues back."""
     return bool(inp.get("issues"))
@@ -670,12 +780,16 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
         "limits": {"add": ADD_MAX, "set": SET_MAX, "remove": REMOVE_MAX, "why": kit()["proposal"]["whyChars"],
                    "words": WORDS_MAX},
     }
+    names = names_of(plan.get("items"))
+    if names:
+        out["names"] = names
     if sp.get("round"):
         out["round"] = sp["round"]
     if (sp.get("words") or "").strip():
         out["ask"] = str(sp["words"])[:ASK_MAX]
     if sp.get("issues"):
         out["issues"] = issues_for(sp["issues"])
+        out["issuesAre"] = issues_are(sp.get("words"))
     if views:
         out["views"] = views
     if refs:
