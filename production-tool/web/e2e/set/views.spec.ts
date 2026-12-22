@@ -311,7 +311,8 @@ test('look through: W A S D walk the shot’s camera at its own height, saved on
   expect(now.pos[1]).toBe(was.pos[1])
   expect(now.look[1]).toBe(was.look[1])
   for (const k of [0, 2]) expect(now.look[k]! - was.look[k]!).toBeCloseTo(now.pos[k]! - was.pos[k]!, 1)
-  expect(await steps()).toBe(before + 1)
+  // the document is written first and its undo step is recorded just after, so a slow machine may read in between
+  await expect.poll(steps).toBe(before + 1)
   await shots(page, 'set-look-walked')
   await page.keyboard.press('Control+z')
   await expect.poll(cam).toEqual(was)
@@ -324,7 +325,7 @@ test('look through: W A S D walk the shot’s camera at its own height, saved on
   await page.keyboard.press('Escape')
   await expect(look).toHaveCount(0)
   await expect.poll(async () => (await cam()).pos[2]!).toBeLessThan(was.pos[2]! - 1)
-  expect(await steps()).toBe(before + 1)
+  await expect.poll(steps).toBe(before + 1)
 })
 
 test('look through a shot: a document change mid-drag keeps the move', async ({ page }) => {
