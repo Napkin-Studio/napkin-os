@@ -127,7 +127,11 @@ export const FUZZ = {
   /** tier pr: seeds 1..n plus the corpus; full: the gate's 1..1000 and 1..150 --big. */
   steps({ tier, corpus, prSeeds }) {
     if (tier === 'full') return [{ args: ['fuzz.cjs', '1', '1000'], timeout: 3600, env: { FAILDIR: 'fail' } }, { args: ['fuzz.cjs', '1', '150', '--big'], timeout: 1800, env: { FAILDIR: 'fail-big' } }]
-    const seeds = [...new Set([...Array.from({ length: prSeeds }, (_, i) => i + 1), ...corpus])].sort((a, b) => a - b)
+    const all = [...new Set([...Array.from({ length: prSeeds }, (_, i) => i + 1), ...corpus])].sort((a, b) => a - b)
+    // SET_FUZZ_SHARD=k/n: every nth seed, so CI runs the same seeds on n machines at once
+    const [k, n] = (process.env.SET_FUZZ_SHARD || '1/1').split('/').map(Number)
+    if (!(n >= 1 && k >= 1 && k <= n)) throw new Error(`SET_FUZZ_SHARD: ${process.env.SET_FUZZ_SHARD}, not k/n`)
+    const seeds = all.filter((_, i) => i % n === k - 1)
     return [{ args: ['fuzz.cjs', '1', String(prSeeds)], timeout: 1800, env: { FAILDIR: 'fail', FUZZ_SEEDS: seeds.join(',') } }]
   },
   /** One row per invariant per run (1..N, big): pass when no seed broke it. */
