@@ -204,13 +204,19 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
       setBusy(false)
     }
   }
-  const plan = (words: string) => attempt(() => storyboardFromLine(services, storyboardId, words, scopeNode))
   // The canvas prompt is also the Script's first line. Keep that line in the document as soon as the
   // person leaves the box, so opening Storyboard (or its Plan shots button) cannot lose unsent text.
   // It goes to the script this storyboard's page and plan read: a storyboard added on the canvas gets its own
   // (UAT golden re-test 2026-11-30: the line went nowhere, as it has none and the project had no script).
   // This is a local text write; planning remains an explicit action.
   const saveLine = (words: string) => saveStoryboardLine(services.doc, storyboardId, words).catch((e) => setError(message(e)))
+  // Enter leaves the box without a blur (the box goes, the options come), so "Plan shots from the line" saves the line
+  // first: the hint says the line is the script's, and the send preview read "The script's words: 0 words" (UAT
+  // 2026-12-21 R51). A script that has words already keeps them (saveStoryboardLine).
+  const plan = (words: string) => attempt(async () => {
+    await saveStoryboardLine(services.doc, storyboardId, words)
+    return storyboardFromLine(services, storyboardId, words, scopeNode)
+  })
   const scriptFirst = (words: string) => attempt(async () => {
     const scriptId = scriptOf(doc, storyboardId)
     if (!scriptId) throw new Error('This project has no script.')

@@ -126,16 +126,22 @@ function keysFor(d: Doc, name: string): Set<string> {
   return out
 }
 
+/** Whether a key is a person's (or an animal's): a key or a picture of it with role character. */
+const characterKey = (d: Doc, k: string) =>
+  Object.values(d.keys ?? {}).some((x) => x.key === k && x.role === 'character') || Object.values(d.refs ?? {}).some((r) => r.key === k && r.role === 'character')
+
 /**
  * Whether a sheet person is in this shot (features/pt-producer.clan; live test 2026-12-11: Tom's look and pictures went
  * with a shot of Maeve alone, because its words said "an old kettle"). A person with a picture in the project is in a shot
- * when the shot @-names them; a shot that @-names nobody, or a person with no picture, falls back to the shot's words.
+ * when the shot @-names them; a shot that @-names no person, or a person with no picture, falls back to the shot's words.
+ * Only a person's @name counts (UAT 2026-12-21: "The CMO walks in…, laid out as @set_shot-2" @-named the Set view and
+ * no person, so the CMO read as not in the shot and every frame was told "No people or animals in the picture").
  */
 export function inShot(d: Doc, shot: Pick<Shot, 'action' | 'direction' | 'refs'>, name: string): boolean {
   const keys = keysFor(d, name)
   const pictured = [...keys].some((k) => Object.values(d.keys ?? {}).some((x) => x.key === k) || Object.values(d.refs ?? {}).some((r) => r.key === k))
-  const at = atNamed(d, shot)
-  if (pictured && at.size) return [...keys].some((k) => at.has(k))
+  const people = [...atNamed(d, shot)].filter((k) => keys.has(k) || characterKey(d, k))
+  if (pictured && people.length) return [...keys].some((k) => people.includes(k))
   return names(shot, name)
 }
 

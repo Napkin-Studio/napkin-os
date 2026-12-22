@@ -14,7 +14,8 @@ import { updateDoc, type DocumentStore } from '../doc/store'
 import type { UiState } from '../doc/ui'
 import type { FrameHow, JobPurpose } from '../model/purpose'
 import { purposeOf } from '../model/purpose'
-import { currentFrame, jobsList, mainStoryboard, openStoryboard, scriptOfStoryboard, scriptText as wholeScript, shotsOf } from '../model/selectors'
+import { currentFrame, jobsList, mainStoryboard, openStoryboard, refNamed, scriptOfStoryboard, scriptText as wholeScript, shotsOf } from '../model/selectors'
+import { MENTION } from '../lib/names'
 import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
 import { assetRef } from './assets'
@@ -98,6 +99,38 @@ function frameScript(d: ProductionDocument, storyboardId: string | undefined, in
   return line.length <= FRAME_ANCHOR_MAX ? line : `${line.slice(0, FRAME_ANCHOR_MAX - 1).replace(/\s+\S*$/, '')}…`
 }
 
+/**
+ * The layout pictures a shot names (UAT 2026-12-21 R57): its own Set view or layout drawing, by ref id: a layout ref in
+ * its refs, an @key_variant in its words that names one, or a picture linked into it as its layout.
+ */
+export function shotLayouts(d: ProductionDocument, shot: Pick<Shot, 'id' | 'action' | 'direction' | 'refs'> | undefined): Set<string> {
+  const out = new Set<string>()
+  if (!shot) return out
+  for (const id of shot.refs ?? []) if (d.refs?.[id]?.role === 'layout') out.add(id)
+  for (const m of `${shot.action ?? ''} ${shot.direction ?? ''}`.matchAll(MENTION)) {
+    let name = m[1]
+    while (name.includes('_') && !refNamed(d, name) && name.includes('-')) name = name.slice(0, name.lastIndexOf('-'))
+    const r = name.includes('_') ? refNamed(d, name) : undefined
+    if (r?.role === 'layout') out.add(r.id)
+  }
+  for (const l of Object.values(d.links ?? {})) {
+    if (l.to.kind === 'shot' && l.to.id === shot.id && l.role === 'layout' && l.from.kind === 'ref' && d.refs?.[l.from.id]) out.add(l.from.id)
+  }
+  return out
+}
+
+/**
+ * Whether a continuity frame (@anchor, shot 1's; @previous, the shot before's) may go with a shot: always, unless the shot
+ * names its own layout and that frame's shot does not name the same one. A frame drawn from another view carries
+ * another place: frame 4 ("At the hall exit, laid out as @set_shot-6") came back as the arrival arch of frame 1 (UAT
+ * 2026-12-21 R57). The shot's layout sets the composition; the look comes from the pictures, the brief and the palette.
+ */
+export function sameLayout(d: ProductionDocument, shot: Shot, other: Shot | undefined): boolean {
+  const mine = shotLayouts(d, shot)
+  if (!mine.size) return true
+  return [...shotLayouts(d, other)].some((id) => mine.has(id))
+}
+
 /** What a frame request may be told besides its shot: the person's unticked candidates and the switch (`ui`), pictures
  *  the caller adds (`extra`: the Producer's redo sends the frame it makes again), and the picks Claude made for the take
  *  being made again (`kept`, jobs/candidates.ts keptForRemake). */
@@ -113,18 +146,26 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
   // Who is seen: a character only when the shot's words name or imply a person (jobs/cast.ts; UAT round 3 R3-F1).
   const cast = await castRefs(relay, d, sb?.id, index, shot, own.refs, own.offered)
   const refs = [...cast.refs, ...(opts.extra ?? [])].slice(0, REQUIRED_MAX)
-  const script = frameScript(d, sb?.id, index)
   const ratio = sb?.ratio
   // No picture goes twice in one job (R3-F1: frame 5 sent frame 1 as in_1 and as anchor): a ref that is the anchor
   // or the previous frame (a person kept from frame 1 is frame 1's picture) drops that continuity frame.
   const sent = new Set(refs.map((r) => r.asset.sha256))
-  const cont = await continuity(relay, d, index, strict, sb?.id)
+  const all = shotsOf(d, sb?.id)
+  // A shot laid out from its own view needs no frame drawn before it from another view (R57, below).
+  const cont = await continuity(relay, d, index, strict && sameLayout(d, shot, all[index - 1]) && sameLayout(d, shot, all[0]), sb?.id)
   if (cont.anchorFrame && sent.has(cont.anchorFrame.sha256)) delete cont.anchorFrame
   if (cont.previousFrame && sent.has(cont.previousFrame.sha256)) delete cont.previousFrame
   // A shot that shows no one never gets the frame before when that shot shows someone: the person came in through it
   // (UAT round 5, R5-F3: the kettle insert drew Maya from frame 3). @anchor still goes, for the light and the place.
-  const before = index > 0 ? shotsOf(d, sb?.id)[index - 1] : undefined
+  const before = index > 0 ? all[index - 1] : undefined
   if (cont.previousFrame && skipsPrevious(d, shot, before)) delete cont.previousFrame
+  // A shot laid out from its own view never takes a continuity frame drawn from another view (R57): its place would
+  // come back. The shot's layout sets where things sit; the pictures, the brief and the palette set the look.
+  if (cont.previousFrame && !sameLayout(d, shot, before)) delete cont.previousFrame
+  const anchorDropped = !!cont.anchorFrame && !sameLayout(d, shot, all[0])
+  if (anchorDropped) delete cont.anchorFrame
+  const told = frameScript(d, sb?.id, index)
+  const script = anchorDropped && told?.startsWith('Shot 1 (@anchor)') ? undefined : told
   // A candidate that goes anyway (a continuity frame, a picture the caller added) is not offered too.
   const going = new Set([...sent, cont.anchorFrame?.sha256, cont.previousFrame?.sha256])
   const offered = cast.offered.filter((o) => !going.has(o.asset.sha256))

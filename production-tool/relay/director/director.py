@@ -120,6 +120,14 @@ SHOT_FRAMING = "Frame it as a {size} shot{angle}, as the shot list says."
 # pentagon (Dex wrote the card's "pentagon"). A layout with no words is a photograph of real things.
 LAYOUT_ONLY_PHOTO = ("A finished photograph, not a drawing or clip art: each shape in the layout is the real thing "
                      "it stands for (a round shape in the sky is the sun), never a geometric shape.")
+# UAT 2026-12-21 R55: a Set view is a placeholder blocking render (grey capsules for people, flat low-poly tents), and its
+# look leaked into the frames ("in the low-poly outdoor fair layout"). A frame or a picture from a layout says, in the
+# relay's own words, that the layout gives where things sit and nothing of how anything looks.
+LAYOUT_PLACEHOLDER = ("{tags} {is_are} only a placeholder layout (a blocking render or sketch): take where things sit, the "
+                      "camera and the scale from {it_them}, and ignore {its_their} materials, surfaces, colours, light and "
+                      "stand-in figures. The look comes from the other pictures, the brief and the palette: a real place, photographed.")
+_PLACEHOLDER_SAID = re.compile(r"only a placeholder layout", re.I)
+LAYOUT_OPS = ("frame", "generate")
 RELAY_LINES = (NO_OTHER_BRANDS, NO_REAL_SIGNS, PREVIOUS_IS_NOT_A_COPY)
 # A palette is accents (UAT round 3 R3-2: "Use only these colours" made every photo a flat 3-colour poster): unless the
 # palette says Strict, the relay rewrites an "only these colours" Dex still writes into accents, whatever prompt version.
@@ -484,6 +492,27 @@ def _layout_is_a_photo(job: dict, op: str, payload: dict, sheet: dict) -> None:
     if not any(r.get("role") == "layout" and r.get("kind") == "drawing" for r in payload.get("refs") or []):
         return
     _add_line(job, LAYOUT_ONLY_PHOTO, sheet)
+
+
+def _layout_is_a_placeholder(job: dict, op: str, payload: dict, sheet: dict) -> None:
+    """A frame or a picture sent with a layout says that the layout is a placeholder: where things sit, never how they look
+    (R55). The layout's tags are the provider job's names for the pictures the payload sends as layouts."""
+    if op not in LAYOUT_OPS or _PLACEHOLDER_SAID.search(job.get("prompt") or ""):
+        return
+    layouts = {(r.get("asset") or {}).get("sha256") for r in payload.get("refs") or [] if r.get("role") == "layout"}
+    layouts.discard(None)
+    if not layouts:
+        return
+    names = []
+    for r in job.get("refs") or []:
+        if isinstance(r, dict) and r.get("sha256") in layouts and r.get("name") and r["name"] not in names:
+            names.append(r["name"])
+    if not names:
+        return
+    one = len(names) == 1
+    tags = f"@{names[0]}" if one else ", ".join(f"@{n}" for n in names[:-1]) + f" and @{names[-1]}"
+    _add_line(job, LAYOUT_PLACEHOLDER.format(tags=tags, is_are="is" if one else "are", it_them="it" if one else "them",
+                                             its_their="its" if one else "their"), sheet)
 
 
 def strict_palette(payload: dict) -> bool:
@@ -1280,6 +1309,7 @@ class Director:
         _no_people(job, asked, payload, sheet)  # after: its line goes first
         _shot_framing(job, asked, payload, sheet)
         _layout_is_a_photo(job, asked, payload, sheet)
+        _layout_is_a_placeholder(job, asked, payload, sheet)
         _no_other_brands(job, asked, sheet)
         _palette_as_accents(job, asked, payload)
         view_subject(job, op, payload)  # a view of a person goes as a person, and says who (pt-canvas-r1)

@@ -1365,7 +1365,9 @@ export interface UploadResponse {
 
 /** An image input: a named ref (name = key_variant) or an unnamed canvas node. The relay makes the wire tags. */
 /** A job's input picture, one it was asked to send (JobInput.refs: every one required). */
-export interface JobInputRef { id: Id; name?: RefName; role: RefRole; label?: string; kind: 'drawing' | 'picture' | 'generated'; asset: AssetRef }
+/** `about`: what the picture shows in words the web knows (a Set view's shot, note and the set items in frame; relay-api
+ *  JobInput.refs[].about, added 2026-12-21): the Director pairs a view with a shot by it, never by its number. */
+export interface JobInputRef { id: Id; name?: RefName; role: RefRole; label?: string; about?: string; kind: 'drawing' | 'picture' | 'generated'; asset: AssetRef }
 /** A candidate nobody asked for (JobInput.offered; features/pt-claude-picks.clan): Claude reads its card and adds it only
  *  with a reason (director output `added`). `from`: where it came from, in words. */
 export interface JobOfferRef extends JobInputRef { from: string }

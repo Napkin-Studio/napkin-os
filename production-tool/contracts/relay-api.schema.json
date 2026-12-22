@@ -995,6 +995,12 @@
                 "type": "string",
                 "maxLength": 60,
                 "description": "The ref's free label ('Maya's beach outfit')."
+              },
+              "about": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "What the picture shows, in words the web knows and the picture cannot say: a Set view's shot name, its note and the set items in frame, nearest first (features/set-views.clan; UAT 2026-12-21 R50: views went with no words and the Director paired view N with beat N). The Director pairs a view with a shot by these words, never by its number. Added 2026-12-21 (additive)."
               }
             },
             "required": [
@@ -1037,6 +1043,12 @@
               "label": {
                 "type": "string",
                 "maxLength": 60
+              },
+              "about": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "What the picture shows, in words the web knows and the picture cannot say: a Set view's shot name, its note and the set items in frame, nearest first (features/set-views.clan; UAT 2026-12-21 R50: views went with no words and the Director paired view N with beat N). The Director pairs a view with a shot by these words, never by its number. Added 2026-12-21 (additive)."
               },
               "from": {
                 "type": "string",

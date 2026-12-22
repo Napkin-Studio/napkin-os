@@ -25,7 +25,7 @@ import { addScene, importFountain } from '../script/edits'
 import { parseFountain } from '../script/fountain'
 import { draftFromBrief } from '../script/skye'
 import { drawFrame, type FrameDeps } from './frames'
-import { checkFronts, filmTarget, runningPlan } from './plan'
+import { checkFronts, filmTarget, followStatedLength, runningPlan } from './plan'
 import { isActive } from './runner'
 import { jobShot } from './select'
 import { candidateInputs, inputFields, jobCandidates, REQUIRED_MAX, type CandidateOpts } from './candidates'
@@ -156,7 +156,11 @@ export async function storyboardFromLine(deps: FrameDeps, storyboardId: Id, line
   // The plan lands on the node it started from (planOrJoin's targeting): joined when one runs there.
   const running = runningPlan(d, storyboardId)
   if (running) return { jobId: running, joined: true }
+  // A length the words state ("45-second walkthrough") is the film's, unless the person set one (R49).
+  const own = scriptOf(d, storyboardId)
+  const told = await followStatedLength(deps, storyboardId, own && scriptText(d, own).trim() ? scriptText(d, own) : words)
   const input = await ideaPlanInput(deps, storyboardId, words, scopeNode)
+  if (told) input.text = [input.text, told].filter(Boolean).join('\n').slice(0, 1000)
   const ctx = storyboardId !== mainStoryboard(d)?.id ? { for: 'shot_list' as const, storyboardId } : { for: 'shot_list' as const }
   return { jobId: await deps.runner.submit('shot_list', input, [], ctx), joined: false }
 }
