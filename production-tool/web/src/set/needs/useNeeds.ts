@@ -4,6 +4,7 @@
 // ends. So a page closed half way loses at most the call in flight, and the next press goes on from there.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useDoc, useServices } from '../../app/context'
+import { useUpstreamPaths } from '../../brief/openPath'
 import { pageBriefSource } from '../../brief/os'
 import { systemUpdate, updateDoc } from '../../doc/store'
 import type { SetNeedFacts, SetRequirement, SetStage } from '../../contracts/types'
@@ -75,11 +76,12 @@ export function useNeeds(set: SetEntity, engine: SetEngine | null, built: Built 
   const [seen, setSeen] = useState<{ sources: Source[]; key: string } | null>(null)
 
   const linked = useMemo(() => new Set([...scopeOf(doc, set.id).filter((i) => i.via === 'link').map((i) => i.id), ...linkedRefs(doc, set.id).map((r) => r.id)]).size, [doc, set.id])
+  const paths = useUpstreamPaths()
   const sourcesNow = useCallback(async (): Promise<Source[]> => {
     const now = setOf(store.get(), set.id)
     const os = pageBriefSource()
-    return now ? gather(store.get(), now, { ...(await os.available().catch(() => false) ? { os } : {}), blob: getBlob, off: refPicks(set.id)?.off ?? [] }) : []
-  }, [store, set.id])
+    return now ? gather(store.get(), now, { ...(await os.available().catch(() => false) ? { os } : {}), paths, blob: getBlob, off: refPicks(set.id)?.off ?? [] }) : []
+  }, [store, set.id, paths])
   const look = useCallback(() => { void sourcesNow().then((sources) => setSeen({ sources, key: sourcesKey(sources) })).catch(() => {}) }, [sourcesNow])
 
   const states = useMemo(() => (built && set.requirements ? checkAll(set, built) : null), [set, built])
