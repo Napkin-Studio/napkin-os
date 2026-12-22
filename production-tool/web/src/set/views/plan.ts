@@ -1,18 +1,19 @@
 // The plan a still is shot from (features/set-views.clan): the set in the engine's document form (engine.plan_form 1:
 // items and cameras as maps keyed by id with their ranks), every camera given its aspect (16:9 when it names none, the
 // checks' own assumption), and the pictures its art names, read from this browser's blob store (lib/blobs.ts getBlob,
-// never a CDN <img>, so the WebGL readback stays untainted). Light: no three, no engine.
+// never a CDN <img>, so the WebGL readback stays untainted). Each camera is drawn as shots.ts drawnCamera says (its look
+// point never under the ground), the same as look-through draws it. Light: no three, no engine.
 
 import type { ProductionDocument } from '../../contracts/types'
 import { getBlob } from '../../lib/blobs'
 import { itemsInOrder, type SetEntity } from '../model'
-import { aspectOf, shotsOf } from './shots'
+import { aspectOf, drawnCamera, shotsOf } from './shots'
 
 /** The set as the engine reads it for a still: full mode, every camera with an aspect. */
 export function studioPlan(set: SetEntity): Record<string, unknown> {
   const items = Object.fromEntries(itemsInOrder(set).map(({ id, ...it }) => [id, structuredClone(it)]))
   const cameras = Object.fromEntries(shotsOf(set).map((s, i) => {
-    const c: Record<string, unknown> = { ...structuredClone(s.cam), rank: s.cam.rank ?? `c${String(i).padStart(4, '0')}` }
+    const c: Record<string, unknown> = { ...structuredClone(drawnCamera(s.cam)), rank: s.cam.rank ?? `c${String(i).padStart(4, '0')}` }
     if (!c.plan && !c.attach && c.aspect === undefined) c.aspect = aspectOf(s.cam)
     return [s.id, c]
   }))

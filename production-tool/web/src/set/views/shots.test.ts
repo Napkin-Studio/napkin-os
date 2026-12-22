@@ -4,9 +4,10 @@
 import { describe, expect, it } from 'vitest'
 import { MAYA, modelStore } from '../../test/model'
 import { addSetEntity, newSet, setOf, type SetEntity } from '../model'
+import { studioPlan } from './plan'
 import {
-  addShot, aspectId, aspectOf, cameraFromPlan, changeShot, deleteShot, dolly, fovOf, freeShot, heightWords, mmOf, moveShot, orbit, shotFacts,
-  shotsOf, stillSize, truck, turn,
+  aimed, AIM_Y, addShot, aspectId, aspectOf, atHeight, cameraFromPlan, changeShot, deleteShot, dolly, drawnCamera, fovOf, freeShot, heightWords,
+  mmOf, moveShot, orbit, shotFacts, shotsOf, stillSize, truck, turn, type CamPose, type Vec3,
 } from './shots'
 
 const cams: SetEntity['cameras'] = {
@@ -91,6 +92,78 @@ describe('look-through moves', () => {
     const d = dolly(c, 3)
     expect(d.pos[2]).toBeCloseTo(7)
     expect(d.look[2]).toBeCloseTo(-3)
+  })
+})
+
+/** The camera's pitch in degrees (0 level, negative down). */
+const pitch = (c: CamPose) => (Math.atan2(c.look[1] - c.pos[1], Math.hypot(c.look[0] - c.pos[0], c.look[2] - c.pos[2])) * 180) / Math.PI
+/** Whether the horizon is in the frame: the level line of sight is within half the vertical field of view. */
+const seesHorizon = (c: CamPose, fov: number) => Math.abs(pitch(c)) < fov / 2
+
+describe('where a shot aims (UAT 2026-12-21: every eye-level view was the ground colour)', () => {
+  const lens35 = fovOf(35, 16 / 9)
+
+  it('eye level: the camera stands at its height and looks out level enough to show the horizon', () => {
+    // made from the plan (hundreds of metres up, looking at the ground), then set to eye level 1.7 m
+    const made = cameraFromPlan([82, 116], 280)
+    expect(made.pos![1]).toBeGreaterThan(100)
+    const eye = atHeight({ pos: made.pos as Vec3, look: made.look as Vec3 }, 1.7)
+    expect(eye.pos[1]).toBe(1.7)
+    expect(eye.look[1]).toBe(AIM_Y)
+    expect(eye.look[1]).toBeGreaterThanOrEqual(0)
+    expect(Math.abs(pitch(eye))).toBeLessThan(2)
+    expect(seesHorizon(eye, lens35)).toBe(true)
+  })
+
+  it('a stage 18 m away: the stored look point under the ground (the old height edit) is aimed again', () => {
+    // the old height edit moved the look point with the camera: 1.7 - 300 m
+    const was: CamPose = { pos: [68, 1.7, 104], look: [82, 1.7 - 300, 116] }
+    expect(seesHorizon(was, lens35)).toBe(false)
+    const a = aimed(was)
+    expect(a.pos).toEqual(was.pos)
+    expect(a.look).toEqual([82, AIM_Y, 116])
+    expect(seesHorizon(a, lens35)).toBe(true)
+    // a second eye-level shot, 81 m from what it looks at
+    expect(seesHorizon(aimed({ pos: [-4, 1.7, 188], look: [40, -58.3, 120] }), lens35)).toBe(true)
+  })
+
+  it('a camera lower than AIM_Y aims at its own height; straight down it aims at the ground, never at itself', () => {
+    expect(aimed({ pos: [0, 0.5, 0], look: [10, -3, 0] }).look).toEqual([10, 0.5, 0])
+    expect(aimed({ pos: [0, 1, 0], look: [0, -3, 0] }).look).toEqual([0, 0, 0])
+  })
+
+  it('a drone still looks down at the point; a look point on or above the ground is drawn as it is', () => {
+    const drone: CamPose = { pos: [-40, 45, 150], look: [55, 0, 75] }
+    expect(aimed(drone)).toBe(drone)
+    const up = atHeight({ pos: [-40, 1.7, 150], look: [55, 1.5, 75] }, 45)
+    expect(up.pos[1]).toBe(45)
+    expect(up.look[1]).toBe(AIM_Y)
+    expect(pitch(up)).toBeLessThan(-15)
+  })
+
+  it('the stills a send makes draw the camera as look-through does; rides and the top view are left alone', () => {
+    const set = { ...newSet('Site'), cameras: {
+      eye: { rank: 'a0', pos: [68, 1.7, 104], look: [82, -298.3, 116], fov: lens35 },
+      top: { rank: 'a1', plan: true },
+      ride: { rank: 'a2', attach: 'wheel.gondola[3]', pos: [0, -1, 0], look: [0, -2, 5] },
+    } } as SetEntity
+    const cams = studioPlan(set).cameras as Record<string, { pos?: Vec3; look?: Vec3 }>
+    expect(cams.eye!.look).toEqual(aimed({ pos: [68, 1.7, 104], look: [82, -298.3, 116] }).look)
+    expect(cams.ride!.look).toEqual([0, -2, 5])
+    expect(drawnCamera(set.cameras!.top!)).toBe(set.cameras!.top)
+  })
+
+  it('look-through moves keep the look point on the ground, along the same line of sight', () => {
+    const c: CamPose = { pos: [0, 1.7, 10], look: [0, 1.7, 0] }
+    const down = turn(c, 0, -0.5)
+    expect(down.look[1]).toBeGreaterThanOrEqual(0)
+    expect(pitch(down)).toBeCloseTo((-0.5 * 180) / Math.PI, 0)
+    // a drone brought down 44 m keeps looking where it looked, its look point on the ground
+    const low = truck({ pos: [0, 45, 50], look: [0, 0, 0] }, 0, -44)
+    expect(low.pos[1]).toBeCloseTo(1)
+    expect(low.look[1]).toBeGreaterThanOrEqual(0)
+    expect(pitch(low)).toBeCloseTo(pitch({ pos: [0, 45, 50], look: [0, 0, 0] }), 0)
+    expect(aimed(low)).toBe(low)
   })
 })
 
