@@ -52,24 +52,37 @@ function put<K extends keyof AudioCue>(c: AudioCue, k: K, v: AudioCue[K] | undef
   else c[k] = v
 }
 
-export interface NewCue { kind: AudioCueKind; text?: string; atS?: number; lengthS?: number; voiceId?: Id; who?: string; under?: boolean; after?: Id }
+export interface NewCue { kind: AudioCueKind; text?: string; atS?: number; lengthS?: number; voiceId?: Id; who?: string; note?: string; under?: boolean; after?: Id }
 
-/** Add a sound: at `atS` in a film; after another (else last) in the order. Resolves its id. */
-export async function addCue(store: DocumentStore, owner: AudioOwner, n: NewCue): Promise<Id> {
-  const id = newUlidId('cue')
-  await updateDoc(store, (d) => {
+/** Put sounds into a draft, each after `after` or the one before it, else last. Their ids, in order. */
+export function putCues(d: ProductionDocument, owner: AudioOwner, list: readonly NewCue[]): Id[] {
+  return list.map((n) => {
+    const id = newUlidId('cue')
     const all = cuesOf(d as { audio_cues?: Record<string, AudioCue> }, owner)
     const i = n.after ? all.findIndex((c) => c.id === n.after) : all.length - 1
     const cue: AudioCue = {
       id, v: 1, field_v: {}, owner: { ...owner }, kind: n.kind, text: (n.text ?? '').trim().slice(0, 2000),
       order_key: rankBetween(all[i]?.order_key ?? null, all[i + 1]?.order_key ?? null),
       ...(owner.kind === 'video' || n.atS !== undefined ? { at_s: clamp(tenth(n.atS ?? 0), 0, 600) } : {}),
-      ...(n.lengthS !== undefined ? { length_s: n.lengthS } : {}),
-      ...(n.voiceId ? { voice_id: n.voiceId } : {}), ...(n.who ? { who: n.who } : {}), ...(n.under ? { under: true } : {}),
+      ...(n.lengthS !== undefined ? { length_s: clamp(n.lengthS, MIN_CUE_S, 600) } : {}),
+      ...(n.voiceId ? { voice_id: n.voiceId } : {}), ...(n.who ? { who: n.who.slice(0, 60) } : {}), ...(n.note ? { note: n.note.slice(0, 500) } : {}), ...(n.under ? { under: true } : {}),
     }
     d.audio_cues = { ...d.audio_cues, [id]: cue }
-  }, `add ${A_KIND[n.kind]}${n.text?.trim() ? ` “${short(n.text)}”` : ''}`)
-  return id
+    return id
+  })
+}
+
+/** Add a sound: at `atS` in a film; after another (else last) in the order. Resolves its id. */
+export async function addCue(store: DocumentStore, owner: AudioOwner, n: NewCue): Promise<Id> {
+  return (await addCues(store, owner, [n], `add ${A_KIND[n.kind]}${n.text?.trim() ? ` “${short(n.text)}”` : ''}`))[0]
+}
+
+/** Add several sounds in one undo step. Resolves their ids. */
+export async function addCues(store: DocumentStore, owner: AudioOwner, list: readonly NewCue[], what: string): Promise<Id[]> {
+  if (!list.length) return []
+  let ids: Id[] = []
+  await updateDoc(store, (d) => { ids = putCues(d, owner, list) }, what)
+  return ids
 }
 
 /** Change its words. The marked-up reading of a line goes when it no longer says them. */
