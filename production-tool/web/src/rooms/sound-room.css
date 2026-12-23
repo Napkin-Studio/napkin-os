@@ -42,8 +42,8 @@
 .sd-cue.empty { border-style: dashed; background: transparent; }
 .sd-cue.warn { border-color: var(--warn); background: var(--warn-bg); }
 .sd-cue.failed { border-color: var(--danger); background: var(--danger-bg); }
-.sd-cue.muted .sd-cue .rm-spin { flex-shrink: 0; }
-.sd-words { text-decoration: line-through; opacity: 0.6; }
+.sd-cue .rm-spin { flex-shrink: 0; }
+.sd-cue.muted .sd-words { text-decoration: line-through; opacity: 0.6; }
 .sd-cue.sel { outline: 2px solid var(--tool); outline-offset: 1px; z-index: 2; }
 .sd-cue:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 3; }
 .sd-words { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
