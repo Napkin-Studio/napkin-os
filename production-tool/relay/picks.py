@@ -93,18 +93,29 @@ def prepare(op: str, payload: dict, director_cfg: dict | None = None) -> dict:
     return out
 
 
-def reserved(op: str, payload: dict) -> int:
-    """The pictures that go as refs besides `refs`: anchorFrame, previousFrame, and the edited image of an edit."""
-    return sum(1 for k in ("anchorFrame", "previousFrame") if payload.get(k)) + (op in ("region_edit", "frame_edit"))
+def reserved(op: str, payload: dict, *, continuity: bool = False, sends: set[str] | None = None) -> int:
+    """The pictures that go as refs besides `refs`: anchorFrame, previousFrame, and the edited image of an edit.
+
+    With `continuity` (director.v22, features/pt-storyboard-continuity.clan) the frame before is Claude's to send, so it
+    takes a place only when the job sends it, and so does @anchor on a redraw: `sends`, the hashes the provider job
+    sends (after Dex), or None before Dex, when a frame's @anchor counts (it always goes) and @previous does not."""
+    edited = int(op in ("region_edit", "frame_edit"))
+    if not continuity:
+        return sum(1 for k in ("anchorFrame", "previousFrame") if payload.get(k)) + edited
+    anchor = (payload.get("anchorFrame") or {}).get("sha256")
+    previous = (payload.get("previousFrame") or {}).get("sha256")
+    if sends is None:
+        return int(bool(anchor) and op == "frame") + edited
+    return int(bool(anchor) and anchor in sends) + int(bool(previous) and previous in sends and previous != anchor) + edited
 
 
-def room(op: str, payload: dict, sheet: dict | None) -> dict:
+def room(op: str, payload: dict, sheet: dict | None, *, continuity: bool = False, sends: set[str] | None = None) -> dict:
     """What the routed model has left for additions: {total, character, object}, never below 0. A sheet with no limit
-    on a kind leaves room for every candidate."""
+    on a kind leaves room for every candidate. `continuity` and `sends`: as `reserved` counts @anchor and @previous."""
     limits = (sheet or {}).get("refs") or {}
     refs = payload.get("refs") or []
     many = len(payload.get("offered") or []) + len(refs) + 14
-    res = reserved(op, payload)
+    res = reserved(op, payload, continuity=continuity, sends=sends)
     chars = sum(r.get("role") == "character" for r in refs)
     total = (limits.get("max", many) if limits else many) - res - len(refs)
     character = limits.get("maxCharacter", many) - chars

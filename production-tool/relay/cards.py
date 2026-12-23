@@ -16,6 +16,11 @@ and History's "What the director saw" shows them. It is cached for good under `c
   the card is simply made on the next job;
 - no model, a picture that is not ours, a vision error or a timeout: no card. A card never fails a job.
 
+A storyboard's own frame offered to a frame or a redraw (role `composition`, features/pt-storyboard-continuity.clan, with
+`frames=True`) gets a frame card instead: who is where, how full the place is, the props' state, any screen, where the
+camera stands. It is made, cached and budgeted the same way, under its own key (`cards/frame-<hex>.json`), so a picture
+that is also a character's reference keeps both cards.
+
 Cost and latency go through the model port's usage and metrics (purpose `character_card`), plus one
 `cards` line per job.
 """
@@ -69,6 +74,24 @@ Describe only what is in the picture. No names, no story, no guesses about inten
 
 `kind` is what the picture mainly is: character (a person, animal or creature), object (a thing or prop), setting (a place or scene), style (a sample of a look or rendering), other (a texture, pattern, palette or anything else)."""
 
+# The frame card (features/pt-storyboard-continuity.clan): what Dex needs to choose an earlier frame for a later one.
+FRAME_ROLE = "composition"
+FRAME_KIND = "setting"
+FRAME_LINES = 5
+FRAME_LINE = 150
+FRAME_SYSTEM = """You write a frame card: a short, factual description of one storyboard frame, for a director who cannot see it and must decide whether a later frame should follow on from it.
+
+Write 3 to 5 short lines, each one plain fact about what is visible:
+- who is where: each person by what they look like and wear, and where they are in the frame (left, centre, right, foreground, behind the bar);
+- how full the place is: empty, a few people, or a crowd of unnamed people in the background;
+- the props and their state (a coat on a stool, a full or empty glass, a door open or shut);
+- any screen or sign and what it shows, in a few words, without quoting its text;
+- the place and where the camera stands: its size (wide, medium, close, insert) and angle.
+
+Describe only what is in the picture. No names, no story, no guesses about intent, no praise. Do not repeat any text written in the picture except to say that it has writing.
+
+`kind` is what the picture mainly is: almost always setting (a scene); character only when one person fills the frame, object only for a close insert of a thing."""
+
 # A layout picture's card (UAT 2026-12-21 R55): a Set view is a placeholder blocking render (grey capsules for people,
 # flat low-poly tents) and the cards said "Low-poly 3D render", so frames came back "in the low-poly outdoor fair layout".
 # A layout card says what is where and from where, never how the render looks.
@@ -97,7 +120,8 @@ SCHEMA = {
 
 
 def card_key(sha256: str, mode: str = "") -> str:
-    """A picture's card in the store: `cards/<hex>.json`; a layout card `cards/layout-<hex>.json`."""
+    """A picture's card in the store: `cards/<hex>.json`; a layout card `cards/layout-<hex>.json`, a frame card
+    `cards/frame-<hex>.json`."""
     return f"cards/{mode + '-' if mode else ''}{sha256.removeprefix('sha256:')}.json"
 
 
@@ -106,17 +130,22 @@ def memo_key(sha256: str, mode: str = "") -> str:
 
 
 LAYOUT = "layout"
+FRAME = "frame"
 
 
-def mode_of(ref: dict) -> str:
-    """How a ref's picture is described: a layout ref by what is where (LAYOUT_SYSTEM), any other as it looks."""
-    return LAYOUT if ref.get("role") == "layout" else ""
+def mode_of(ref: dict, frames: bool = False) -> str:
+    """How a ref's picture is described: a layout ref by what is where (LAYOUT_SYSTEM); with `frames`
+    (flags.storyboardContinuity) a storyboard's own frame by its frame card (FRAME_SYSTEM); any other as it looks."""
+    if ref.get("role") == "layout":
+        return LAYOUT
+    return FRAME if frames and ref.get("role") == FRAME_ROLE else ""
 
 
-def tidy(text: str) -> str:
-    """At most 4 lines of at most 160 characters, no blank lines, no bullets."""
+def tidy(text: str, frame: bool = False) -> str:
+    """At most 4 lines of at most 160 characters (a frame card 5 of 150), no blank lines, no bullets."""
+    most, longest = (FRAME_LINES, FRAME_LINE) if frame else (MAX_LINES, MAX_LINE)
     lines = [ln.strip().lstrip("-•* ").strip() for ln in (text or "").splitlines()]
-    lines = [ln[:MAX_LINE].rstrip() for ln in lines if ln][:MAX_LINES]
+    lines = [ln[:longest].rstrip() for ln in lines if ln][:most]
     return "\n".join(lines)
 
 
@@ -193,7 +222,8 @@ class Cards:
 
     def _make(self, sha256: str, url: str, job_id: str, usage: Usage, mode: str = "") -> tuple[dict | None, bool]:
         """(card, made by this call): the store's card, else one vision call. (None, False) when
-        the picture is not ours. `mode` layout: what is where, never the render's look (LAYOUT_SYSTEM)."""
+        the picture is not ours. `mode` layout: what is where, never the render's look (LAYOUT_SYSTEM); frame: a frame card
+        (FRAME_SYSTEM)."""
         hit = self.cached(sha256, mode)
         if hit:
             return hit, False
@@ -201,12 +231,12 @@ class Cards:
             return None, False  # only pictures in our own store: never an outside fetch on a job's clock
         media_type, data = downscale(self.blobs.fetch(url))
         model = self._model()
-        system = LAYOUT_SYSTEM if mode == LAYOUT else SYSTEM
+        system = LAYOUT_SYSTEM if mode == LAYOUT else FRAME_SYSTEM if mode == FRAME else SYSTEM
         out = self.port.call(PURPOSE, system, {"picture": "the attached image"}, SCHEMA, usage=usage,
                              attribution=job_id or PURPOSE, images=[{"media_type": media_type, "data": data}],
                              vision=True, model=model, max_tokens=400,
                              headers={"X-Napkin-Handler": PURPOSE, "X-Napkin-Job": job_id or "-"})
-        text = tidy(out["card"])
+        text = tidy(out["card"], mode == FRAME)
         if not text:
             raise ModelError("the card came back empty", "invalid_output")
         card = {"sha256": sha256, "card": text, "kind": "setting" if mode == LAYOUT else out["kind"], "model": model,
@@ -232,35 +262,36 @@ class Cards:
             self._inflight.pop(key, None)
 
     # ── one job ────────────────────────────────────────────────────────────
-    def attach(self, refs: list[dict], job_id: str = "") -> Attached:
-        """A copy of `refs` with `card` on each ref whose card is ready within the budget."""
+    def attach(self, refs: list[dict], job_id: str = "", frames: bool = False) -> Attached:
+        """A copy of `refs` with `card` on each ref whose card is ready within the budget. `frames`
+        (flags.storyboardContinuity): a ref with role `composition` (a storyboard's own frame) gets a frame card."""
         t0 = time.monotonic()
         usage = Usage()
         # One card per picture and mode: a picture sent as a layout gets its layout card (what is where), as anything
-        # else its look card. Keys are memo keys ("layout:<sha>" or "<sha>").
+        # else its look card. Keys are memo keys ("layout:<sha>", "frame:<sha>" or "<sha>").
         pictures: dict[str, tuple[str, str, str]] = {}
         for r in refs[:MAX_PER_JOB]:
             a = r.get("asset") or {}
             if isinstance(a.get("sha256"), str) and isinstance(a.get("url"), str):
-                mode = mode_of(r)
+                mode = mode_of(r, frames)
                 pictures.setdefault(memo_key(a["sha256"], mode), (a["sha256"], a["url"], mode))
         ready: dict[str, dict] = {}
         futures: dict[str, Future] = {}
         mine: set[str] = set()
         res = Attached(refs=refs)
-        for sha, (raw, url, mode) in pictures.items():
+        for key, (raw, url, mode) in pictures.items():
             with self._lock:
-                hit = self._memo.get(sha)
+                hit = self._memo.get(key)
             if hit:
-                ready[sha] = hit
+                ready[key] = hit
                 res.cached += 1
             else:
-                futures[sha], started = self._start(raw, url, job_id, usage, mode)
+                futures[key], started = self._start(raw, url, job_id, usage, mode)
                 if started:
-                    mine.add(sha)
+                    mine.add(key)
         if futures:
             done, _ = wait(futures.values(), timeout=self.budget_s)
-            for sha, f in futures.items():
+            for key, f in futures.items():
                 if f not in done:
                     res.late += 1
                     continue
@@ -268,26 +299,26 @@ class Cards:
                     card, made = f.result()
                 except Exception as e:
                     res.failed += 1
-                    log.warning("job %s: no card for %s (%s: %s)", job_id, sha, getattr(e, "kind", type(e).__name__), e)
+                    log.warning("job %s: no card for %s (%s: %s)", job_id, key, getattr(e, "kind", type(e).__name__), e)
                     continue
                 if card is None:
                     res.failed += 1
                     continue
-                ready[sha] = card
-                if made and sha in mine:  # this job paid for it
+                ready[key] = card
+                if made and key in mine:  # this job paid for it
                     res.made += 1
                 else:
                     res.cached += 1
         out = []
         for r in refs:
             sha = (r.get("asset") or {}).get("sha256")
-            card = ready.get(memo_key(sha, mode_of(r))) if isinstance(sha, str) else None
+            card = ready.get(memo_key(sha, mode_of(r, frames))) if isinstance(sha, str) else None
             out.append({**r, "card": card["card"]} if card else dict(r))
         seen: set[str] = set()
         for key, (raw, _url, mode) in pictures.items():
             if key in ready and key not in seen:
                 seen.add(key)
-                res.cards.append({"sha256": raw, "card": ready[key]["card"], "kind": ready[key]["kind"], **({"mode": mode} if mode else {})})
+                res.cards.append({"sha256": raw, "card": ready[key]["card"], "kind": FRAME_KIND if mode == FRAME else ready[key]["kind"], **({"mode": mode} if mode else {})})
         res.refs = out
         res.ms = int((time.monotonic() - t0) * 1000)
         if pictures:

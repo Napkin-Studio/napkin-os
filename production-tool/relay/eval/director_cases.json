@@ -56,7 +56,8 @@
     "KB_film_27": "sha256:d13d149044b7daf4b1defab01ff9b6cdee2a8e5e4f7b29eb04725aec9d9a92ba",
     "KB_film_28": "sha256:4d7b453d7cd3dcc7e9cbf38c20275dec598655f4caa8b32f5421d7d461e53017",
     "KB_film_29": "sha256:797ee11b594db67d6e4b561dcf315e3316d48ab3b4cec3c18a1c17869073346a",
-    "KB_film_30": "sha256:121c7c6bde52d72c5408d0f20adfa93b5470aabf5b5348c8c5a7b67e47a43546"
+    "KB_film_30": "sha256:121c7c6bde52d72c5408d0f20adfa93b5470aabf5b5348c8c5a7b67e47a43546",
+    "T1": "sha256:7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d7d"
   },
   "cards": {
     "handyman_front": "Full-body figure in dark lacquered Japanese samurai armour with a gold-crested helmet and face mask, standing front-on with feet together. Wears a short-sleeved royal-blue polo shirt with a small round white emblem on the chest. Carries a grey mop and bucket. Photoreal, plain light background.",
@@ -104,7 +105,8 @@
     "kb_film_27": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; wide framing.\nPhoto, warm, Kilbeg Tea film.",
     "kb_film_28": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; medium framing.\nPhoto, warm, Kilbeg Tea film.",
     "kb_film_29": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; close framing.\nPhoto, warm, Kilbeg Tea film.",
-    "kb_film_30": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; wide framing.\nPhoto, warm, Kilbeg Tea film."
+    "kb_film_30": "A storyboard still: the village shop, shelves of tea tins, Nora at the till; wide framing.\nPhoto, warm, Kilbeg Tea film.",
+    "tom_front": "A man in his thirties with short dark hair in a long dark wool coat\nFlat 2D shapes, front view, full figure, plain light background"
   },
   "cases": [
     {
@@ -3294,11 +3296,95 @@
         "max_character": 1
       },
       "budget": 500
+    },
+    {
+      "id": "cont_follows_on",
+      "since": "director.v22",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-storyboard-continuity.clan: the shot carries on at the same bar a moment after the frame before, so Dex sends @previous and says why; @anchor gives the light and colour only.",
+      "input": {
+        "ratio": "16:9",
+        "anchorFrame": "P1",
+        "previousFrame": "P2",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000T3",
+          "kind": "shot",
+          "duration_s": 3,
+          "camera": {
+            "size": "medium",
+            "angle": "eye_level"
+          },
+          "action": "@tom_front sits down on the stool beside his coat and raises a hand to order.",
+          "refs": [
+            "tom_front"
+          ],
+          "staging": "Tom on the stool beside his coat, centre, his back to camera; drinkers along the bar either side, none named; the TV above the bar shows the match. Camera by the door, as in shot 2."
+        },
+        "refs": [
+          {
+            "id": "ref_01K6XB000000000000000TOM1",
+            "name": "tom_front",
+            "role": "character",
+            "kind": "generated",
+            "asset": "T1",
+            "card": "tom_front"
+          }
+        ]
+      },
+      "must": [
+        [
+          "coat"
+        ]
+      ],
+      "previous": true,
+      "anchor_light": true,
+      "budget": 500
+    },
+    {
+      "id": "cont_insert_after_person",
+      "since": "director.v22",
+      "op": "frame",
+      "provider": "runway",
+      "why": "features/pt-storyboard-continuity.clan (UAT R5-F3): an insert of a thing with no one in it, after a shot with a person, never sends @previous, or the person comes back.",
+      "input": {
+        "ratio": "16:9",
+        "anchorFrame": "P1",
+        "previousFrame": "P2",
+        "shot": {
+          "id": "shot_01K6XB0000000000000000T4",
+          "kind": "shot",
+          "duration_s": 2,
+          "camera": {
+            "size": "insert",
+            "angle": "eye_level"
+          },
+          "action": "An amber pint is set down on the bar top, the coat on the stool behind it.",
+          "refs": [],
+          "direction": "Cast: no one is seen in this shot.",
+          "staging": "No one in shot: the pint on the bar top in the foreground, the coat on the stool behind it, soft. Camera at bar height, close."
+        },
+        "refs": []
+      },
+      "must": [
+        [
+          "pint"
+        ]
+      ],
+      "forbid": [
+        "@previous",
+        "tom"
+      ],
+      "previous": false,
+      "anchor_light": true,
+      "budget": 500
     }
   ],
   "frames": {
     "F1": "beach_medium.png",
     "F2": "kitchen_bottle.png",
-    "F3": "street_wide.png"
+    "F3": "street_wide.png",
+    "P1": "pub_wide.png",
+    "P2": "pub_tom_bar.png"
   }
 }

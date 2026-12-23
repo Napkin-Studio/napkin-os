@@ -9,18 +9,18 @@ import { initialUi, type ProducerItem, type ProducerRun, type UiState } from '..
 import type { DocumentStore } from '../doc/types'
 import { newId } from '../lib/ulid'
 import { currentFrame, jobsList, mainStoryboard, mainVideo, refNamed, scriptText, shotsOf } from '../model/selectors'
-import { MockRelay, type MockRenderer } from '../relay/mock'
+import { MockRelay, type MockOptions, type MockRenderer } from '../relay/mock'
 import { RelayError } from '../relay'
 import { addKey, addRef, addScene, addShots, planned, snapshotDoc } from '../test/jobFixtures'
 import { MAYA, modelStore, seedStages } from '../test/model'
 import { newBrief } from '../brief/model'
-import { checkOfInput, type CheckInput, type PictureCheck } from './check'
+import { checkOfInput, storyboardCheckOfInput, type CheckInput, type PictureCheck } from './check'
 import { planFor, startFollow } from './follow'
 import { drawFrame, type FrameDeps } from './frames'
 import { ageOf, lookShot, names } from './looks'
 import { scopeOf } from '../model/scope'
 import { PRODUCER_STEPS, scriptLineCount } from './producer'
-import { plannedWords } from './plan'
+import { plannedWords, planOrJoin } from './plan'
 import { linkInput } from '../canvas/nodes/nodes'
 import { setScriptTarget, statedSeconds } from '../script/length'
 import { CanvasController } from '../canvas/controller'
@@ -30,7 +30,7 @@ import { FakeCanvas } from '../test/fakeCanvas'
 import type { Services } from '../app/context'
 import {
   carryOn, castKeys, closeProducer, continueProducer, continueToClips, filmInputs, frameExpect, goProducer, itemState, itemWords, keyOfName, onlySentNames, openProducer, personWords,
-  castOnly, checkedWords, claudeUnavailable, touchedBySelection, filmStages, openStep, setStopAt, stageAfter, stagesOf, stepBlocked, stepCounts, STORYBOARD_STEP, VIDEO_STEP, cameraViews, viewShotNeeds, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, stopProducer, usedYours, viewItems,
+  castOnly, checkedWords, claudeUnavailable, touchedBySelection, filmStages, openStep, setStopAt, stageAfter, stagesOf, stepBlocked, stepCounts, STORYBOARD_STEP, VIDEO_STEP, cameraViews, viewShotNeeds, landmarkOf, NO_ONE, placeLook, plainWords, filmedWords, pictureMarks, placeSaid, placeWords, PLAN_WORDS, producerBlocked, producerDoing, producerProgress, producerView, reopenLast, shortName, stopProducer, usedYours, viewItems, viewsNamed,
 } from './producer'
 import { producerCanvas, type ProducerCanvas } from './producerCanvas'
 import { JobRunner } from './runner'
@@ -78,7 +78,11 @@ function fakeCanvas(doc: DocumentStore, placed: Placed[] = []): ProducerCanvas {
   }
 }
 
-async function setup(opts: { check?: (c: CheckInput, req: JobRequest) => PictureCheck | undefined; script?: string; canvas?: (deps: FrameDeps) => ProducerCanvas } = {}) {
+async function setup(opts: {
+  check?: (c: CheckInput, req: JobRequest) => PictureCheck | undefined; script?: string; canvas?: (deps: FrameDeps) => ProducerCanvas
+  /** features/pt-storyboard-continuity.clan: the flag on, the storyboard check's answer, the plan as the director says it. */
+  continuity?: boolean; storyboardCheck?: MockOptions['storyboardCheck']; shotList?: MockOptions['shotList']
+} = {}) {
   let t = 1_000_000
   let renders = 0
   const renderer: MockRenderer = {
@@ -87,10 +91,14 @@ async function setup(opts: { check?: (c: CheckInput, req: JobRequest) => Picture
       return [{ blob: new Blob([`${req.op}-${renders}-${Math.random()}`], { type: 'image/png' }), mime: 'image/png', w: 16, h: 9 }]
     },
   }
-  const relay = new MockRelay({ renderer, now: () => t, delayMs: 2000, persistKey: null, ...(opts.check ? { check: opts.check } : {}) })
+  const relay = new MockRelay({
+    renderer, now: () => t, delayMs: 2000, persistKey: null, ...(opts.check ? { check: opts.check } : {}),
+    ...(opts.storyboardCheck ? { storyboardCheck: opts.storyboardCheck } : {}), ...(opts.shotList ? { shotList: opts.shotList } : {}),
+  })
   const doc = snapshotDoc()
   const ui = new SnapshotStore<UiState>(initialUi())
   const runner = new JobRunner(relay, doc, ui)
+  if (opts.continuity) runner.flags = () => ({ storyboardContinuity: true })
   const deps: FrameDeps = { relay, doc, ui, runner }
   wireJobs(deps)
   await updateDoc(doc, (d) => { addScene(d, opts.script ?? SCRIPT, 'EXT. HARBOUR - DAWN') })
@@ -1363,5 +1371,151 @@ describe('Make clips with Producer decides off films a shot with no frame from i
     await s.land()
     const clip = jobsList(s.doc.get()).find((j) => j.op === 'clip')!
     expect(sent(s, clip.id)?.input.image).toBeUndefined()
+  })
+})
+
+// ── storyboard frames that follow on (features/pt-storyboard-continuity.clan; flags.storyboardContinuity) ──
+
+/** The plan as the director with the flag says it: staging for each shot, shot 3 continuing from shot 2, and the plan
+ *  again saying shot 1 needs Maeve's back view and Tom's (Tom is in one shot, so only the plan gives him one). */
+const staged: MockOptions['shotList'] = (shots, req) => shots.map((p, i) => ({
+  ...p,
+  staging: i === 1 ? 'Maeve at the window, the harbour behind her; the quay is busy with fishermen.' : `Shot ${i + 1}: Maeve and Tom as the words say.`,
+  ...(i === 2 ? { continues_from: 2 } : {}),
+  ...(i === 0 && /Name the references/.test(req.input.text ?? '') ? { needs_views: ['maeve_back', 'tom_back'] } : {}),
+}))
+
+describe('castOnly and frameExpect with staging', () => {
+  it('a staging with unnamed people lets them in, the named once each; otherwise the line is as it was', () => {
+    expect(castOnly(['Maeve'], 'The quay is busy with fishermen mending nets.')).toBe('Maeve is in the picture, each once: no double or lookalike. Everyone else is an unnamed background person the staging puts there, none of them in focus.')
+    expect(castOnly(['Maeve', 'Tom'], 'The pub is packed with fans.')).toMatch(/^Maeve and Tom are in the picture, each once/)
+    expect(castOnly([], 'The bar fills with fans in green jerseys.')).toBe('No named character is in the picture. The people the staging puts there are unnamed background people, none of them in focus.')
+    // Only the named in the staging: as it was.
+    expect(castOnly(['Maeve'], 'Maeve alone at the window; her coat on the stool.')).toBe(castOnly(['Maeve']))
+    expect(castOnly(['Nora'], undefined)).toBe('Only Nora is in the picture. Nobody else, not even partly: no other hand, arm, back or figure, even at the edge.')
+  })
+
+  it('a frame is checked against its staging with the flag; without it, as before', async () => {
+    const s = await setup()
+    await s.go()
+    await s.settle()
+    const d = structuredClone(s.doc.get())
+    const sb = s.run()!.storyboardId!
+    const shot = shotsOf(d, sb)[1]
+    d.shots[shot.id].staging = 'The quay is busy with fishermen.'
+    const on = frameExpect(d, sb, d.shots[shot.id], true)
+    expect(on).toContain('Staging: The quay is busy with fishermen.')
+    expect(on).toMatch(/unnamed background person/)
+    const off = frameExpect(d, sb, d.shots[shot.id])
+    expect(off).not.toContain('Staging')
+    expect(off).toBe(frameExpect(s.doc.get(), sb, shotsOf(s.doc.get(), sb)[1]))
+  })
+})
+
+describe('Make it for me with the storyboard following on', () => {
+  it('makes the views as before plus the ones the plan names, draws a continuing shot after its shot, checks each frame against its staging and the frame before, then the storyboard', async () => {
+    const s = await setup({ continuity: true, shotList: staged })
+    await s.go()
+    await s.settle()
+    expect(s.run()!.stage).toBe('done')
+    const d = s.doc.get()
+    // Only Maeve's back view: no three-quarter or side made up front.
+    expect(refs(s)).toEqual(['harbour_wide', 'maeve_back', 'maeve_front', 'maeve_side', 'maeve_three-quarter', 'tom_back', 'tom_front'])
+    const sb = s.run()!.storyboardId!
+    const shots = shotsOf(d, sb)
+    expect(shots[2].continues_from).toBe(shots[1].id)
+    const frames = s.run()!.items.filter((i) => i.kind === 'frame')
+    const req = (i: number) => sent(s, frames.find((f) => f.shotId === shots[i].id)!.tries[0].job)!
+    // Shot 3 waited for shot 2's frame: it went with it as the frame before, and was offered the frames before that.
+    expect(req(2).input.previousFrame?.sha256).toBe(currentFrame(d, shots[1])!.asset)
+    expect(req(2).input.shot?.staging).toBe('Shot 3: Maeve and Tom as the words say.')
+    // The busy quay's fishermen may be there; Maeve once.
+    expect(req(1).input.text).toMatch(/^Maeve is in the picture, each once/)
+    // Each frame's check: its staging, and the frame it follows on from.
+    const check = (i: number) => checkOfInput(sent(s, frames.find((f) => f.shotId === shots[i].id)!.tries[0].check!)!.input)!
+    expect(check(0).before).toBeUndefined()
+    expect(check(1)).toMatchObject({ staging: shots[1].staging, before: { sha256: currentFrame(d, shots[0])!.asset } })
+    expect(check(2).before?.sha256).toBe(currentFrame(d, shots[1])!.asset)
+    expect(check(1).expect).toContain(`Staging: ${shots[1].staging}`)
+    // One storyboard check after the last frame: every frame in order, with what it should show and the script.
+    const board = sent(s, s.run()!.boardCheck!.job)!
+    expect(board.op).toBe('frame')
+    const bc = storyboardCheckOfInput(board.input)!
+    expect(bc.frames.map((f) => [f.n, f.picture.sha256])).toEqual(shots.filter((x) => x.kind !== 'end_card').map((x, i) => [i + 1, currentFrame(d, x)!.asset]))
+    expect(bc.frames[1].expect).toContain('Staging: Maeve at the window')
+    expect(s.run()!.boardCheck).toMatchObject({ verdict: 'pass', applied: true })
+    for (const f of frames) expect(itemState(d, f)).toBe('passed')
+  })
+
+  it('redraws each frame the storyboard check names once with its words; still wrong after, it is flagged', async () => {
+    const s = await setup({
+      continuity: true, shotList: staged,
+      storyboardCheck: () => ({ verdict: 'fix', problems: [{ n: 2, problem: 'A different room from frame 1.', fixWords: 'The same harbour window as frame 1.' }, { n: 3, problem: 'Tom is behind the bar.', fixWords: 'Tom stays on his boat.' }], by: 'claude' }),
+      // The redrawn frame 3 is still wrong; frame 2 passes.
+      check: (c) => (c.kind === 'frame' && c.previous?.problems[0] === 'Tom is behind the bar.' ? { verdict: 'fix', problems: ['Tom is still behind the bar.'], fixWords: 'Tom on his boat.', by: 'claude' } : undefined),
+    })
+    await s.go()
+    await s.settle()
+    expect(s.run()!.stage).toBe('done')
+    const d = s.doc.get()
+    const shots = shotsOf(d, s.run()!.storyboardId!)
+    const item = (i: number) => s.run()!.items.find((f) => f.kind === 'frame' && f.shotId === shots[i].id)!
+    // Frame 1 was not named: one try. Frames 2 and 3: made again once, for the storyboard check, with its words.
+    expect(item(0).tries).toHaveLength(1)
+    for (const i of [1, 2]) {
+      expect(item(i).tries).toHaveLength(2)
+      expect(item(i).tries[1].storyboard).toBe(true)
+    }
+    expect(sent(s, item(1).tries[1].job)!.input.text).toMatch(/keep it exactly as it is except: The same harbour window as frame 1\.$/)
+    expect(itemState(d, item(1))).toBe('passed')
+    // Still wrong after the one round: flagged for the person, never a third try.
+    expect(itemState(d, item(2))).toBe('flagged')
+    expect(producerView(d, s.run()!).flagged.map((i) => i.shotId)).toEqual([shots[2].id])
+    // One storyboard check only.
+    expect(jobsList(d).filter((j) => storyboardCheckOfInput(sent(s, j.id)?.input))).toHaveLength(1)
+  })
+
+  it('flag off: the same plan makes the views as before, no storyboard check, and the frames are told as before', async () => {
+    const s = await setup({ shotList: staged })
+    await s.go()
+    await s.settle()
+    expect(refs(s)).toEqual(['harbour_wide', 'maeve_back', 'maeve_front', 'maeve_side', 'maeve_three-quarter', 'tom_front'])
+    expect(s.run()!.boardCheck).toBeUndefined()
+    expect(jobsList(s.doc.get()).some((j) => storyboardCheckOfInput(sent(s, j.id)?.input))).toBe(false)
+    const frames = s.run()!.items.filter((i) => i.kind === 'frame')
+    for (const f of frames) {
+      const input = sent(s, f.tries[0].job)!.input
+      expect(input.shot?.staging).toBeUndefined()
+      expect(input.text).not.toMatch(/each once/)
+      const c = checkOfInput(sent(s, f.tries[0].check!)!.input)!
+      expect([c.before, c.staging]).toEqual([undefined, undefined])
+      expect(c.expect).not.toContain('Staging')
+    }
+  })
+})
+
+describe('the views the plan names (flags.storyboardContinuity)', () => {
+  it('reads key_view names: a view of a front the run makes, or of a character there is; never one there is or one listed', async () => {
+    const s = await setup()
+    const sha = await putBlob(new Blob(['tom'], { type: 'image/png' }))
+    const d = structuredClone(s.doc.get())
+    addKey(d, 'tom')
+    addRef(d, 'tom', 'front', sha)
+    addRef(d, 'tom', 'side', sha)
+    const run = { items: [{ id: 'ref:maeve:front', kind: 'reference', key: 'maeve', variant: 'front', role: 'character', of: 'Maeve', expect: '', tries: [] }, { id: 'ref:maeve:side', kind: 'reference', key: 'maeve', variant: 'side', view: 'side', role: 'character', expect: '', tries: [] }] } as Pick<ProducerRun, 'items'>
+    const out = viewsNamed(d, run, ['maeve_back', 'maeve_side', 'tom_back', 'tom_side', 'nobody_back', 'maeve_front', 'maeve_back'])
+    expect(out.map((i) => [i.id, i.of])).toEqual([['ref:maeve:back', 'Maeve'], ['ref:tom:back', 'tom']])
+    expect(out[0]).toMatchObject({ kind: 'reference', key: 'maeve', variant: 'back', view: 'back', role: 'character', tries: [] })
+  })
+
+  it('before Go, a step counts the views as before, with the flag too (owner 2026-12-16: make the views anyways)', async () => {
+    const s = await setup()
+    const sb = mainStoryboard(s.doc.get())!.id
+    await planOrJoin(s.deps, { storyboardId: sb })
+    for (let i = 0; i < 3 && !shotsOf(s.doc.get(), sb).length; i++) await s.land()
+    expect(shotsOf(s.doc.get(), sb).length).toBeGreaterThan(0)
+    const run = openStep(s.deps, 'storyboard', sb)
+    // Maeve is in two shots: her three views are counted.
+    expect(stepCounts(s.doc.get(), run).views).toBe(3)
   })
 })

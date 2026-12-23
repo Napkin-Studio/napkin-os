@@ -45,7 +45,7 @@
     "added": {
       "type": "array",
       "maxItems": 14,
-      "description": "The references sent beyond those asked for (features/pt-claude-picks.clan, since director.v21): each a candidate from `input.offered` that the providerJob sends because the shot needs it, by its wire tag, with why in a few words, in the order Dex would keep them. The relay enforces the room the routed model has (relay/picks.py) after Dex, dropping the last additions past it. The person sees each in History as 'Claude added @x · why' and can untick it or always send it. A required ref is never listed here; an offered ref sent without an entry here is stripped by the relay. On the passthrough the relay's fixed rule writes these (the view that matches the camera words).",
+      "description": "The references sent beyond those asked for (features/pt-claude-picks.clan, since director.v21): each a candidate from `input.offered` that the providerJob sends because the shot needs it, by its wire tag, with why in a few words, in the order Dex would keep them. The relay enforces the room the routed model has (relay/picks.py) after Dex, dropping the last additions past it. The person sees each in History as 'Claude added @x · why' and can untick it or always send it. A required ref is never listed here; an offered ref sent without an entry here is stripped by the relay. On the passthrough the relay's fixed rule writes these (the view that matches the camera words). Since director.v22 (config flags.storyboardContinuity; features/pt-storyboard-continuity.clan) the frame before is Claude's to send too: when a frame or a redraw sends `previous` (input.previousFrame), it is listed here as `previous` with why, and the storyboard's own earlier frames come as offered pictures like any other.",
       "items": {
         "type": "object",
         "properties": {
@@ -526,6 +526,27 @@
             "$ref": "common.schema.json#/$defs/subject"
           }
         },
+        "staging": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "Since director.v22 (config flags.storyboardContinuity; features/pt-storyboard-continuity.clan): who is where, how full the place is with unnamed background people, the props' state (the coat on the stool, what the TV shows) and where the camera stands. The web keeps it as the shot's `staging`; frames and checks read it."
+        },
+        "continues_from": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 23,
+          "description": "Since director.v22: the 1-based number, in this plan's `shots`, of an earlier shot this one follows on from (the same place and moment carried on); absent when it follows on from none. The relay drops a number that is not an earlier shot. The web writes it as the shot's `continues_from` (that shot's id) and draws this frame after that one."
+        },
+        "needs_views": {
+          "type": "array",
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9]{1,23}_(?:front|three-quarter|side|back)$"
+          },
+          "description": "Since director.v22: the views (key_view, as `visitor_back`) this shot's camera needs of the people it shows, besides their front; may be empty. Views are made only when a shot needs one. The relay keeps only views of a key in this shot's `refs`."
+        },
         "beats": {
           "type": "array",
           "maxItems": 24,
@@ -677,7 +698,7 @@
     },
     "frameEdit": {
       "type": "object",
-      "description": "frame_edit only (Change this frame, features/frame-change-edit.clan): how Dex read the words and what the relay runs. reading: camera (the shot's camera changes, so the whole frame is redrawn), local (something in the frame changes; the camera stays) or both. runAs: the op the provider job runs as (frame: a redraw, or an instruction edit for a local change with no box; region_edit: a boxed or masked edit), or none when only the camera's movement changes, which needs no new picture. redraw (input.mode redraw, or the answer redraw to a recast ask; features/frame-edit-or-redraw.clan): the frame is drawn again from the shot and the words, with the current frame for its place and light only; it runs as frame. camera: the leaves that change, each with its new value. maskUnused: a box or mask was sent but a camera change redraws the whole frame. words_as_given: the person's words went to the model as they are (the passthrough). who: on a redraw, Dex's sentence of who is where.",
+      "description": "frame_edit only (Change this frame, features/frame-change-edit.clan): how Dex read the words and what the relay runs. reading: camera (the shot's camera changes, so the whole frame is redrawn), local (something in the frame changes; the camera stays) or both. runAs: the op the provider job runs as (frame: a redraw, or an instruction edit for a local change with no box; region_edit: a boxed or masked edit), or none when only the camera's movement changes, which needs no new picture. redraw (input.mode redraw, or the answer redraw to a recast ask; features/frame-edit-or-redraw.clan): the frame is drawn again from the shot and the words, with the current frame for its place and light only; it runs as frame. camera: the leaves that change, each with its new value. maskUnused: a box or mask was sent but a camera change redraws the whole frame. words_as_given: the person's words went to the model as they are (the passthrough). who: on a redraw, Dex's sentence of who is where. Since director.v22 (config flags.storyboardContinuity): a redraw may also send @anchor (light and colour only), @previous and offered earlier frames, each listed in `added`; a framing the person's words name (\"close up\") is returned in camera when it differs from the shot's; asking for the camera the shot already has changes no leaf and is no error (camera is left out and the frame is drawn again at the shot's camera).",
       "properties": {
         "reading": {
           "enum": [

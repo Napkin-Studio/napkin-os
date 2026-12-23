@@ -21,7 +21,7 @@ import type {
   Continuity, DocumentExcerpt, EditPlan, MediaRead, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
 import { looksIn } from '../jobs/looks'
-import type { CheckInput, PictureCheck } from '../contracts/types'
+import type { CheckInput, PictureCheck, StoryboardCheck, StoryboardCheckInput } from '../contracts/types'
 import { mockWrites } from './mockWrite'
 import { mockSetPlan } from './mockSet'
 import { AGENCY_SHELF } from '../contracts/types'
@@ -72,6 +72,11 @@ export interface MockOptions {
   /** A picture check's answer (features/pt-producer.clan; relay picture_check.v1). Absent, or undefined for a check: it
    *  passes. Tests script fix and unverifiable with it. */
   check?: (check: CheckInput, req: JobRequest) => PictureCheck | undefined
+  /** A storyboard check's answer (features/pt-storyboard-continuity.clan). Absent, or undefined: it passes. */
+  storyboardCheck?: (check: StoryboardCheckInput, req: JobRequest) => StoryboardCheck | undefined
+  /** A shot list as the director answers it, changed by the test (features/pt-storyboard-continuity.clan: staging,
+   *  continues_from, needs_views). Absent: the mock's own plan. */
+  shotList?: (shots: PlannedShot[], req: JobRequest) => PlannedShot[]
 }
 
 interface LedgerItem {
@@ -93,7 +98,7 @@ interface LedgerItem {
     /** features/delayering.clan: a split's layers, and after the read step their names. */
     layers?: DelayerResult
     /** features/pt-producer.clan: a picture check's answer. */
-    check?: PictureCheck
+    check?: PictureCheck | StoryboardCheck
   }
 }
 
@@ -284,7 +289,7 @@ export class MockRelay implements Relay {
   readonly kind = 'mock' as const
   private readonly ledger = new Map<string, LedgerItem>()
   private readonly running = new Map<string, Promise<void>>()
-  private readonly opts: Required<Omit<MockOptions, 'persistKey' | 'check'>> & { persistKey: string | null; check?: MockOptions['check'] }
+  private readonly opts: Required<Omit<MockOptions, 'persistKey' | 'check' | 'storyboardCheck' | 'shotList'>> & { persistKey: string | null } & Pick<MockOptions, 'check' | 'storyboardCheck' | 'shotList'>
   private readonly participantId = 'p_mock000'
   private readonly handle = 'guest'
 
@@ -298,6 +303,8 @@ export class MockRelay implements Relay {
       getInput: opts.getInput ?? getBlob,
       writeOff: opts.writeOff ?? false,
       ...(opts.check ? { check: opts.check } : {}),
+      ...(opts.storyboardCheck ? { storyboardCheck: opts.storyboardCheck } : {}),
+      ...(opts.shotList ? { shotList: opts.shotList } : {}),
     }
     this.load()
   }
@@ -522,7 +529,8 @@ export class MockRelay implements Relay {
         } else if (req.op === 'shot_list') {
           const names = (req.input.refs ?? []).flatMap((r) => (r.name ? [r.name] : []))
           const continuity = mockContinuity(`${req.input.script ?? ''}\n${req.input.text ?? ''}`)
-          item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? [], req.input.shotCount), outputs: [], ...(continuity ? { continuity } : {}) }
+          const shots = mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? [], req.input.shotCount)
+          item.done = { state: 'completed', at: this.opts.now(), shots: this.opts.shotList?.(shots, req) ?? shots, outputs: [], ...(continuity ? { continuity } : {}) }
         } else if (req.op === 'read' && req.input.media?.length) {
           // Nell reads a media file (features/pt-media-inputs.clan): a canned card for a video, nothing for an audio file.
           const m = req.input.media[0]
@@ -540,9 +548,14 @@ export class MockRelay implements Relay {
           // A split (relay delayer op): the slice 0 probe's split B, its boxes scaled to the picture, each layer a picture.
           const { layers, outputs } = await this.mockSplit(req.input.delayer.image ?? '')
           item.done = { state: 'completed', at: this.opts.now(), outputs, layers }
+        } else if (req.op === 'frame' && req.input.check?.kind === 'storyboard') {
+          // Claude's look at a storyboard's frames in order (features/pt-storyboard-continuity.clan): it passes unless a test
+          // says otherwise.
+          const check = this.opts.storyboardCheck?.(req.input.check, req) ?? { verdict: 'pass' as const, problems: [], by: 'claude' as const }
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], check }
         } else if (req.op === 'frame' && req.input.check) {
           // Claude's look at a picture (relay picture_check.v1): nothing is made; it passes unless a test says otherwise.
-          const check = this.opts.check?.(req.input.check, req) ?? { verdict: 'pass' as const, problems: [], by: 'claude' as const }
+          const check = this.opts.check?.(req.input.check as CheckInput, req) ?? { verdict: 'pass' as const, problems: [], by: 'claude' as const }
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], check }
         } else if (req.op === 'region_edit' && req.input.editPlan) {
           // The edit plan, free (relay editplan.py): the passthrough's one step per mask with the person's words, or one pass

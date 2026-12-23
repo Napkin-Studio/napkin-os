@@ -1,0 +1,71 @@
+{
+  "op": "shot_list",
+  "shots": [
+    {
+      "kind": "shot",
+      "scene_heading": "INT. THE CORNER PUB - NIGHT",
+      "duration_s": 3,
+      "camera": {
+        "size": "wide",
+        "angle": "eye_level",
+        "movement": "static"
+      },
+      "action": "The pub, half full for the match.",
+      "refs": [],
+      "staging": "The whole bar from the door: drinkers along the bar and at the tables, about twenty, none named. The TV above the bar shows the match. Camera at the door, eye level.",
+      "needs_views": []
+    },
+    {
+      "kind": "shot",
+      "duration_s": 3,
+      "camera": {
+        "size": "medium",
+        "angle": "eye_level",
+        "movement": "static"
+      },
+      "action": "@tom comes in from the rain, shaking his coat.",
+      "refs": [
+        "tom"
+      ],
+      "staging": "Tom in the doorway, front to camera, coat in his hand. The drinkers of shot 1 behind him at the bar. Camera inside, facing the door.",
+      "continues_from": 1,
+      "needs_views": []
+    },
+    {
+      "kind": "shot",
+      "duration_s": 4,
+      "camera": {
+        "size": "medium",
+        "angle": "eye_level",
+        "movement": "static"
+      },
+      "action": "@tom walks to the bar and hangs his coat on a stool.",
+      "refs": [
+        "tom"
+      ],
+      "staging": "Tom at the bar, his back to camera, hanging his coat on the stool to his left. Drinkers either side. The TV above the bar shows the match. Camera behind him, by the door.",
+      "continues_from": 2,
+      "needs_views": [
+        "tom_back"
+      ]
+    }
+  ],
+  "continuity": {
+    "people": [
+      {
+        "name": "tom",
+        "wardrobe": "a dark wool coat, wet"
+      }
+    ],
+    "places": [
+      {
+        "name": "THE CORNER PUB",
+        "look": "dark wood bar, brass rail, a TV above the bar",
+        "light": "warm, low"
+      }
+    ]
+  },
+  "question": null,
+  "rationale": "Three shots: the pub, Tom arriving, Tom at the bar; each staged so the room and the coat carry over.",
+  "confidence": 0.8
+}

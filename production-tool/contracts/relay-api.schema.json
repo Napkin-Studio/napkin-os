@@ -179,7 +179,7 @@
     },
     "JobRequest": {
       "type": "object",
-      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; delayer needs input.delayer, a split of a picture or the read of a split (features/delayering.clan); a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan). A frame with input.check is a check: one Claude vision call looks at one picture (a reference or a frame) against what it should show and answers Job.check; it makes no picture and is free on the provider, and Claude's spend is the job's agentUsd, as an edit plan's is (relay picturecheck.py, picture_check.v1; features/pt-producer.clan).",
+      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice (except a redraw, input.mode redraw, which may carry anchorFrame and previousFrame with config flags.storyboardContinuity; the relay refuses them with the flag off): Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; delayer needs input.delayer, a split of a picture or the read of a split (features/delayering.clan); a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan). A frame with input.check is a check: one Claude vision call looks at one picture (a reference or a frame) against what it should show and answers Job.check; it makes no picture and is free on the provider, and Claude's spend is the job's agentUsd, as an edit plan's is (relay picturecheck.py, picture_check.v1; features/pt-producer.clan).",
       "properties": {
         "contractVersion": {
           "$ref": "common.schema.json#/$defs/contractVersion"
@@ -344,19 +344,31 @@
                   "shot",
                   "text"
                 ],
-                "not": {
-                  "anyOf": [
-                    {
-                      "required": [
-                        "anchorFrame"
-                      ]
-                    },
-                    {
-                      "required": [
-                        "previousFrame"
-                      ]
+                "if": {
+                  "properties": {
+                    "mode": {
+                      "const": "redraw"
                     }
+                  },
+                  "required": [
+                    "mode"
                   ]
+                },
+                "else": {
+                  "not": {
+                    "anyOf": [
+                      {
+                        "required": [
+                          "anchorFrame"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "previousFrame"
+                        ]
+                      }
+                    ]
+                  }
                 }
               }
             },
@@ -1040,7 +1052,7 @@
         "offered": {
           "type": "array",
           "maxItems": 40,
-          "description": "Candidates nobody asked for (features/pt-claude-picks.clan, owner 2026-12-11): every other picture in the job's scope (a named key's other views, references on a board linked into the storyboard or up its chain, a linked Film's frames), each with where it came from, up to the per-op limit (40; config director.offerMax lowers it, 0 turns offering off). Never counted against refs' 14. The relay cards each one (cards.py) and Dex reads the card, never the picture; Dex sends one only with a reason, listed in its output's `added`, within the room the routed model has left after the required refs and the reserved pictures (relay/picks.py room). Without Claude the relay adds, for each required character front, the offered view that matches the shot's camera words (relay/picks.py fallback_picks), and nothing else. Absent or empty: nothing is offered (the send tray's switch is off, or nothing else is in scope).",
+          "description": "Candidates nobody asked for (features/pt-claude-picks.clan, owner 2026-12-11): every other picture in the job's scope (a named key's other views, references on a board linked into the storyboard or up its chain, a linked Film's frames), each with where it came from, up to the per-op limit (40; config director.offerMax lowers it, 0 turns offering off). With config flags.storyboardContinuity (features/pt-storyboard-continuity.clan) a frame and a redraw are also offered the storyboard's own earlier frames, each with role `composition` and `from` as \"this storyboard, shot 2's frame\", in shot order; the relay cards them with a frame card (who is where, the crowd, the props, any screen, the camera) and Dex picks among them as among the rest. Never counted against refs' 14. The relay cards each one (cards.py) and Dex reads the card, never the picture; Dex sends one only with a reason, listed in its output's `added`, within the room the routed model has left after the required refs and the reserved pictures (relay/picks.py room). Without Claude the relay adds, for each required character front, the offered view that matches the shot's camera words (relay/picks.py fallback_picks), and nothing else. Absent or empty: nothing is offered (the send tray's switch is off, or nothing else is in scope).",
           "items": {
             "type": "object",
             "properties": {
@@ -1134,11 +1146,11 @@
         },
         "previousFrame": {
           "$ref": "common.schema.json#/$defs/assetRef",
-          "description": "frame: the previous selected frame, for continuity."
+          "description": "frame: the previous selected frame, for continuity. With config flags.storyboardContinuity (features/pt-storyboard-continuity.clan, director.v22): the frame before, shown to Claude, which sends it to the model only when the shot follows on from it (listed in the director output's `added` as `previous`); without Claude, or when the director's answer cannot be used, it is sent, as before. Under the flag a frame_edit with mode redraw may carry it too."
         },
         "anchorFrame": {
           "$ref": "common.schema.json#/$defs/assetRef",
-          "description": "frame: the first storyboard frame, the setting/light/style anchor for every later frame"
+          "description": "frame: the first storyboard frame, the setting/light/style anchor for every later frame. With config flags.storyboardContinuity (director.v22): the light and colour only; the place comes from the location reference and the framing from this shot's camera. Under the flag a frame_edit with mode redraw may carry it too."
         },
         "castFrame": {
           "$ref": "common.schema.json#/$defs/assetRef",
@@ -1981,7 +1993,7 @@
         },
         "check": {
           "type": "object",
-          "description": "frame, a check (features/pt-producer.clan; relay picturecheck.py, picture_check.v1): one free Claude vision call looks at `picture` and says whether it shows what `expect` says, against the named references. Makes no picture; free on the provider, Claude's spend is the job's agentUsd. The relay never redoes a picture on its own: the web decides the one redo. Added 2026-12-10 (additive).",
+          "description": "frame, a check (features/pt-producer.clan; relay picturecheck.py, picture_check.v1): one free Claude vision call looks at `picture` and says whether it shows what `expect` says, against the named references. Makes no picture; free on the provider, Claude's spend is the job's agentUsd. The relay never redoes a picture on its own: the web decides the one redo. Added 2026-12-10 (additive). With config flags.storyboardContinuity (features/pt-storyboard-continuity.clan, picture_check.v2): a frame check may carry `before` (the frame before) and `staging`, and kind `storyboard` checks a whole storyboard's `frames` in order against the `script` and each frame's expect, in one call (no `picture`, no `expect`); with the flag off a storyboard check answers flag_off. Added 2026-12-16 (additive).",
           "properties": {
             "picture": {
               "$ref": "common.schema.json#/$defs/assetRef",
@@ -1990,9 +2002,10 @@
             "kind": {
               "enum": [
                 "reference",
-                "frame"
+                "frame",
+                "storyboard"
               ],
-              "description": "reference: a cast or place reference (the right person or place, one subject, a clean reference with no extra people and no text); frame: a storyboard frame (the right people and no others, each on model, the place, the light, what happens)."
+              "description": "reference: a cast or place reference (the right person or place, one subject, a clean reference with no extra people and no text); frame: a storyboard frame (the right people and no others, each on model, the place, the light, what happens); storyboard (flags.storyboardContinuity): every frame of a storyboard in order, for continuity across them (the same room, the props' state, who is where), each against its own expect and the script."
             },
             "expect": {
               "type": "string",
@@ -2002,6 +2015,49 @@
             "refs": {
               "$ref": "#/$defs/JobInput/properties/refs",
               "description": "The named references to compare faces and looks against, in JobInput.refs' shape; the relay adds each one's character card (relay cards.py)."
+            },
+            "before": {
+              "$ref": "common.schema.json#/$defs/assetRef",
+              "description": "frame only (flags.storyboardContinuity): the frame before this one in the storyboard, from our own store, for continuity (the same room and floor, the props' state, who stands where). Added 2026-12-16 (additive)."
+            },
+            "staging": {
+              "type": "string",
+              "maxLength": 600,
+              "description": "frame only (flags.storyboardContinuity): the shot's staging (document shot.staging). A crowd it names is unnamed background people the check accepts; each named person is still counted once and on model. Added 2026-12-16 (additive)."
+            },
+            "frames": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 12,
+              "description": "storyboard only, and required there: the storyboard's frames in shot order. `n` is the shot's number in the storyboard (1-based); `expect` what that frame should show, its staging included, as a frame check's expect.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 24
+                  },
+                  "picture": {
+                    "$ref": "common.schema.json#/$defs/assetRef"
+                  },
+                  "expect": {
+                    "type": "string",
+                    "maxLength": 1500
+                  }
+                },
+                "required": [
+                  "n",
+                  "picture",
+                  "expect"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "script": {
+              "type": "string",
+              "maxLength": 4000,
+              "description": "storyboard only: the script the storyboard was planned from, for what happens across the frames."
             },
             "previous": {
               "type": "object",
@@ -2023,10 +2079,59 @@
             }
           },
           "required": [
-            "picture",
-            "kind",
-            "expect"
+            "kind"
           ],
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "storyboard"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "frames"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "picture"
+                  ]
+                },
+                {
+                  "required": [
+                    "before"
+                  ]
+                },
+                {
+                  "required": [
+                    "staging"
+                  ]
+                }
+              ]
+            }
+          },
+          "else": {
+            "required": [
+              "picture",
+              "expect"
+            ],
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "frames"
+                  ]
+                },
+                {
+                  "required": [
+                    "script"
+                  ]
+                }
+              ]
+            }
+          },
           "additionalProperties": false
         },
         "setPlan": {
@@ -2826,7 +2931,7 @@
         },
         "check": {
           "type": "object",
-          "description": "frame with input.check: the check (features/pt-producer.clan; relay picturecheck.py). pass: it shows what it should (problems empty); fix: it contradicts what it should show or its references, said in problems, with fixWords to send as the redo's words; unverifiable: it cannot be told (the picture could not be read, the expectation is too vague to judge, or no check ran), never a reason to redo. by: claude, or none when Claude was off, the call failed or timed out (then the verdict is unverifiable and problems is empty). The job completes either way. Added 2026-12-10 (additive).",
+          "description": "frame with input.check: the check (features/pt-producer.clan; relay picturecheck.py). pass: it shows what it should (problems empty); fix: it contradicts what it should show or its references, said in problems, with fixWords to send as the redo's words; unverifiable: it cannot be told (the picture could not be read, the expectation is too vague to judge, or no check ran), never a reason to redo. by: claude, or none when Claude was off, the call failed or timed out (then the verdict is unverifiable and problems is empty). The job completes either way. Added 2026-12-10 (additive). A storyboard check (input.check.kind storyboard, flags.storyboardContinuity, picture_check.v2) answers the same verdicts; on fix its problems are objects, one per frame to redraw ({n, problem, fixWords}: the frame's shot number from input.check.frames, what is wrong, the words for its redraw) and there is no top-level fixWords. Added 2026-12-16 (additive).",
           "properties": {
             "verdict": {
               "enum": [
@@ -2837,12 +2942,43 @@
             },
             "problems": {
               "type": "array",
-              "maxItems": 8,
+              "maxItems": 12,
               "items": {
-                "type": "string",
-                "maxLength": 300
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "n": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 24,
+                        "description": "The frame to redraw: its `n` in input.check.frames."
+                      },
+                      "problem": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 300
+                      },
+                      "fixWords": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 1000
+                      }
+                    },
+                    "required": [
+                      "n",
+                      "problem",
+                      "fixWords"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
               },
-              "description": "What contradicts the expectation or the references, one plain sentence each. Empty on pass; on unverifiable by claude, why it could not be told."
+              "description": "What contradicts the expectation or the references, one plain sentence each (at most 8 on a reference or frame check). Empty on pass; on unverifiable by claude, why it could not be told. A storyboard check's fix: one object per frame to redraw, at most 12."
             },
             "fixWords": {
               "type": "string",
@@ -3971,6 +4107,11 @@
         "direction_condensed": {
           "type": "string",
           "maxLength": 1000
+        },
+        "staging": {
+          "type": "string",
+          "maxLength": 600,
+          "description": "The shot's staging (document shot.staging; features/pt-storyboard-continuity.clan): who is where, how full the place is, the props' state, where the camera stands. Sent with config flags.storyboardContinuity on; the relay drops it with the flag off. Added 2026-12-16 (additive)."
         },
         "refs": {
           "type": "array",

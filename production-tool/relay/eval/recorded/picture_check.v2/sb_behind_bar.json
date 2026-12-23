@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v2",
+ "model": "hand-written 2026-12-16 from the case (no model call: the live recording is part of the feature's live test, features/pt-storyboard-continuity.clan; run `record picture_check.v2` on the owner's say)",
+ "reply": "{\"verdict\": \"fix\", \"problems\": [{\"n\": 3, \"problem\": \"@tom_front stands behind the bar facing us, as if he served there; he is a customer, in front of the bar in shot 2.\", \"fixWords\": \"@tom_front, a customer, at the bar of the same pub as shot 2, in front of it with the drinkers, his back to camera, his long dark coat on the stool beside him; the match on the TV above the bar.\"}], \"reasons\": [], \"rationale\": \"Frames 1 and 2 hold; frame 3 moves Tom behind the bar.\"}"
+}

@@ -80,6 +80,8 @@ from contracts import Contracts, api
 from contracts_dir import contracts_dir, pricing
 from director.director import ROOM_S, DirectorError, say_unrecognisable
 import shotfit
+import staging
+from staging import without_continuity
 from director.base import Director, PassthroughDirector, PromptTooOld, fit_duration, new_id
 from ledger import Ledger, LimitReached, SpendStop
 from providers import Registry
@@ -1022,6 +1024,10 @@ class Relay:
             off = "Splitting into layers is switched off for now."
         elif op == "read" and inp.get("media") and not flags.get("mediaInputs"):  # features/pt-media-inputs.clan
             off = "Video and audio files are switched off for now."
+        elif op == "frame" and (inp.get("check") or {}).get("kind") == "storyboard" and not flags.get("storyboardContinuity"):
+            off = "Checking a whole storyboard is switched off for now."  # features/pt-storyboard-continuity.clan
+        elif op == "frame_edit" and (inp.get("anchorFrame") or inp.get("previousFrame")) and not flags.get("storyboardContinuity"):
+            off = "A redraw with the storyboard's frames is switched off for now."
         elif op == "set_plan" and not flags.get("set"):  # features/set-plan-relay.clan: off until the owner turns it on
             off = "Sets are switched off for now."
         elif op in ("clip", "clip_edit") and not flags["video"]:
@@ -1276,6 +1282,10 @@ class Relay:
         policy = self._policy(tenant)
         self._check_allowed(cfg, req, policy["allow"])
         self._check_frame(req)
+        if not cfg["flags"].get("storyboardContinuity"):
+            # Storyboard continuity is off (features/pt-storyboard-continuity.clan): a shot's staging and a check's frame
+            # before and staging are dropped, so the job runs exactly as before the flag.
+            req = without_continuity(req)
         if op == "clip" and req["input"].get("media") and not cfg["flags"].get("mediaInputs"):
             # Video and audio files are off (features/pt-media-inputs.clan): nothing goes as itself; their words are in context.
             req = {**req, "input": {k: v for k, v in req["input"].items() if k != "media"}}
@@ -2261,10 +2271,21 @@ class Relay:
             if req["op"] == "frame_edit" and claude:
                 images, unseen = self._frame_image(job)
                 cast = (inp.get("castFrame") or {}).get("url")
+                labels = [{"picture": 1, "is": "the current frame"}]
                 if images and cast:  # a redraw's cast frame: Dex sees its people too, after the frame
                     more, _ = self._frame_image(job, cast)
                     images += more or []
-                if images:
+                    if more:
+                        labels.append({"picture": len(images), "is": "@cast, a neighbouring shot's redrawn frame"})
+                if images and self._dex_continuity() and (inp.get("anchorFrame") or inp.get("previousFrame")):
+                    # A redraw offered the storyboard's frames sees @anchor and @previous too (director.v22,
+                    # features/pt-storyboard-continuity.clan), after the frame and the cast frame.
+                    more, said = self._continuity_pictures(staging.frames_seen(inp, True))
+                    for image, what in zip(more, said):
+                        images.append(image)
+                        labels.append({"picture": len(images), "is": what})
+                    kw = {"images": images, "pictures": labels}
+                elif images:
                     kw = {"images": images}
                 elif unseen:  # Dex cannot see the frame: the words go as they are, and the History says why
                     director = PassthroughDirector()
@@ -2354,7 +2375,9 @@ class Relay:
             self.cards.use_config(self.config().get("director") or {})  # config director.cardModel
         extra = [{"id": "current", "role": "current", "asset": current}] if current else []
         try:
-            got = self.cards.attach(refs + extra + offered, job["jobId"])
+            # The storyboard's own frames get a frame card under flags.storyboardContinuity (features/pt-storyboard-continuity.clan).
+            frames = {"frames": True} if self._continuity() and job["op"] in ("frame", "frame_edit") else {}
+            got = self.cards.attach(refs + extra + offered, job["jobId"], **frames)
         except Exception:
             log.exception("job %s: cards failed; the director goes on without them", job["jobId"])
             return inp, {}, []
@@ -2400,6 +2423,27 @@ class Relay:
         room = REQUEST_ROOM.get()
         return (ROOM_S if room is None else room) - (self.clock() - t0)
 
+    def _continuity_pictures(self, items: list[tuple[str, int, str]]) -> tuple[list, list[str]]:
+        """The continuity frames a redraw's Dex looks at, from our own store within FRAME_FETCH_S: (images, what each is),
+        leaving out any that did not load. Never raises."""
+        from cards import downscale
+        try:
+            got = pictures.fetch_many(self._fetch_ours, [u for u, _, _ in items], self.FRAME_FETCH_S)
+        except Exception as e:
+            log.warning("the continuity frames could not be read (%s); the redraw goes on without them", e)
+            return [], []
+        images, said = [], []
+        for (_, px, what), data in zip(items, got):
+            if data is None:
+                continue
+            try:
+                media_type, b64 = downscale(data, px)
+            except Exception:
+                continue
+            images.append({"media_type": media_type, "data": b64})
+            said.append(what)
+        return images, said
+
     def _pictures_for(self, job: dict, inp: dict) -> tuple[list, list, str | None]:
         """The pictures a job is about, for Dex to look at (features/claude-layer.clan, items 8-10), from our own store
         within FRAME_FETCH_S for them all: (images, labels [{picture, is}], why none when it matters). A region_edit
@@ -2435,13 +2479,7 @@ class Relay:
                     frames = [r for r in inp.get("refs") or [] if r.get("role") == "composition" and (r.get("asset") or {}).get("url")]
                     items += [(r["asset"]["url"], 384, r.get("label") or "a storyboard frame of the take") for r in frames[:4]]
             elif op == "frame":
-                anchor, previous = inp.get("anchorFrame") or {}, inp.get("previousFrame") or {}
-                if anchor.get("url"):
-                    items.append((anchor["url"], 512, "@anchor, shot 1's frame"))
-                if previous.get("url") and previous.get("sha256") != anchor.get("sha256"):
-                    items.append((previous["url"], 512, "@previous, the frame before"))
-                elif previous.get("url"):
-                    items[-1] = (anchor["url"], 512, "@anchor and @previous, shot 1's frame and the frame before")
+                items += staging.frames_seen(inp, self._dex_continuity())
             got = pictures.fetch_many(self._fetch_ours, [u for u, _, _ in items], self.FRAME_FETCH_S)
             images, labels = [], []
             for (url, px, said), data in zip(items, got):
@@ -2526,7 +2564,17 @@ class Relay:
         Skye (who asks the director's per-click model, writer.make) calls the model."""
         use_config = getattr(director, "use_config", None)
         if use_config:
-            use_config(self.config().get("director") or {})
+            cfg = self.config()
+            use_config(cfg.get("director") or {}, continuity=self._continuity(cfg))
+
+    def _continuity(self, cfg: dict | None = None) -> bool:
+        """config flags.storyboardContinuity (features/pt-storyboard-continuity.clan): director.v22 and picture_check.v2."""
+        return bool(((cfg or self.config()).get("flags") or {}).get("storyboardContinuity"))
+
+    def _dex_continuity(self) -> bool:
+        """Whether the director's prompt reads storyboard continuity (director.v22 on), after _use_director_config: what Dex
+        is told the continuity frames are follows the prompt it runs, so a pinned director.v21 reads them as before."""
+        return bool(getattr(getattr(self.director, "director", None), "continuity", False))
 
     def _run_write(self, job: dict) -> dict:
         """Skye drafts: no provider, no spend; the text quota was counted at admission."""
@@ -3121,7 +3169,10 @@ class Relay:
             return self._reload(job)
         start = self.clock()
         allow = self._policy(saved.get("_tenant"))["allow"]
-        checker = picturecheck.make(self.director) if allow["claude"] else picturecheck.NoChecker("the Producer is off for this agency")
+        cont = self._continuity()  # picture_check.v2 (features/pt-storyboard-continuity.clan)
+        version = picturecheck.CONTINUITY_PROMPT_VERSION if cont else picturecheck.PROMPT_VERSION
+        checker = picturecheck.make(self.director, **({"continuity": True} if cont else {})) if allow["claude"] else picturecheck.NoChecker(
+            "the Producer is off for this agency", prompt_version=version)
         self._use_director_config(self.director)
         req = {**saved["_req"], "jobId": saved["jobId"]}
         chk = dict(req["input"]["check"])

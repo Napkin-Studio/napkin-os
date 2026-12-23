@@ -533,3 +533,138 @@ describe('a shot that shows no one (UAT round 5, R5-F3)', () => {
     expect(in3.shot?.direction).toContain('no one is seen')
   })
 })
+
+// features/pt-storyboard-continuity.clan, behind flags.storyboardContinuity (the runner's flags, as the session sets them).
+describe('storyboard frames that follow on (flags.storyboardContinuity)', () => {
+  const on = (s: Awaited<ReturnType<typeof setup>>) => { s.runner.flags = () => ({ storyboardContinuity: true }) }
+  const offeredFrom = (input: JobInput) => (input.offered ?? []).filter((o) => o.from.startsWith('this storyboard')).map((o) => [o.from, o.asset.sha256])
+
+  it('a frame is offered the storyboard\'s earlier frames, always carries the frame before, and its staging', async () => {
+    const s = await setup(4)
+    on(s)
+    await updateDoc(s.doc, (d) => {
+      const [, b, c, e] = shotsOf(d)
+      d.shots[b.id].action = 'She flicks the switch and braces, shoulders up.'
+      // An insert after a shot with her in it: Claude, who sees the frame before, decides (R5-F3 is its call now).
+      Object.assign(d.shots[e.id], { action: 'The kettle glows soft blue, then clicks off.', refs: [], direction: '', staging: 'Kitchen counter, the kettle centre; the coat still on the stool.' })
+      void c
+    })
+    for (const i of [0, 1, 2]) {
+      await drawFrame(s.deps, i, i ? 'next' : 'first')
+      await s.land()
+    }
+    const in4 = s.inputOf(await drawFrame(s.deps, 3, 'next'))
+    expect(in4.anchorFrame?.sha256).toBe(s.frameOf(0).asset)
+    expect(in4.previousFrame?.sha256).toBe(s.frameOf(2).asset)
+    // The earlier frames that do not go anyway are offered, in shot order, labelled; @anchor and the frame before are not
+    // offered twice, and the shot's own frame never.
+    expect(offeredFrom(in4)).toEqual([['this storyboard, shot 2\'s frame', s.frameOf(1).asset]])
+    expect(in4.shot?.staging).toBe('Kitchen counter, the kettle centre; the coat still on the stool.')
+  })
+
+  it('a shot that continues from an earlier one takes that one\'s frame as the frame before', async () => {
+    const s = await setup(4)
+    on(s)
+    await updateDoc(s.doc, (d) => { const sh = shotsOf(d); d.shots[sh[3].id].continues_from = sh[1].id })
+    for (const i of [0, 1, 2]) {
+      await drawFrame(s.deps, i, i ? 'next' : 'first')
+      await s.land()
+    }
+    const in4 = s.inputOf(await drawFrame(s.deps, 3, 'next'))
+    expect(in4.previousFrame?.sha256).toBe(s.frameOf(1).asset)
+    // Shot 3's frame, the one just before, is offered for Claude to pick.
+    expect(offeredFrom(in4)).toEqual([['this storyboard, shot 3\'s frame', s.frameOf(2).asset]])
+  })
+
+  it('Draw the rest: a shot that continues from another waits for its frame; the others still go two at a time', async () => {
+    const s = await setup(5)
+    on(s)
+    await updateDoc(s.doc, (d) => { const sh = shotsOf(d); d.shots[sh[2].id].continues_from = sh[1].id })
+    await drawFrame(s.deps, 0, 'first')
+    await s.land()
+    await keepCharacter(s.doc, s.frameOf(0).asset, 'mia')
+    await drawTheRest(s.deps)
+    await vi.waitFor(() => expect(s.running().length).toBe(PARALLEL_FRAMES), { timeout: 2000, interval: 5 })
+    // Shot 3 continues from shot 2: shot 4 goes beside shot 2 instead.
+    expect(s.running().map((r) => r.ctx.for === 'frame' && r.ctx.shotId)).toEqual([s.shotId(1), s.shotId(3)])
+    await s.land()
+    await vi.waitFor(() => expect(s.requests().some((r) => r.ctx.for === 'frame' && r.ctx.shotId === s.shotId(2))).toBe(true), { timeout: 2000, interval: 5 })
+    const j3 = s.requests().find((r) => r.ctx.for === 'frame' && r.ctx.shotId === s.shotId(2))!.id
+    expect(s.inputOf(j3).previousFrame?.sha256).toBe(s.frameOf(1).asset)
+    await s.land()
+    await vi.waitFor(() => expect(s.ui.get().drawingRest).toBe(false), { timeout: 2000, interval: 5 })
+  })
+
+  it('a shot whose staging fills the place with people is never told it shows no one', async () => {
+    const s = await setup(3)
+    on(s)
+    await updateDoc(s.doc, (d) => {
+      const c = shotsOf(d)[2]
+      Object.assign(d.shots[c.id], { action: 'The bar fills up before kick-off.', refs: [], direction: '', staging: 'The pub is packed with fans in green jerseys, two deep at the bar.' })
+    })
+    for (const i of [0, 1]) {
+      await drawFrame(s.deps, i, i ? 'next' : 'first')
+      await s.land()
+    }
+    const in3 = s.inputOf(await drawFrame(s.deps, 2, 'next'))
+    expect(in3.shot?.direction ?? '').not.toContain('no one is seen')
+  })
+
+  it('flag off: staging and continues_from on the shots change nothing a frame is sent', async () => {
+    const s = await setup(4)
+    await updateDoc(s.doc, (d) => {
+      const sh = shotsOf(d)
+      Object.assign(d.shots[sh[3].id], { action: 'The kettle glows soft blue, then clicks off.', refs: [], direction: '', staging: 'The pub is packed with fans.', continues_from: sh[1].id })
+      d.shots[sh[2].id].action = 'She flicks the switch and braces, shoulders up.'
+    })
+    for (const i of [0, 1, 2]) {
+      await drawFrame(s.deps, i, i ? 'next' : 'first')
+      await s.land()
+    }
+    const in4 = s.inputOf(await drawFrame(s.deps, 3, 'next'))
+    expect(in4.shot?.staging).toBeUndefined()
+    expect(offeredFrom(in4)).toEqual([])
+    // As before: an insert after a shot with her in it goes without the frame before, and says no one is seen.
+    expect(in4.previousFrame).toBeUndefined()
+    expect(in4.shot?.direction).toContain('Cast: no one is seen in this shot; draw no people.')
+  })
+})
+
+// A second attempt's frame was sent the first attempt's @man as a required picture (UAT 2026-12-15, Guinness 0.0): the run
+// numbered its new man @man2, the first attempt's Characters board (with @man) was linked in again, and "a man" in the shot's
+// plain words named the old key, so castRefs moved @man_front from offered to asked.
+describe('castRefs: a numbered key\'s sibling is never asked for by a plain word (features/pt-storyboard-continuity.clan)', () => {
+  const offered = [
+    { id: 'ref_m', name: 'man_front', role: 'character', kind: 'generated', asset: castAsset('m'), from: 'on the linked Characters board' },
+    { id: 'ref_ms', name: 'man_side', role: 'character', kind: 'generated', asset: castAsset('s'), from: 'on the linked Characters board' },
+  ] as never[]
+  const man2 = { id: 'ref_m2', name: 'man2_front', role: 'character', kind: 'generated', asset: castAsset('2') } as never
+  const shot = { id: 'shot_X', action: '@man2 leans on the bar while a man pours a pint behind it.', refs: [], kind: 'shot', duration_s: 2, camera: { size: 'medium' } } as never
+
+  it('flag on: @man2\'s shot asks for @man2 only; the first attempt\'s @man stays Claude\'s to leave out', async () => {
+    const { castRefs } = await import('./cast')
+    const d = snapshotDoc().get()
+    addKey(d, 'man')
+    addKey(d, 'man2')
+    const out = await castRefs({} as never, d, undefined, 2, shot, [man2], offered, true)
+    expect(asked(out)).toEqual(['man2_front'])
+    expect(offer(out)).toEqual(['man_front', 'man_side'])
+  })
+
+  it('flag off: as before (the cause, kept as it was)', async () => {
+    const { castRefs } = await import('./cast')
+    const d = snapshotDoc().get()
+    addKey(d, 'man')
+    addKey(d, 'man2')
+    expect(asked(await castRefs({} as never, d, undefined, 2, shot, [man2], offered))).toEqual(['man2_front', 'man_front'])
+  })
+
+  it('a shot that @-names @man still asks for it', async () => {
+    const { castRefs } = await import('./cast')
+    const d = snapshotDoc().get()
+    addKey(d, 'man')
+    addKey(d, 'man2')
+    const both = { ...(shot as object), action: '@man2 leans on the bar while @man pours a pint behind it.' } as never
+    expect(asked(await castRefs({} as never, d, undefined, 2, both, [man2], offered, true))).toEqual(['man2_front', 'man_front'])
+  })
+})

@@ -210,3 +210,58 @@ describe('the cast frame', () => {
     expect(frameEditCopy.newWhat(undefined)).toBe('who is in it and where they stand')
   })
 })
+
+// features/pt-storyboard-continuity.clan (flags.storyboardContinuity): a redraw is offered the storyboard's frames like any
+// frame, with @anchor and the frame before; a camera the Director agent reads from the person's framing words changes the
+// shot's camera on Apply, and a camera the shot already has is no error.
+describe('a redraw that follows on (flags.storyboardContinuity)', () => {
+  it('carries @anchor, the frame before, the earlier frames offered and the staging; never the frame being redrawn', async () => {
+    const m = await onMock(4)
+    m.runner.flags = () => ({ storyboardContinuity: true })
+    const ids = shotsOf(m.doc.get()).map((s) => s.id)
+    await updateDoc(m.doc, (d) => { d.shots[ids[3]].staging = 'The stall at dusk; the shoppers two deep behind the seller.' })
+    const id = await changeFrame(m.deps, ids[3], SWAP, { mode: 'redraw' })
+    const input = m.ui.get().jobs[id].request!.input
+    const frame = (i: number) => currentFrame(m.doc.get(), ids[i])!.asset
+    expect(input.image?.sha256).toBe(frame(3))
+    expect(input.anchorFrame?.sha256).toBe(frame(0))
+    expect(input.previousFrame?.sha256).toBe(frame(2))
+    expect((input.offered ?? []).filter((o) => o.role === 'composition').map((o) => [o.from, o.asset.sha256])).toEqual([['this storyboard, shot 2\'s frame', frame(1)]])
+    expect((input.offered ?? []).some((o) => o.asset.sha256 === frame(3))).toBe(false)
+    expect(input.shot?.staging).toBe('The stall at dusk; the shoppers two deep behind the seller.')
+  })
+
+  it('an edit, or the flag off, sends none of them, as before', async () => {
+    const m = await onMock(3)
+    const ids = shotsOf(m.doc.get()).map((s) => s.id)
+    await updateDoc(m.doc, (d) => { d.shots[ids[2]].staging = 'The stall at dusk.' })
+    const offId = await changeFrame(m.deps, ids[2], SWAP, { mode: 'redraw' })
+    const off = m.ui.get().jobs[offId].request!.input
+    m.runner.flags = () => ({ storyboardContinuity: true })
+    const editId = await changeFrame(m.deps, ids[2], 'Make her scarf red', {})
+    const edit = m.ui.get().jobs[editId].request!.input
+    for (const input of [off, edit]) {
+      expect([input.anchorFrame, input.previousFrame, input.shot?.staging]).toEqual([undefined, undefined, undefined])
+      expect((input.offered ?? []).some((o) => o.from.startsWith('this storyboard'))).toBe(false)
+    }
+  })
+
+  it('a camera read from the person\'s framing words changes the shot\'s camera on Apply; the camera it has already is no error', async () => {
+    const m = await onMock(1)
+    const land = (camera: object, jobId: string) => updateDoc(m.doc, (d) => {
+      d.jobs[jobId] = { ...structuredClone(Object.values(d.jobs)[0]), id: jobId, op: 'frame_edit', purpose: 'frame_edit redraw',
+        director: { model: 'm', promptVersion: 'director.v22', rationale: '', output: { frameEdit: { reading: 'redraw', runAs: 'frame', camera } } } }
+      landFrameEdit(d, { jobId, op: 'frame_edit', crew: 'dex', outputs: [{ sha256: `sha256:${jobId.slice(-1).repeat(64)}`, url: 'x', mime: 'image/png' }], director: d.jobs[jobId].director } as never, { shotId: m.shotId })
+    })
+    await land({ size: 'close_up' }, 'job_redraw_a')
+    await applyFrameEditStep(m.doc, 'job_redraw_a', m.shotId)
+    expect(m.doc.get().shots[m.shotId].camera.size).toBe('close_up')
+    expect(currentFrame(m.doc.get(), m.shotId)?.id).toBe(proposalOf(m.doc.get(), 'job_redraw_a')!.id)
+    // The same camera again: the new frame is picked, the camera stays, nothing refused.
+    const camera = structuredClone(m.doc.get().shots[m.shotId].camera)
+    await land({ size: 'close_up' }, 'job_redraw_b')
+    await expect(applyFrameEditStep(m.doc, 'job_redraw_b', m.shotId)).resolves.toBeDefined()
+    expect(m.doc.get().shots[m.shotId].camera).toEqual(camera)
+    expect(currentFrame(m.doc.get(), m.shotId)?.id).toBe(proposalOf(m.doc.get(), 'job_redraw_b')!.id)
+  })
+})

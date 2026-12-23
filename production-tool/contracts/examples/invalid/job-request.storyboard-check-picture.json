@@ -1,0 +1,66 @@
+{
+  "contractVersion": "3",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7B00000000000000000SB01"
+  },
+  "jobId": "job_01K7F00000000000000000SC03",
+  "op": "frame",
+  "nonce": "n_continuity03",
+  "purpose": "check storyboard",
+  "parentIds": [],
+  "input": {
+    "check": {
+      "kind": "storyboard",
+      "frames": [
+        {
+          "n": 1,
+          "picture": {
+            "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "url": "https://cdn.napkin.test/out/sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "mime": "image/png"
+          },
+          "expect": "Wide: the pub from the door, half full of drinkers, the match on the TV above the bar."
+        },
+        {
+          "n": 2,
+          "picture": {
+            "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "url": "https://cdn.napkin.test/out/sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "mime": "image/png"
+          },
+          "expect": "@tom comes in from the rain at the door, shaking his coat; drinkers at the bar behind."
+        },
+        {
+          "n": 3,
+          "picture": {
+            "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+            "url": "https://cdn.napkin.test/out/sha256:5555555555555555555555555555555555555555555555555555555555555555",
+            "mime": "image/png"
+          },
+          "expect": "@tom at the bar on a stool, his coat on the stool beside him; drinkers along the bar."
+        }
+      ],
+      "script": "INT. THE CORNER PUB - NIGHT\nThe pub is half full for the match. TOM comes in from the rain, hangs his coat on a stool and sits at the bar.",
+      "refs": [
+        {
+          "id": "ref_01K7B00000000000000000TM01",
+          "name": "tom_front",
+          "role": "character",
+          "kind": "generated",
+          "asset": {
+            "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "url": "https://cdn.napkin.test/out/sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "mime": "image/png"
+          }
+        }
+      ],
+      "picture": {
+        "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "url": "https://cdn.napkin.test/out/sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "mime": "image/png"
+      }
+    }
+  }
+}

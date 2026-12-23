@@ -31,7 +31,7 @@ import job_context
 import model_cards
 import shotfit
 from . import record
-from .base import fit_duration, require_prompt, view_angle, view_subject
+from .base import fit_duration, prompt_number, require_prompt, view_angle, view_subject
 from .model import AnthropicWire, ModelPort, Usage
 
 BASE = "https://napkin.ie/production-tool/contracts/"
@@ -128,7 +128,16 @@ LAYOUT_PLACEHOLDER = ("{tags} {is_are} only a placeholder layout (a blocking ren
                       "stand-in figures. The look comes from the other pictures, the brief and the palette: a real place, photographed.")
 _PLACEHOLDER_SAID = re.compile(r"only a placeholder layout", re.I)
 LAYOUT_OPS = ("frame", "generate")
-RELAY_LINES = (NO_OTHER_BRANDS, NO_REAL_SIGNS, PREVIOUS_IS_NOT_A_COPY)
+# Storyboard continuity (features/pt-storyboard-continuity.clan, director.v22): UAT 2026-12-15 copied @anchor
+# whole, its camera and its empty room included. Under v22 @anchor gives the light and colour only; the relay says so when
+# Dex has not.
+ANCHOR_LIGHT_ONLY = "@anchor gives the light and colour only: not its place, its framing or its people."
+_ANCHOR_SAID = re.compile(r"@anchor\b[^.]*\b(?:light|colou?r)s?\b[^.]*\bonly\b|\bonly\b[^.]*\b(?:light|colou?r)s?\b[^.]*@anchor\b", re.I)
+# The first prompt that reads storyboard continuity (the shot list's staging, the frame before as Claude's to send,
+# @anchor for light and colour only, redraws offered the storyboard's frames).
+CONTINUITY_PROMPT = 22
+PREVIOUS_WHY = "the frame before; this shot follows on from it"
+RELAY_LINES = (NO_OTHER_BRANDS, NO_REAL_SIGNS, PREVIOUS_IS_NOT_A_COPY, ANCHOR_LIGHT_ONLY)
 # A palette is accents (UAT round 3 R3-2: "Use only these colours" made every photo a flat 3-colour poster): unless the
 # palette says Strict, the relay rewrites an "only these colours" Dex still writes into accents, whatever prompt version.
 _ONLY_COLOURS = re.compile(r"\b(?:use |using |in |with )?only (?:these|the(?: brand(?:'s)?)?|its|our) (?:brand )?(?:colou?rs|palette)\b", re.I)
@@ -284,7 +293,7 @@ def _refs_go(op: str, job: dict, sheet: dict) -> bool:
     return bool(sheet["video"].get("refsWithoutFrame")) or not (sheet["ops"].get(op) or {}).get("textEndpoint")
 
 
-def _hold_refs(op: str, job: dict, payload: dict, output: dict, sheet: dict) -> None:
+def _hold_refs(op: str, job: dict, payload: dict, output: dict, sheet: dict, continuity: bool = False) -> None:
     """The references a shot sends are the ones asked for (owner 2026-10-15: "instead of just using
     '@samurai' [it] used different references for the frames, unless it offers a definite advantage"), plus the
     candidates Dex picks (features/pt-claude-picks.clan).
@@ -296,6 +305,9 @@ def _hold_refs(op: str, job: dict, payload: dict, output: dict, sheet: dict) -> 
       then said in words, below), and `added` keeps only the candidates the job sends.
     - The additions are held to the room the routed model has left (picks.room), in the order `added` lists them:
       the last ones past it are taken out too.
+    - With `continuity` (director.v22, features/pt-storyboard-continuity.clan): @anchor and @previous are counted against
+      the room only when the job sends them, and the frame before, when sent, is listed in `added` as `previous` with why
+      (Dex's, else the relay's own).
     """
     import picks
     refs_in = payload.get("refs") or []
@@ -309,9 +321,14 @@ def _hold_refs(op: str, job: dict, payload: dict, output: dict, sheet: dict) -> 
     listed = [a for a in output.get("added") or [] if (a.get("why") or "").strip()]
     why = {a["name"]: a["why"].strip() for a in listed}
     job["refs"] = [r for r in job.get("refs") or [] if r["sha256"] not in offered or r["name"] in why]
-    job["refs"], _ = picks.hold_room(job["refs"], [a["name"] for a in listed], offered, picks.room(op, payload, effective_sheet(sheet, op, job.get("model"))))
+    space = picks.room(op, payload, effective_sheet(sheet, op, job.get("model")), continuity=continuity,
+                       sends={r["sha256"] for r in job.get("refs") or []})
+    job["refs"], _ = picks.hold_room(job["refs"], [a["name"] for a in listed], offered, space)
     sent_names = {r["name"] for r in job["refs"] if r["sha256"] in offered}
     added = [{"name": a["name"], "why": why[a["name"]][:120]} for a in listed if a["name"] in sent_names]
+    previous = (payload.get("previousFrame") or {}).get("sha256")
+    if continuity and previous and any(r.get("name") == "previous" and r["sha256"] == previous for r in job["refs"]):
+        added.insert(0, {"name": "previous", "why": (why.get("previous") or PREVIOUS_WHY)[:120]})
     if added:
         output["added"] = list({a["name"]: a for a in added}.values())
     else:
@@ -420,11 +437,20 @@ def _no_other_brands(job: dict, op: str, sheet: dict) -> None:
         _add_line(job, NO_REAL_SIGNS, sheet)
 
 
-def _previous_is_not_a_copy(job: dict, op: str, sheet: dict) -> None:
-    """A frame sent with the shot before (@previous) draws its own moment, never that picture again (R2-4)."""
-    if op == "frame" and any(r.get("name") == "previous" for r in job.get("refs") or []) \
+def _previous_is_not_a_copy(job: dict, op: str, sheet: dict, continuity: bool = False) -> None:
+    """A frame sent with the shot before (@previous) draws its own moment, never that picture again (R2-4); under
+    director.v22 a redraw that sends it too."""
+    if (op == "frame" or (continuity and op == "frame_edit")) and any(r.get("name") == "previous" for r in job.get("refs") or []) \
             and not _PREVIOUS_SAID.search(job.get("prompt") or ""):
         _add_line(job, PREVIOUS_IS_NOT_A_COPY, sheet)
+
+
+def _anchor_light_only(job: dict, op: str, sheet: dict, continuity: bool) -> None:
+    """Under director.v22 a frame or a redraw that sends @anchor takes its light and colour only (UAT 2026-12-15: the
+    anchor's camera and its empty room were copied), said once when Dex has not."""
+    if continuity and op in ("frame", "frame_edit") and any(r.get("name") == "anchor" for r in job.get("refs") or []) \
+            and not _ANCHOR_SAID.search(job.get("prompt") or ""):
+        _add_line(job, ANCHOR_LIGHT_ONLY, sheet)
 
 
 def shows_no_one(job: dict, op: str, payload: dict | None) -> bool:
@@ -1070,9 +1096,25 @@ class Director:
     def sectioned(self) -> bool:
         return bool(SECTION.search(self.system))
 
+    @property
+    def continuity(self) -> bool:
+        """Whether the prompt reads storyboard continuity (director.v22 on; config flags.storyboardContinuity makes it
+        the default, features/pt-storyboard-continuity.clan)."""
+        return prompt_number(self.prompt_version) >= CONTINUITY_PROMPT
+
     def schema_sent(self, op: str, payload: Optional[dict] = None) -> dict:
-        """The schema Dex answers in: its op's cut (schema_for), without descriptions (since director.v17)."""
-        return without_descriptions(schema_for(op, self.schema, payload))
+        """The schema Dex answers in: its op's cut (schema_for), without descriptions (since director.v17). Before
+        director.v22 a plan's shots carry none of v22's continuity fields."""
+        out = without_descriptions(schema_for(op, self.schema, payload))
+        if op == "shot_list" and not self.continuity:
+            import staging
+            items = ((out.get("properties") or {}).get("shots") or {}).get("items")
+            if isinstance(items, dict) and isinstance(items.get("properties"), dict):
+                out = copy.deepcopy(out)
+                props = out["properties"]["shots"]["items"]["properties"]
+                for f in staging.PLAN_FIELDS:
+                    props.pop(f, None)
+        return out
 
     def system_for(self, op: str, payload: Optional[dict] = None) -> str:
         """The prompt for one op: all of an unsectioned file; else the shared part and this op's section,
@@ -1136,7 +1178,8 @@ class Director:
         if sheet and payload.get("offered"):
             # The room the routed model has left for the candidates (features/pt-claude-picks.clan): held after Dex too.
             import picks
-            ask["room"] = picks.room(op, payload, effective_sheet(sheet, op, sheet["ops"][op]["model"]))
+            ask["room"] = picks.room(op, payload, effective_sheet(sheet, op, sheet["ops"][op]["model"]),
+                                     continuity=self.continuity)
         if op == "shot_list" and clip_model:
             ask["clipModel"] = clip_model
         # kept on the job even when Dex fails (R2-3): what Dex was given, with what each picture was (never its bytes)
@@ -1207,6 +1250,8 @@ class Director:
             self._check_shots(payload, output["shots"])
             _keep_script_names(payload, output["shots"])
             _no_overlays_in_shots(output["shots"])
+            import staging
+            staging.settle_plan(output["shots"], self.continuity)  # v22's staging, continues_from and needs_views
             return sheet
         if "shots" in output:
             raise DirectorError(f"shots belong to shot_list, not {op}")
@@ -1266,7 +1311,7 @@ class Director:
         if stray:
             raise DirectorError(f"the job names artifacts that are not in the input: {sorted(stray)[0]}")
         _clip_frame_only(job, op, sheet)
-        _hold_refs(asked, job, payload, output, sheet)
+        _hold_refs(asked, job, payload, output, sheet, self.continuity)
         if op == "clip":
             # Defence in depth (the owner's @on ad came out a generic person, 2026-11): a clip that asks for
             # a character but has no first frame, on a model that cannot carry references without one, would
@@ -1304,7 +1349,8 @@ class Director:
             _donors_are_objects(job, payload)
             _within_budget(job, op, payload)
         _views_are_one(job, op, payload)  # the relay's own words: outside the director's budget
-        _previous_is_not_a_copy(job, asked, sheet)
+        _previous_is_not_a_copy(job, asked, sheet, self.continuity)
+        _anchor_light_only(job, asked, sheet, self.continuity)
         _unrecognisable_people(job, asked, faces, sheet, payload)
         _no_people(job, asked, payload, sheet)  # after: its line goes first
         _shot_framing(job, asked, payload, sheet)
@@ -1357,7 +1403,7 @@ class Director:
         reading = edit["reading"]
         edit.pop("words_as_given", None)  # the passthrough's mark ("Dex sent your words as they are"), never Dex's
         if redraw:
-            return self._check_redraw(payload, output, edit)
+            return self._check_redraw(payload, output, edit, self.continuity)
         if reading == "redraw":
             raise DirectorError("only a redraw is read as redraw; the person chose to edit")
         edit.pop("who", None)  # who is where: a redraw's line only
@@ -1371,13 +1417,20 @@ class Director:
         else:
             was = ((payload.get("shot") or {}).get("camera")) or {}
             changed = {k: v for k, v in patch.items() if was.get(k) != v}
-            if not changed:
+            if changed:
+                edit["camera"] = changed  # a leaf that keeps its value is no change
+            elif self.continuity:
+                # The camera asked for is the shot's already (UAT 2026-12-15: "close up" on a close shot threw the answer
+                # away): no leaf changes, and the frame is drawn again at the shot's camera, or nothing is drawn when only
+                # the movement was named (director.v22, features/pt-storyboard-continuity.clan).
+                edit.pop("camera", None)
+            else:
                 raise DirectorError(f"a {reading} change must change at least one camera field")
-            edit["camera"] = changed  # a leaf that keeps its value is no change
         regioned = bool(payload.get("region") or payload.get("mask"))
+        moved = edit.get("camera") or patch
         if reading == "local":
             run_as = "region_edit" if regioned else "frame"  # without a box: an instruction edit
-        elif reading == "camera" and set(edit["camera"]) <= MOVE_LEAVES:
+        elif reading == "camera" and moved and set(moved) <= MOVE_LEAVES:
             run_as = "none"
         else:
             run_as = "frame"
@@ -1412,13 +1465,22 @@ class Director:
                                                     for r in payload.get("refs") or [])
 
     @staticmethod
-    def _check_redraw(payload: dict, output: dict, edit: dict) -> str:
+    def _check_redraw(payload: dict, output: dict, edit: dict, continuity: bool = False) -> str:
         """Redraw frame (features/frame-edit-or-redraw.clan): drawn again from the shot and the words, as frame,
         with the current frame for its place and light only. Never a previous frame, an anchor or the edit's
-        "everything else stays": the old people would come back (live test 2026-11-17, T1 against T3)."""
+        "everything else stays": the old people would come back (live test 2026-11-17, T1 against T3).
+
+        Under director.v22 (`continuity`, features/pt-storyboard-continuity.clan) a redraw may send @anchor and @previous
+        when it was given them (input.anchorFrame, input.previousFrame) and the storyboard's frames offered, and a framing
+        the person's words name ("close up") is the shot's new camera even when Dex left it out."""
         if edit["reading"] != "redraw":
             raise DirectorError(f"a redraw is read as redraw, not {edit['reading']}")
         was = ((payload.get("shot") or {}).get("camera")) or {}
+        if continuity and not edit.get("camera"):
+            from .frame_edit import camera_in_words
+            said = camera_in_words(payload.get("text") or "")
+            if said:
+                edit["camera"] = said
         changed = {k: v for k, v in (edit.get("camera") or {}).items() if was.get(k) != v}
         if changed:
             edit["camera"] = changed
@@ -1432,7 +1494,9 @@ class Director:
         job = output.get("providerJob")
         if job is None:
             raise DirectorError("a redraw runs as frame and needs a providerJob")
-        if CONTINUITY_WORDS.search(job["prompt"]):
+        frames = {"anchor": (payload.get("anchorFrame") or {}).get("sha256"),
+                  "previous": (payload.get("previousFrame") or {}).get("sha256")} if continuity else {}
+        if not continuity and CONTINUITY_WORDS.search(job["prompt"]):
             raise DirectorError("a redraw names no anchor or previous frame")
         if EVERYTHING_STAYS.search(job["prompt"]):
             raise DirectorError("a redraw never says everything else stays as it is")
@@ -1453,7 +1517,8 @@ class Director:
             raise DirectorError("@cast names a cast frame this redraw was not sent")
         image = payload["image"]["sha256"]
         kept = [r for r in job.get("refs") or []
-                if r["sha256"] != image and r.get("name") not in ("previous", "anchor", "cast")
+                if r["sha256"] != image and (r.get("name") not in ("previous", "anchor", "cast")
+                                             or (frames.get(r.get("name")) and frames[r["name"]] == r["sha256"]))
                 and (not cast or r["sha256"] != cast["sha256"])]
         job["refs"] = [{"sha256": image, "name": "current", "role": "current"},
                        *([{"sha256": cast["sha256"], "name": "cast", "role": "object"}] if cast else []), *kept]
