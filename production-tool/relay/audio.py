@@ -237,6 +237,8 @@ def settings(op: str, inp: dict) -> dict:
     """What a sound job's price depends on (contracts/pricing.py)."""
     if op == "vo":
         return {"characters": len(inp.get("performed") or "")}
+    if op == "listen" and inp.get("names") is not None:  # a recording heard (hearing.as_listen): names cost a little more
+        return {**({"durationS": inp["durationS"]} if inp.get("durationS") else {}), "names": inp["names"]}
     return {"durationS": inp["durationS"]} if op != "voices" and inp.get("durationS") is not None else {}
 
 

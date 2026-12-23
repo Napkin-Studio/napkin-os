@@ -2290,6 +2290,10 @@
                   "heard"
                 ]
               },
+              "use": {
+                "enum": ["input", "like"],
+                "description": "heard only: read it (input, the default), or make it like this: the relay takes every spoken word out of a like."
+              },
               "title": {
                 "type": "string",
                 "maxLength": 200

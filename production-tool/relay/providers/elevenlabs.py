@@ -70,7 +70,13 @@ def spec_for(job: ProviderJob, sheet: dict, recording: Callable[[str], object]) 
         ref = recording(s["recording"])
         out["file"] = {"field": "file" if job.op == "listen" else "audio", "url": ref.url, "name": f"recording.{EXT.get(ref.mime, 'bin')}",
                        "mime": ref.mime}
-        if job.op == "listen":
+        if s.get("hear") is not None:
+            # A recording a person uploaded (relay/hearing.py): who speaks, when, and the sounds; its language is found by
+            # the listener, and the names go as keyterms so they are spelt right.
+            out["form"] = _set({"model_id": job.model, "diarize": "true", "tag_audio_events": "true", "timestamps_granularity": "word",
+                                "keyterms": s["hear"].get("names") or None})
+            out["respond"] = "heard"
+        elif job.op == "listen":
             # Numbers written as the script writes them, and no notes about noises among the words.
             digits = any(c.isdigit() for c in s.get("text") or "")
             out["form"] = _set({"model_id": job.model, "language_code": s.get("language"), "timestamps_granularity": "word",

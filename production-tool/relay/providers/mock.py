@@ -94,6 +94,13 @@ VOICES = [               # made up; no such voices exist
 ]
 
 
+# What the mock hears in any recording (hearing.heard_words' shape): made up, two people, one name.
+_CALL = [("speaker_0", 0.4, "Hi, it's Maya. The tea is for the evening, not the morning."), ("speaker_1", 5.4, "So slow and quiet?"),
+         ("speaker_0", 10.1, "Yes. Harbour Tea is the quiet one.")]
+MOCK_HEARD = {"language": "eng", "words": [["w", f"{w} ", round(at + i * WORD_S, 2), round(at + (i + 0.9) * WORD_S, 2), who, 0.0]
+                                           for who, at, said in _CALL for i, w in enumerate(said.split())]}
+
+
 def sound_result(job: ProviderJob) -> tuple[Optional[bytes], dict]:
     """(the WAV or None, the facts) of a mock sound job."""
     s = job.sound or {}
@@ -105,6 +112,8 @@ def sound_result(job: ProviderJob) -> tuple[Optional[bytes], dict]:
         want = str(q.get("search") or "").casefold()
         return None, {"voices": {"items": [{**v, "kind": kind, **({"ownerId": "mock_owner"} if kind == "library" else {})} for v in VOICES
                                            if want in f"{v['name']} {v['about']}".casefold()], "more": False}}
+    if job.op == "listen" and s.get("hear") is not None:
+        return None, MOCK_HEARD
     if job.op == "listen":
         return None, {"heard": " ".join(re.sub(r"\[[^\[\]]*\]", " ", s.get("text") or "").split())}
     pitch = 1 + sum(map(ord, s.get("voice") or "")) % 12 / 12

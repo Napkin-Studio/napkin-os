@@ -1414,7 +1414,7 @@ export interface JobShot {
 
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
  *  ops read them first. */
-export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media' | 'heard'; title?: string; text: string }
+export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media' | 'heard'; title?: string; text: string; /** heard only: read it, or make it like this (its words are taken out). */ use?: 'input' | 'like' }
 /** What one step's agent reads of the words linked to a job (common opReads; features/pt-context-budgets.clan): the brief's
  *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
  *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */

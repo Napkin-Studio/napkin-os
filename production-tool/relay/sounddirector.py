@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Callable
 
 import audio
+import hearing
 
 log = logging.getLogger("relay.sounddirector")
 
@@ -87,7 +88,7 @@ _I = {"type": "integer"}
 SCHEMA = {
     "sound_plan": _obj({
         "casting": {"type": "array", "items": _obj({"who": _S, "about": _S, "direction": _S}, ["who", "about", "direction"])},
-        "cues": {"type": "array", "items": _obj({"kind": {"enum": list(KINDS)}, "text": _S, "purpose": _S, "afterLine": _I, "shotId": _S,
+        "cues": {"type": "array", "items": _obj({"kind": {"enum": list(KINDS)}, "text": _S, "purpose": _S, "afterLine": _I, "mediaId": _S, "shotId": _S,
                                                  "atS": _N, "lengthS": _N, "under": {"type": "boolean"}},
                                                 ["kind", "text", "purpose", "afterLine"])},
         "silence": {"type": "array", "items": _obj({"afterLine": _I, "why": _S}, ["afterLine", "why"])},
@@ -104,7 +105,8 @@ SCHEMA = {
 
 def _brief(ad: dict) -> dict:
     """A SoundBrief as the prompts read it: the lines numbered from 1, so afterLine can name them (0: before the first)."""
-    return {**{k: ad[k] for k in ("kind", "lengthS", "shots", "brand", "note") if ad.get(k)},
+    files = [{**f, "heard": hearing.shape_only(f["heard"])} if f["use"] == "like" and f.get("heard") else f for f in ad.get("files") or []]
+    return {**{k: ad[k] for k in ("kind", "lengthS", "shots", "brand", "note") if ad.get(k)}, **({"files": files} if files else {}),
             "lines": [{"n": n, **line} for n, line in enumerate(ad["lines"], start=1)]}
 
 
@@ -130,6 +132,7 @@ def settle_plan(answer: dict, ad: dict) -> dict:
     its end, and no music cue in an ad that uses none."""
     last, length = len(ad["lines"]), float(ad["lengthS"])
     shots = {s["id"] for s in ad.get("shots") or []}
+    files = {f["id"]: f for f in ad.get("files") or [] if f["use"] == "track"}
     casting = []
     for c in answer.get("casting") or []:
         who, about = _cut(c.get("who"), 60), _cut(c.get("about"), 300)
@@ -143,14 +146,20 @@ def settle_plan(answer: dict, ad: dict) -> dict:
     cues = []
     for c in answer.get("cues") or []:
         after, text = _whole(c.get("afterLine"), last), _cut(c.get("text"), 500)
-        if c.get("kind") not in KINDS or after is None or not (text or c["kind"] == "pause") or (c["kind"] == "music" and not use):
+        file = files.get(c.get("mediaId")) if c.get("kind") != "pause" else None   # an uploaded sound, placed as it is
+        text = text or (file or {}).get("name", "")
+        if c.get("kind") not in KINDS or after is None or not (text or c["kind"] == "pause") or (c["kind"] == "music" and not use and not file):
+            continue
+        if c.get("mediaId") and not file:   # a file that is not one of the ad's own sounds: nothing to play
             continue
         cue = {"kind": c["kind"], "text": text, "purpose": _cut(c.get("purpose"), 300), "afterLine": after}
+        if file:
+            cue["mediaId"] = file["id"]
         if c.get("shotId") in shots:
             cue["shotId"] = c["shotId"]
         for k in ("atS", "lengthS"):
             s = _seconds(c.get(k), length)
-            if s is not None and (k == "atS" or s > 0):
+            if s is not None and (k == "atS" or (s > 0 and not file)):   # an uploaded sound plays its own length
                 cue[k] = s
         if isinstance(c.get("under"), bool):
             cue["under"] = c["under"]

@@ -11,7 +11,7 @@ request and reads the answer from our store:
 
 spec = {method, path, query?, json?, form?, file? {field, url, name, mime}, respond, format?}
   respond  audio: the body is the sound. timed: JSON with the sound in base64 and its character timing. words: a
-           transcript. voices, library: a list of voices. added: a voice added to the account.
+           transcript. heard: a recording's turns, with who speaks and its sounds (hearing.py). voices, library: a list of voices. added: a voice added to the account.
 
 On AWS this is its own async Lambda (handler), with its own secret; on a laptop relay/local.py runs it in a thread. The
 key is read at each run, so taking it away stops sound at once. It is sent to ElevenLabs only, and is never logged, never
@@ -33,6 +33,7 @@ from typing import Callable
 import httpx
 
 import audio
+import hearing
 
 log = logging.getLogger("relay.worker")
 
@@ -177,6 +178,8 @@ def read(spec: dict, r: httpx.Response, put) -> tuple[list[dict], dict]:
             times = [{"text": str(w.get("text") or "")[:200], "fromS": round(float(w["start"]), 3), "toS": round(float(w["end"]), 3)}
                      for w in said if _number(w.get("start")) is not None and _number(w.get("end")) is not None]
             return [], {**facts, "heard": str(body.get("text") or "")[:8000], **({"wordTimes": times[:2000]} if times else {})}
+        if how == "heard":
+            return [], {**facts, **hearing.heard_words(body)}
         if how == "added":
             return [], {**facts, "voiceId": str(body["voice_id"])}
         found = [x for x in (_voice(v, how == "library") for v in (body.get("voices") or [])[:200]) if x]

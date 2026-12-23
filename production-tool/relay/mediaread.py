@@ -3,8 +3,8 @@ with input.media).
 
 The relay's side of a read (service.py _run_read):
 
-- an audio file: no model hears it and nothing transcribes it, so nothing is called; the read keeps its length, and its
-  words are the ones the person types (document media.words), never Claude's;
+- an audio file: nothing is called and the read keeps its length. With `hear` (features/audio-inputs.clan) it is not read
+  here at all: ElevenLabs writes it down (hearing.py). The words a person types (document media.words) always win;
 - a video: stitch cuts STILLS lossless stills at even times inside its length (splice.py cut, `still_times`), then
   `look` asks Claude once to describe them as a card of at most CARD_MAX characters (what happens, camera, pace, look,
   words on screen, whether anyone is seen speaking; Claude cannot hear the sound). Each still goes downscaled to SIDE_PX
