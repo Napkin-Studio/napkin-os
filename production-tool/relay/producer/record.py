@@ -111,6 +111,9 @@ class Record:
     def file(self, sha: str) -> bytes:
         return (self.folder / "files" / sha).read_bytes()
 
+    def size(self, sha: str) -> int:
+        return (self.folder / "files" / sha).stat().st_size
+
     # ── stop, from another process ──
     def ask_stop(self) -> None:
         (self.folder / "stop").touch()

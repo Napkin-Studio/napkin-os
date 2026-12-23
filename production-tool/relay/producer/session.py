@@ -23,6 +23,9 @@ from .tools import MAKERS, Result, Tool, definition, refuse
 
 IMAGE_TYPES = ("image/png", "image/jpeg", "image/gif", "image/webp")
 MAX_IMAGE, MAX_IMAGES = 5 * 1024 * 1024, 4
+MAX_PICTURE_BYTES = 20 * 1024 * 1024    # all the pictures of one request: base64 makes it 27 MB, under the API's 32 MB
+LEFT_OUT = "[A picture was left out here: this answer's pictures were too large together. Ask for it on its own.]"
+WAITS = ("ask_person", "stuck")
 TRIES = 3
 
 RULES = """You work inside one step of a job. Our system runs the job; inside this step you choose what to do, in what order and how often.
@@ -94,6 +97,7 @@ class Session:
         self.points: list | None = None
         self.done: list[str] = []       # what was done, a line each, for a fresh conversation
         self.told_full = False
+        self.seen: str | None = None    # the version of the work when the model last answered: what it decided on
         notes = run.notes[role]
         self.messages = [{"role": "user", "content": [words(task + (f"\n\n{as_data('Your notes so far', notes)}" if notes else ""))]}]
 
@@ -105,6 +109,8 @@ class Session:
         cut = 0
         while True:
             self._make_room()
+            if self.role in MAKERS:
+                self.seen = self.run.ours(self.run.workspace.version)
             reply = self._reply()
             self.n += 1
             stop, content = reply["stop"], reply["content"]
@@ -187,7 +193,7 @@ class Session:
         """Never edit what was sent: warn when the conversation is nearly full, then leave it for a fresh one."""
         text, images = size([self.system, self.defs, self.messages])
         used, room = text + images * IMAGE_TOKENS * 4, self.run.context_bytes
-        if used > room and len(self.messages) > 1:
+        if (used > room or self._picture_bytes() > MAX_PICTURE_BYTES) and len(self.messages) > 1:
             unread = []
             for m in reversed(self.messages[1:]):
                 if m["role"] == "assistant":
@@ -202,30 +208,64 @@ class Session:
             self.told_full = True
             self.messages[-1]["content"].append(words("This conversation is nearly full. Save what you still need with write_note now."))
 
+    def _picture_bytes(self) -> int:
+        """The bytes of every picture the conversation would send, before base64."""
+        found: list[str] = []
+
+        def walk(v):
+            if isinstance(v, list):
+                for x in v:
+                    walk(x)
+            elif isinstance(v, dict):
+                if v.get("type") == "image" and "sha" in v:
+                    found.append(v["sha"])
+                else:
+                    for x in v.values():
+                        walk(x)
+        walk(self.messages)
+        return sum(self.rec.size(sha) for sha in found)
+
     # ── the tools ──
     def _calls(self, turn: str, blocks: list[dict]) -> list[dict]:
         """Every call of one answer, and all the results in one message, in the order asked. Reads next to each other
         run side by side; a change or a payment runs alone, in its turn."""
         if not blocks:
             raise Halt("failed", "The model asked for a tool without saying which.")
-        events: list[dict] = []
+        events: dict[str, dict] = {}
         most = min(40_000, int(self.run.context_bytes * 0.4 / len(blocks)))
 
         def effect(p):
             t = self.run.registry.tools.get(p[1].get("name"))
             return t.effect if t else "read"
-        for kind, group in groupby(enumerate(blocks), effect):
+        # A change or a payment asked for after a question waits for its answer: it is not made at all.
+        asked = next((i for i, b in enumerate(blocks) if b.get("name") in WAITS), len(blocks))
+        held = {i for i, b in enumerate(blocks) if i > asked and effect((i, b)) != "read"}
+        for kind, group in groupby(((i, b) for i, b in enumerate(blocks) if i not in held), effect):
             jobs = [(f"{turn}/c{i}", b) for i, b in group]
             for batch in ([jobs] if kind == "read" else [[j] for j in jobs]):
-                events += self._batch(batch, most)
-        waiting = [e for e in events if e["kind"] == "question"]
+                events.update(zip((k for k, _ in batch), self._batch(batch, most)))
+        for i in sorted(held):
+            key, b = f"{turn}/c{i}", blocks[i]
+            if e := self.rec.get("result", key):
+                self._took(e)
+            else:
+                e = self._finish(key, b.get("name") or "unknown", "", b.get("input"), refused=True,
+                                 error="Not done: you asked the person first. Ask for it again once they answer, if it is still right.")
+            events[key] = e
+        waiting = [e for e in events.values() if e["kind"] == "question"]
         if waiting:
             stuck = [e for e in waiting if e["what"] == "stuck"]
             e = (stuck or waiting)[0]
             raise Halt("stuck" if stuck else "waiting", e["shows"], question=e)
-        return [{"type": "tool_result", "tool_use_id": b["id"], "is_error": not e["ok"],
-                 "content": [words(e["says"]), *({"type": "image", "media_type": t, "sha": s} for t, s in e["images"])]}
-                for b, e in zip(blocks, events)]
+        room, out = MAX_PICTURE_BYTES, []
+        for i, b in enumerate(blocks):
+            e, content = events[f"{turn}/c{i}"], []
+            for t, sha in e["images"]:
+                n = self.rec.size(sha)
+                content.append({"type": "image", "media_type": t, "sha": sha} if n <= room else words(LEFT_OUT))
+                room -= n if n <= room else 0
+            out.append({"type": "tool_result", "tool_use_id": b["id"], "is_error": not e["ok"], "content": [words(e["says"]), *content]})
+        return out
 
     def _batch(self, jobs: list[tuple[str, dict]], most: int) -> list[dict]:
         """The result event of each call, or a question event while a person has not answered."""
@@ -358,12 +398,14 @@ class Session:
             before = run.ours(lambda: ws.applied(key))
             if before is not None:
                 return intent["changed"], before
-        version = run.ours(ws.version)
+        # The version the model decided on, not this moment's: a person's edit while it thought is refused, not undone.
+        version = self.seen if self.seen is not None else run.ours(ws.version)
         effects = list(run.ours(lambda: ws.effects(ops)))
         refuse(effects, role=self.role, made=run.made, approved=run.approved)
         changed = [{"kind": e.kind, "id": e.id, "part": e.part} for e in effects]
         rec.add("intent", key, changed=changed)
-        return changed, run.ours(lambda: ws.apply(ops, key, version))
+        said, self.seen = run.ours(lambda: (ws.apply(ops, key, version), ws.version()))
+        return changed, said
 
     def _keep(self, images) -> list[list[str]]:
         if len(images) > MAX_IMAGES or any(t not in IMAGE_TYPES or len(b) > MAX_IMAGE for t, b in images):

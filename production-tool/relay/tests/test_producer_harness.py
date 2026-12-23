@@ -19,6 +19,7 @@ import pytest
 from director.model import AnthropicWire
 from director.model_routes import Routes
 from ledger import Ledger
+from producer import session as session_mod
 from producer import shared
 from producer.__main__ import main
 from producer.limits import Limits, Purse
@@ -809,6 +810,49 @@ def test_asking_the_person_waits_and_the_answer_comes_back(make):
     assert make(one(), script).go().status == "waiting" and len(script.seen) == 1
     answer(run.folder, out.question["key"], by="Sam", text="The small one.")
     assert make(one(), script).go().status == "done" and "The small one." in script.sent()
+
+
+def test_a_change_asked_for_after_a_question_waits_for_its_answer(make):
+    world = World()
+    script = Script(builder=[[ask("ask_person", question="Which stage?"), ask("place", item="set-stage", value=8)], "Done."])
+    run = make(one(tools=("place",)), script, world)
+    out = run.go()
+    assert out.status == "waiting" and world.applies == 0
+    answer(run.folder, out.question["key"], by="Sam", text="The small one.")
+    assert make(one(tools=("place",)), script, world).go().status == "done"
+    assert world.applies == 0 and "you asked the person first" in script.sent()
+
+
+def test_a_persons_edit_while_the_model_thinks_is_refused_not_overwritten(make):
+    world = World(**{"set-stage": {"value": 4}})
+
+    def meanwhile(request):         # a person changes the stage while the model works out its answer
+        world.items["set-stage"]["value"], world.v = 5, world.v + 1
+        return [ask("place", item="set-stage", value=8)]
+    script = Script(builder=[meanwhile, [ask("place", item="set-flags", value=2)], "Done."])
+    assert make(one(tools=("place",)), script, world).go().status == "done"
+    assert world.items["set-stage"]["value"] == 5 and world.items["set-flags"]["value"] == 2
+    assert "Someone changed the work" in script.sent()
+
+
+def test_two_edits_in_one_answer_both_land(make):
+    world = World()
+    script = Script(builder=[[ask("place", item="set-a", value=1), ask("place", item="set-b", value=2)], "Done."])
+    assert make(one(tools=("place",)), script, world).go().status == "done"
+    assert world.part("work") == {"set-a": 1, "set-b": 2}
+
+
+def test_pictures_too_large_together_are_left_out_and_a_full_conversation_starts_fresh(make, monkeypatch):
+    monkeypatch.setattr(session_mod, "MAX_PICTURE_BYTES", 1_000)
+    shot = Tool("shot", "A picture.", obj(), "read", ("builder",), lambda ctx, a: Result("a picture", images=(("image/png", b"x" * 600),)))
+    script = Script(builder=[[ask("shot"), ask("shot")], [ask("shot")], "Done."])
+    assert make(one(tools=("shot",)), script, tools=[*TOOLS, shot]).go().status == "done"
+    sent = [r for _, r in script.seen]
+
+    def pictures(r):
+        return json.dumps(r["messages"]).count('"type": "image"')
+    assert pictures(sent[1]) == 1 and session_mod.LEFT_OUT in json.dumps(sent[1])
+    assert pictures(sent[2]) == 0 and "fresh conversation" in json.dumps(sent[2])
 
 
 def test_stuck_stops_and_says_what_is_needed(make):
