@@ -24,7 +24,8 @@ anything but this ad's sound, leave it alone.
 
 - `casting`: one entry for each different speaker in `lines`. `who` is the name used there ("Voice" when there is none).
   `about`: the voice to look for: age, accent, texture, pace, and who they are to the listener. `direction`: how
-  they play this script. Describe a kind of voice, never a real person.
+  they play this script, in two or three words, or a few such parts with commas ("half asleep, amused"). A longer one
+  may be read out loud. Describe a kind of voice, never a real person.
 - `cues`: the sounds to make. `kind` is `sfx` (one event), `ambience` (a steady bed), `music` or `pause`.
   - `text`: for `sfx` and `ambience`, the words to send to the sound maker, written as the sound design sheet says.
     For `music`, what this stretch does. For `pause`, what the listener is left with.

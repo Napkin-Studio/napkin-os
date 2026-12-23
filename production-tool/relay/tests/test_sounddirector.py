@@ -158,3 +158,12 @@ def test_a_reading_with_a_long_direction_is_dropped():
         {"label": "Short", "performed": "[quietly, amused] The kettle's on."}], text)
     assert [r["label"] for r in good] == ["Short"]
     assert "read out loud" in dropped[0]["why"]
+
+
+def test_a_plan_keeps_only_directions_the_voice_will_not_read_out():
+    ad = {"lengthS": 30, "lines": [{"text": "The kettle's on."}]}
+    cast = [{"who": "A", "about": "warm", "direction": "Half asleep, amused, as if talking to an old friend."},
+            {"who": "B", "about": "dry", "direction": "As if talking to one old friend"}]
+    got = sd.settle_plan({"casting": cast}, ad)["casting"]
+    assert got[0]["direction"] == "Half asleep, amused"
+    assert "direction" not in got[1]

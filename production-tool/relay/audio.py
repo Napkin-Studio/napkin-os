@@ -55,6 +55,12 @@ def long_direction(performed: str) -> str | None:
     return None
 
 
+def short_direction(note: str | None) -> str:
+    """How to say a line, as the voice can take it: its parts of at most TAG_WORDS words, three at most, or ""."""
+    parts = [" ".join(p.split()) for p in re.split(r"[,.;:]", note or "")]
+    return ", ".join([p for p in parts if p and len(p.split()) <= TAG_WORDS][:3])
+
+
 def same_words(performed: str, text: str) -> bool:
     """The performed line says the script, word for word, in its order: only directions, capitals and punctuation differ."""
     said = words(performed)

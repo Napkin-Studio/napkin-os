@@ -134,7 +134,7 @@ def settle_plan(answer: dict, ad: dict) -> dict:
     for c in answer.get("casting") or []:
         who, about = _cut(c.get("who"), 60), _cut(c.get("about"), 300)
         if who and about:
-            direction = _cut(c.get("direction"), 300)
+            direction = _cut(audio.short_direction(c.get("direction")), 300)
             casting.append({"who": who, "about": about, **({"direction": direction} if direction else {})})
     m = answer.get("music") or {}
     brief, why = _cut(m.get("brief"), 1000), _cut(m.get("why"), 300)
