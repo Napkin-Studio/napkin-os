@@ -5,6 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
 import { CueInspector, JobLine } from '../audio/CueInspector'
+import { soundBrief } from '../audio/help'
+import { SoundPlanner, SoundReview } from '../audio/SoundHelp'
 import { addCue, cueName, KIND_WORD, setWho, setWords } from '../audio/cues'
 import { arrangeRadio, outstanding, radioLayers, soundOf, type RadioArrangement } from '../audio/kit'
 import { MixCheck } from '../audio/MixCheck'
@@ -13,18 +15,19 @@ import { useMixPlayer } from '../audio/useMixPlayer'
 import { useJobNow, useSoundDeps } from '../audio/useSound'
 import { VoicePicker } from '../audio/VoicePicker'
 import { TODO } from '../audio/words'
-import type { AudioCue, AudioCueKind, Id, Radio } from '../contracts/types'
+import type { AudioCue, AudioCueKind, Id, Radio, SoundBrief } from '../contracts/types'
 import { deleteFrom, removeCue } from '../doc/remove'
 import { isMoving } from '../jobs/select'
-import { fileSafe } from '../media/names'
+import { mediaItems } from '../media/names'
 import { tc } from '../rooms/media'
 import { secWords } from '../rooms/tracks'
 import { InputsStrip } from '../stages/InputsStrip'
 import { EditorBar } from '../ui/chrome/TopBars'
 import { DownloadButton } from '../ui/Download'
+import { useProjectName } from '../ui/useDownload'
 import { PaidButton } from '../ui/PaidButton'
 import { castVoice, moveInOrder, readScript, renameRadio, scriptChanges, setRadioLength, setUnder } from './edits'
-import { BOOKED, fitWords, mixOf, openRadio, radioCues, speakers } from './radio'
+import { BOOKED, fitWords, openRadio, radioCues, speakers } from './radio'
 import '../rooms/rooms.css'
 import './radio.css'
 
@@ -94,6 +97,8 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
     const row = list.current?.querySelector<HTMLElement>(`[data-cue="${id}"]`)
     ;(row?.querySelector<HTMLElement>('textarea') ?? row?.querySelector<HTMLElement>('button'))?.focus()
   })
+  const show = (id: Id) => { setPicked(id); focusRow(id) }
+  const brief = (note?: string) => soundBrief(doc, owner, { lengthS: radio.length_s, note })
   const move = (id: Id, by: -1 | 1) => once(async () => {
     const at = document.activeElement as HTMLElement | null
     await moveInOrder(store, radio.id, id, by)
@@ -135,11 +140,12 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
           </div>
           <div className="rr-field"><span>Linked on the canvas</span><InputsStrip nodeId={radio.id} /></div>
           <Voices radio={radio} run={run} />
-          <Finished radio={radio} left={left.length} plan={plan} />
+          <Finished radio={radio} left={left.length} plan={plan} brief={brief} onPick={show} />
         </aside>
 
         <main className="rr-main">
-          {/* The Producer's sound help (audio/: a plan, readings, a review) goes here, over the list. */}
+          {/* A plan's sounds are placed by the lines they follow, so there has to be one. */}
+          <SoundPlanner owner={owner} brief={brief} disabledWhy={cues.some((c) => c.kind === 'line' && c.text.trim()) ? undefined : 'Write a line first'} onAdded={(ids) => { if (ids[0]) show(ids[0]) }} />
           {error && <div className="rm-error" role="alert">{error}</div>}
           {changes > 0 && cues.length > 0 && (
             <div className="rm-banner info rr-script" role="status">
@@ -174,7 +180,7 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
             : <p className="rm-note">Pick a sound in the list to choose its voice, its take and its level.</p>}
         </aside>
       </div>
-      <Timeline radio={radio} plan={plan} picked={picked} onPick={(id) => { setPicked(id); focusRow(id) }} />
+      <Timeline radio={radio} plan={plan} picked={picked} onPick={show} />
       <div className="pt-sr" role="status" aria-live="polite">{said}</div>
     </div>
   )
@@ -272,24 +278,27 @@ function Voices({ radio, run }: { radio: Radio; run: Run }) {
 }
 
 /** The finished ad: mixed and measured, with its two files. */
-function Finished({ radio, left, plan }: { radio: Radio; left: number; plan: RadioArrangement }) {
+function Finished({ radio, left, plan, brief, onPick }: { radio: Radio; left: number; plan: RadioArrangement; brief: () => SoundBrief; onPick: (id: Id) => void }) {
   const doc = useDoc()
+  const project = useProjectName()
+  const owner = { kind: 'radio' as const, id: radio.id }
   const layers = radioLayers(doc, radio.id)
-  const mix = mixOf(doc, radio.id)
   const why = !layers.layers.length ? 'Make a sound first.' : left ? `${left} left to do in the list first.` : plan.over_s ? `It is ${plan.over_s.toFixed(1)} seconds too long. Cut some words first.` : undefined
-  const file = fileSafe(radio.title.trim() || 'radio ad')
-  const item = (sha: string, ext: 'wav' | 'mp3') => ({ kind: 'ad' as const, sha256: sha, mime: ext === 'wav' ? 'audio/wav' : 'audio/mpeg', name: `${file}.${ext}`, folder: 'ad' as const, which: sha })
+  // The same files, by the same names, as Download all media.
+  const files = mediaItems(doc, project).filter((m) => m.kind === 'radio' && m.which === radio.id)
   return (
     <section className="rr-done" aria-label="The finished ad">
       <h2 className="rr-h">The finished ad</h2>
       <p className="rm-note">Checking the sound mixes it too: every level set, the music lowered under the voices, a WAV and an MP3 made.</p>
-      <MixCheck owner={{ kind: 'radio', id: radio.id }} mix={layers} lengthS={radio.length_s} target="radio" disabledWhy={why}>
-        {() => mix && (
-          <div className="rr-files" role="group" aria-label="Download the ad">
-            <span><DownloadButton items={[item(mix.wav, 'wav')]} className="btn" title="Download the WAV" /> WAV</span>
-            {mix.mp3 && <span><DownloadButton items={[item(mix.mp3, 'mp3')]} className="btn" title="Download the MP3" /> MP3</span>}
-          </div>
-        )}
+      <MixCheck owner={owner} mix={layers} lengthS={radio.length_s} target="radio" disabledWhy={why}>
+        {(found) => <>
+          {files.length > 0 && (
+            <div className="rr-files" role="group" aria-label="Download the ad">
+              {files.map((f) => { const word = f.mime === 'audio/wav' ? 'WAV' : 'MP3'; return <span key={f.sha256}><DownloadButton items={[f]} className="btn" title={`Download the ${word}`} /> {word}</span> })}
+            </div>
+          )}
+          <SoundReview owner={owner} brief={brief} found={found} onPick={onPick} />
+        </>}
       </MixCheck>
       {why && <p className="rm-note" role="status">{why}</p>}
     </section>

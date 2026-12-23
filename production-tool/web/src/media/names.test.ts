@@ -155,6 +155,21 @@ describe('a joined take in the zip (UAT 2026-11-21, F15)', () => {
 })
 
 describe('the film\'s sizes in Download all media (UAT round 3, R3-F12)', () => {
+  it('each radio ad is in the ad folder as it was last mixed, WAV and MP3 under one name; two alike are numbered; one not mixed is not', () => {
+    const d = project()
+    d.radios = {}
+    for (const [id, s] of [['rad_1', 30], ['rad_2', 30], ['rad_3', 20]] as const) put(d.radios, { id, title: 'Radio', length_s: s, target: 'radio' })
+    const mixed = (id: string, radio: string, state: string, outputs: string[]) => put(d.jobs as Record<string, { id: string }>, { id, op: 'audio_mix', state, node: { kind: 'radio', id: radio }, outputs, created_at: '2026-12-16T10:00:00Z' } as never)
+    mixed('job_a', 'rad_1', 'completed', [SHA('1'), SHA('2')])
+    mixed('job_b', 'rad_1', 'completed', ['sha256:w', 'sha256:m'])
+    mixed('job_c', 'rad_2', 'completed', ['sha256:x'])
+    mixed('job_d', 'rad_3', 'failed', [])
+    const radio = mediaItems(d, 'P').filter((m) => m.kind === 'radio')
+    expect(radio.map((m) => [`${m.folder}/${m.name}`, m.sha256, m.which])).toEqual([
+      ['ad/P-radio-30s.wav', 'sha256:w', 'rad_1'], ['ad/P-radio-30s.mp3', 'sha256:m', 'rad_1'], ['ad/P-radio-30s-v2.wav', 'sha256:x', 'rad_2'],
+    ])
+  })
+
   it('each made size is in the ad folder, named by its length and shape; two alike are numbered; one not made is not', () => {
     const d = project()
     delete d.renders.render_2
