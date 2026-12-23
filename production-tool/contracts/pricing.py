@@ -131,6 +131,10 @@ def credits(sheet: dict, model: str, settings: dict | None = None) -> float | in
         if "perInputSecondByResolution" in price:
             total += price["perInputSecondByResolution"].get(tier_of(spec, settings), 0) * input_s
         total += price.get("perInputSecond", 0) * input_s
+    elif unit == "character":  # speech: every character sent to the voice, tags included (features/audio-elevenlabs.clan)
+        if price["credits"] and settings.get("characters") is None:
+            raise PriceError(f"{model}: the price is per character and no text was counted")
+        total = price["credits"] * int(settings.get("characters") or 0)
     elif unit == "frame":
         res = settings.get("resolution")
         if res not in (price.get("byResolution") or {}):

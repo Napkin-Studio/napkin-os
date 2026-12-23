@@ -14,7 +14,9 @@
       "default": {
         "generate": ["runway"], "view": ["runway"], "shot_list": [],
         "frame": ["runway"], "region_edit": ["runway"], "frame_edit": ["runway"], "clip": ["runway"], "clip_edit": ["runway"], "clip_patch": ["runway"], "stitch": [],
-        "upscale": ["runway"], "resize": ["runway"], "cutdown": ["runway"], "cutout": [], "read": []
+        "upscale": ["runway"], "resize": ["runway"], "cutdown": ["runway"], "cutout": [], "read": [],
+        "vo": ["elevenlabs"], "sfx": ["elevenlabs"], "music": ["elevenlabs"], "listen": ["elevenlabs"], "revoice": ["elevenlabs"], "voices": ["elevenlabs"],
+        "audio_mix": [], "sound_plan": [], "readings": [], "sound_review": []
       }
     },
     "director": {
@@ -33,7 +35,7 @@
         "efforts": {
           "type": "object",
           "description": "How hard each Claude step thinks (features/claude-layer.clan). Absent: medium for every step (owner 2026-12-06). The size planner keeps sizePlanEffort. delayer and layer_read: the read step that names a split's layers (features/delayering.clan; layer_read is the one the relay reads, delayer is kept for the op's own later steps). Added 2026-12-06 (additive). picture_check: the check of one picture (features/pt-producer.clan; added 2026-12-10, additive).",
-          "propertyNames": { "enum": ["generate", "view", "frame", "frame_edit", "region_edit", "clip", "clip_edit", "clip_patch", "shot_list", "write", "cutdown", "edit_plan", "read", "delayer", "layer_read", "picture_check"] },
+          "propertyNames": { "enum": ["generate", "view", "frame", "frame_edit", "region_edit", "clip", "clip_edit", "clip_patch", "shot_list", "write", "cutdown", "edit_plan", "read", "delayer", "layer_read", "picture_check", "sound_plan", "readings", "sound_review"] },
           "additionalProperties": { "enum": ["low", "medium", "high", "xhigh", "max"] }
         },
         "cardModel": { "type": "string", "description": "The picture cards' model (relay cards.py). Absent: eu.anthropic.claude-sonnet-5-5. Added 2026-12-06 (additive)." },
@@ -56,7 +58,8 @@
       "properties": {
         "image": { "type": "integer", "minimum": 0 },
         "video": { "type": "integer", "minimum": 0 },
-        "render": { "type": "integer", "minimum": 0 }
+        "render": { "type": "integer", "minimum": 0 },
+        "audio": { "type": "integer", "minimum": 0, "description": "Sound made or listened to (features/audio-elevenlabs.clan). Absent: not counted." }
       },
       "required": ["image", "video", "render"],
       "additionalProperties": false
@@ -64,14 +67,14 @@
     "inFlightPerParticipant": { "type": "integer", "minimum": 1, "maximum": 6 },
     "jobTimeoutS": {
       "type": "object",
-      "properties": { "image": { "type": "integer" }, "video": { "type": "integer" } },
+      "properties": { "image": { "type": "integer" }, "video": { "type": "integer" }, "audio": { "type": "integer", "minimum": 60, "description": "Absent: 960, the sound worker's 900 and a minute." } },
       "required": ["image", "video"],
       "additionalProperties": false
     },
     "queueTimeoutS": {
       "type": "object",
       "description": "How long a job may wait in the queue for a free provider slot before it fails, per class (seconds). Optional: absent, the relay uses 1800 for image and video. jobTimeoutS still bounds a job once it runs.",
-      "properties": { "image": { "type": "integer", "minimum": 60 }, "video": { "type": "integer", "minimum": 60 } },
+      "properties": { "image": { "type": "integer", "minimum": 60 }, "video": { "type": "integer", "minimum": 60 }, "audio": { "type": "integer", "minimum": 60, "description": "Absent: 1800." } },
       "required": ["image", "video"],
       "additionalProperties": false
     },
@@ -82,6 +85,15 @@
         "warnUsd": { "type": "number", "minimum": 0 }
       },
       "required": ["capUsd", "warnUsd"],
+      "additionalProperties": false
+    },
+    "sound": {
+      "type": "object",
+      "description": "What sound may cost (features/audio-elevenlabs.clan), on top of the agency's month and the global stop. Optional, every key too. jobCapUsd: a job estimated above it is refused. dayCapUsd: an agency's sound in one UTC day; the next job past it is refused until tomorrow. A take already made with the same words, voice, settings and model is used again and costs nothing.",
+      "properties": {
+        "jobCapUsd": { "type": "number", "minimum": 0, "default": 1 },
+        "dayCapUsd": { "type": "number", "minimum": 0, "default": 20 }
+      },
       "additionalProperties": false
     },
     "flags": {
@@ -100,6 +112,7 @@
         "layers": { "type": "boolean", "default": false, "description": "Split into layers in the Image editor and the Art Director (features/delayering.clan): op delayer and its controls. Off until the owner's UAT walk; off, a delayer job answers flag_off." },
         "producer": { "type": "boolean", "default": false, "description": "Pro mode (features/pt-producer.clan): Make it for me on the Film node, the Producer's run up to clips. Off by default; absent means off. Web only: every job it sends is one the relay already takes." },
         "stepControls": { "type": "boolean", "default": false, "description": "The same controls on every step (features/pt-step-controls.clan, phase 2): Claude decides on the Storyboard and Film cards, Make the storyboard and Make clips as step runs of the Producer (on: Claude decides how many shots and makes what each step needs, then stops after the step), Make it for me as the steps chained, to the film or to the frames. Off by default; absent means off. Web only." },
+        "sound": { "type": "boolean", "default": false, "description": "Sound (features/audio-studio.clan, features/audio-elevenlabs.clan): voices, effects, music, the mix, and the sound plan, readings and review. Off by default: every sound op answers flag_off, and a stitch with a mix is refused." },
         "mediaInputs": { "type": "boolean", "default": false, "description": "Video and audio files as inputs on the canvas (features/pt-media-inputs.clan): dropping an .mp4, .mp3, .wav or .m4a makes a Video file or Audio file node that Nell reads once, linked as an input, motion, track or voice. Off: the drop, the links and the read of a media file are refused (a read with input.media answers flag_off); documents that hold media stay valid." }
       },
       "additionalProperties": false
