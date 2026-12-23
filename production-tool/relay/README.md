@@ -44,6 +44,9 @@ Implements `production-tool/contracts/relay-api.schema.json`, contract 3
 | `blobs.py` | `LocalBlobs` and `S3Blobs` (`in/`, `out/`, `ads/` keys) |
 | `runtime.py` | `config.json` cache (30 s, keeps the last good one), its defaults (`with_defaults`: routing, flags, from config.schema.json), provider keys from Secrets Manager |
 | `handler.py` | Lambda entry: HTTP and the one-minute EventBridge sweep |
+| `audio.py` | What the relay itself decides about a sound: a line's words against its script, word times, a take found again, the mix's keys (features/audio-studio.clan) |
+| `sounddirector.py` | Dex's sound plan and readings, Jude's sound review, each with only the craft it needs (`prompts/sound/`) |
+| `worker.py` | The sound worker: the only code that holds ElevenLabs' key and calls it; its own Lambda on AWS, a thread locally (features/audio-elevenlabs.clan) |
 | `local.py` | The dev server |
 | `providers/base.py` | The adapter interface (harness lane writes `providers/<name>.py`) |
 | `director/base.py` | The director hook, with a passthrough default |
@@ -74,6 +77,9 @@ uv run python -m local            # http://localhost:8787
   `mock`, or `LOCAL_CONFIG=path/to/config.json` (re-read every 30 s). With a config
   that routes to Runway and `RUNWAY_API_KEY` set, inputs reach Runway inline (data
   URIs), since it cannot fetch `http://localhost`.
+- Sound: on, and on the mock, which answers with quiet tones. To make real sound, set `ELEVENLABS_API_KEY` and route
+  `vo`, `sfx`, `music`, `listen`, `revoice` and `voices` to `elevenlabs` in `LOCAL_CONFIG`; it takes credits.
+  `uv run python -m providers.elevenlabs check` says what the key can do, with free reads only, and never prints it.
 - Providers: whatever `providers/<name>.py` adapters exist. Without
   `providers/mock.py`, a stub stands in for mock: after 2 s it returns the
   job's first input asset as the output, labelled `kind: "mock"`.

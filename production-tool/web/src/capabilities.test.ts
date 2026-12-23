@@ -88,8 +88,10 @@ describe('capability gating', () => {
     expect(cfg.routing.shot_list).toEqual([])
     expect(cfg.routing.stitch).toEqual([])
     expect(cfg.routing.cutout).toEqual([])
+    for (const op of ['vo', 'sfx', 'music', 'listen', 'revoice', 'voices'] as const) expect(cfg.routing[op]).toEqual(['elevenlabs']) // sound never goes to Runway
+    for (const op of ['audio_mix', 'sound_plan', 'readings', 'sound_review'] as const) expect(cfg.routing[op]).toEqual([])
     expect(cfg.routing.write).toEqual(['runway']) // an op the default does not name
-    expect(cfg.flags).toEqual({ video: true, videoRegionEdit: false, feelEdit: false, moreOptions: false, dogfood: false, clipPatch: false, connectedVideo: true, artDirectorPlan: true, autoModel: true, layers: false, producer: false, mediaInputs: false, stepControls: false })
+    expect(cfg.flags).toEqual({ video: true, videoRegionEdit: false, feelEdit: false, moreOptions: false, dogfood: false, clipPatch: false, connectedVideo: true, artDirectorPlan: true, autoModel: true, layers: false, producer: false, mediaInputs: false, sound: false, stepControls: false })
     expect(withDefaults({ ...file, routing: { clip: [] }, flags: { video: false } }).routing.clip).toEqual([])
     expect(withDefaults(cfg)).toEqual(cfg) // idempotent: the relay's GET /config has them filled
     const c = controlsFor(cfg)

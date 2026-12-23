@@ -22,6 +22,10 @@ A delayer job (features/delayering.clan) answers with the slice 0 probe's split 
 seedream5.5_layers at 2k): its layers[] (names, zIndex, boxes) and a synthetic PNG per output at the recorded
 size, opaque inside the recorded alpha bounds (delayer.synthetic_png), as delayer.MockSplitter does. Embedded
 here (PROBE_B), not read from relay/tests: the mock ships in the Lambda bundle.
+
+Sound (features/audio-studio.clan): vo, sfx, music and revoice answer with a quiet tone, a WAV of a likely length that can
+be played, measured and mixed (a different pitch for each kind and voice); a voice line has a time for each word; listen
+hears exactly the words it was given; voices is a short made-up list.
 """
 
 from __future__ import annotations
@@ -40,6 +44,8 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
+
+import audio
 
 from .types import (
     VIDEO_OPS, AssetResolver, ProviderError, ProviderJob,
@@ -79,6 +85,38 @@ PROBE_B = {
 ALTERNATES = {"frame": {"mock-hq"}, "clip": {"mock-hq"}, "resize": {"mock-hq"}}
 
 Fetch = Callable[[str], bytes]
+
+WORD_S = 0.36            # about how long a spoken word takes
+VOICES = [               # made up; no such voices exist
+    {"id": "mock_voice_ash", "name": "Ash", "about": "Warm and unhurried", "kind": "ready", "gender": "female", "age": "middle_aged", "accent": "irish", "language": "en"},
+    {"id": "mock_voice_birch", "name": "Birch", "about": "Low and dry", "kind": "ready", "gender": "male", "age": "old", "accent": "british", "language": "en"},
+    {"id": "mock_voice_cedar", "name": "Cedar", "about": "Bright and quick", "kind": "ready", "gender": "female", "age": "young", "accent": "american", "language": "en"},
+]
+
+
+def sound_result(job: ProviderJob) -> tuple[Optional[bytes], dict]:
+    """(the WAV or None, the facts) of a mock sound job."""
+    s = job.sound or {}
+    if job.op == "voices":
+        q = s.get("voices") or {}
+        if q.get("from") == "add":
+            return None, {"voiceId": f"mock_{q['voiceId']}"[:64]}
+        kind = "library" if q.get("from") == "library" else "ready"
+        want = str(q.get("search") or "").casefold()
+        return None, {"voices": {"items": [{**v, "kind": kind, **({"ownerId": "mock_owner"} if kind == "library" else {})} for v in VOICES
+                                           if want in f"{v['name']} {v['about']}".casefold()], "more": False}}
+    if job.op == "listen":
+        return None, {"heard": " ".join(re.sub(r"\[[^\[\]]*\]", " ", s.get("text") or "").split())}
+    pitch = 1 + sum(map(ord, s.get("voice") or "")) % 12 / 12
+    if job.op == "sfx":
+        return audio.tone(job.duration_s or 2.0, (660.0,), pulse_s=0.25), {}
+    if job.op == "music":
+        return audio.tone(job.duration_s or 30.0, (220.0, 277.2, 329.6), level=0.12), {}
+    if job.op == "revoice":
+        return audio.tone(3.0, (200 * pitch, 240 * pitch), pulse_s=WORD_S), {}
+    said = re.sub(r"\[[^\[\]]*\]", " ", job.prompt).split()
+    times = [{"text": w[:200], "fromS": round(i * WORD_S, 3), "toS": round((i + 0.9) * WORD_S, 3)} for i, w in enumerate(said)]
+    return audio.tone(max(1, len(said)) * WORD_S + 0.2, (200 * pitch, 240 * pitch, 180 * pitch), pulse_s=WORD_S), {"wordTimes": times}
 
 
 def _blank(size: int = 1024) -> Image.Image:
@@ -346,6 +384,10 @@ class MockProvider:
         if elapsed < self._delay:
             return Status("running", queue_position=0, kind="mock")
         job = entry["job"]
+        if job.op in audio.PROVIDER_OPS:
+            data, facts = sound_result(job)
+            return Status("done", queue_position=0, kind="mock", cost_usd=0.0, facts=facts, outputs=[] if data is None else [
+                ProviderOutput(url=f"mock://{request_id}/0", mime="audio/wav", duration_s=audio.length_s(data), data=data)])
         if job.op == "delayer":
             return Status("done", queue_position=0, kind="mock", cost_usd=0.0, outputs=split_outputs(request_id))
         try:

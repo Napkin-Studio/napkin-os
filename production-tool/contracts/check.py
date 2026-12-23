@@ -508,12 +508,15 @@ for f in sorted(HERE.glob("examples/config.*.json")):
     if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in BUNDLED:
         fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles {', '.join(BUNDLED)}")
 
-# Runway is the only paid provider (features/drop-hackathon-extras.clan): the live config routes
-# every op to ['runway'] (or nothing), and no sheet or example names a provider that is gone.
+# Two paid providers: Runway for pictures and video (features/drop-hackathon-extras.clan), ElevenLabs for sound
+# (features/audio-elevenlabs.clan). The live config routes every op to its own (or nothing), and no sheet or example
+# names a provider that is gone.
+SOUND_OPS = set(sheets["elevenlabs"]["ops"])
 live = json.loads((HERE / "examples" / "config.live.json").read_text())
 for op, providers in {**DEFAULT_ROUTING, **live.get("routing", {})}.items():
-    if providers not in ([], ["runway"]):
-        fail(f"✗ examples/config.live.json: routes {op} to {providers}; the live config routes every op to ['runway']")
+    paid = "elevenlabs" if op in SOUND_OPS else "runway"
+    if providers not in ([], [paid]):
+        fail(f"✗ examples/config.live.json: routes {op} to {providers}; the live config routes it to ['{paid}']")
 GONE = re.compile(r"\b(fal|heygen)\b|fal-ai/", re.I)
 for f in sorted([*HERE.glob("capabilities/*.json"), *HERE.glob("examples/config.*.json"), *HERE.glob("examples/director.*.json")]):
     if GONE.search(f.read_text()):

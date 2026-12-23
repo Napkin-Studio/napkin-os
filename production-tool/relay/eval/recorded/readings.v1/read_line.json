@@ -1,0 +1,5 @@
+{
+ "version": "readings.v1",
+ "model": "hand-written 2026-12-23 from the case (no model call)",
+ "reply": "{\"readings\": [{\"label\": \"Letting them in\", \"performed\": \"It's 7 o'clock. [softly] We're open.\", \"why\": \"It feels like the door held for you.\"}, {\"label\": \"Proud to be first\", \"performed\": \"[brightly] It's 7 o'clock. We're OPEN.\", \"why\": \"You hear that nobody else is up yet.\"}, {\"label\": \"Just the facts\", \"performed\": \"It's 7 o'clock... We're open.\", \"why\": \"The plain words do the work.\"}]}"
+}

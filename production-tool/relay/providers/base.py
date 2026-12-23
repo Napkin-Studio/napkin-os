@@ -87,11 +87,13 @@ class Status:
     cost_usd: float | None = None           # confirmed cost, when the provider reports it
     retryable: bool | None = None           # failed only: whether trying again can help
     source: str | None = None               # failed only: provider | network | napkin | input
+    facts: dict | None = None               # a sound op: what came back beside the file (types.Status.facts)
+    credits: float | None = None            # what the provider said it took, in its own credits
 
 
 @runtime_checkable
 class Provider(Protocol):
-    name: str  # mock | runway
+    name: str  # mock | runway | elevenlabs
 
     def capabilities(self) -> dict:
         """contracts/capabilities/<name>.json"""
