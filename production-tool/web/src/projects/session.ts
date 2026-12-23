@@ -16,6 +16,7 @@ import { ensureVideoPosters } from '../lib/videoPoster'
 import { initialProjectUi, type AppUi, type ProjectUi } from '../doc/ui'
 import { JobRunner } from '../jobs/runner'
 import { CONFIGS } from '../contracts/load'
+import { effectiveConfig } from '../capabilities'
 import { resumeChains, wireJobs } from '../jobs/wire'
 import { ModelStore, type ModelStoreOptions } from '../model/store'
 import { pendingKey } from '../model/recover'
@@ -138,6 +139,9 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
   const runner = new JobRunner(relay, doc, ui)
   // Never send past the relay's per-person limit: the rest wait here, "In the queue" (it answered 429 before).
   runner.inFlightLimit = () => (deps.remoteConfig ?? CONFIGS.live).inFlightPerParticipant
+  // The flags as the app reads them (the dev switch over the relay's config), for the jobs that read one
+  // (features/pt-storyboard-continuity.clan).
+  runner.flags = () => effectiveConfig(ui.get().configChoice, ui.get().providerChoice, undefined, deps.remoteConfig).flags
   // Landed jobs, and the chains they move on: Draw the rest, Fix it in the shot, Update what follows.
   // The Film editor is the rooms (owner 2026-11-18): a new take lands beside the others, never in the cut.
   // A landed generation is a save moment (B7, below): the server's copy is posted soon after.

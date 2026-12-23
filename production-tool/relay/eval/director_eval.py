@@ -86,6 +86,16 @@ picks_reason, picks_expected (must, forbid, within, min, none, max_character) an
 keeps_refs and no_swap. Five cases from our own Kilbeg Tea material: picks_back_view, picks_dog_closeup,
 picks_film_frames (30 Film frames), picks_nothing_useful, picks_room. Recorded once on the owner's say (2026-12-11,
 `record director.v21 --model opus --case picks_...`, five Opus calls): 60 of 60; the passthrough row scores the fixed rule.
+
+Storyboard frames that follow on (features/pt-storyboard-continuity.clan, `since` director.v22, config
+flags.storyboardContinuity): the frame before (@previous) is Dex's to send, and @anchor gives the light and colour only.
+Two frames of a made-up pub (eval/fixtures/frames, pub_*.png): cont_follows_on (the shot carries on at the same bar, so
+@previous goes, listed in `added` with why) and cont_insert_after_person (an insert of a pint after a shot with Tom in it,
+so @previous stays out). Checks: previous (sent exactly when the case says), previous_why (listed with why when sent) and
+anchor_light (@anchor sent, and never for its setting). Dex sees both frames as the relay labels them under v22
+(staging.py). The recordings are hand-written (no paid call) until the feature's live test records them
+(`record director.v22 --model opus --case cont_...`, on the owner's say). The passthrough row sends @previous always, the
+rule without Claude.
 """
 
 from __future__ import annotations
@@ -103,8 +113,9 @@ sys.path.insert(0, str(HERE.parent))
 
 import names  # noqa: E402
 import shotfit  # noqa: E402
+import staging  # noqa: E402
 from director.base import PassthroughDirector  # noqa: E402
-from director.director import (CONTINUITY_WORDS, PLACE_WORDS, Director, DirectorError,  # noqa: E402
+from director.director import (CONTINUITY_WORDS, PLACE_WORDS, RELAY_LINES, Director, DirectorError,  # noqa: E402
                                _given_words, _starts_with)
 from director.model import ModelError, ModelPort, Reply  # noqa: E402
 from providers import load_sheets  # noqa: E402
@@ -158,8 +169,9 @@ def mask_bytes(case: dict) -> bytes | None:
     return out.getvalue()
 
 
-def seen(case: dict, data: dict) -> tuple[list | None, list | None]:
-    """What Dex sees on a director.v19 case, as the relay sends it (Relay._pictures_for): (images, labels)."""
+def seen(case: dict, data: dict, version: str = "") -> tuple[list | None, list | None]:
+    """What Dex sees on a director.v19 case, as the relay sends it (Relay._pictures_for): (images, labels). Under
+    director.v22 the continuity frames are labelled as the relay labels them with flags.storyboardContinuity on."""
     if case["op"] not in ("region_edit", "clip", "frame") or not case.get("since") or _number(case["since"]) < 19:
         return None, None
     from cards import downscale
@@ -176,7 +188,10 @@ def seen(case: dict, data: dict) -> tuple[list | None, list | None]:
         if raw is not None:
             items.append((raw, 768, "the first frame"))
     else:
-        for key, said in (("anchorFrame", "@anchor, shot 1's frame"), ("previousFrame", "@previous, the frame before")):
+        v22 = _number(version) >= 22
+        anchor_said = staging.ANCHOR_SEEN_V22 if v22 else staging.ANCHOR_SEEN
+        previous_said = staging.PREVIOUS_SEEN_V22 if v22 else staging.PREVIOUS_SEEN
+        for key, said in (("anchorFrame", anchor_said), ("previousFrame", previous_said)):
             raw = frame_bytes(data, inp.get(key))
             if raw is not None:
                 items.append((raw, 512, said))
@@ -268,7 +283,7 @@ def answer(case: dict, data: dict, version: str, wire=None, model: str = MODELS[
         d = director(wire, version, model)
         if sheet is not None:
             d.sheets = {**d.sheets, case["provider"]: sheet}
-        images, labels = seen(case, data)
+        images, labels = seen(case, data, version)
         return d.run(case["op"], inp, case.get("provider"), job_id=case["id"], images=images or frame_images(case, data),
                      pictures=labels, auto_models=case.get("auto"), clip_model=case.get("clipModel")).output
     except (DirectorError, ModelError) as e:
@@ -307,7 +322,11 @@ def score(case: dict, out: dict) -> dict:
     job = out.get("providerJob") or {}
     prompt = _words(job.get("prompt"))
     roles = {r["name"]: r["role"] for r in job.get("refs") or []}
-    added = len(job.get("prompt") or "") - _given_words(job.get("prompt") or "", case["input"])
+    said = job.get("prompt") or ""
+    if case.get("since") and _number(case["since"]) >= 22:
+        for line in RELAY_LINES:  # the relay's own lines are outside Dex's budget, as _within_budget counts it (v16)
+            said = said.replace(line, "")
+    added = len(said) - _given_words(said, case["input"])
     res = {"valid": True}
     res["words"] = all(any(p in prompt for p in group) for group in case.get("must", []))
     res["no_leaks"] = not any(w in prompt for w in case.get("forbid", []))
@@ -322,6 +341,14 @@ def score(case: dict, out: dict) -> dict:
         res["no_swap"] = all(n in case["required"] or n in why or n in ("anchor", "previous") for n in roles)
     if case.get("picks"):
         res.update(_score_picks(case, out, job))
+    if "previous" in case:
+        # The frame before is Dex's to send (since director.v22, features/pt-storyboard-continuity.clan).
+        res["previous"] = ("previous" in roles) == case["previous"]
+        if case["previous"]:
+            res["previous_why"] = any(a.get("name") == "previous" and len((a.get("why") or "").strip()) >= 3
+                                      for a in out.get("added") or [])
+    if case.get("anchor_light"):
+        res["anchor_light"] = "anchor" in roles and not re.search(r"\bsetting\b[^.]*@anchor|@anchor\b[^.]*\bsetting\b", prompt)
     if "expect_refs" in case:
         # Which pictures the model carries (since director.v9, features/runway-video-models.clan).
         res["exact_refs"] = sorted(n for n, r in roles.items() if r != "current") == sorted(case["expect_refs"])

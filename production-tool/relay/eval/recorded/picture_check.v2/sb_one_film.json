@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v2",
+ "model": "hand-written 2026-12-16 from the case (no model call: the live recording is part of the feature's live test, features/pt-storyboard-continuity.clan; run `record picture_check.v2` on the owner's say)",
+ "reply": "{\"verdict\": \"pass\", \"problems\": [], \"reasons\": [], \"rationale\": \"The same pub throughout; Tom once, at the bar; the insert shows the pint and the coat on the stool, no one in it.\"}"
+}

@@ -175,6 +175,17 @@ Every Claude step runs on Opus 5.5 (`director/claude.py` PER_CLICK and SHOT_LIST
   call or an answer off the contract read as unverifiable by none and the job completes; the relay never redoes the
   picture (the web's Producer run decides its one redo). Effort: `director.efforts.picture_check`. Eval:
   `eval/picture_check_eval.py` (hand-written recordings until the feature's live test records them).
+- **Storyboard frames that follow on** (features/pt-storyboard-continuity.clan, `flags.storyboardContinuity`, off by
+  default). On, the director runs `director.v22` (unless `director.promptVersion` pins one): the shot list writes each
+  shot's `staging`, `continues_from` and `needs_views` (held by `staging.py settle_plan`, never refused for them); a frame
+  sees @anchor (light and colour only) and @previous, and sends @previous only when the shot follows on from it (listed
+  in `added` as `previous`; `picks.room` counts it only when it goes); the storyboard's own frames come as offered
+  pictures with a frame card (`cards.py`, `cards/frame-<hex>.json`); a redraw may be given and send them too; asking for
+  the camera the shot already has is no error. The picture check runs `picture_check.v2`: a frame against `before` and
+  `staging`, and kind `storyboard` (every frame in order, one problem per frame to redraw). Off, the relay drops
+  `staging` and `before` at admission and refuses a storyboard check and a redraw with the storyboard's frames
+  (`flag_off`), so every job runs as before on v21 and v1. Evals: `cont_*` (director) and `frame_cont_*`, `sb_*`
+  (picture check), hand-written until the live test records them.
 - `scripts/director_try.py --go` times each step on the real model (a person runs it; it calls nothing without
   `--go`).
 

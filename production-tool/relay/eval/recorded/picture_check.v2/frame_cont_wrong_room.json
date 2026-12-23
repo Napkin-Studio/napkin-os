@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v2",
+ "model": "hand-written 2026-12-16 from the case (no model call: the live recording is part of the feature's live test, features/pt-storyboard-continuity.clan; run `record picture_check.v2` on the owner's say)",
+ "reply": "{\"verdict\": \"fix\", \"problems\": [\"The picture shows a dining room with a carpet, a window and a white tablecloth, not the corner pub of the frame before: the bar, the shelves and the TV are gone.\", \"The drinkers the staging asks for are missing.\"], \"fixWords\": \"@tom_front at the bar of the same corner pub as the frame before, his back to camera, his long dark coat on the stool beside him; drinkers along the bar either side; the match on the TV above the bar; shelves of bottles behind. Medium shot from the door.\", \"rationale\": \"Wrong room against the frame before.\"}"
+}

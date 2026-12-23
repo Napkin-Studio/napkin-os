@@ -9,7 +9,7 @@
 // `continueDrawing`, which starts the next shot that has no frame. Nothing here
 // polls; the chain only moves when a frame completes, on a click, or at boot.
 
-import type { Aspect, AssetRef, Frame, JobInput, JobInputRef, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
+import type { Aspect, AssetRef, Frame, JobInput, JobInputRef, JobShot, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
 import { updateDoc, type DocumentStore } from '../doc/store'
 import type { UiState } from '../doc/ui'
 import type { FrameHow, JobPurpose } from '../model/purpose'
@@ -43,6 +43,33 @@ export interface FrameDeps {
   landed?: () => void
 }
 
+/** Storyboard frames that follow on (config flags.storyboardContinuity, off by default; absent is off;
+ *  features/pt-storyboard-continuity.clan): read from the runner, which the session gives the app's flags. */
+export function continuityOn(deps: Pick<FrameDeps, 'runner'>): boolean {
+  return deps.runner.flags?.().storyboardContinuity === true
+}
+
+/** The most characters of a shot's staging a job carries (relay-api JobShot.staging). */
+export const STAGING_MAX = 600
+
+/** The shot (0-based index, on the same storyboard, before `index`) the shot at `index` continues from, by its
+ *  continues_from (features/pt-storyboard-continuity.clan); -1 when it names none, or one that is not earlier. */
+export function continuesFromIndex(shots: readonly Shot[], index: number): number {
+  const from = shots[index]?.continues_from
+  if (!from) return -1
+  const i = shots.findIndex((s) => s.id === from)
+  return i >= 0 && i < index ? i : -1
+}
+
+/** The shot a shot waits for before its frame is drawn (features/pt-storyboard-continuity.clan): the earlier shot it
+ *  continues from, while that one wants a frame and has none yet. Undefined: it may be drawn now. */
+export function waitsFor(d: ProductionDocument, shot: Shot): Shot | undefined {
+  const shots = shotsOf(d, shot.storyboard_id)
+  const i = continuesFromIndex(shots, shots.findIndex((s) => s.id === shot.id))
+  const from = i >= 0 ? shots[i] : undefined
+  return from && needsFrame(from) && !currentFrame(d, from) ? from : undefined
+}
+
 /** The frame in a shot now (its pick). */
 export function selectedFrame(d: ProductionDocument, shotId: string | undefined): Frame | undefined {
   return shotId ? currentFrame(d, shotId) : undefined
@@ -52,12 +79,14 @@ export function selectedFrame(d: ProductionDocument, shotId: string | undefined)
 const boardOf = (d: ProductionDocument, storyboardId?: string) => (storyboardId && d.storyboards[storyboardId]) || mainStoryboard(d)
 
 /** anchorFrame and previousFrame for the shot at `index` (0-based, on `storyboardId`, else the main
- *  storyboard). Shot 1 has neither. `strict`: a later shot without a frame before it cannot be drawn yet. */
-export async function continuity(relay: Relay, d: ProductionDocument, index: number, strict = false, storyboardId?: string): Promise<Pick<JobInput, 'anchorFrame' | 'previousFrame'>> {
+ *  storyboard). Shot 1 has neither. `strict`: a later shot without a frame before it cannot be drawn yet. `follows`
+ *  (flags.storyboardContinuity): the frame before is the frame of the shot it continues from, when it names one. */
+export async function continuity(relay: Relay, d: ProductionDocument, index: number, strict = false, storyboardId?: string, follows = false): Promise<Pick<JobInput, 'anchorFrame' | 'previousFrame'>> {
   if (index <= 0) return {}
   const shots = shotsOf(d, boardOf(d, storyboardId)?.id)
   const first = selectedFrame(d, shots[0]?.id)
-  const prev = selectedFrame(d, shots[index - 1]?.id)
+  const from = follows ? continuesFromIndex(shots, index) : -1
+  const prev = selectedFrame(d, shots[from >= 0 ? from : index - 1]?.id)
   if (strict && (!first || !prev)) throw new Error(`Draw shot ${index} first.`)
   const out: { anchorFrame?: AssetRef; previousFrame?: AssetRef } = {}
   if (first) out.anchorFrame = await assetRef(relay, first.asset)
@@ -135,7 +164,12 @@ export function sameLayout(d: ProductionDocument, shot: Shot, other: Shot | unde
 /** What a frame request may be told besides its shot: the person's unticked candidates and the switch (`ui`), pictures
  *  the caller adds (`extra`: the Producer's redo sends the frame it makes again), and the picks Claude made for the take
  *  being made again (`kept`, jobs/candidates.ts keptForRemake). */
-export interface FrameInputOpts { ui?: CandidateUi; extra?: readonly JobInputRef[]; kept?: readonly string[] }
+export interface FrameInputOpts {
+  ui?: CandidateUi; extra?: readonly JobInputRef[]; kept?: readonly string[]
+  /** flags.storyboardContinuity (features/pt-storyboard-continuity.clan): the storyboard's earlier frames are offered, the
+   *  frame before always goes when there is one (Claude decides whether it is used), and the shot carries its staging. */
+  continuity?: boolean
+}
 
 /** The whole frame request for the shot at `index` of a storyboard (absent: the main one). */
 export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, opts: FrameInputOpts = {}): Promise<JobInput> {
@@ -143,9 +177,9 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
   // What the shot asks for, and what else is in reach for Claude to pick from (jobs/candidates.ts; features/pt-claude-picks.clan).
-  const own = await refsFor(relay, d, shot, text, { ui: opts.ui, kept: opts.kept })
+  const own = await refsFor(relay, d, shot, text, { ui: opts.ui, kept: opts.kept, ...(opts.continuity ? { earlierFrames: true } : {}) })
   // Who is seen: a character only when the shot's words name or imply a person (jobs/cast.ts; UAT round 3 R3-F1).
-  const cast = await castRefs(relay, d, sb?.id, index, shot, own.refs, own.offered)
+  const cast = await castRefs(relay, d, sb?.id, index, shot, own.refs, own.offered, !!opts.continuity)
   const refs = [...cast.refs, ...(opts.extra ?? [])].slice(0, REQUIRED_MAX)
   const ratio = sb?.ratio
   // No picture goes twice in one job (R3-F1: frame 5 sent frame 1 as in_1 and as anchor): a ref that is the anchor
@@ -153,13 +187,14 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
   const sent = new Set(refs.map((r) => r.asset.sha256))
   const all = shotsOf(d, sb?.id)
   // A shot laid out from its own view needs no frame drawn before it from another view (R57, below).
-  const cont = await continuity(relay, d, index, strict && sameLayout(d, shot, all[index - 1]) && sameLayout(d, shot, all[0]), sb?.id)
+  const cont = await continuity(relay, d, index, strict && sameLayout(d, shot, all[index - 1]) && sameLayout(d, shot, all[0]), sb?.id, !!opts.continuity)
   if (cont.anchorFrame && sent.has(cont.anchorFrame.sha256)) delete cont.anchorFrame
   if (cont.previousFrame && sent.has(cont.previousFrame.sha256)) delete cont.previousFrame
   // A shot that shows no one never gets the frame before when that shot shows someone: the person came in through it
   // (UAT round 5, R5-F3: the kettle insert drew Maya from frame 3). @anchor still goes, for the light and the place.
+  // With flags.storyboardContinuity the frame before always goes, and Claude, who sees it, decides whether the shot uses it.
   const before = index > 0 ? all[index - 1] : undefined
-  if (cont.previousFrame && skipsPrevious(d, shot, before)) delete cont.previousFrame
+  if (cont.previousFrame && !opts.continuity && skipsPrevious(d, shot, before)) delete cont.previousFrame
   // A shot laid out from its own view never takes a continuity frame drawn from another view (R57): its place would
   // come back. The shot's layout sets where things sit; the pictures, the brief and the palette set the look.
   if (cont.previousFrame && !sameLayout(d, shot, before)) delete cont.previousFrame
@@ -173,13 +208,19 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
   return {
     // An unnamed person ("a flatmate") is someone else: the offered character's name in a Cast line (R4-F2). A shot that
     // shows no one says so (R5-F3). The look of each person seen, from the script (UAT round 5, S2-A).
-    shot: noOneShot(d, shot, lookShot(d, sb?.id, shot, castShot(d, shot, jobShot(d, shot), own.offered))),
+    shot: withStaging(noOneShot(d, shot, lookShot(d, sb?.id, shot, castShot(d, shot, jobShot(d, shot), own.offered)), opts.continuity ? shot.staging : undefined), opts.continuity ? shot.staging : undefined),
     ...inputFields({ refs, offered }),
     ...(ratio ? { ratio } : {}),
     ...(script ? { script } : {}),
     ...(text?.trim() ? { text: text.trim() } : {}),
     ...cont,
   }
+}
+
+/** The shot as a frame job sends it, with its staging (flags.storyboardContinuity). As it is otherwise. */
+function withStaging(js: JobShot, staging: string | undefined): JobShot {
+  const s = staging?.trim()
+  return s ? { ...js, staging: s.slice(0, STAGING_MAX) } : js
 }
 
 /** Draw the frame for the shot at `index` (of `opts.storyboardId`, else the main storyboard): a first
@@ -192,7 +233,7 @@ export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, o
   if (!shot) throw new Error('That shot is gone.')
   // `loose`: drawn beside others (Draw the rest in parallel), with the frame before only when it is there already.
   const kept = opts.parent ? keptForRemake(d, shot.id, opts.parent.job_id) : []
-  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, { ui: deps.ui.get(), extra: opts.extraRefs, kept })
+  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, { ui: deps.ui.get(), extra: opts.extraRefs, kept, ...(continuityOn(deps) ? { continuity: true } : {}) })
   const purpose: JobPurpose = { for: 'frame', shotId: shot.id, how, ...(opts.parent ? { parentFrameId: opts.parent.id } : {}) }
   const parents = opts.parent?.job_id ? [opts.parent.job_id] : []
   const local = { ...(opts.followRun ? { followRun: opts.followRun } : {}), ...(opts.clipAfter ? { clipAfter: opts.clipAfter } : {}) }
@@ -289,7 +330,10 @@ async function drawSideBySide(deps: FrameDeps, d: ProductionDocument, sbId: stri
   // A claimed shot whose job is already in the document is counted once, as that job.
   const running = jobsList(d).filter((j) => isActive(j.state) && purposeOf(j)?.for === 'frame').length
     + [...mine].filter((id) => !tries(id).some((j) => isActive(j.state))).length
+  // A shot that continues from another waits for that one's frame (flags.storyboardContinuity); the others go side by side.
+  const follows = continuityOn(deps)
   const open = shots.map((s, i) => ({ s, i })).filter(({ s }) => needsFrame(s) && !currentFrame(d, s) && !mine.has(s.id)
+    && !(follows && waitsFor(d, s))
     && !tries(s.id).some((j) => isActive(j.state))
     && !(how === 'chain' && ['failed', 'cancelled'].includes(tries(s.id).at(-1)?.state ?? '')))
   if (!open.length) {

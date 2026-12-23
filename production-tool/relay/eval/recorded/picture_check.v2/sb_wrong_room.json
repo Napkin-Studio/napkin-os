@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v2",
+ "model": "hand-written 2026-12-16 from the case (no model call: the live recording is part of the feature's live test, features/pt-storyboard-continuity.clan; run `record picture_check.v2` on the owner's say)",
+ "reply": "{\"verdict\": \"fix\", \"problems\": [{\"n\": 3, \"problem\": \"Frame 3 is a dining room with a carpet and a tablecloth, not the corner pub of shots 1 and 2.\", \"fixWords\": \"@tom_front at the bar of the same corner pub as shot 2: the dark wood bar with its brass rail, shelves of bottles, the match on the TV above it; his long dark coat on the stool beside him; drinkers along the bar.\"}], \"reasons\": [], \"rationale\": \"The last frame is another room.\"}"
+}

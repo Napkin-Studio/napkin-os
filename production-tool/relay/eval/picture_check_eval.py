@@ -21,6 +21,15 @@ its named references and, after a redo, the first check's problems; the pictures
 - fix_words (a fix): the redo's words are there and describe the picture, not the complaint ("no", "wrong" as the opening).
 - keeps_names (a fix): the redo's words name every @person the case lists (`keep`).
 - no_taste: no problem is about style or taste (TASTE).
+
+Storyboard continuity (features/pt-storyboard-continuity.clan, `since` picture_check.v2, config
+flags.storyboardContinuity): a frame case may send `before` (the frame before) and `staging`, and a `storyboard` case
+sends `frames` (pictures in shot order, each with its expect) and the `script`. Its fix scores names_frames (the problems
+name exactly the frames in `want.frames`), names_it, fix_words (every problem's redraw words describe the frame) and
+keeps_names. Cases from a made-up pub (pub_*.png, dining_room.png, pint_insert.png): a frame in the wrong room, the
+crowd the staging asks for (accepted) and missing, and storyboards with a customer behind the bar, a different room in
+the last shot, and one that reads as one film. picture_check.v2 also replays v1's cases (kept from v1). The v2
+recordings are hand-written (no paid call) until the feature's live test records them (`record picture_check.v2`).
 """
 
 from __future__ import annotations
@@ -66,7 +75,17 @@ def fetch(url: str) -> bytes:
 
 
 def request(case: dict) -> dict:
-    chk = {"picture": _asset(case["picture"]), "kind": case["kind"], "expect": case["expect"]}
+    if case["kind"] == "storyboard":
+        chk = {"kind": "storyboard", "frames": [{"n": f["n"], "picture": _asset(f["picture"]), "expect": f["expect"]}
+                                                for f in case["frames"]]}
+        if case.get("script"):
+            chk["script"] = case["script"]
+    else:
+        chk = {"picture": _asset(case["picture"]), "kind": case["kind"], "expect": case["expect"]}
+        if case.get("before"):
+            chk["before"] = _asset(case["before"])
+        if case.get("staging"):
+            chk["staging"] = case["staging"]
     refs = []
     for i, r in enumerate(case.get("refs") or [], start=1):
         item = {"id": f"ref_01K7E000000000000000000{i:03d}", "name": r["name"], "role": r["role"], "kind": "generated",
@@ -137,6 +156,18 @@ def score(case: dict, out: dict) -> dict:
         res["clean_pass"] = not raw.get("problems")
     if want["verdict"] == "unverifiable":
         res["never_fix_unsure"] = kept["verdict"] != "fix"
+    if case["kind"] == "storyboard":
+        if want["verdict"] == "fix" and kept["verdict"] == "fix":
+            items = [p for p in kept["problems"] if isinstance(p, dict)]
+            res["names_frames"] = sorted(p["n"] for p in items) == sorted(want.get("frames") or [])
+            text = " ".join(p["problem"] for p in items).lower()
+            res["names_it"] = any(m.lower() in text for m in want.get("mentions") or [""])
+            res["fix_words"] = bool(items) and all(p["fixWords"].strip() and not COMPLAINT.match(p["fixWords"]) for p in items)
+            words = " ".join(p["fixWords"] for p in items).lower()
+            res["keeps_names"] = all(n.lower() in words for n in want.get("keep") or [])
+        texts = [p.get("problem") if isinstance(p, dict) else p for p in raw.get("problems") or []]
+        res["no_taste"] = not any(TASTE.search(str(t or "")) for t in texts)
+        return res
     if want["verdict"] == "fix" and kept["verdict"] == "fix":
         text = " ".join(kept["problems"]).lower()
         res["names_it"] = any(m.lower() in text for m in want.get("mentions") or [""])

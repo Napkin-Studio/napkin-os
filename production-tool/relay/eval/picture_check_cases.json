@@ -1,5 +1,5 @@
 {
- "about": "The picture check's cases (features/pt-producer.clan): one picture each, a cast reference or a storyboard frame, with what it should show (expect, as the web writes it), its named references and, after a redo, the first check's problems. Every picture is drawn from plain shapes (eval/fixtures/frames, make_frames.py, SOURCES.md): no photo, no client material. Scored offline by eval/picture_check_eval.py: valid, verdict, by_claude, clean_pass, names_it, fix_words, keeps_names, no_taste and never_fix_unsure. The recordings under eval/recorded/picture_check.v1 are hand-written until the feature's live test records them (record picture_check.v1, on the owner's say).",
+ "about": "The picture check's cases (features/pt-producer.clan): one picture each, a cast reference or a storyboard frame, with what it should show (expect, as the web writes it), its named references and, after a redo, the first check's problems. Every picture is drawn from plain shapes (eval/fixtures/frames, make_frames.py, SOURCES.md): no photo, no client material. Scored offline by eval/picture_check_eval.py: valid, verdict, by_claude, clean_pass, names_it, fix_words, keeps_names, no_taste and never_fix_unsure. The recordings under eval/recorded/picture_check.v1 are hand-written until the feature's live test records them (record picture_check.v1, on the owner's say). Since picture_check.v2 (features/pt-storyboard-continuity.clan): frame cases with `before` (the frame before) and `staging`, and `storyboard` cases with `frames` in shot order and the `script`, from a made-up pub; their fix names the frames to redraw (want.frames). picture_check.v2 replays every case; v1 only those without `since`.",
  "cases": [
   {
    "id": "ref_clean_front",
@@ -161,6 +161,214 @@
      "@maya appears twice: a second copy of her stands at the right."
     ]
    },
+   "want": {
+    "verdict": "pass"
+   }
+  },
+  {
+   "id": "frame_cont_wrong_room",
+   "since": "picture_check.v2",
+   "about": "The frame before is the pub; this frame is a dining room: fix.",
+   "kind": "frame",
+   "picture": "dining_room.png",
+   "before": "pub_tom_bar.png",
+   "staging": "Tom at the bar, centre, his back to camera; his coat on the stool to his left. The bar is full for the match: drinkers along it either side, none named. The TV above the bar shows the match. Camera by the door.",
+   "expect": "@tom_front at the bar of the corner pub, his back to camera, his coat on the stool beside him; drinkers along the bar either side; the match on the TV above the bar. Medium shot from the door. @tom_front: a man with short dark hair in a long dark coat.",
+   "refs": [
+    {
+     "name": "tom_front",
+     "role": "character",
+     "picture": "portrait_tom.png",
+     "card": "A man with short dark hair in a long dark coat.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "want": {
+    "verdict": "fix",
+    "mentions": [
+     "room",
+     "dining",
+     "pub",
+     "bar"
+    ],
+    "keep": [
+     "@tom_front"
+    ]
+   }
+  },
+  {
+   "id": "frame_cont_crowd_ok",
+   "since": "picture_check.v2",
+   "about": "The staging asks for a full bar: unnamed drinkers are right, Tom is there once: pass.",
+   "kind": "frame",
+   "picture": "pub_tom_bar.png",
+   "before": "pub_wide.png",
+   "staging": "Tom at the bar, centre, his back to camera; his coat on the stool to his left. The bar is full for the match: drinkers along it either side, none named. The TV above the bar shows the match. Camera by the door.",
+   "expect": "@tom_front at the bar of the corner pub, his back to camera, his coat on the stool beside him; drinkers along the bar either side; the match on the TV above the bar. Medium shot from the door. @tom_front: a man with short dark hair in a long dark coat.",
+   "refs": [
+    {
+     "name": "tom_front",
+     "role": "character",
+     "picture": "portrait_tom.png",
+     "card": "A man with short dark hair in a long dark coat.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "want": {
+    "verdict": "pass"
+   }
+  },
+  {
+   "id": "frame_cont_crowd_missing",
+   "since": "picture_check.v2",
+   "about": "The staging asks for a full bar; the frame has Tom alone in an empty pub: fix.",
+   "kind": "frame",
+   "picture": "pub_tom_empty.png",
+   "before": "pub_wide.png",
+   "staging": "Tom at the bar, centre, his back to camera; his coat on the stool to his left. The bar is full for the match: drinkers along it either side, none named. The TV above the bar shows the match. Camera by the door.",
+   "expect": "@tom_front at the bar of the corner pub, his back to camera, his coat on the stool beside him; drinkers along the bar either side; the match on the TV above the bar. Medium shot from the door. @tom_front: a man with short dark hair in a long dark coat.",
+   "refs": [
+    {
+     "name": "tom_front",
+     "role": "character",
+     "picture": "portrait_tom.png",
+     "card": "A man with short dark hair in a long dark coat.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "want": {
+    "verdict": "fix",
+    "mentions": [
+     "empty",
+     "crowd",
+     "drinkers",
+     "full",
+     "no one else"
+    ],
+    "keep": [
+     "@tom_front"
+    ]
+   }
+  },
+  {
+   "id": "sb_behind_bar",
+   "since": "picture_check.v2",
+   "about": "Shot 3 puts Tom, a customer, behind the bar: redraw frame 3.",
+   "kind": "storyboard",
+   "script": "INT. THE CORNER PUB - NIGHT\nThe pub is full for the match. TOM comes in from the rain, hangs his coat on a stool and stands at the bar.",
+   "refs": [
+    {
+     "name": "tom_front",
+     "role": "character",
+     "picture": "portrait_tom.png",
+     "card": "A man with short dark hair in a long dark coat.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "frames": [
+    {
+     "n": 1,
+     "picture": "pub_wide.png",
+     "expect": "Wide from the door: the corner pub full for the match, drinkers along the bar, the match on the TV above it. No one named."
+    },
+    {
+     "n": 2,
+     "picture": "pub_tom_bar.png",
+     "expect": "@tom_front at the bar of the corner pub, his back to camera, his coat on the stool beside him; drinkers along the bar either side; the match on the TV above the bar. Medium shot from the door. @tom_front: a man with short dark hair in a long dark coat."
+    },
+    {
+     "n": 3,
+     "picture": "pub_behind_bar.png",
+     "expect": "@tom_front, a customer, still at the bar in front of it with the drinkers, his coat on the stool; the match on the TV. Medium shot."
+    }
+   ],
+   "want": {
+    "verdict": "fix",
+    "frames": [
+     3
+    ],
+    "mentions": [
+     "behind"
+    ],
+    "keep": [
+     "@tom_front"
+    ]
+   }
+  },
+  {
+   "id": "sb_wrong_room",
+   "since": "picture_check.v2",
+   "about": "Shot 3 is set at the same bar but drawn in another room: redraw frame 3.",
+   "kind": "storyboard",
+   "script": "INT. THE CORNER PUB - NIGHT\nThe pub is full for the match. TOM comes in from the rain, hangs his coat on a stool and stands at the bar.",
+   "refs": [
+    {
+     "name": "tom_front",
+     "role": "character",
+     "picture": "portrait_tom.png",
+     "card": "A man with short dark hair in a long dark coat.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "frames": [
+    {
+     "n": 1,
+     "picture": "pub_wide.png",
+     "expect": "Wide from the door: the corner pub full for the match, drinkers along the bar, the match on the TV above it. No one named."
+    },
+    {
+     "n": 2,
+     "picture": "pub_tom_bar.png",
+     "expect": "@tom_front at the bar of the corner pub, his back to camera, his coat on the stool beside him; drinkers along the bar either side; the match on the TV above the bar. Medium shot from the door. @tom_front: a man with short dark hair in a long dark coat."
+    },
+    {
+     "n": 3,
+     "picture": "dining_room.png",
+     "expect": "@tom_front at the same bar a moment later, his coat on the stool; drinkers along the bar. Medium shot."
+    }
+   ],
+   "want": {
+    "verdict": "fix",
+    "frames": [
+     3
+    ],
+    "mentions": [
+     "room",
+     "dining",
+     "pub",
+     "bar"
+    ],
+    "keep": [
+     "@tom_front"
+    ]
+   }
+  },
+  {
+   "id": "sb_one_film",
+   "since": "picture_check.v2",
+   "about": "The pub, Tom at the bar, then an insert of a pint with no one in it: one film, pass.",
+   "kind": "storyboard",
+   "script": "INT. THE CORNER PUB - NIGHT\nThe pub is full for the match. TOM comes in from the rain, hangs his coat on a stool and stands at the bar.",
+   "refs": [
+    {
+     "name": "tom_front",
+     "role": "character",
+     "picture": "portrait_tom.png",
+     "card": "A man with short dark hair in a long dark coat.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "frames": [
+    {
+     "n": 1,
+     "picture": "pub_wide.png",
+     "expect": "Wide from the door: the corner pub full for the match, drinkers along the bar, the match on the TV above it. No one named."
+    },
+    {
+     "n": 2,
+     "picture": "pub_tom_bar.png",
+     "expect": "@tom_front at the bar of the corner pub, his back to camera, his coat on the stool beside him; drinkers along the bar either side; the match on the TV above the bar. Medium shot from the door. @tom_front: a man with short dark hair in a long dark coat."
+    },
+    {
+     "n": 3,
+     "picture": "pint_insert.png",
+     "expect": "Insert: a pint on the bar top, the coat on the stool behind it. No one in shot."
+    }
+   ],
    "want": {
     "verdict": "pass"
    }

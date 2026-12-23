@@ -1,0 +1,74 @@
+{
+  "contractVersion": "3",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7B00000000000000000SB01"
+  },
+  "jobId": "job_01K7F00000000000000000SC02",
+  "op": "frame",
+  "nonce": "n_continuity02",
+  "purpose": "check frame",
+  "parentIds": [
+    "job_01K7F00000000000000000SC01"
+  ],
+  "input": {
+    "check": {
+      "picture": {
+        "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "url": "https://cdn.napkin.test/out/sha256:5555555555555555555555555555555555555555555555555555555555555555",
+        "mime": "image/png"
+      },
+      "kind": "frame",
+      "expect": "@tom at the bar, sitting on a stool, medium shot from behind the bar; his wet coat on the stool beside him; the bar half full of drinkers; the match on the TV above.",
+      "before": {
+        "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "url": "https://cdn.napkin.test/out/sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "mime": "image/png"
+      },
+      "staging": "Tom at the bar, centre, on the third stool; his coat on the stool to his left. The bar half full: unnamed drinkers along it and at the tables behind. The TV above the bar shows the match. Camera behind the bar, at the bartender's height, facing Tom.",
+      "refs": [
+        {
+          "id": "ref_01K7B00000000000000000TM01",
+          "name": "tom_front",
+          "role": "character",
+          "kind": "generated",
+          "asset": {
+            "sha256": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "url": "https://cdn.napkin.test/out/sha256:1111111111111111111111111111111111111111111111111111111111111111",
+            "mime": "image/png"
+          }
+        }
+      ],
+      "frames": [
+        {
+          "n": 1,
+          "picture": {
+            "sha256": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "url": "https://cdn.napkin.test/out/sha256:2222222222222222222222222222222222222222222222222222222222222222",
+            "mime": "image/png"
+          },
+          "expect": "Wide: the pub from the door, half full of drinkers, the match on the TV above the bar."
+        },
+        {
+          "n": 2,
+          "picture": {
+            "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "url": "https://cdn.napkin.test/out/sha256:3333333333333333333333333333333333333333333333333333333333333333",
+            "mime": "image/png"
+          },
+          "expect": "@tom comes in from the rain at the door, shaking his coat; drinkers at the bar behind."
+        },
+        {
+          "n": 3,
+          "picture": {
+            "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+            "url": "https://cdn.napkin.test/out/sha256:5555555555555555555555555555555555555555555555555555555555555555",
+            "mime": "image/png"
+          },
+          "expect": "@tom at the bar on a stool, his coat on the stool beside him; drinkers along the bar."
+        }
+      ]
+    }
+  }
+}
