@@ -30,7 +30,8 @@ TURN_GAP_S = 1.5             # a silence this long starts a new turn
 TURN_S = 30.0                # a longer turn ends at its next sentence
 QUIET_S = 3.0                # a stretch with no speech worth its own line
 SLOW, FAST = 1.8, 3.6        # words a second
-OPENERS = frozenset("the a an and but so or at in on for with our your my his her their this that it is as if when now then to of from by no not yes oh well".split())
+OPENERS = frozenset("the a an and but so or at in on for with our your my his her their this that it is as if when now then to of from by no "
+                    "not yes oh well ah um hmm huh ha hey hi hello okay ok thanks sorry".split())
 DAYS = frozenset("monday tuesday wednesday thursday friday saturday sunday january february march april may june july august "
                  "september october november december".split())
 UNSURE = -0.25               # a word's logprob below this: the listener was not sure of it
@@ -220,6 +221,8 @@ def _names_to_check(turns: list[dict], names: list[str], language: str) -> list[
     for t in turns:
         run, start = None, True
         for w in t["words"]:
+            # A quoted sentence opens like any other; one word in quotes may well be a name.
+            start = start or bool(re.match(r"\s*['\"“‘]\w+[^'\"”’]*$", w[1]))
             word = re.sub(r"['’]s$", "", re.sub(r"^\W+|\W+$", "", w[1]))
             if word[:1].isupper() and not re.fullmatch(r"I(['’]\w+)?", word):
                 if run is None or start:

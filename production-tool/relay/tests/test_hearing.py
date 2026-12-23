@@ -249,6 +249,9 @@ def test_names_to_check_leaves_out_the_ones_sent_and_plain_words():
     body = scribe([("a", 0.0, "The Larkmoor kettle is on Monday. I think Harbour Tea is fine. Quietly now. But Priya's team knows Priya.")])
     assert made(body, ["Harbour Tea"])["check"] == ["Larkmoor", "Priya"]
     assert "check" not in made(scribe([("a", 0.0, "Der Hund mag den Garten.")], language="deu"))
+    # From a real hearing: a quoted sentence's first word and an exclamation are not names; a name in quotes is.
+    body = scribe([("a", 0.0, "The line is, 'Ready in 90 seconds.' Huh. We call it 'Tarrow' at home.")])
+    assert made(body)["check"] == ["Tarrow"]
 
 
 def test_the_cut_and_the_wordless_sheet_match_the_shared_cases():
