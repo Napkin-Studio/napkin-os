@@ -143,7 +143,7 @@ export function nodeKindOf(d: Doc, id: Id): LinkEndpointKind | null {
   const maps: [LinkEndpointKind, Record<string, unknown> | undefined][] = [
     ['script', d.scripts], ['storyboard', d.storyboards], ['video', d.videos], ['sketch', d.sketches], ['format_set', d.format_sets],
     ['shot', d.shots], ['board', d.boards], ['ref', d.refs], ['frame', d.frames], ['render', d.renders], ['document', d.documents],
-    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media],
+    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media], ['radio', d.radios],
   ]
   for (const [k, m] of maps) if (m?.[id]) return k
   return null
