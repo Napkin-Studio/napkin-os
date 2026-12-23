@@ -218,15 +218,15 @@ export interface Question {
 }
 export type Answer = { option_id: string; text?: never } | { text: string; option_id?: never }
 
-export const PROVIDERS = ['mock', 'runway'] as const
+export const PROVIDERS = ['mock', 'runway', 'elevenlabs'] as const
 export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer', 'vo', 'sfx', 'music', 'listen', 'revoice', 'voices', 'audio_mix', 'sound_plan', 'readings', 'sound_review'] as const
 export type Op = (typeof OPS)[number]
 
-export type QuotaClass = 'image' | 'video' | 'render' | 'text'
+export type QuotaClass = 'image' | 'video' | 'render' | 'text' | 'audio'
 
 export const JOB_STATES = ['queued', 'submitting', 'submitted', 'fetching', 'validating', 'needs_input', 'completed', 'failed', 'cancelled', 'uncertain'] as const
 export type JobState = (typeof JOB_STATES)[number]
@@ -235,6 +235,8 @@ export interface Cost {
   estimate?: number
   reserved?: number
   confirmed?: number
+  /** What the provider charged in its own credits (ElevenLabs). Never shown. */
+  credits?: number
   /** The agents' Claude calls for the job (relay agent_cost.py; pt-film-r2 F21). */
   agentUsd?: number
   currency: 'USD'
