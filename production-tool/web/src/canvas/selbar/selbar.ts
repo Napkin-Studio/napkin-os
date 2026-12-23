@@ -129,6 +129,7 @@ function making(d: ProductionDocument, j: DocJob): string {
     case 'write': return 'a draft'
     case 'stitch': return 'the ad'
     case 'cutdown': return 'a version of the film'
+    case 'vo': case 'sfx': case 'music': case 'listen': case 'revoice': case 'audio_mix': return 'its sound'
     default: return 'a picture'
   }
 }

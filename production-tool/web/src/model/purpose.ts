@@ -9,7 +9,7 @@
 //   inputs   what it builds on: the frame or take it is a new version of, the
 //            notes it fixes
 
-import type { DocJob, Id, JobInputRow, LinkEndpoint, ProductionDocument } from '../contracts/types'
+import type { AudioOwner, DocJob, Id, JobInputRow, LinkEndpoint, ProductionDocument } from '../contracts/types'
 import { mainScript, mainStoryboard, mainVideo } from './selectors'
 
 export type FrameHow = 'first' | 'next' | 'rest' | 'chain' | 'again' | 'update'
@@ -72,6 +72,14 @@ export type JobPurpose =
   /** Claude checks a picture the Producer made (features/pt-producer.clan; jobs/check.ts): an op `frame` job that lands
    *  nothing; the run reads its answer. Its node is the storyboard the picture is for. */
   | { for: 'picture_check'; storyboardId: Id }
+  /** One sound of a film or a radio ad (features/audio-studio.clan): it lands as a take of the cue, picked. */
+  | { for: 'cue'; cueId: Id }
+  /** A made line listened to against its script: it lands as the take's check. */
+  | { for: 'listen'; takeId: Id }
+  /** A film's or a radio ad's sound mixed: this browser keeps its report and files (JobLocal.mix). */
+  | { for: 'sound_mix'; owner: AudioOwner }
+  /** The voices to pick from: this browser keeps the list (JobLocal.voices). */
+  | { for: 'voices' }
 
 export type Purpose = JobPurpose['for']
 
@@ -83,6 +91,8 @@ const HOWS: readonly string[] = ['first', 'next', 'rest', 'chain', 'again', 'upd
 /** The words a purpose is kept as. */
 export function purposeWords(p: JobPurpose): string {
   if (p.for === 'size') return `size ${p.sizeId}`
+  if (p.for === 'cue') return `cue ${p.cueId}`
+  if (p.for === 'listen') return `listen ${p.takeId}`
   if (p.for === 'reframe') return `reframe ${p.key}`
   if (p.for === 'master_layers') return `master_layers ${p.step}`
   if (p.for === 'run') return `run ${p.runId}`
@@ -125,6 +135,14 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
       return { kind: 'document', id: p.documentId }
     case 'media_read':
       return { kind: 'media', id: p.mediaId }
+    case 'cue':
+    case 'listen': {
+      const cueId = p.for === 'cue' ? p.cueId : d.audio_takes?.[p.takeId]?.cue_id
+      const owner = cueId ? d.audio_cues?.[cueId]?.owner : undefined
+      return owner ? { kind: owner.kind, id: owner.id } : { kind: 'group', id: jobId }
+    }
+    case 'sound_mix':
+      return { kind: p.owner.kind, id: p.owner.id }
     default:
       // A Generate on today's canvas runs for the selection; its result is the canvas node named by the job's id.
       return { kind: 'group', id: jobId }
@@ -159,6 +177,14 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
       return { for: kind }
     case 'picture_check':
       return j.node?.kind === 'storyboard' ? { for: 'picture_check', storyboardId: j.node.id } : null
+    case 'cue':
+      return how ? { for: 'cue', cueId: how } : null
+    case 'listen':
+      return how ? { for: 'listen', takeId: how } : null
+    case 'sound_mix':
+      return j.node?.kind === 'video' || j.node?.kind === 'radio' ? { for: 'sound_mix', owner: { kind: j.node.kind, id: j.node.id } } : null
+    case 'voices':
+      return { for: 'voices' }
     case 'write':
       return j.node.kind === 'script' ? { for: 'write', scriptId: j.node.id } : { for: 'write' }
     case 'size':

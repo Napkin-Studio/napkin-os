@@ -87,7 +87,7 @@ export function workOf(op: DocJob['op'] | undefined, state?: JobState): Work {
   if (state === 'validating' || state === 'uncertain') return 'learn'
   switch (op) {
     case 'shot_list': case 'frame_edit': case 'write': return 'plan'
-    case 'stitch': case 'clip_edit': case 'clip_patch': case 'resize': case 'cutdown': return 'produce'
+    case 'stitch': case 'clip_edit': case 'clip_patch': case 'resize': case 'cutdown': case 'audio_mix': return 'produce'
     default: return 'create'
   }
 }
@@ -111,11 +111,22 @@ export function jobWhat(job: Pick<DocJob, 'op'>, ctx: JobPurpose | undefined, sh
     case 'read': return ctx?.for === 'media_read' ? 'a media file' : 'a document' // Nell reads it once (features/claude-layer.clan, pt-media-inputs.clan)
     // A film's version (features/campaign-formats.clan): Dex's plan, a cut, or a shot's new edges.
     case 'cutdown': return ctx?.for === 'film_plan' ? 'the cuts' : ctx?.for === 'reframe' ? 'a shot for a new shape' : 'a version of the film'
+    // Sound (features/audio-studio.clan).
+    case 'vo': case 'revoice': return 'a voice line'
+    case 'sfx': return 'an effect'
+    case 'music': return 'the music'
+    case 'audio_mix': return 'the sound mix'
+    case 'listen': return 'a voice line'
+    case 'sound_plan': return 'the sound plan'
+    case 'readings': return 'ways to say a line'
+    case 'sound_review': return 'the sound'
+    case 'voices': return 'the voices'
     default: return 'a picture'
   }
 }
 
-const VERB: Partial<Record<DocJob['op'], string>> = { write: 'writing', shot_list: 'planning', generate: 'drawing', view: 'drawing', frame: 'drawing', stitch: 'putting together', clip: 'making', clip_edit: 'changing', cutdown: 'cutting', read: 'reading' }
+const VERB: Partial<Record<DocJob['op'], string>> = { write: 'writing', shot_list: 'planning', generate: 'drawing', view: 'drawing', frame: 'drawing', stitch: 'putting together', clip: 'making', clip_edit: 'changing', cutdown: 'cutting', read: 'reading',
+  audio_mix: 'mixing', listen: 'listening to', sound_plan: 'planning', readings: 'writing', sound_review: 'checking' }
 
 /**
  * Who is shown for a job, and the line under them: Dex for planning, the job's crew member
