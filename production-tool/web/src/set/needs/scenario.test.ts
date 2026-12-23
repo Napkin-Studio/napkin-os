@@ -201,7 +201,8 @@ describe('a job like the one that went wrong, offline', () => {
     expect(end).toMatchObject({ stop: 'done' })
     expect([set.site.w, set.site.d]).toEqual([500, 400])
     expect(stages.slice(0, 2)).toEqual(['site', 'structures'])
-    expect(undo.filter((u) => u.includes('structures'))).toHaveLength(1)   // a stage is one undo step, its fix rounds included
+    // its first pass, and the polishing left until every stage has had one: an undo step each
+    expect(undo.filter((u) => u.includes('structures'))).toHaveLength(2)
 
     // ── THE REPORT ──
     const live = await engine.compile(planIn(planOf(set)))
@@ -209,8 +210,8 @@ describe('a job like the one that went wrong, offline', () => {
     const at = (w: string, type?: string) => states.get(line(w, type).id)!
     expect(at('exit')).toMatchObject({ status: 'met' }); expect(Object.keys(set.items).filter((i) => i.startsWith('exit_'))).toHaveLength(8)
     expect(at('food hall').status).toBe('met'); expect(set.items.food_hall).toMatchObject({ w: 75, d: 30 })
-    // It said the bridge was there, three times. It is not.
-    expect(bridgeSaid).toBe(3); expect(at('bridge')).toMatchObject({ status: 'missing' })
+    // It said the bridge was there, twice: a round that changes nothing is the last one. It is not there.
+    expect(bridgeSaid).toBe(2); expect(at('bridge')).toMatchObject({ status: 'missing' })
     const t = tally(set, states)
     expect(t).toMatchObject({ missing: 1, conflicts: 1, cannot: 1 }); expect(t.met).toBe(t.of - 1)
 
@@ -224,7 +225,7 @@ describe('a job like the one that went wrong, offline', () => {
     // ── AGAIN: only what is missing is asked for ──
     const n = built.length
     await buildAll(deps, new AbortController().signal, () => {})
-    expect(built.slice(n).flatMap((i) => i.requirements!.filter((r) => r.type === 'need').map((r) => r.what))).toEqual(Array(3).fill('Channel bridge for wheelchairs'))
+    expect(built.slice(n).flatMap((i) => i.requirements!.filter((r) => r.type === 'need').map((r) => r.what))).toEqual(Array(2).fill('Channel bridge for wheelchairs'))
   }, 60_000)
 
   it('a set saved with its list and what was read is valid', () => {

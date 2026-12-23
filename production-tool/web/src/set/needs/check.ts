@@ -114,6 +114,23 @@ function countOf(ids: readonly string[], set: SetEntity, built: Built, r: SetReq
 const SITE = /^(?:the |whole |overall |full |total |event |show |tender )*site(?: (?:area|boundary|extents?|size|footprint|dimensions))?$/i
 export const isSite = (r: Pick<SetRequirement, 'what' | 'type' | 'w' | 'd'>): boolean => r.type === 'need' && !!r.w && !!r.d && SITE.test(r.what.trim())
 
+export const namesSite = (what: string): boolean => SITE.test(what.trim())
+/** How the drawing under the plan says so in what was read (sources.ts): the one that gives the site its size and its places. */
+export const UNDER = 'under the plan'
+
+/** The site drawing that could not be read, by name, while nobody has said how big the site is: then nothing is built, since
+ *  the size it would be built at is a guess (build.ts, NeedsCard.tsx). Null when there is something to go on. */
+export function siteUnread(set: Pick<SetEntity, 'requirements' | 'reading'>): string | null {
+  const lines = Object.values(set.requirements ?? {}).filter((r) => r.type === 'need')
+  if (lines.some((r) => r.edited && isSite(r))) return null
+  const drawings = (set.reading?.sources ?? []).filter((s) => s.kind === 'drawing')
+  const under = drawings.filter((s) => s.size?.startsWith(UNDER)), main = under.length ? under : drawings
+  const sized = lines.some(isSite), placed = lines.some((r) => r.at || r.places?.length || r.points?.length)
+  // The drawing under the plan holds the places too, so a size from elsewhere does not stand in for it.
+  const gone = main.find((s) => s.state === 'not_read' && (under.length > 0 || !sized)) ?? (sized || placed ? undefined : main.find((s) => s.state === 'part'))
+  return gone?.name ?? null
+}
+
 /** The site the list needs: the size it states, and room for every place read off the drawing. Never smaller than it is
  *  once something stands on it. Null when it already does. */
 export function siteFor(set: Pick<SetEntity, 'site' | 'items' | 'requirements'>): { w: number; d: number } | null {

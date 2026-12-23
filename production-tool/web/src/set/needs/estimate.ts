@@ -2,7 +2,9 @@
 // outside Decisions that names money (noPrices.test.ts): the owner asked for the cost of a full build to be shown first.
 // It is worked out from what would be sent, at the relay's list prices (relay agent_cost.py), and rounded up. A source read
 // before is free, so a second run costs less than this says.
+import type { SetPlanInput } from '../../contracts/types'
 import type { SetEntity } from '../model'
+import type { LimitHit, Limits } from './limits'
 import { inOrder } from './list'
 import type { Source } from './sources'
 import { PART_CHARS, PICTURES_A_READ } from './sources'
@@ -47,3 +49,28 @@ export function estimateWords(e: Estimate): string {
   const m = Math.max(1, Math.ceil(e.minutes))
   return `About $${(Math.max(1, Math.ceil(e.usd * 10)) / 10).toFixed(2)} and ${m} ${m === 1 ? 'minute' : 'minutes'}`
 }
+
+/** What the person was shown, as a number: the soft cap of the build. */
+export const shownCost = (e: Estimate): number => Math.max(1, Math.ceil(e.usd * 10)) / 10
+
+// ── the most a call can cost, held before it is made (limits.ts Budget) ──
+/** The longest answer the relay lets each kind of call give (relay setplan.CAPS, hard; limits.test.ts reads them there). */
+export const ANSWER_MOST = { fix: 3000, list: 5000, build: 9000 } as const
+const PROMPT_TOKENS = 15_000   // the relay's own words and the shape of the answer, on the high side
+const REF_TOKENS = 800         // a picture of a build call (relay setplan.PICTURE_PX: 768 px)
+const ASKED_TWICE = 2          // the relay asks again when an answer does not fit its shape, and sends it all again
+
+export function worstCost(input: SetPlanInput): number {
+  const { refs, ...rest } = input
+  const fix = !!input.stage && (!!input.issues?.length || !!input.requirements?.some((r) => r.gap))
+  const kind = input.step === 'check' || input.step === 'merge' ? 'list' : fix ? 'fix' : 'build'
+  return usd(BIG, ASKED_TWICE * (PROMPT_TOKENS + JSON.stringify(rest).length / 3 + (refs?.length ?? 0) * REF_TOKENS), ANSWER_MOST[kind])
+}
+
+/** Why a build stopped at a hard cap. No price: the card shows one, the estimate before it starts (noPrices.test.ts); what a
+ *  build cost is in Decisions, job by job. */
+export const limitWords = (which: LimitHit['which'], l: Limits): string => ({
+  calls: `It took ${l.callsHard} steps, the most one build may take.`,
+  lost: `${l.lostHard} steps came back unfinished, so it stopped rather than spend more.`,
+  usd: 'The next step could have gone past the most one build may cost.',
+})[which]
