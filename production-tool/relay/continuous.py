@@ -33,9 +33,11 @@ START_MIN = 0.45        # seg_end's SSIM (grey) of a reference-made segment's en
 MAX_SHOTS = 6
 STEP_TIMEOUT_S = 120    # stitch's seg_end and chain
 STARTS = ("pin", "refs")
-REDRAW = ("The same photograph, from the same camera position with the same framing and lens, a moment later: {action} "
-          "Keep the people, their clothes, the place, the light and every object exactly as they are; change only "
-          "what this moment changes.")
+# The frame the next segment lands on: the next shot as the storyboard frames it (its camera), a moment later than
+# where the camera really stopped. A redraw, not an edit: an edit keeps the picture's framing, so a box that goes
+# from a medium shot to a close-up landed on a medium shot and the camera pulled back out (live check 2026-12-23).
+REDRAW = ("A moment later in the same scene: {action} The same people in the same clothes, the same place, light and "
+          "objects as in the picture, as they are now; framed as this shot is.")
 MOVE = "One continuous shot, with no cuts. {now} The camera keeps moving, into the next moment: {next}"
 
 
@@ -146,10 +148,11 @@ def segment_request(job: dict, k: int, start: dict | None, land: dict | None, se
 
 
 def redraw_request(job: dict, k: int, last: dict) -> dict:
-    """The frame segment k + 1 lands on (shot k + 2's) drawn again from segment k's real last frame (shot k + 1 as filmed)."""
+    """The frame segment k + 1 lands on: shot k + 2 at its own camera, drawn again from segment k's real last frame
+    (shot k + 1 as filmed) for its people, place and light."""
     inp = job["_req"]["input"]
     shots = shots_of(inp)
-    body = {"mode": "edit", "image": copy.deepcopy(last), "text": REDRAW.format(action=action(shots[k + 1], k + 2))[:1000],
+    body = {"mode": "redraw", "image": copy.deepcopy(last), "text": REDRAW.format(action=action(shots[k + 1], k + 2))[:1000],
             "shot": copy.deepcopy(shots[k + 1])}
     if inp.get("ratio"):
         body["ratio"] = inp["ratio"]
