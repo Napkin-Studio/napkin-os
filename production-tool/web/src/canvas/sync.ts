@@ -9,7 +9,7 @@
 
 import type { CustomData, ProductionDocument } from '../contracts/types'
 import { TERMINAL_STATES } from '../contracts/types'
-import { bareRemoval, deleteFrom, removeBrandClan, removeBrief, removeGen, removeMedia, removeNode, removeSketch, removeText, restoreTo, type NodeRemovalKind, type Removal } from '../doc/remove'
+import { bareRemoval, deleteFrom, removeBrandClan, removeBrief, removeGen, removeMedia, removeNode, removeRadio, removeSketch, removeText, restoreTo, type NodeRemovalKind, type Removal } from '../doc/remove'
 import { newId } from '../lib/ulid'
 import type { DocumentStore } from '../doc/types'
 import { systemUpdate } from '../doc/store'
@@ -174,7 +174,7 @@ export class CanvasDocSync {
     const before = this.deps.doc.get()
     const lines = new Map(gone.filter((k) => k.startsWith('storyboard:')).map((k) => [k, lineScriptsOf(before, k.slice('storyboard:'.length))]))
     for (const k of gone) {
-      const [kind, id] = k.split(/:(.*)/s) as [NodeRemovalKind | 'brief' | 'brand_clan' | 'media', string]
+      const [kind, id] = k.split(/:(.*)/s) as [NodeRemovalKind | 'radio' | 'brief' | 'brand_clan' | 'media', string]
       this.queue = this.queue.then(async () => {
         const store = this.deps.doc
         const d = store.get()
@@ -193,8 +193,15 @@ export class CanvasDocSync {
           if (d.media?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeMedia(doc, id), { system: true }))
           return
         }
-        const map = kind === 'script' ? d.scripts : kind === 'storyboard' ? d.storyboards : kind === 'radio' ? d.radios : d.videos
-        if (!map?.[id]) return
+        // A Radio ad node: its sounds and takes go with it, what is still being made for them stops; undo brings them back.
+        if (kind === 'radio') {
+          if (!d.radios?.[id]) return
+          for (const j of runningOn(d, kind, id)) this.deps.cancel(j)
+          this.removals.set(k, await deleteFrom(store, (doc) => removeRadio(doc, id), { system: true }))
+          return
+        }
+        const map = kind === 'script' ? d.scripts : kind === 'storyboard' ? d.storyboards : d.videos
+        if (!map[id]) return
         // A storyboard made from a video's own shots (it keeps video_id): its shots go back to the video,
         // its own shot list again, instead of being deleted (decided 2026-10-15). Its arrows go with the node.
         const own = kind === 'storyboard' ? d.storyboards[id]?.video_id : undefined
