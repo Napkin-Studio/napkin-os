@@ -106,9 +106,9 @@ def test_a_three_shot_box_runs_two_segments_a_redraw_and_a_join():
     r1 = continuous.child_id(pid, "r1")
     assert job["progress"]["step"] == 2 and h.store.get_job(r1)["op"] == "frame_edit"
     redraw = h.store.get_job(r1)["_req"]["input"]
-    # A redraw at shot 3's own camera (a close shot), not an edit, which would keep the reached frame's framing.
-    assert redraw["mode"] == "redraw" and redraw["image"]["sha256"] == asset(101)["sha256"]
-    assert redraw["shot"]["id"] == SHOTS[2]["id"] and redraw["text"].startswith("A moment later") and "label" in redraw["text"]
+    # An edit of the frame reached, keeping its framing: a redraw at shot 3's own camera made the clip rush to it.
+    assert redraw["mode"] == "edit" and redraw["image"]["sha256"] == asset(101)["sha256"]
+    assert redraw["shot"]["id"] == SHOTS[2]["id"] and redraw["text"].startswith("The same photograph") and "label" in redraw["text"]
     finish_provider(h, 0.07, "image/png")
     drawn = h.poll(h.token, r1)
     assert drawn["state"] == "completed"
