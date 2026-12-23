@@ -70,7 +70,7 @@ export function brandWords(r: NamedRef): { kind: JobContext['kind']; text: strin
   return undefined
 }
 
-const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note', media: 'media file, as words' }
+const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note', media: 'media file, as words', heard: 'recording, written down' }
 
 // ── Which brand a job reads (UAT round 3 R3-2: every brand ref went on every op, and "use only these colours" turned
 // a midday photo into a navy night with a flat coral sun) ──────────────────────────────────────────────────────────

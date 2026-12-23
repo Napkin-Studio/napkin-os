@@ -2133,6 +2133,12 @@
           "minimum": -40,
           "maximum": 12,
           "description": "A track link into a Film or a Radio only: the one level of the whole track, mixed with the clips' own sound at it (no ducking; audio-mix adds that). Absent: 0 dB."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "A track link only (features/audio-inputs.clan): what the sound is and when it lands, in the person's words (our lid click, on the last shot). Claude places the file by it; the file itself is never made again."
         }
       },
       "required": [
@@ -2152,6 +2158,7 @@
       "then": {
         "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["gain_db"] }] }
       },
+      "dependentSchemas": { "about": { "properties": { "role": { "const": "track" } } } },
       "additionalProperties": false
     },
     "key": {
@@ -2312,7 +2319,7 @@
     },
     "media": {
       "type": "object",
-      "description": "A Video file or Audio file node (features/pt-media-inputs.clan): an .mp4 (H.264), .mp3, .wav or .m4a the person brought, at most 32 MB. Nell reads it once (op read with input.media): a video gets up to 6 stills (stitch cut mode) and a card of what Claude sees in them; an audio file is heard by no model, so its words are only the ones the person types (words) and has_speech is the person's answer (or implied by a voice link). Linked, it goes to jobs as its card and words, and its stills as pictures Claude may add.",
+      "description": "A Video file or Audio file node (features/pt-media-inputs.clan): an .mp4 (H.264), .mp3, .wav or .m4a the person brought, at most 32 MB. Nell reads it once (op read with input.media): a video gets up to 6 stills (stitch cut mode) and a card of what Claude sees in them; an audio file is written down by ElevenLabs once a person links it to be read or copied (heard, features/audio-inputs.clan), and until then its words are only the ones the person types (words, which always win) and has_speech is the person's answer (or implied by a voice link). Linked, it goes to jobs as its card and words, and its stills as pictures Claude may add.",
       "properties": {
         "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
         "v": { "$ref": "#/$defs/v" },
@@ -2348,9 +2355,24 @@
         },
         "words": {
           "type": "object",
-          "description": "The words in it that matter, typed by the person (nothing transcribes): a voice's line, a song's lyrics. They win over anything else said about the file.",
+          "description": "The words in it that matter, typed by the person: a voice's line, a song's lyrics. They win over anything else said about the file.",
           "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 4000 } },
           "required": ["text"],
+          "additionalProperties": false
+        },
+        "heard": {
+          "type": "object",
+          "description": "An audio file's recording written down once by ElevenLabs (features/audio-inputs.clan; op read with hear), which a person may correct: text, one line a turn (Speaker 1: ...); sheet, the listening sheet Claude reads (the same turns with their times and pace, sounds marked as unsure, what was not heard). names: those sent with it, to spell them right. check: names in it for a person to check. corrected: a person changed the words.",
+          "properties": {
+            "text": { "type": "string", "maxLength": 60000 },
+            "sheet": { "type": "string", "maxLength": 60000 },
+            "speakers": { "type": "integer", "minimum": 0 },
+            "language": { "type": "string", "maxLength": 20 },
+            "names": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 50 } },
+            "check": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+            "corrected": { "type": "boolean" }
+          },
+          "required": ["text", "sheet", "speakers"],
           "additionalProperties": false
         },
         "read": {

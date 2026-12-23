@@ -641,6 +641,10 @@
           "type": "integer",
           "minimum": 0,
           "description": "Characters of text sent to a voice, tags included."
+        },
+        "names": {
+          "type": "boolean",
+          "description": "A recording is sent with names to spell right (features/audio-inputs.clan), which some models charge for."
         }
       },
       "additionalProperties": false
@@ -1036,6 +1040,11 @@
               "additionalProperties": {"type": "number", "minimum": 0}
             }
           }
+        },
+        "withNames": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Added per second when names to spell right go with a recording (settings.names; Scribe's keyterms). Added with features/audio-inputs.clan (additive)."
         },
         "perRefPerImage": {
           "type": "number",

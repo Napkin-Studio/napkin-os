@@ -182,6 +182,8 @@ export interface LinkEndpoint { kind: LinkEndpointKind; id: string }
 export type StructuralLinkRole = 'drives' | 'renders' | 'input' | 'note' | 'context' | 'brand' | 'master' | 'frame' | 'made_from' | 'note_on_shot' | 'brief'
   /** A media file's uses (features/pt-media-inputs.clan): move like this, speak in this voice, the sound the film is timed to. */
   | 'motion' | 'voice' | 'track'
+  /** An audio file to make it like (features/audio-inputs.clan): its structure, pace and feel, never its words. */
+  | 'like'
 export type LinkRole = StructuralLinkRole | RefRole
 export interface LinkRuleEntry {
   from: LinkEndpointKind[]
@@ -872,6 +874,8 @@ export interface Link extends EntityBase {
   window?: { in_s: number; out_s: number }
   /** A track link into a Film or a Radio only (features/pt-media-inputs.clan, part 3; features/audio-studio.clan): its start under the ad (ad time; absent 0) and its one level (absent 0 dB). */
   start_s?: number; gain_db?: number
+  /** A track link only (features/audio-inputs.clan): what the sound is and when it lands, in the person's words. */
+  about?: string
 }
 /** A solid reference key: one character or object. */
 export interface KeyEntry extends EntityBase { key: Key; role: RefRole; library?: LibraryCopy }
@@ -920,6 +924,10 @@ export interface DocDocument extends EntityBase {
   excerpt?: string
   read: { state: 'unread' | 'reading' | 'read' | 'failed'; pages_read: number }
 }
+/** What was heard in a recording: `text` one line a turn (Speaker 1: ...), `sheet` the listening sheet Claude reads. */
+export interface Heard { text: string; sheet: string; speakers: number; language?: string; check?: string[] }
+/** document.schema media.heard: with the names it was sent with, and whether a person changed the words. */
+export interface MediaHeard extends Heard { names?: string[]; corrected?: boolean }
 /** A Video file or an Audio file node (document.schema media; features/pt-media-inputs.clan). */
 export type MediaKind = 'video' | 'audio'
 export interface MediaFile extends EntityBase {
@@ -941,6 +949,8 @@ export interface MediaFile extends EntityBase {
   card?: { text: string }
   /** The words in it that matter, typed by the person. */
   words?: { text: string }
+  /** An audio file's recording as ElevenLabs wrote it down (features/audio-inputs.clan), as a person may have corrected it. */
+  heard?: MediaHeard
   read: { state: 'unread' | 'reading' | 'read' | 'failed' }
 }
 // Sound (features/audio-studio.clan): document.schema.json voice, audio_cue, audio_take, radio, mix.
@@ -1404,13 +1414,13 @@ export interface JobShot {
 
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
  *  ops read them first. */
-export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media'; title?: string; text: string }
+export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media' | 'heard'; title?: string; text: string }
 /** What one step's agent reads of the words linked to a job (common opReads; features/pt-context-budgets.clan): the brief's
  *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
  *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */
 export interface OpRead {
   brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
-  context: { chars: number; kinds: JobContext['kind'][] }
+  context: { chars: number; kinds: JobContext['kind'][]; /** Characters of recordings' listening sheets, in a room of their own (features/audio-inputs.clan). */ heard?: number }
   paints?: boolean
   /** The most candidates one job of this op offers Claude (JobInput.offered; features/pt-claude-picks.clan); absent: none. */
   offers?: number
@@ -1613,7 +1623,10 @@ export interface SoundBrief {
   shots?: { id: string; atS?: number; durationS?: number; action: string }[]
   brand?: string
   note?: string
+  /** Audio files linked into it (features/audio-inputs.clan): a sound to place as it is, or a recording to read or copy the feel of. */
+  files?: SoundBriefFile[]
 }
+export interface SoundBriefFile { id: Id; use: 'track' | 'input' | 'like'; name: string; lengthS: number; about?: string; heard?: string }
 /** Job.sound: about the sound in outputs[0], whose durationS is its length (listen makes no output). */
 export interface JobSound {
   cueId: Id
@@ -1629,7 +1642,7 @@ export interface JobSound {
 export interface JobMix { wav?: Output; mp3?: Output; stems?: Partial<Record<LayerBus, Output>>; report: SoundReport }
 export interface SoundPlan {
   casting: { who: string; about: string; direction?: string }[]
-  cues: { kind: Exclude<AudioCueKind, 'line'>; text: string; purpose: string; afterLine: number; shotId?: string; atS?: number; lengthS?: number; under?: boolean }[]
+  cues: { kind: Exclude<AudioCueKind, 'line'>; text: string; purpose: string; afterLine: number; /** It plays this uploaded file as it is. */ mediaId?: Id; shotId?: string; atS?: number; lengthS?: number; under?: boolean }[]
   silence: { afterLine: number; why: string }[]
   music: { use: boolean; brief: string; why?: string }
 }
@@ -1662,7 +1675,9 @@ export interface JobMedia {
   fileName: string
   title?: string
   durationS: number
-  use?: 'input' | 'motion' | 'track' | 'voice'
+  use?: 'input' | 'motion' | 'track' | 'voice' | 'like'
+  /** read of an audio file: write down what is said in it (features/audio-inputs.clan). */
+  hear?: { names?: string[] }
   /** The part of the file that goes (part 2); absent: the whole file. */
   window?: { inS: number; outS: number }
   hasSpeech?: boolean
@@ -1674,6 +1689,8 @@ export interface MediaRead {
   durationS: number
   stills: { asset: Output; atS: number }[]
   card?: string
+  /** An audio file read with `hear` (features/audio-inputs.clan). */
+  heard?: Heard
   cached?: boolean
 }
 

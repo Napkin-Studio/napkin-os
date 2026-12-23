@@ -122,6 +122,8 @@ def credits(sheet: dict, model: str, settings: dict | None = None) -> float | in
         else:
             per = price["audioCredits"] if settings.get("audio") and "audioCredits" in price else price["credits"]
         total = per * seconds
+        if settings.get("names"):  # names to spell right, sent with a recording (features/audio-inputs.clan)
+            total += price.get("withNames", 0) * seconds
         # What some models add on top (features/runway-video-models.clan): each reference picture or
         # keyframe, and each second of the clip an edit reads.
         total += price.get("perRef", 0) * int(settings.get("refs") or 0)

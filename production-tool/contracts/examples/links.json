@@ -449,13 +449,6 @@
       "ok": false
     },
     {
-      "from": "media",
-      "media_kind": "audio",
-      "to": "radio",
-      "role": "input",
-      "ok": false
-    },
-    {
       "from": "script",
       "to": "radio",
       "role": "input",
@@ -502,6 +495,83 @@
       "to": "radio",
       "role": "input",
       "ok": false
+    },
+    {
+      "from": "media",
+      "to": "script",
+      "role": "input",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "storyboard",
+      "role": "input",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "video",
+      "role": "input",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "shot",
+      "role": "input",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "script",
+      "role": "like",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "storyboard",
+      "role": "like",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "video",
+      "role": "like",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "radio",
+      "role": "like",
+      "media_kind": "audio",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "to": "shot",
+      "role": "like",
+      "media_kind": "audio",
+      "ok": false
+    },
+    {
+      "from": "media",
+      "to": "script",
+      "role": "like",
+      "media_kind": "video",
+      "ok": false
+    },
+    {
+      "from": "media",
+      "to": "radio",
+      "role": "input",
+      "media_kind": "audio",
+      "ok": true
     }
   ]
 }
