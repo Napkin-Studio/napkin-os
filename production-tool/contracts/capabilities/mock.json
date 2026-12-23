@@ -68,7 +68,13 @@
     "resize": {"model": "mock", "endpoint": "mock://image", "method": "extend", "defaults": {"outputs": 1}, "label": "Mock",
       "alternates": [{"model": "mock-hq", "endpoint": "mock://image", "method": "regenerate", "defaults": {"outputs": 1}, "label": "Mock HQ", "note": "Remakes the master at the new shape"}]},
     "cutdown": {"model": "mock", "endpoint": "mock://video", "method": "reframe", "defaults": {"durationS": 3}, "label": "Mock"},
-    "delayer": {"model": "mock", "endpoint": "mock://image", "defaults": {"outputs": 13, "resolution": "2k"}, "refs": {"max": 1, "maxCharacter": 0}, "outputsPerCall": 25, "label": "Mock layers", "note": "Answers every split with the probe's poster split (features/delayering.clan)"}
+    "delayer": {"model": "mock", "endpoint": "mock://image", "defaults": {"outputs": 13, "resolution": "2k"}, "refs": {"max": 1, "maxCharacter": 0}, "outputsPerCall": 25, "label": "Mock layers", "note": "Answers every split with the probe's poster split (features/delayering.clan)"},
+    "vo": {"model": "mock", "endpoint": "mock://sound", "format": "wav_24000", "defaults": {"outputs": 1}, "label": "Mock"},
+    "sfx": {"model": "mock", "endpoint": "mock://sound", "format": "wav_24000", "defaults": {"outputs": 1}, "minS": 0.5, "maxS": 30, "label": "Mock"},
+    "music": {"model": "mock", "endpoint": "mock://sound", "format": "wav_24000", "defaults": {"outputs": 1}, "minS": 3, "maxS": 600, "label": "Mock"},
+    "listen": {"model": "mock", "endpoint": "mock://sound", "defaults": {"outputs": 1}, "label": "Mock"},
+    "revoice": {"model": "mock", "endpoint": "mock://sound", "format": "wav_24000", "defaults": {"outputs": 1}, "label": "Mock"},
+    "voices": {"model": "mock", "endpoint": "mock://sound", "defaults": {"outputs": 1}, "label": "Mock"}
   },
   "models": {
     "mock": {"maker": "napkin", "label": "Mock", "pricing": {"unit": "image", "credits": 0, "source": []}},
@@ -97,6 +103,7 @@
   "concurrency": {
     "image": 100,
     "video": 100,
+    "audio": 100,
     "note": "Every capability on, so every UI control can be built and tested before the real keys exist. Returns the input stamped 'MOCK' after 2 s with a fake queue position. A mock output is labelled kind 'mock' and can never count as final."
   }
 }

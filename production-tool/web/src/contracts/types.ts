@@ -447,7 +447,7 @@ export interface CapabilitySheet {
   }
   inputs: { headRequired: boolean; followsRedirects: boolean; maxImageMb?: number; maxVideoMb?: number }
   results: { mode: 'poll' | 'webhook' | 'poll_or_webhook'; minPollS: number; idempotencyKey: boolean; outputUrlTtlH?: number | null; cancel?: boolean }
-  concurrency: { image: number; video: number; note?: string }
+  concurrency: { image: number; video: number; audio?: number; note?: string }
 }
 
 // ── config.schema.json ──────────────────────────────────────────────────────
@@ -482,6 +482,8 @@ export interface Flags {
   producer?: boolean
   /** Video and audio files as inputs on the canvas (features/pt-media-inputs.clan; default off). */
   mediaInputs?: boolean
+  /** Voices, effects, music, the mix and the sound plan (features/audio-studio.clan; default off). */
+  sound?: boolean
   /** Claude decides on every step: the step runs and the card rows (features/pt-step-controls.clan; default off). */
   stepControls?: boolean
 }
