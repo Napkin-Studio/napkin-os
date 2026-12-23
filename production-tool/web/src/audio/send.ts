@@ -1,13 +1,15 @@
 // Making a sound (features/audio-studio.clan): a cue, a listen, a mix or a list of voices as a job, sent like every other
 // job (jobs/runner.ts). What comes back lands in land.ts. One read each time; another only when the person asks again.
 
-import type { AssetRef, AudioCue, AudioOwner, Id, JobInput, MixInput, Op, ProductionDocument, Sha256, VoicesQuery } from '../contracts/types'
+import type { AssetRef, AudioCue, AudioOwner, Id, JobInput, MixInput, Op, ProductionDocument, Sha256, VoiceOption, VoicesQuery } from '../contracts/types'
+import { subscribeDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import type { UiState } from '../doc/ui'
 import { mediaRef } from '../jobs/mediaRef'
 import type { JobRunner } from '../jobs/runner'
 import { isMoving, jobAt } from '../jobs/select'
 import { resolveMediaUrl } from '../lib/media'
+import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
 import { takesOfCue } from './cues'
 import { cuesOf, sameWords, type SoundMix } from './kit'
@@ -114,3 +116,26 @@ export async function sendMix(deps: SoundDeps, ui: Jobs, owner: AudioOwner, mix:
 
 /** Ask for voices to pick from, or add one of the library's (free). The list comes back on the job (JobLocal.voices). */
 export const sendVoices = (deps: Pick<SoundDeps, 'runner'>, q: VoicesQuery): Promise<string> => deps.runner.submit('voices', { voices: q }, [], { for: 'voices' })
+
+/** The plain list of ready voices this browser already asked for, as its job. */
+export const listHere = (jobs: UiState['jobs']): string | null =>
+  Object.keys(jobs).reverse().find((id) => { const q = jobs[id].request?.input.voices; return !!jobs[id].voices && q?.from === 'own' && !q.search && !q.page }) ?? null
+
+/** Add one of the library's voices to the agency's, and wait for the id it is given there. */
+export async function addFromLibrary(deps: Pick<SoundDeps, 'doc' | 'runner'> & { ui: UiStore }, v: VoiceOption): Promise<VoiceOption> {
+  const jobId = await sendVoices(deps, { from: 'add', voiceId: v.id, ...(v.ownerId ? { ownerId: v.ownerId } : {}), name: v.name })
+  return new Promise((resolve, reject) => {
+    const stops: (() => void)[] = []
+    const look = () => {
+      const got = deps.ui.get().jobs[jobId]?.voices
+      const job = deps.doc.get().jobs[jobId]
+      if (!got && !(job && ['failed', 'cancelled', 'uncertain'].includes(job.state))) return false
+      for (const s of stops) s()
+      if (got?.items[0]) resolve(got.items[0])
+      else reject(new Error(job?.error?.message ?? `${v.name} could not be added. Try another voice.`))
+      return true
+    }
+    if (look()) return
+    stops.push(deps.ui.subscribe(look), subscribeDoc(deps.doc)(look))
+  })
+}
