@@ -2,7 +2,9 @@
 // The shared sound parts as a person uses them (features/audio-studio.clan): a line written, given a voice, made, made
 // again, listened to and checked in the mix, with every state said in words.
 
+import { act } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
+import { updateDoc } from '../doc/store'
 import { SOUND_OFF } from '../jobs/errorWords'
 import { CueInspector } from './CueInspector'
 import { addCue, addVoice, setLevel, setWords, takesOfCue } from './cues'
@@ -37,6 +39,23 @@ describe('a line in its panel', () => {
     expect(takesOfCue(s.doc.get(), id)).toHaveLength(2)
     await v.press('Use take v1')
     expect(s.cue(id).pick).toBe(takesOfCue(s.doc.get(), id)[0].id)
+  })
+
+  it('a long direction is hinted at and still made; one read out loud says so', async () => {
+    const s = await soundFilm()
+    const voiceId = await addVoice(s.doc, { name: 'Narrator', providerVoice: 'mock-voice-aoife' })
+    const id = await addCue(s.doc, s.film, { kind: 'line', text: 'Always.', voiceId })
+    const v = show(s, <CueInspector cueId={id} />)
+    await v.type('How to say it', 'Half asleep, amused')
+    expect(v.text()).not.toContain('Longer directions')
+    await v.type('How to say it', 'Shouting, one word at a time')
+    expect(v.text()).toContain('Keep it to two or three words. Longer directions can be read out loud.')
+    await v.press('Make it')
+    expect(s.sent.mock.calls.at(-1)![0].input.performed).toBe('[shouting] [one word at a time] Always.')
+    await v.land()
+    await act(async () => { await updateDoc(s.doc, (d) => { d.audio_takes![s.cue(id).pick!].check = { ok: false, missed: [], added: ['one', 'word', 'at', 'a', 'time'] } }, 'check') })
+    await v.settle()
+    expect(v.text().split('It read the direction out loud. Shorten it and make it again.')).toHaveLength(3)
   })
 
   it('a voice from the library is added first, then used', async () => {

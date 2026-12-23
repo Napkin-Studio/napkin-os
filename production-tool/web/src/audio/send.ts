@@ -13,6 +13,7 @@ import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
 import { takesOfCue } from './cues'
 import { cuesOf, sameWords, type SoundMix } from './kit'
+import { noteTags } from './words'
 
 export interface SoundDeps { doc: DocumentStore; relay: Relay; runner: Pick<JobRunner, 'submit'> }
 
@@ -20,11 +21,10 @@ export interface SoundDeps { doc: DocumentStore; relay: Relay; runner: Pick<JobR
  *  set, in seconds. A sound that plays longer than its take repeats. */
 const ASKED = { sfx: [0.5, 30, 2], ambience: [4, 30, 20], music: [3, 300, 30] } as const
 
-/** A line as the voice gets it: marked up by hand, else its words with how to say them in front as one [tag]. */
+/** A line as the voice gets it: marked up by hand, else its words with how to say them in front, each part a short [tag]. */
 export function performedOf(cue: Pick<AudioCue, 'text' | 'performed' | 'note'>): string {
   if (cue.performed?.trim()) return cue.performed.trim()
-  const how = cue.note?.replace(/[[\]]/g, ' ').replace(/\s+/g, ' ').trim()
-  return how ? `[${how}] ${cue.text.trim()}` : cue.text.trim()
+  return [...noteTags(cue.note).map((t) => `[${t}]`), cue.text.trim()].join(' ')
 }
 
 /** The job a sound is made with, from the document alone. Throws in plain words when something is missing.

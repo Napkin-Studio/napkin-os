@@ -19,7 +19,7 @@ import { wireJobs } from '../jobs/wire'
 import { addCue, addVoice, hasSound, moveCue, pickTake, setBus, setLevel, setMuted, setNote, setPerformed, setTarget, setWords, takesOfCue, trimCue } from './cues'
 import { cuesOf, filmLayers, outstanding, staleCue } from './kit'
 import { cueJob, cueJobId, sendCue, sendListen, sendMix, sendVoices } from './send'
-import { checkWords, reportRows } from './words'
+import { checkWords, longNote, noteTags, reportRows } from './words'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const wasmPath = join(here, '..', '..', '..', 'clan-store', 'src', 'wasm', 'napkin_wasm_bg.wasm')
@@ -61,13 +61,13 @@ describe('making a sound', () => {
     await setNote(doc, id, 'slower, a smile in it')
     const spy = vi.spyOn(deps.relay, 'createJob')
     const jobId = await sendCue(deps, ui.get(), id)
-    expect(spy.mock.calls[0][0]).toMatchObject({ op: 'vo', purpose: `cue ${id}`, node: { kind: 'video' }, input: { cueId: id, text: 'The first cup of the day.', performed: '[slower, a smile in it] The first cup of the day.', voice: 'mock-voice-aoife', model: 'eleven_v4' } })
+    expect(spy.mock.calls[0][0]).toMatchObject({ op: 'vo', purpose: `cue ${id}`, node: { kind: 'video' }, input: { cueId: id, text: 'The first cup of the day.', performed: '[slower] [a smile in it] The first cup of the day.', voice: 'mock-voice-aoife', model: 'eleven_v4' } })
     expect(spy.mock.calls[0][0].input.again).toBeUndefined()
     expect(cueJobId(doc.get(), ui.get(), id)).toBe(jobId)
     await land()
     const [take] = takesOfCue(doc.get(), id)
     expect(cue(id).pick).toBe(take.id)
-    expect(take).toMatchObject({ words: 'The first cup of the day.', performed: '[slower, a smile in it] The first cup of the day.', how: 'made' })
+    expect(take).toMatchObject({ words: 'The first cup of the day.', performed: '[slower] [a smile in it] The first cup of the day.', how: 'made' })
     expect(doc.get().assets[take.asset]).toMatchObject({ kind: 'audio', mime: 'audio/wav' })
     expect((await getBlob(take.asset))?.size).toBeGreaterThan(1000)
     expect(outstanding(doc.get(), cue(id).owner)).toEqual([])
@@ -217,5 +217,26 @@ describe('words', () => {
     expect(rows.map((r) => [r.ok, r.line])).toEqual([
       [false, '1.2 s too long. Cut some words.'], [false, 'Too quiet for where it plays (−19.2, not −14)'], [true, 'Nothing will crackle'], [false, 'The music is close to the voice. Turn it down.'],
     ])
+  })
+})
+
+describe('how a line is said', () => {
+  it('goes to the voice as short tags, one for each part', () => {
+    expect(noteTags('Half asleep, amused')).toEqual(['half asleep', 'amused'])
+    expect(noteTags(' [Dry]. TV voice.. ,')).toEqual(['dry', 'TV voice'])
+    expect(noteTags(undefined)).toEqual([])
+  })
+  it('is long when any one part has more than three words', () => {
+    expect(longNote('Whispers, amazed, half asleep')).toBe(false)
+    expect(longNote('Shouting louder, one word at a time')).toBe(true)
+  })
+  it('is said to have been read out loud when the added words are the direction', () => {
+    const line = '[shouting louder] [one word at a time] Is there one in the pot?'
+    const out = 'It read the direction out loud. Shorten it and make it again.'
+    expect(checkWords({ ok: false, missed: [], added: ['one', 'word', 'at', 'a', 'time'] }, line)).toBe(out)
+    expect(checkWords({ ok: false, missed: [], added: ['Can\u2019t', 'hear'] }, "[shouting, can't hear] Always.")).toBe(out)
+    expect(checkWords({ ok: false, missed: ['pot'], added: ['word', 'time'] }, line)).toBe(`The voice missed \u201cpot\u201d. ${out}`)
+    expect(checkWords({ ok: false, missed: [], added: ['a'] }, line)).toBe('The voice added \u201ca\u201d.')
+    expect(checkWords({ ok: false, missed: [], added: ['kettle'] }, line)).toBe('The voice added \u201ckettle\u201d.')
   })
 })
