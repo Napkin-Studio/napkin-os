@@ -409,6 +409,99 @@
       "to": "media",
       "role": "input",
       "ok": false
+    },
+    {
+      "from": "script",
+      "to": "radio",
+      "role": "drives",
+      "ok": true
+    },
+    {
+      "from": "brief",
+      "to": "radio",
+      "role": "brief",
+      "ok": true
+    },
+    {
+      "from": "brand_clan",
+      "to": "radio",
+      "role": "brand",
+      "ok": true
+    },
+    {
+      "from": "video",
+      "to": "radio",
+      "role": "input",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
+      "to": "radio",
+      "role": "track",
+      "ok": true
+    },
+    {
+      "from": "media",
+      "media_kind": "video",
+      "to": "radio",
+      "role": "track",
+      "ok": false
+    },
+    {
+      "from": "media",
+      "media_kind": "audio",
+      "to": "radio",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "script",
+      "to": "radio",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "storyboard",
+      "to": "radio",
+      "role": "drives",
+      "ok": false
+    },
+    {
+      "from": "ref",
+      "to": "radio",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "board",
+      "to": "radio",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "note",
+      "to": "radio",
+      "role": "note",
+      "ok": false
+    },
+    {
+      "from": "radio",
+      "to": "video",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "radio",
+      "to": "storyboard",
+      "role": "input",
+      "ok": false
+    },
+    {
+      "from": "radio",
+      "to": "radio",
+      "role": "input",
+      "ok": false
     }
   ]
 }
