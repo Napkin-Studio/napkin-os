@@ -19,7 +19,7 @@ import type { EditSession } from '../stages/imageEditor/edits'
 export type { JobPurpose } from '../model/purpose'
 
 /** Today's three panels. Which one is open is the person's, not the project's. */
-export type StageName = 'character' | 'storyboard' | 'video'
+export type StageName = 'character' | 'storyboard' | 'video' | 'radio'
 
 /** What only this browser keeps about a job. What the job is for (its purpose, node and inputs) is in
  *  the document (model/purpose.ts); this is the rest: the request to send again or retry, and notices. */
@@ -86,7 +86,7 @@ export interface ProjectUi {
   stage: StageName
   /** Which storyboard and which video the Storyboard and Video panels show, when the project has more
    *  than one (the node opened on the canvas; features/canvas-nodes.clan). Absent: the main ones. */
-  openNode?: { storyboard?: string; video?: string }
+  openNode?: { storyboard?: string; video?: string; radio?: string }
   /** Region drawn on each frame (by frame id) before Regenerate. */
   frameRegions: Record<string, Region | undefined>
   /** The Image editor's edits not applied yet, by frame id (stages/imageEditor/edits.ts): kept for later

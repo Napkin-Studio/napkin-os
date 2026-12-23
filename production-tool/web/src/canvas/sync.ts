@@ -45,7 +45,7 @@ function sketchId(e: SceneEl): string | undefined {
   return c && typeof c === 'object' && c.kind === 'sketch' && e.type === 'rectangle' ? c.id : undefined
 }
 
-const NODE_KINDS: readonly string[] = ['script', 'storyboard', 'video', 'brief', 'brand_clan', 'media']
+const NODE_KINDS: readonly string[] = ['script', 'storyboard', 'video', 'radio', 'brief', 'brand_clan', 'media']
 
 /** A node element's document entity (canvas-nodes' tag {kind, id}), as 'kind:id'. */
 function nodeKey(e: SceneEl): string | undefined {
@@ -156,7 +156,7 @@ export class CanvasDocSync {
 
   /**
    * The document's nodes deleted or brought back since the last call (features/canvas-edit-tools.clan):
-   * a Script, Storyboard or Film node takes its entity out through removeNode (a running job on it is
+   * a Script, Storyboard, Film or Radio node takes its entity out through removeNode (a running job on it is
    * stopped first) and puts it back with restoreTo, in step with the canvas's undo.
    */
   nodes(els: readonly SceneEl[]): Promise<void> {
@@ -193,8 +193,8 @@ export class CanvasDocSync {
           if (d.media?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeMedia(doc, id), { system: true }))
           return
         }
-        const map = kind === 'script' ? d.scripts : kind === 'storyboard' ? d.storyboards : d.videos
-        if (!map[id]) return
+        const map = kind === 'script' ? d.scripts : kind === 'storyboard' ? d.storyboards : kind === 'radio' ? d.radios : d.videos
+        if (!map?.[id]) return
         // A storyboard made from a video's own shots (it keeps video_id): its shots go back to the video,
         // its own shot list again, instead of being deleted (decided 2026-10-15). Its arrows go with the node.
         const own = kind === 'storyboard' ? d.storyboards[id]?.video_id : undefined
@@ -298,5 +298,7 @@ export function runningOn(d: ProductionDocument, kind: string, id: string): stri
   const held = new Set<string>([`${kind}:${id}`])
   if (kind === 'storyboard') for (const s of Object.values(d.shots)) if (s.storyboard_id === id) held.add(`shot:${s.id}`)
   if (kind === 'script') for (const s of Object.values(d.scenes)) if (s.script_id === id) held.add(`scene:${s.id}`)
+  // A radio ad's or a film's sound: a read or an effect being made for one of its cues.
+  if (kind === 'radio' || kind === 'video') for (const c of Object.values(d.audio_cues ?? {})) if (c.owner.kind === kind && c.owner.id === id) held.add(`audio_cue:${c.id}`)
   return Object.values(d.jobs).filter((j) => !TERMINAL_STATES.includes(j.state) && held.has(`${j.node.kind}:${j.node.id}`)).map((j) => j.id)
 }

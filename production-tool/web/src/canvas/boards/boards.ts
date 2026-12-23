@@ -20,7 +20,7 @@ import { newId } from '../../lib/ulid'
 import type { CanvasAdapter, CanvasElement } from '../core/canvasAdapter'
 import { cardOf } from '../nodes/nodes'
 import { mainScript, mainStoryboard, mainVideo } from '../../model/selectors'
-import type { CardKind } from '../nodes/cardChrome'
+import type { FilmCardKind } from '../nodes/cardChrome'
 import { adLayout, CARD_INSET, CARD_SIZE } from './layout'
 
 const GAP = 48
@@ -50,9 +50,9 @@ export function seedBoards(canvas: CanvasAdapter, doc: ProductionDocument): Seed
   const list = boardsByRank(doc)
   if (!list.length) return null
   const layout = adLayout(els, doc)
-  const node = (kind: CardKind) => els.find((e) => cardOf(e)?.kind === kind)
+  const node = (kind: FilmCardKind) => els.find((e) => cardOf(e)?.kind === kind)
   // A node's board: the card's inset round it (canvas.css .bl-card), as Main's frames.
-  const around = (kind: CardKind) => {
+  const around = (kind: FilmCardKind) => {
     const e = node(kind)
     if (!e) return layout.boards[kind]
     const below = (layout.boards[kind]?.h ?? 0) - CARD_INSET.top - CARD_SIZE[kind].h
@@ -87,7 +87,8 @@ export function seedBoards(canvas: CanvasAdapter, doc: ProductionDocument): Seed
       ...frames,
       ...all.map((e) => {
         const c = cardOf(e)
-        const home = c ? byPurpose.get(c.kind) : homeOf.get(e.id)
+        // A radio ad has no board of its own.
+        const home = c ? (c.kind === 'radio' ? undefined : byPurpose.get(c.kind)) : homeOf.get(e.id)
         return home ? canvas.patch(e, { frameId: home.id }) : e
       }),
     ],
@@ -95,17 +96,17 @@ export function seedBoards(canvas: CanvasAdapter, doc: ProductionDocument): Seed
 }
 
 /** One row of the rail on the own engine: a node not held by a board, or a board on the canvas. */
-export type RailTarget = { kind: 'node'; card: CardKind; el: CanvasElement } | { kind: 'board'; board: Board; el: CanvasElement }
+export type RailTarget = { kind: 'node'; card: FilmCardKind; el: CanvasElement } | { kind: 'board'; board: Board; el: CanvasElement }
 
-const NODE_ORDER: readonly CardKind[] = ['script', 'storyboard', 'video']
+const NODE_ORDER: readonly FilmCardKind[] = ['script', 'storyboard', 'video']
 
 /**
  * The nodes the rail lists, in Script, Storyboard, Video order: of each kind, the document's main one
  * if it is on the canvas, else the first made. A node held by a board is listed as its board instead.
  */
-export function railNodes(els: readonly CanvasElement[], doc: ProductionDocument): { card: CardKind; el: CanvasElement }[] {
+export function railNodes(els: readonly CanvasElement[], doc: ProductionDocument): { card: FilmCardKind; el: CanvasElement }[] {
   const frames = new Set(els.filter(isBoard).map((e) => e.id))
-  const main: Record<CardKind, string | undefined> = { script: mainScript(doc)?.id, storyboard: mainStoryboard(doc)?.id, video: mainVideo(doc)?.id }
+  const main: Record<FilmCardKind, string | undefined> = { script: mainScript(doc)?.id, storyboard: mainStoryboard(doc)?.id, video: mainVideo(doc)?.id }
   return NODE_ORDER.flatMap((card) => {
     const mine = els.filter((e) => cardOf(e)?.kind === card).sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0))
     const el = mine.find((e) => cardOf(e)!.id === main[card]) ?? mine[0]

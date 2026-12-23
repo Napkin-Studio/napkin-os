@@ -125,6 +125,8 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
     }
   }
   const groups: [string, LinkChoice[]][] = [
+    ['Scripts', shown.filter((c) => c.from.kind === 'script')],
+    ['Brand Clans', shown.filter((c) => c.from.kind === 'brand_clan')],
     ['Boards', shown.filter((c) => c.from.kind === 'board')],
     ['Groups', shown.filter((c) => c.from.kind === 'key' || c.from.kind === 'group')],
     ['References', shown.filter((c) => c.from.kind === 'ref')],
@@ -136,7 +138,7 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
   ]
   return (
     <div className="in-pick">
-      <input className="input" type="search" autoFocus placeholder="Search pictures, texts, documents, films" aria-label="Search what to link"
+      <input className="input" type="search" autoFocus placeholder={to?.kind === 'radio' ? 'Search scripts, briefs, films, audio files' : 'Search pictures, texts, documents, films'} aria-label="Search what to link"
         value={typed} onChange={(e) => { setTyped(e.target.value); setWhy(null) }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -156,7 +158,7 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
         {!shown.length && <p className="in-none">{all.length ? 'Nothing matches.' : 'Nothing to link yet.'}</p>}
       </div>
       {/* A brief not in the film yet comes from Brief Maker: Assets › From Napkin (features/brief-node.clan). */}
-      {(to?.kind === 'script' || to?.kind === 'storyboard' || to?.kind === 'video') && (
+      {(to?.kind === 'script' || to?.kind === 'storyboard' || to?.kind === 'video' || to?.kind === 'radio') && (
         <button type="button" className="in-choice in-more" onClick={() => { onDone(); panels.openAssets('napkin') }}>
           <span className="in-noimg" /><span className="in-clabel">A brief from Brief Maker…</span><span className="in-cwhat">From Napkin</span>
         </button>

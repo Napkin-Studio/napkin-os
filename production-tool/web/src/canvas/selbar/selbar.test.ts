@@ -55,6 +55,18 @@ describe('barFor (3.9)', () => {
     expect(ids({ cards: ['script', 'script', 'video'], units: 3 })).toEqual(['group', 'move-to-board', 'delete'])
   })
 
+  // features/audio-studio.clan, behind config flags.sound: off, nothing on a bar makes a radio ad.
+  it('a radio ad: Make radio ad on a script and Duplicate on a radio ad only with sound on', () => {
+    expect(ids({ cards: ['script'], sound: true })).toEqual(['open', 'plan-shots', 'make-video', 'make-radio'])
+    expect(ids({ cards: ['radio'] })).toEqual(['open', 'move-to-board'])
+    expect(ids({ cards: ['script', 'script', 'radio'], units: 3 })).toEqual(['group', 'move-to-board', 'delete'])
+    const copy = (s: Partial<SelInfo>) => moreFor(sel(s)).find((m) => m.id === 'duplicate')!.off
+    expect(copy({ cards: ['radio'], sound: true })).toBeUndefined()
+    expect(copy({ cards: ['radio'] })).toBe('Not built yet.')
+    expect(copy({ cards: ['script'], sound: true })).toBe('Not built yet.')
+    expect(moreFor(sel({ cards: ['radio'] })).map((m) => m.id)).toEqual(['copy-link', 'rename', 'duplicate', 'lock', 'delete'])
+  })
+
   it('More holds Copy link, Duplicate, Lock and Delete; rows ending in Delete have no More', () => {
     expect(moreFor(sel({ cards: ['script'] })).map((m) => m.id)).toEqual(['copy-link', 'duplicate', 'lock', 'delete'])
     expect(moreFor(sel({ cards: ['script'], locked: true })).map((m) => m.id)).toContain('unlock')

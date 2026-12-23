@@ -23,6 +23,7 @@ import { errorShown, setScreen } from './dogfood/recorder'
 // The Script editor is its own chunk: projects that never open it never load Tiptap.
 const ScriptEditor = lazy(() => import('./script/ScriptEditor').then((m) => ({ default: m.ScriptEditor })))
 // The rooms (the Film editor) are their own chunk too.
+const RadioRoom = lazy(() => import('./radio/RadioRoom').then((m) => ({ default: m.RadioRoom })))
 const Rooms = lazy(() => import('./rooms/Rooms').then((m) => ({ default: m.Rooms })))
 
 export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null }) {
@@ -80,6 +81,9 @@ export function App({ initialCanvas }: { initialCanvas: CanvasSnapshot | null })
         {stage === 'video' && <div className="stage-pane editor-pane" data-dogfood-area="video">
           {/* The Film editor is the two rooms, Make and Edit (features/make-and-edit.clan; owner 2026-11-18). */}
           <Suspense fallback={<div className="editor" role="status" aria-busy="true" />}><Rooms /></Suspense>
+        </div>}
+        {stage === 'radio' && <div className="stage-pane editor-pane" data-dogfood-area="radio">
+          <Suspense fallback={<div className="editor" role="status" aria-busy="true" />}><RadioRoom /></Suspense>
         </div>}
         {panel === 'history' && <DecisionsDrawer store={clan} onClose={() => setPanel(null)} />}
       </div>

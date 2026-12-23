@@ -33,6 +33,7 @@ import { elementBounds } from '../core/geometry'
 import { isInkTool } from '../core/tools'
 import { UndoChip } from '../../ui/Undo'
 import { imageFiles, pickPictureFiles, placePictures } from './pictures'
+import { copyRadio, makeRadio } from './radio'
 import { madeFromNote, makeVideo, newScriptFor, storyboardFor, storyboardFromShots } from './make'
 import { castRowLabels, groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
 import { setStacked } from './stack'
@@ -58,7 +59,7 @@ import { chipUnlinks, labelScale, nodeBoost } from './boost'
 import { measureCard, shownCards, type Drawn } from './shown'
 
 type Local = { x: number; y: number }
-const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video' }
+const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video', radio: 'radio ad' }
 /** How long a new node keeps its "New" pill and halo (ui-behaviour 3.3). */
 const NEW_MS = 4000
 /** Screen pixels between a text's right edge and its link port. */
@@ -108,6 +109,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   // "+ Link input" (3.16): the Link tool with a fixed target; the person clicks what feeds it. `at`: the pointer.
   const [into, setInto] = useState<{ el: CanvasElement; at: Pt | null } | null>(null)
   const intoNext = useRef<CanvasElement | null>(null)
+  // The radio ad whose name is being typed on its card (More, Rename).
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ at: Local; text: string } | null>(null)
   // Dropped on empty canvas: the kinds that can take this link (ui-behaviour 3.4 Dropping a link).
   const [picker, setPicker] = useState<{ from: CanvasElement; at: Local; scene: Pt; kinds: CardKind[] } | null>(null)
@@ -120,6 +123,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const mediaOn = config.flags.mediaInputs === true
   const mediaOnRef = useRef(mediaOn)
   mediaOnRef.current = mediaOn
+  // Radio ads are offered only with sound on (features/audio-studio.clan); one already in the document still shows.
+  const soundOn = config.flags.sound === true
   const seen = useRef(linkMemory())
   void tick
 
@@ -186,6 +191,21 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         canvasActions.made({ label: 'Storyboard made from the video\'s shots', el: r.el })
         return { storyboardId: r.storyboardId }
       },
+      makeRadio: async (scriptId) => {
+        const r = await makeRadio({ canvas, doc: services.doc }, scriptId)
+        markNew(r.el.id)
+        show(r.el, { kind: 'script', id: scriptId })
+        canvasActions.made({ label: r.label, el: r.el })
+        return { radioId: r.radioId }
+      },
+      copyRadio: async (radioId) => {
+        const r = await copyRadio({ canvas, doc: services.doc }, radioId)
+        markNew(r.el.id)
+        show(r.el, { kind: 'radio', id: radioId })
+        canvasActions.made({ label: r.label, el: r.el })
+        return { radioId: r.radioId }
+      },
+      rename: (id) => setRenaming(id),
     })
   }, [canvas, services, markNew])
 
@@ -540,7 +560,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   /** The kinds a new node could be to take a link from `from` (the picker on empty canvas). */
   function takers(from: CanvasElement): CardKind[] {
     const a = endOf(from, services.doc.get())
-    return a && !('refuse' in a) ? CARD_KINDS.filter((k) => canLink(a.core, k as LinkKind).ok) : []
+    return a && !('refuse' in a) ? CARD_KINDS.filter((k) => (k !== 'radio' || soundOn) && canLink(a.core, k as LinkKind).ok) : []
   }
 
   /** A link released or clicked at a point: on a node, made or refused; on empty canvas, the picker. */
@@ -632,6 +652,13 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         .catch((e) => console.warn('the node was not made', e))
       return
     }
+    // A radio ad made from a script starts with the script's lines, as the script's Make radio ad does.
+    const src = cardOf(from)
+    if (kind === 'radio' && src?.kind === 'script') {
+      void makeRadio({ canvas, doc: services.doc }, src.id, scene).then((r) => markNew(r.el.id)).then(() => cancel())
+        .catch((e) => console.warn('the radio ad was not made', e))
+      return
+    }
     // A script made from a note starts with the note's words on its page (UAT round 2 R2-7: it was empty).
     const words = kind === 'script' ? noteWords : ''
     void createNode({ canvas, doc: services.doc }, kind, scene)
@@ -689,9 +716,10 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         return (
           <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
-            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} />
+            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} renaming={renaming === c.id} onRenamed={() => setRenaming(null)} />
             {fresh.has(e.id) && <span className="nl-new">New</span>}
-            {on && !linking && <span className="nl-port" role="button" aria-label={`Link from this ${c.kind}`} title="Drag to link (L)"
+            {/* Nothing is made from a radio ad yet, so it has nothing to drag from. */}
+            {on && !linking && c.kind !== 'radio' && <span className="nl-port" role="button" aria-label={`Link from this ${c.kind}`} title="Drag to link (L)"
               style={{ left: e.width - 16, top: e.height / 2 }}
               onPointerDown={(ev) => startLink(e, ev)} onPointerMove={follow} onPointerUp={endLink} />}
           </div>
