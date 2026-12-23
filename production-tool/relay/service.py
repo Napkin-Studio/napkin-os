@@ -53,6 +53,7 @@ import names
 import picks
 import writer as writers
 import connected
+import continuous
 import cutdowns
 import delayer
 import docread
@@ -1281,6 +1282,8 @@ class Relay:
             req = {**req, "input": {k: v for k, v in req["input"].items() if k != "media"}}
         if op == "clip" and pick and req["input"].get("media"):
             self._check_media(cfg, req, pick, policy["allow"])
+        if op == "clip" and req["input"].get("mode") == "continuous":  # one move in segments (make-together-continuous)
+            return continuous.create(self, who, req, cfg, pick, policy["allow"], policy)
         if op == "clip" and connected.asks_connected(req["input"]):
             self._check_connected(cfg, req, pick, policy["allow"])
         try:  # a misspelt @name is the person's to fix: say so now, not as a failed job
@@ -4553,6 +4556,8 @@ class Relay:
             return self._advance_media_cuts(job, cfg, now)
         if job["op"] == "clip" and job.get("_stage") in ("stills", "take_cuts", "land"):
             return self._advance_connected(job, cfg, now)
+        if job["op"] == "clip" and job.get("_stage") == "cont":  # its steps are jobs of their own (continuous.py)
+            return continuous.advance(self, job, cfg, now)
         if job["op"] == "read" and job.get("_stage") in ("stills", "look"):
             return self._advance_media_read(job, now)
         if now - job.get("_submittedAt", now) > self._timeout_s(cfg, job):
@@ -4744,6 +4749,8 @@ class Relay:
             return self._finish(job, "cancelled", paid=False, refund=True)  # only our own cut ran: nothing to pay
         if state == "submitted" and job["op"] == "clip_patch" and job.get("_stage") == "splice":
             return self._finish(job, "cancelled", confirmed=job.get("_confirmed"))  # the model's work is done and billed
+        if state == "submitted" and job["op"] == "clip" and job.get("_stage") == "cont":
+            return continuous.cancel(self, job)  # the running step is cancelled; what was made stays paid for
         if state == "submitted" and job["op"] == "clip" and job.get("_stage") in ("stills", "media_cut"):
             return self._finish(job, "cancelled", paid=False, refund=True)  # only our own cut ran: nothing to pay
         if state == "submitted" and job["op"] == "read" and job.get("_stage") in ("stills", "look"):

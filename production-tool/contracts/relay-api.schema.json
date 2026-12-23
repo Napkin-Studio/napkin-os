@@ -1392,9 +1392,34 @@
             "alone",
             "redo_window",
             "edit",
-            "redraw"
+            "redraw",
+            "continuous"
           ],
-          "description": "frame_edit (features/frame-edit-or-redraw.clan): edit keeps the picture and changes what the words name (absent reads as edit); redraw draws the frame again from the shot and the words, with input.image for its place and light only and never a previous frame. clip (features/connected-video.clan, behind flags.connectedVideo): how the clip joins the film, as the web's run planner chose. take: one generation over the run's shots (input.shots, 2 to the model's video.take.maxShots, together at most take.maxS), pinned on the first shot's frame (input.image), no refs, a timed 'Shot k [a-b s]' prompt; the job's cuts say where the model cut. take_refs: the same with no frame, the storyboard frames and named pictures as references in beat order, up to refs.max. frames: one shot from its own frame, landing on input.lastFrame when given. alone: today's clip, no last frame. redo_window: one shot's window of a take made again (input.window). Absent: alone, or frames when lastFrame is given."
+          "description": "continuous (features/make-together-continuous.clan, behind flags.connectedVideo): the run's shots (input.shots, 2 to 6) made as one continuous camera move, in segments from each shot's storyboard frame (input.continuous.frames) to the next: each later segment starts on the real last frame of the one before and lands on the next frame drawn again from it; the relay runs each segment and each redraw as a job of its own and joins them (the job's continuous record). Needs a model with video.lastFrame. frame_edit (features/frame-edit-or-redraw.clan): edit keeps the picture and changes what the words name (absent reads as edit); redraw draws the frame again from the shot and the words, with input.image for its place and light only and never a previous frame. clip (features/connected-video.clan, behind flags.connectedVideo): how the clip joins the film, as the web's run planner chose. take: one generation over the run's shots (input.shots, 2 to the model's video.take.maxShots, together at most take.maxS), pinned on the first shot's frame (input.image), no refs, a timed 'Shot k [a-b s]' prompt; the job's cuts say where the model cut. take_refs: the same with no frame, the storyboard frames and named pictures as references in beat order, up to refs.max. frames: one shot from its own frame, landing on input.lastFrame when given. alone: today's clip, no last frame. redo_window: one shot's window of a take made again (input.window). Absent: alone, or frames when lastFrame is given."
+        },
+        "continuous": {
+          "type": "object",
+          "description": "clip with mode continuous (features/make-together-continuous.clan): frames, each shot's storyboard frame in shot order (one per input.shots item); start, how the first segment starts: pin (on frame 1, landing on frame 2) or refs (from the words with frames 1 and 2 as references; a segment whose ends are too far from them is made again pinned). Absent start reads as pin.",
+          "properties": {
+            "frames": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 6,
+              "items": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              }
+            },
+            "start": {
+              "enum": [
+                "pin",
+                "refs"
+              ]
+            }
+          },
+          "required": [
+            "frames"
+          ],
+          "additionalProperties": false
         },
         "lastFrame": {
           "$ref": "#/$defs/KeyframeRef",
@@ -2590,6 +2615,130 @@
           "minimum": -1,
           "maximum": 1,
           "description": "With landS: that frame's SSIM against the given last frame (1 is the same picture). Returned however low; the web decides what a low one means (0.85 and above lands well). Absent on the mock's own landing."
+        },
+        "continuous": {
+          "type": "object",
+          "description": "A clip made with mode continuous (features/make-together-continuous.clan), once completed: windows, each shot's stretch of the one clip (centred on where its frame was reached); segments, each segment's job, its window in the clip, the frames trimmed off its end and its end's snap measure; filmed, the frame each later shot's segment really reached (the storyboard's 'From the film'); start, pin or refs as the first segment was really made; drift, a refs start's first and last frame scores against frames 1 and 2 (remade: it drifted and was made again pinned).",
+          "properties": {
+            "windows": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "shot_id": {
+                    "type": "string"
+                  },
+                  "in_s": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "out_s": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "shot_id",
+                  "in_s",
+                  "out_s"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "segments": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string"
+                  },
+                  "fromS": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "toS": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "trimmedFrames": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "spike": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "fromS",
+                  "toS",
+                  "trimmedFrames"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "filmed": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "shot_id": {
+                    "type": "string"
+                  },
+                  "asset": {
+                    "$ref": "common.schema.json#/$defs/assetRef"
+                  }
+                },
+                "required": [
+                  "shot_id",
+                  "asset"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "start": {
+              "enum": [
+                "pin",
+                "refs"
+              ]
+            },
+            "drift": {
+              "type": "object",
+              "properties": {
+                "firstScore": {
+                  "type": "number"
+                },
+                "lastScore": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "min": {
+                  "type": "number"
+                },
+                "remade": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "firstScore",
+                "min"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "windows",
+            "segments",
+            "filmed",
+            "start"
+          ],
+          "additionalProperties": false
         },
         "patch": {
           "type": "object",
