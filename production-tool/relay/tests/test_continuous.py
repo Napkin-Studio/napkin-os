@@ -8,6 +8,8 @@ from __future__ import annotations
 import copy
 import json
 
+import pytest
+
 import continuous
 from conftest import CDN, Harness, asset, base_config, envelope
 from director import new_id
@@ -104,8 +106,9 @@ def test_a_three_shot_box_runs_two_segments_a_redraw_and_a_join():
     r1 = continuous.child_id(pid, "r1")
     assert job["progress"]["step"] == 2 and h.store.get_job(r1)["op"] == "frame_edit"
     redraw = h.store.get_job(r1)["_req"]["input"]
-    assert redraw["mode"] == "edit" and redraw["image"]["sha256"] == asset(101)["sha256"]
-    assert redraw["text"].startswith("The same photograph") and "label" in redraw["text"]
+    # A redraw at shot 3's own camera (a close shot), not an edit, which would keep the reached frame's framing.
+    assert redraw["mode"] == "redraw" and redraw["image"]["sha256"] == asset(101)["sha256"]
+    assert redraw["shot"]["id"] == SHOTS[2]["id"] and redraw["text"].startswith("A moment later") and "label" in redraw["text"]
     finish_provider(h, 0.07, "image/png")
     drawn = h.poll(h.token, r1)
     assert drawn["state"] == "completed"
@@ -159,20 +162,21 @@ def test_a_box_from_references_that_drifts_is_made_again_pinned():
     assert (pj["firstFrame"], pj["lastFrame"]) == (F1["sha256"], F2["sha256"])
 
 
-def test_a_box_from_references_that_stays_close_goes_on():
+@pytest.mark.parametrize("last", [0.7, 0.1])  # the end is a moment past frame 2: a low end score alone is no drift
+def test_a_box_from_references_that_stays_close_goes_on(last):
     h = harness()
     job = post(h, box("refs", shots=SHOTS[:2], frames=[F1, F2]))
     pid = job["jobId"]
     finish_provider(h, 0.5)
     h.poll(h.token, continuous.child_id(pid, "s1"))
     job = h.poll(h.token, pid)
-    end_read(h, job, 1, firstScore=0.8, lastScore=0.7)
+    end_read(h, job, 1, firstScore=0.8, lastScore=last)
     job = h.poll(h.token, pid)
     assert h.stitched[-1]["mode"] == "chain"  # two shots: one segment, then the join
     scratch(h, pid, "chain.json", {"ok": True, "sha256": asset(201)["sha256"], "bytes": 9, "w": 1280, "h": 720, "fps": 24,
                                    "durationS": 7.0, "joins": [], "segments": [{"fromS": 0.0, "toS": 7.0}]})
     rec = h.poll(h.token, pid)["continuous"]
-    assert rec["start"] == "refs" and rec["drift"] == {"firstScore": 0.8, "lastScore": 0.7, "min": continuous.START_MIN,
+    assert rec["start"] == "refs" and rec["drift"] == {"firstScore": 0.8, "lastScore": last, "min": continuous.START_MIN,
                                                        "remade": False}
 
 

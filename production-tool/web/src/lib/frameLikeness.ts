@@ -1,8 +1,9 @@
 // How alike two storyboard frames look (features/make-together-continuous.clan, owner answer 3): a continuous move between
 // frames that share little (another place, another light, nothing in common) swings or morphs between them, so the Make
 // room warns before Make. Camera size alone is no measure: a wide that pushes in to a close-up is the move the owner chose.
-// The measure is the correlation of two small grey thumbnails (-1 to 1); FAR_BELOW is a first guess, to be set from the
-// paid live check (open question in the feature record).
+// The measure is the correlation of two small grey thumbnails (-1 to 1). Live check 2026-12-23 (one made-up scene): a
+// wide and a medium of it 0.96, a medium and its close-up 0.38, an unrelated picture 0.01-0.06. FAR_BELOW holds
+// there; it is still to be checked on more scenes (open question in the feature record).
 
 import { getBlob } from './blobs'
 
