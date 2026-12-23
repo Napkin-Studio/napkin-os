@@ -565,6 +565,54 @@ def test_image_attachment_is_transcribed_first(bserver):
     check_change_rules(host)
 
 
+# What the host sends for a recording once it is written down: a line a turn, no times (features/brief-audio.clan).
+CALL = """Speaker 1: So Harbour Tonic is losing midweek drinkers to low-alcohol beer, that's the problem.
+Speaker 2: Right. And we have two hundred thousand, no more.
+Speaker 1: What we want is for people to pick it on a Tuesday, not save it for the weekend."""
+
+
+def test_a_recording_alone_starts_a_brief_and_its_quotes_are_checked(tmp_path):
+    sha = hashlib.sha256(b"sound").hexdigest()
+    mid = f"mat_{sha[:16]}"
+
+    def fact(key, value, quote):
+        return {"key": key, "value": value, "status": "fact", "quote": quote, "material_id": mid, "objective_type": None}
+
+    def capture(p):
+        assert [m["text"] for m in p["materials"]] == [CALL]
+        return {"items": [
+            fact("business_problem", "Losing midweek drinkers", "Harbour Tonic is losing midweek drinkers to low-alcohol beer"),
+            fact("budget", "200k", "we have two hundred thousand, no more"),
+            fact("decision_makers", "The CMO", "the CMO signs it off")],  # never said: it must not land as a fact
+            "how_to_win": [], "open_questions": [],
+            "client": {"value": "Harbour Tonic", "quote": "Harbour Tonic is losing", "material_id": mid},
+            "project_name": None}
+    model = FakeModel({"capture": capture})
+    s = Server(tmp_path, model=model, retrieval=retrieval())
+    try:
+        host = Host()
+        att = {"name": "audio-1.m4a", "label": "client call.m4a", "sha256": sha, "media_type": "audio/mp4",
+               "asset": "human/assets/audio-1.m4a"}
+        # not written down yet, and nothing else to read: refused, as any unread file alone is
+        assert post(s, "draft_brief", {"prompt": "", "attachments": [att]}, host.clan())[0] == 400
+        replies = run(s, host, inp={"prompt": "", "attachments": [{**att, "text": CALL}]})
+    finally:
+        s.stop()
+    assert replies[-1]["job"]["state"] == "done"
+    mat = host.data["materials"][mid]
+    assert mat["name"] == "client call.m4a" and mat["media_type"] == "audio/mp4" and not mat.get("unread")
+    kept = json.dumps([host.data, host.chain])
+    assert "we have two hundred thousand, no more" in kept and "the CMO signs it off" not in kept
+
+
+def test_a_quote_from_any_turn_of_a_recording_is_found():
+    mats = cap_stage.build_materials({"attachments": [{"name": "audio-1.mp3", "sha256": "a" * 64, "text": CALL}]}, {})
+    by = {m.id: m for m in mats}
+    for q in ("we have two hundred thousand, no more", "Speaker 2: Right.", "pick it on a Tuesday"):
+        assert cap_stage._locate(by, mats[0].id, q) == (mats[0], q)
+    assert cap_stage._locate(by, mats[0].id, "we have three hundred thousand") == (None, None)
+
+
 def test_done_poll_repeats_the_change(bserver):
     host = Host()
     replies = run(bserver, host)
