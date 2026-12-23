@@ -317,8 +317,12 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
     (the Lambda context's), which bounds ffmpeg (ffmpeg_timeout).
     An event with `mode` "cut" or "splice" is Fix this moment's (splice.py, features/clip-moment-edit.clan);
     "cutdown" is a length or a shape of the ad (cutdown.py, features/campaign-formats.clan); "timeline" is
-    the ad from a video's timeline (timeline.py, features/make-and-edit.clan); one with no mode is the ad,
-    as it always was."""
+    the ad from a video's timeline (timeline.py, features/make-and-edit.clan); "audio" is sound with no
+    picture (mix.py, features/audio-mix.clan); one with no mode is the ad, as it always was."""
+    if event.get("mode") == "audio":  # a radio ad's mix (mix.py)
+        import mix  # beside this file, in the Lambda zip too
+
+        return mix.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe, time_left=time_left)
     if event.get("mode") == "timeline":  # the ad from the Edit room's compiled plan (timeline.py)
         import timeline  # beside this file, in the Lambda zip too
 
