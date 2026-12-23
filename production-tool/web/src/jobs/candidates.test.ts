@@ -98,7 +98,7 @@ describe('jobCandidates: required and offered', () => {
     expect(c.required.length).toBeLessThanOrEqual(REQUIRED_MAX)
   })
 
-  it('the storyboard\'s Claude decides off offers only a named key\'s own views; an unticked candidate is not offered', () => {
+  it('the storyboard\'s Producer decides off offers only a named key\'s own views; an unticked candidate is not offered', () => {
     const d = kilbeg()
     const on = jobCandidates(d, shotOf(d), 'frame').offered
     d.storyboards[shotOf(d).shot.storyboard_id].claude_decides = false
@@ -141,7 +141,7 @@ describe('the Producer\'s frames (moved from producer.test.ts shotRefFilter)', (
   })
 })
 
-describe('a remake keeps what Claude added last time', () => {
+describe('a remake keeps what the Producer added last time', () => {
   const frameJob = (d: ProductionDocument, back: string) => {
     d.jobs.job_frame = {
       id: 'job_frame', v: 1, field_v: {}, op: 'frame', crew: 'wren', state: 'completed', node: { kind: 'shot', id: SHOT },

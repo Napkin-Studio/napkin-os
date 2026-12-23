@@ -479,7 +479,7 @@ describe('castRefs: a character only when the shot names it (UAT round 4, R4-F2)
       expect([asked(out), offer(out)], words).toEqual([['maya_front'], ['maya_full']])
     }
   })
-  it('a pronoun or a hand carries on with the one offered character; an insert keeps it Claude\'s to leave out', async () => {
+  it('a pronoun or a hand carries on with the one offered character; an insert keeps it the Producer\'s to leave out', async () => {
     const { castRefs } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')

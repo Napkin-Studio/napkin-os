@@ -415,6 +415,8 @@ fn needs_of(decisions: &[Value], attention: &[Value]) -> Vec<Value> {
     attention
         .iter()
         .filter(|a| a["blocks_lock"] == true)
+        // Left out as the listing's count leaves it out (library.rs `recent_state_of`).
+        .filter(|a| a["code"] != napkin_host::ops::decisions::UNFINISHED_DRAFT)
         .filter(|a| {
             let at = a["address"]
                 .as_str()

@@ -10,7 +10,7 @@ import { SHOT_FIT } from '../contracts/load'
 import { countFits, SHOT_COUNTS, type ClipRange, type CountFit } from '../lib/shots'
 import { Float } from '../ui/Float'
 
-export const CLAUDE_COUNTS = 'Claude decides the number. Turn Claude decides off to set it.'
+export const CLAUDE_COUNTS = 'The Producer decides the number. Turn Producer decides off to set it.'
 
 export function ShotsPicker({ count, targetS, clip, decides, busy, onPick, onLength }: {
   /** The storyboard's shot_count (absent: Auto). */
@@ -28,7 +28,7 @@ export function ShotsPicker({ count, targetS, clip, decides, busy, onPick, onLen
   const [open, setOpen] = useState(false)
   const [other, setOther] = useState<string | null>(null)
   if (decides) {
-    return <button type="button" className="pick sb-shots" disabled title={CLAUDE_COUNTS} aria-label={`Shots: Claude decides. ${CLAUDE_COUNTS}`}><span className="lb">Shots</span> Claude</button>
+    return <button type="button" className="pick sb-shots" disabled title={CLAUDE_COUNTS} aria-label={`Shots: Producer decides. ${CLAUDE_COUNTS}`}><span className="lb">Shots</span> Producer</button>
   }
   const fit = count ? countFits(count, targetS, clip) : undefined
   const tone = !fit ? '' : !fit.ok ? 'bad' : fit.warn ? 'warn' : ''

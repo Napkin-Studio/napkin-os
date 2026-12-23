@@ -38,7 +38,7 @@ export const CONTEXT_BUDGET: Record<string, readonly [number, readonly JobContex
 
 /** The ops a note linked into the node goes with (as a `note` item): those that read the node's words (linkedText.ts
  *  READS_WORDS: make, plan, write) and the size planner. */
-const LINKED_NOTE_OPS: readonly Op[] = [...READS_WORDS, 'resize']
+const LINKED_NOTE_OPS: readonly Op[] = [...READS_WORDS, 'resize', 'set_plan']
 /** The title a linked note goes with: the relay reads it as direction, never the person's own words (relay/job_context.py). */
 export const LINKED_NOTE = 'Linked note'
 

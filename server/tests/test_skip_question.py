@@ -9,6 +9,7 @@ import pytest
 from napkin import runlog
 from napkin.util import TaskError
 
+from fakes import FakeModel, FakeResearch
 from test_no_halt import BMW, LABELLED, TONIC, TWO_BRANDS, MiniHost, drive, reasoned, start
 
 NO_BRAND = "Launch it in Ireland this spring."
@@ -61,19 +62,100 @@ def test_a_skipped_brand_stays_empty_and_the_run_goes_on(store, prompt, fld):
     assert not job.unattended, "a skip is not nobody answering: later questions are still asked"
 
 
-def test_a_skipped_category_goes_on_without_one_and_research_names_the_gap(store):
-    host, asked = MiniHost(BMW), []
-    job = start(store, host)
+class QueryLog(FakeResearch):
+    """The fake research port, keeping what each search asked and the category it named."""
+
+    def __init__(self):
+        super().__init__()
+        self.queries, self.categories = [], []
+
+    def search(self, query, lens, market, entity=None, category=None, **kw):
+        self.queries.append(query)
+        self.categories.append(category)
+        return super().search(query, lens, market, entity=entity, category=category, **kw)
+
+
+def test_a_skipped_category_still_runs_research_without_the_category_benchmarks(store):
+    # UAT 2026-12-21 (a B2B brief): the person skipped the category question and research did not run at all
+    # ("research needs a category, so it does not run"), so there was no report. Now the lenses still run,
+    # about the brand in each market, and nothing is filed about a category.
+    host, asked, research = MiniHost(BMW), [], QueryLog()
+    job = start(store, host, research=research)
     v = drive(job, host, skipper({"categories"}, asked))
     assert asked == ["categories"]
     assert v["state"] == "done"
     assert "categories" not in host.data["campaign"], "a skip never takes the material's reading"
     skip_recorded(host, job, "categories")
-    assert {"stage": "research", "reason": "gated"} in job.gaps
-    # nothing to cite: the job ends done with no report, and says the person skipped, not that a step failed
-    assert "report" not in host.data
-    end = next(m for m in host.messages() if m.startswith("There's no report"))
-    assert "You skipped the question about the categories." in end and "working out the brand" not in end
+    assert any(m.startswith("You skipped it, so I went on without the categories: research still runs")
+               for m in host.messages())
+    assert not [g for g in job.gaps if g["stage"] == "research"], job.gaps
+    assert research.queries and set(research.categories) == {None}
+    assert not any("Category:" in q for q in research.queries)
+    assert "research_merge" in host.actions()
+    assert host.facts and not any(f["entity"].startswith("category/") for f in host.facts)
+    said = next(m for m in host.messages() if m.startswith("Ran without a category"))
+    assert "the category benchmarks were skipped" in said
+    merge = next(d for d in host.chain if d["action"] == "research_merge")
+    assert "Ran without a category" in merge["reasoning"]["attention"]
+    assert "report" in host.data, "with facts pinned there is a report"
+
+
+def test_a_sentence_naming_a_vertical_is_not_offered_the_whole_vertical(store):
+    # UAT 2026-12-21: "B2B: Mastercard Services and Commerce Media sold to marketers..." matched the Media
+    # vertical's alias and offered all six of its leaves, none of which fits. A sentence that matches only a
+    # vertical goes to the closest-leaves call, which may find nothing; the person can then skip, and the
+    # research searches with their words.
+    words = "Our media business, sold to marketers at an industry festival"
+    host, research, model, seen = MiniHost(BMW), QueryLog(), FakeModel(), []
+
+    def answer(job, h, q):
+        assert q["address"].endswith("#campaign.categories")
+        seen.append(q)
+        if len(seen) == 1:
+            job.answer(h.clan(), {"job_id": job.id, "question_id": q["id"], "text": words})
+        else:
+            skip_write(h, q)
+            job.answer(h.clan(), {"job_id": job.id, "question_id": q["id"], "skip": True})
+    job = start(store, host, model=model, research=research)
+    v = drive(job, host, answer)
+    assert v["state"] == "done" and len(seen) == 2
+    again = seen[1]
+    assert [o for o in again["options"] if "value" in o] == [], again["options"]
+    assert "or skip this question" in again["text"]
+    assert any(m.startswith(f"\"{words}\" does not match a category leaf I know. If you skip it, research still "
+                            f"runs") for m in host.messages())
+    assert "classify_category" in [c[0] for c in model.calls], "the closest leaves were asked for"
+    assert any(f"Category: {words}." in q for q in research.queries), research.queries[:2]
+    said = next(m for m in host.messages() if m.startswith("Ran without a category"))
+    assert words[:40] in said
+
+
+def test_a_full_stop_or_a_comma_is_not_part_of_the_word_it_ends(layers):
+    # UAT 2026-12-21: "...at an industry festival. Not consumer payments." matched neither word: the matcher kept
+    # the full stop. A "." inside a word still counts ("0.0", a leaf code).
+    assert layers.find("Not consumer payments.") == ["finance.cards_payments"]
+    assert layers.find("Cider, mostly.") == ["alcohol.cider"]
+    assert layers.find("(cider)") == ["alcohol.cider"]
+    assert "alcohol.low_no" in layers.find("A 0.0 stout.")
+    assert layers.find("It is finance.cards_payments.") == ["finance.cards_payments"]
+    assert layers.find("...") == []
+
+
+def test_the_matcher_is_the_same_in_the_middleware_and_the_test_backing():
+    from napkin.layers import pg
+    import layers_backing
+    for text in ("Not consumer payments.", "A 0.0 stout.", "finance.cards_payments.", ".net, c++!", "..."):
+        assert pg._match_words(text) == layers_backing._match_words(text), text
+    assert pg._match_words("payments.").split() == ["payments"]
+    assert pg._match_words("0.0 finance.cards_payments.").split() == ["0.0", "finance.cards", "payments"]
+
+
+def test_the_tree_has_leaves_for_b2b_payments_marketing_services_and_commerce_media(layers):
+    assert layers.find("merchant services") == ["finance.merchant_b2b_payments"]
+    assert layers.find("adtech") == ["media.marketing_adtech"]
+    assert "retail.retail_media" in layers.find("commerce media")
+    names = {l["code"]: l for l in layers.leaves()}
+    assert names["media.marketing_adtech"]["provisional"] and names["finance.merchant_b2b_payments"]["regulated"]
 
 
 def test_a_skipped_market_goes_on_without_one_and_ends_saying_why(store):

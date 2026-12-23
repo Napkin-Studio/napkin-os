@@ -95,7 +95,7 @@ describe('which counts fit a length (common shotFit, contracts/examples/shot-fit
 })
 
 describe('the storyboard keeps the step\'s choices', () => {
-  it('Claude decides is on unless stored false; Auto is no field; each is one write', async () => {
+  it('Producer decides is on unless stored false; Auto is no field; each is one write', async () => {
     const { store, sb } = await setup()
     expect(claudeDecides(store.get(), sb.id)).toBe(true)
     await updateDoc(store, (d) => setClaudeDecides(d, sb.id, false), 'off')
@@ -110,9 +110,9 @@ describe('the storyboard keeps the step\'s choices', () => {
 })
 
 describe('the plan request', () => {
-  it('on (the default) sends neither: Claude decides how many and may add coverage, as before', async () => {
+  it('on (the default) sends neither: The Producer decides how many and may add coverage, as before', async () => {
     const { store, relay, sb } = await setup()
-    await updateDoc(store, (d) => setShotCount(d, sb.id, 6), 'six, but Claude decides')
+    await updateDoc(store, (d) => setShotCount(d, sb.id, 6), 'six, but the Producer decides')
     const input = await planInput(relay, store.get(), undefined, sb.id)
     expect(input.shotCount).toBeUndefined()
     expect(input.addShots).toBeUndefined()

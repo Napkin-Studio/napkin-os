@@ -19,11 +19,13 @@ pub mod client_match;
 pub mod client_review;
 pub mod decisions;
 pub mod edit;
+pub mod materials;
 pub mod members;
 pub mod middleware;
 pub mod office;
 pub mod read;
 pub mod review;
+mod sheet;
 pub mod story;
 pub mod upgrade;
 
@@ -111,16 +113,19 @@ pub fn sanitize_asset_name(name: &str) -> Option<String> {
 /// Pull readable text out of an uploaded asset so the agent sees document
 /// *contents*, not just a filename. Plain-text family is decoded directly;
 /// PDFs go through `pdf_extract` (wrapped in `catch_unwind` — malformed PDFs
-/// can panic deep in the parser); Word and PowerPoint files through `office`.
+/// can panic deep in the parser); Word and PowerPoint files through `office`;
+/// spreadsheets, row by row, through `sheet`.
 /// Returns None for other binary formats and empties.
 fn extract_text(name: &str, bytes: &[u8]) -> Option<String> {
     let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     let raw = match ext.as_str() {
-        "txt" | "text" | "md" | "markdown" | "csv" | "tsv" | "json" | "yaml" | "yml" | "log" => {
+        "txt" | "text" | "md" | "markdown" | "json" | "yaml" | "yml" | "log" => {
             String::from_utf8_lossy(bytes).into_owned()
         }
         // a client's Word brief or PowerPoint deck: the text of its paragraphs and slides
         "docx" | "pptx" => office::text(&ext, bytes)?,
+        // a pricing schedule or any other sheet: a line per row, with its sheet and row
+        "xlsx" | "csv" | "tsv" => sheet::text(&ext, bytes, MAX_EXTRACT_CHARS)?,
         #[cfg(feature = "native")]
         "pdf" => {
             let owned = bytes.to_vec();
@@ -161,6 +166,8 @@ pub fn content_type_for(rel: &str) -> &'static str {
         Some("pdf") => "application/pdf",
         Some("docx") => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
         Some("pptx") => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        Some("xlsx") => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        Some("csv") => "text/csv",
         Some("css") => "text/css",
         Some("js") => "text/javascript",
         Some("json") => "application/json",

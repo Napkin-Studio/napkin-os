@@ -62,7 +62,7 @@ def test_a_count_that_cannot_fit_is_said_with_both_fixes():
     assert shotfit.refusal(2, 30) == "2 shots in 30 s is over 10 s each: make it 20 s, or 3 shots."
     assert shotfit.refusal(2, 600) == "2 shots in 600 s is over 10 s each: make it 20 s."
     assert shotfit.refusal(6, 30) is None
-    assert shotfit.wrong_count(7, 8) == "Claude planned 7 shots, not the 8 asked for. Try again, or set Shots to Auto."
+    assert shotfit.wrong_count(7, 8) == "The Producer planned 7 shots, not the 8 asked for. Try again, or set Shots to Auto."
 
 
 # ── the relay: refused before Dex, nothing spent ───────────────────────────
@@ -106,7 +106,7 @@ def test_a_plan_with_another_count_fails_with_words_not_a_director_failure():
     h, wire, tok = harness(plan(5, 5, 5, 5, 5, 5, end_card=0))
     job = post(h, tok, 30, shotCount=8)
     assert job["state"] == "failed"
-    assert job["error"]["message"] == "Claude planned 6 shots, not the 8 asked for. Try again, or set Shots to Auto."
+    assert job["error"]["message"] == "The Producer planned 6 shots, not the 8 asked for. Try again, or set Shots to Auto."
     assert "DirectorError" not in json.dumps(job["error"])
     assert len(wire.calls) == 1
 
@@ -115,7 +115,7 @@ def test_any_refused_plan_is_said_in_words_with_try_again():
     h, _, tok = harness(plan(4, 4, 4))
     job = post(h, tok, 30)                                # 12 s planned for 30 s
     assert job["state"] == "failed"
-    assert job["error"]["message"] == "Claude's plan could not be used (shots add up to 12 s, not the 30 s asked for). Try again."
+    assert job["error"]["message"] == "The Producer's plan could not be used (shots add up to 12 s, not the 30 s asked for). Try again."
 
 
 def test_no_count_plans_as_before():

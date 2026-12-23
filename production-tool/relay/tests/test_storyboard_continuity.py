@@ -385,7 +385,7 @@ def test_a_storyboard_frame_gets_a_frame_card_cached_apart_from_its_character_ca
     frame = {"id": new_id("frame"), "role": "composition", "kind": "generated", "asset": a, "from": "this storyboard, shot 2's frame"}
     got = c.attach([frame], "job_a", frames=True)
     assert got.refs[0]["card"].count("\n") == 4 and got.cards[0]["kind"] == "setting"
-    assert h.blobs.get_json(card_key(a["sha256"], frame=True))["frame"] is True
+    assert h.blobs.get_json(card_key(a["sha256"], "frame"))["mode"] == "frame"
     assert h.blobs.get_json(card_key(a["sha256"])) is None
     again = c.attach([frame], "job_b", frames=True)
     assert again.cached == 1 and again.made == 0 and len(wire.calls) == 1

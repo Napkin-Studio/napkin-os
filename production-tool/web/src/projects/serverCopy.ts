@@ -75,6 +75,8 @@ export interface ServerCopyDeps {
   upload: (blob: Blob, mime: InputMime) => Promise<unknown>
   /** What this tab's document is based on as it opens (readBase). */
   base: LocalBase
+  /** Called on every edit (session.ts posts the project a few seconds later; issue #582). */
+  onEdited?: () => void
 }
 
 export class ServerCopy {
@@ -108,8 +110,10 @@ export class ServerCopy {
    *  A24: 37 saves were refused and the bar kept "saved 03:57 AM"), or this browser could not make it (A24 re-test: the
    *  store Worker could not, and the bar kept "saved 09:45 AM"). Unlike a conflict it holds nothing back: the next
    *  save goes as usual. */
-  refused = (): string | null => this.refusal
+  refused = (): string | null => this.refusal ?? (this.unreached ? 'The last save did not reach the server. It will be sent again.' : null)
   private refusal: string | null = null
+  /** The last save did not reach the server (the network, a 5xx), and none has landed since. */
+  private unreached = false
   /** The relay's version this tab's document is based on (null: none known). */
   basedOn = (): ServerMark | null => this.base
 
@@ -119,9 +123,27 @@ export class ServerCopy {
   /** Something changed in this tab's project (its document or its canvas): this browser's copy now has work the
    *  relay lacks, on top of this tab's base. Written at once, so a reload knows (one small local write, coalesced). */
   edited = () => {
+    const was = this.unsent()
     this.edits++
     for (const u of this.unanswered) u.edited = true
     this.note(true)
+    this.d.onEdited?.()
+    // the bar says Saving… from the first edit the server lacks, until a save that holds it lands
+    if (!was) for (const fn of this.listeners) fn()
+  }
+
+  /** The edit count the server's copy holds: the count when the last save that landed was asked for. */
+  private savedEdits = 0
+  /** This tab has edits the server's copy does not hold yet (issue #582: the bar said Saved while the edit waited for
+   *  the next post). True from an edit until a save asked for after it lands. */
+  unsent = (): boolean => this.edits !== this.savedEdits
+  /** A post ended with nothing left to send for the first `edits` edits (it landed, or the store had nothing new since
+   *  the last one). Not while the last save is refused or held: then the bar says so. */
+  caughtUp(edits: number) {
+    if (this.refusal || this.unreached || this.conflict) return
+    const was = this.unsent()
+    this.savedEdits = Math.max(this.savedEdits, edits)
+    if (was !== this.unsent()) for (const fn of this.listeners) fn()
   }
 
   /** A save this browser could not make (clan-store onSaveError): nothing reached the server, so the bar says
@@ -150,7 +172,28 @@ export class ServerCopy {
 
   /** The .clan store's MirrorPost. Throws SaveConflict while a choice is waiting. */
   post = (bytes: Uint8Array, meta: { reason: Reason }): Promise<void> => {
-    const run = this.queue.then(() => this.postNow(bytes, meta), () => this.postNow(bytes, meta))
+    // the edits these bytes hold: counted now, as the bytes are made, not when the save's turn comes
+    const edits = this.edits
+    const go = async () => {
+      const signedIn = this.d.server.signedIn
+      try {
+        await this.postNow(bytes, meta)
+      } catch (e) {
+        // A save that did not reach the server (the network, a 5xx) says so until one lands: never an older "Saved"
+        // (a refusal and a conflict have their own words).
+        if (!(e instanceof SaveConflict) && !this.refusal && !this.conflict && !this.unreached) {
+          this.unreached = true
+          for (const fn of this.listeners) fn()
+        }
+        throw e
+      }
+      if (!signedIn) return
+      const was = this.unsent() || this.unreached
+      this.unreached = false
+      this.savedEdits = Math.max(this.savedEdits, edits)
+      if (was !== this.unsent()) for (const fn of this.listeners) fn()
+    }
+    const run = this.queue.then(go, go)
     this.queue = run.catch(() => {})
     return run
   }

@@ -8,7 +8,7 @@ import { useDoc, useServices } from '../app/context'
 import { shotNumber } from '../model/selectors'
 import { clipLen, MAX_SPEED, MIN_SPEED, type Cut, type CutClip, type TextStyle } from './cut'
 import { editCut } from './editOps'
-import { briefLegal, endCardLook } from './timelineModel'
+import { briefLegal, endCardLook, hasBrief } from './timelineModel'
 import { coversShot, genTitle, sharesBox, shotTitle, type Gen } from './model'
 import { tc } from './media'
 import type { RoomData } from './Rooms'
@@ -152,7 +152,7 @@ export function Inspector({ data, cut, picked, onPick, onChange, onFeel, onSwap,
         <CardField label="Line" value={e.line} max={200} onSet={(x) => void editCut.endCard(docStore, v, { line: x || e.headline || 'Your brand' })} />
         <CardField label="Call to action" value={e.cta ?? ''} max={80} onSet={(x) => void editCut.endCard(docStore, v, { cta: x })} />
         <CardField label="Legal" value={e.legal ?? ''} max={200} onSet={(x) => void editCut.endCard(docStore, v, { legal: x })}
-          mark={fromBrief && e.legal === fromBrief ? 'from the brief' : undefined} hint={!fromBrief && !e.legal ? 'Link the Brief to this film to fill it in.' : undefined} />
+          mark={fromBrief && e.legal === fromBrief ? 'from the brief' : undefined} hint={fromBrief || e.legal ? undefined : hasBrief(doc, v) ? 'The Brief has no legal line. Type one here if you need it.' : 'Link the Brief to this film to fill it in.'} />
         <label className="rm-num"><span className="rm-rowname">Colour</span>
           <input type="color" className="rm-colour" value={look.bg} aria-label="Card colour" onChange={(ev) => void editCut.endCard(docStore, v, { bg: ev.target.value.toUpperCase() })} />
           <span className="pt-mono rm-faint">{look.bg}{look.bgFrom ? ` · from ${look.bgFrom}` : ''}</span>

@@ -954,9 +954,7 @@ def run_research(doc, base, clan, inp, handler, pairs=None):
         raise bad("markets must be ISO 3166-1 alpha-2 codes (the UK is GB)")
     markets = list(dict.fromkeys(markets))
     cats = field_value(data, "categories")
-    if not cats or not isinstance(cats, list):
-        raise bad("campaign.categories is absent: research cannot run (gate research)")
-    cats = cats[:2]
+    cats = [c for c in cats if isinstance(c, str)][:2] if isinstance(cats, list) else []  # none: no category runs
     subject = field_value(data, "brand")
     subject_ref = subject.get("ref") if isinstance(subject, dict) else None
     comps = [c for c in (field_value(data, "competitor_set") or []) if isinstance(c, dict) and c.get("ref")]
@@ -979,9 +977,9 @@ def run_research(doc, base, clan, inp, handler, pairs=None):
                 if who == "category":
                     targets = [("category/" + c, "category", c) for c in cats]
                 elif who == "subject":
-                    targets = [(subject_ref, "brand", cats[0])] if subject_ref else []
+                    targets = [(subject_ref, "brand", cats[0] if cats else None)] if subject_ref else []
                 else:
-                    targets = [(c["ref"], "category", cats[0]) for c in comps]
+                    targets = [(c["ref"], "category", cats[0] if cats else None) for c in comps]
                 for entity, layer, cat in targets:
                     srcs = make_sources(lens, entity, key, market, method)
                     ident = (entity, key, market if per_market else None)
@@ -2532,7 +2530,7 @@ def compose_report_task(doc, base, clan, handler):
 IDEA_AGENTS = ("core", "feel", "opposite", "adjacent", "outside")
 IDEA_PUSH_AGENT = {"opposite": "opposite", "next": "adjacent", "rival": "review", "words": "core"}
 IDEA_BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_sources", "find_themes", "file_ideas", "redesign_theme")
-IDEA_OTHER_STEPS = ("build_campaigns", "more", "push", "rerank_routes", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve",
+IDEA_OTHER_STEPS = ("build_campaigns", "more", "push", "rerank_routes", "recheck", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve",
                     "send_routes", "set_lead", "star_line", "keep_feel", "set_final", "set_rights", "pin_quote", "lookup", "place_pictures")
 IDEA_THEMES = (("Already on the way", "The weekend starts the moment they sit down."),
                ("The slow road home", "The ride home is the last good hour of the weekend."),

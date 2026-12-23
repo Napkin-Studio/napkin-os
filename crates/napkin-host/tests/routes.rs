@@ -223,6 +223,36 @@ fn cite_answers_one_ref_or_a_batch() {
     assert_eq!(post(&f, "/cite", &body).status, 400);
 }
 
+/// UAT 2026-12-21: a person's edit of part of a text dropped what the rest of it rests on.
+#[test]
+fn a_persons_write_may_cite_the_evidence_it_keeps() {
+    let f = fixture();
+    let ok = r#"{"patch":{"verdict":"yes"},"agent":"human","cites":["f_01JA0B3P4Q","fi_01JA0F2B","cap_9x","mat_ab12","psg_1","src_77aa"]}"#;
+    assert_eq!(post(&f, "/patch-data", ok).status, 200);
+    let v = json(&get(&f, "/decisions"));
+    let cites = v["decisions"][0]["decision"]["cites"].as_array().unwrap();
+    assert_eq!(cites.len(), 6, "{v}");
+    let r = post(
+        &f,
+        "/edit",
+        r#"{"path":"verdict","value":"no","rationale":"r","cites":["f_01JA0B3P4Q"]}"#,
+    );
+    assert_eq!(r.status, 200);
+    let v = json(&get(&f, "/decisions"));
+    assert_eq!(
+        v["decisions"][0]["decision"]["cites"],
+        serde_json::json!(["f_01JA0B3P4Q"])
+    );
+    for bad in ["f_", "x_1", "f_1 2", "a fact"] {
+        let body = serde_json::json!({"patch":{"verdict":"maybe"},"agent":"human","cites":[bad]});
+        assert_eq!(
+            post(&f, "/patch-data", &body.to_string()).status,
+            400,
+            "{bad}"
+        );
+    }
+}
+
 // The decision view follows the chain: a person's patch-data is on top, and
 // it needs no attention.
 #[test]

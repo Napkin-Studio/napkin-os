@@ -13,6 +13,7 @@ import type { CanvasAdapter, CanvasSnapshot } from './core/canvasAdapter'
 import { BoardLayer } from './boards/BoardLayer'
 import { NodeLayer } from './nodes/NodeLayer'
 import { ArtDirectorLayer } from '../campaign/ArtDirectorLayer'
+import { SetLayer } from '../set/SetLayer'
 
 export function CanvasMount({ initial, onReady, onChrome, onChange, theme, railInset = 0 }: {
   /** The saved scene to open with (read once, on mount). */
@@ -101,6 +102,7 @@ export function CanvasMount({ initial, onReady, onChrome, onChange, theme, railI
   return (
     <div ref={host} style={{ position: 'absolute', inset: 0 }}>
       {own && <ArtDirectorLayer canvas={own} tick={tick} />}
+      {own && <SetLayer canvas={own} tick={tick} />}
       {own && <NodeLayer canvas={own} tick={tick} />}
       {own && <BoardLayer canvas={own} inset={railInset} tick={tick} />}
     </div>

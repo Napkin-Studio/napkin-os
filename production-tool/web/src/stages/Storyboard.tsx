@@ -27,7 +27,7 @@ import { oldWordsLine } from '../ui/behind'
 import { clipBehind, frameStale } from '../jobs/stale'
 import { useUpdate } from '../ui/useUpdate'
 import { AgentFigure } from '../ui/agents/AgentFigure'
-import { sayer, whoIsWorking, workOf } from '../ui/agents/cast'
+import { castOf, sayer, whoIsWorking, workOf } from '../ui/agents/cast'
 import { Thumbs } from '../dogfood/Dogfood'
 import { errorShown } from '../dogfood/recorder'
 import { useProjectName } from '../ui/useDownload'
@@ -41,7 +41,7 @@ import { useChain } from '../ui/booth/hooks'
 import { currentFrame, currentTake, framesOf, jobsList, mainStoryboard, openAsks, openStoryboard, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardSeconds, takesOf } from '../model/selectors'
 import { canvasActions } from '../canvas/chrome/actions'
 import { marksNow } from './marksNow'
-import { titleOf } from './shotTitle'
+import { titleAmong } from './shotTitle'
 import { jobCtx, LOCAL_PERSON } from '../jobs/runner'
 import { addShot, answerShotAsk, claudeDecides, clipsBehindLine, setClaudeDecides, setRatio, setShotCount, setTarget } from './storyboardEdits'
 import { ShotsPicker } from './ShotsPicker'
@@ -78,7 +78,7 @@ const RATIOS = STORYBOARD_RATIOS
 
 /** The plan's send row for the number of shots (features/pt-step-controls.clan). */
 function countRow(decides: boolean, count: number | undefined): { key: string; label: string; detail: string } {
-  if (decides) return { key: 'count', label: 'Claude decides how many shots', detail: 'from the script’s moments, with the coverage the film needs' }
+  if (decides) return { key: 'count', label: 'The Producer decides how many shots', detail: 'from the script’s moments, with the coverage the film needs' }
   return count
     ? { key: 'count', label: `Exactly ${count} shots`, detail: 'from the script’s own moments: no added shots' }
     : { key: 'count', label: 'As many shots as the script’s moments', detail: 'no added shots' }
@@ -272,12 +272,12 @@ export function Storyboard() {
   const stepRun = ui.producer?.step === 'storyboard' && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
   const stepWhy = stepOn && sb && !stepRun ? stepBlocked(doc, ui, 'storyboard', sb.id) : null
   const stepButton = !stepRun
-    ? <button className="btn primary" disabled={!!stepWhy} title={stepWhy ?? 'Claude decides how many shots, makes the references they need, draws and checks every frame, then stops'}
+    ? <button className="btn primary" disabled={!!stepWhy} title={stepWhy ?? 'The Producer decides how many shots, makes the references they need, draws and checks every frame, then stops'}
         onClick={() => void attempt(async () => { openStep(deps, 'storyboard', sb!.id) })}>Make the storyboard</button>
     : stepRun.reviewing
       ? <button className="btn primary busy" disabled aria-busy="true" title="Waiting for you: check what it will make, then Go">Make the storyboard</button>
       : producerBusy(stepRun)
-        ? <button className="btn primary busy" disabled aria-busy="true" title={`Claude is ${producerDoing(doc, stepRun)}`}>Making the storyboard…</button>
+        ? <button className="btn primary busy" disabled aria-busy="true" title={`The Producer is ${producerDoing(doc, stepRun)}`}>Making the storyboard…</button>
         : stepRun.stopped
           ? <button className="btn primary" onClick={() => void attempt(() => carryOn(deps))} title={stepRun.stopped.reason ?? 'Carry on from the next picture'}>Carry on</button>
           : <button className="btn done" disabled>Stopped after the frames</button>
@@ -294,9 +294,9 @@ export function Storyboard() {
   // The look, place and light lines the next frame carries (#85): shown, so the person sees the look goes with the shot.
   const looks = noFrames || !allFramed ? lookSendRow(doc, sb?.id, shots[noFrames ? 0 : firstUndrawn(doc, sb?.id)], noFrames ? 'Shot 1’s look, place and light' : 'The next shot’s look, place and light') : undefined
   const sending = stepOn
-    ? { who: 'the Director agent', action: 'Make the storyboard', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, { key: 'count', label: 'Claude decides how many shots', detail: 'makes the references they need, then draws and checks every frame' }], promise: 'Nothing is made until Go: the box counts what it will make first. It stops after the frames.' }
+    ? { who: 'the Director agent', action: 'Make the storyboard', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, { key: 'count', label: 'The Producer decides how many shots', detail: 'makes the references they need, then draws and checks every frame' }], promise: 'Nothing is made until Go: the box counts what it will make first. It stops after the frames.' }
     : !shots.length
-    ? { who: 'the Director agent', action: 'Plan shots', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, countRow(decides, sb?.shot_count)], ...(decides ? {} : { promise: 'Claude decides is off: it plans only. Nothing is drawn and no picture is made until you press Draw.' }) }
+    ? { who: 'the Director agent', action: 'Plan shots', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, countRow(decides, sb?.shot_count)], ...(decides ? {} : { promise: 'Producer decides is off: it plans only. Nothing is drawn and no picture is made until you press Draw.' }) }
     : noFrames || !allFramed
       ? { who: 'the Camera agent', action: noFrames ? 'Draw frame 1' : 'Draw the rest', op: 'frame' as const, what: [{ key: 'shots', label: noFrames ? 'Shot 1’s words and camera' : 'Each undrawn shot’s words and camera, one at a time' }, { key: 'refs', label: `${named} named ${named === 1 ? 'picture' : 'pictures'}`, detail: noFrames ? 'frame 1 sets the look for the rest' : 'and the frame before each one' }, ...(looks ? [looks] : [])] }
       : { who: 'the Camera agent', action: 'Make clips', op: 'clip' as const, ...makeClipsRows(shots.filter(needsFrame).length, shots.filter((s) => !needsFrame(s)).length, named) }
@@ -325,9 +325,9 @@ export function Storyboard() {
           {working.slice(0, 2).map((r) => <CrewLine key={r.job.id} row={r} />)}
         </>}
         right={<>
-          {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ to reorder, or Space and the arrows</span>}
+          {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ or Space to reorder</span>}
           {sb && <StepSwitch id="sb-claude-decides" on={decides} busy={planning || (!!stepRun && (!!stepRun.reviewing || producerBusy(stepRun)))}
-            onChange={(on) => void attempt(() => updateDoc(docStore, (d) => setClaudeDecides(d, sb.id, on), on ? 'turn Claude decides on' : 'turn Claude decides off'))} />}
+            onChange={(on) => void attempt(() => updateDoc(docStore, (d) => setClaudeDecides(d, sb.id, on), on ? 'turn Producer decides on' : 'turn Producer decides off'))} />}
           {shots.length > 0 && <button className="sp-btn" data-tour="prod.add-shot" disabled={drawnCount(shots) >= MAX_SHOTS} title={drawnCount(shots) >= MAX_SHOTS ? `A film has at most ${MAX_SHOTS} drawn shots` : undefined} onClick={() => void attempt(() => updateDoc(docStore, (d) => { addShot(d) }, 'add shot'))}>+ Add shot</button>}
         </>}
         primary={<span className="ln-anchor">{primary}{sb && <LinkNotice kind="storyboard" id={sb.id} />}</span>} />
@@ -491,7 +491,7 @@ function LiftedCard({ shot, index }: { shot: Shot; index: number }) {
       <header className="sb-cardhead">
         <span className="sb-handle">⋮⋮</span>
         <span className="sb-num">{index + 1}</span>
-        <b className="sb-title">{titleOf(shot)}</b>
+        <b className="sb-title">{titleAmong(shot, shotsOf(doc, shot.storyboard_id))}</b>
         <span className="pt-mono sb-dur">{shot.duration_s.toFixed(1)} s</span>
       </header>
       <div className="sb-frame" style={{ aspectRatio: String(aspect) }}>
@@ -546,7 +546,6 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, lifted, line, dragging, moving } = useShotSort(shot.id, !store || confirming)
   const frames = framesOf(doc, shot.id)
   const current = currentFrame(doc, shot) ?? frames.at(-1)
-  const idx = current ? frames.indexOf(current) : -1
   const url = useBlobUrl(current?.asset)
   const asset = current ? doc.assets[current.asset] : undefined
   const ratio = doc.storyboards[shot.storyboard_id]?.ratio ?? mainStoryboard(doc)?.ratio ?? '16:9'
@@ -565,8 +564,11 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   // shot's Booth (placed here, so the dock under the bar does not show it twice).
   const recast = recastAsk(doc, change)
   const frameAsk = frameJob && doc.jobs[frameJob]?.state === 'needs_input' ? askOf(doc, frameJob) : undefined
-  const waits = (recast ?? (frameAsk?.state === 'open' ? frameAsk : undefined))
-  const waitId = !selected ? waits?.id : undefined
+  const asks = frameAsk?.state === 'open' ? frameAsk : undefined
+  const waits = recast ?? asks
+  // A question about the drawing itself is not placed here: the tile is too small to hold it (#541: its answers were cut off
+  // and the run waited unseen), so the dock under the bar shows it whole until the shot is selected (then its Booth does).
+  const waitId = !selected ? recast?.id : undefined
   useEffect(() => (waitId ? placeAsk(waitId) : undefined), [waitId])
   const [error, setError] = useState<string | null>(null)
   const [gap, setGap] = useState(false)
@@ -636,13 +638,21 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
       <header className="sb-cardhead">
         <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} className="sb-handle" aria-label={`Move shot ${index + 1}`} title="Drag to move this shot (or Space, then the arrow keys)" disabled={!store}>⋮⋮</button>
         <span className="sb-num">{index + 1}</span>
-        <b className="sb-title">{titleOf(shot)}</b>
+        <b className="sb-title">{titleAmong(shot, shotsOf(doc, shot.storyboard_id))}</b>
         <span className="pt-mono sb-dur">{shot.duration_s.toFixed(1)} s</span>
       </header>
       {waits && <button type="button" className="tagcall" onClick={onSelect}>Needs your call</button>}
       <div className="sb-frame" style={{ aspectRatio: String(aspect) }}>
         {url && !drawing && <img src={url} alt={`Frame ${index + 1}`} />}
-        {frameJob && drawing && <div className="sb-framejob"><JobSlot jobId={frameJob} compact /></div>}
+        {frameJob && drawing && (asks
+          ? (
+            <div className="sb-framejob sb-frameask" role="group" aria-label={`Shot ${index + 1}: waiting for your answer`}>
+              <AgentFigure agent={castOf(asks.crew)} state="needs-you" size={40} decorative />
+              <b>Waiting for your answer</b>
+              <button type="button" className="btn xs primary" onClick={onSelect}>Answer</button>
+            </div>
+          )
+          : <div className="sb-framejob"><JobSlot jobId={frameJob} compact /></div>)}
         {!current && !drawing && !frameFailed && !needsFrame(shot) && (() => {
           // The end card is typeset in the render from its words, so it needs no picture (jobs/frames.ts needsFrame).
           const card = storyboardEndCard(doc, shot.storyboard_id)
@@ -671,7 +681,7 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
             </span>
           </div>
         )}
-        {current && <span className="sb-vtag">v{idx + 1}</span>}
+        {current && <span className="sb-vtag">v{current.version}</span>}
         {current && mark && <FrameMarkTag mark={mark} />}
         {badge && <span className="sb-badgewrap">{badge}</span>}
         {current && !drawing && <button type="button" className="sb-openie" onClick={onOpen}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>Open in image editor</button>}

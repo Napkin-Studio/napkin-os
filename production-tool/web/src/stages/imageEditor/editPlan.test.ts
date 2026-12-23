@@ -114,7 +114,7 @@ describe('what every Fill carries (items 6 and 11)', () => {
     expect(got.refs.map((r) => r.id)).toContain(named.id)
     await expect(fillRefs({} as never, doc, 'a scarf like @nobody_here', { kind: 'picture', nodeId: 'node_x' })).rejects.toThrow('@nobody_here is not a name')
   })
-  it('a product linked into the edited node is offered, for Claude to add with a reason', async () => {
+  it('a product linked into the edited node is offered, for the Producer to add with a reason', async () => {
     const doc = d()
     const product = Object.values(doc.refs).find((r) => r.asset)!
     product.role = 'product'

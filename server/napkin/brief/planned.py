@@ -222,6 +222,10 @@ FILL_NOTE = """
 
 The brief in `brief` is written but for the parts in `parts`. Write ONLY those, every one of them, as your best complete
 proposal that makes one argument with the rest; where nothing is known, basis "assumption" and no figures."""
+# The plan of a brief being finished (input.only_empty).
+KEPT_NOTE = """
+
+The brief in `brief` is written but for the parts in `parts`. Plan ONLY those, to make one argument with what is written."""
 # The service did not answer the draft, its three groups or the fill (the only way a draft_brief ends failed).
 OUTAGE = "The service did not answer. What was written is kept. Run it again."
 # What the job's end rule counts as a part: open questions may be empty, every other open part may not.
@@ -346,7 +350,7 @@ class PlannedBriefJob(BriefJob):
         super().__init__(*a, **kw)
         self.desk_client = desk_client  # the client the desk already names (WP07): never asked at intake
         # Draft it again (the template says so); whether parts are written is read from the data (_current)
-        self.redraft = bool(redraft)
+        self.redraft = bool(redraft) or self.only_empty  # both run in place: the page keeps the sheet on screen
         # intake (brief/intake.py): off unless the request asked and the wait is above 0
         self.intake_wait, self.intake_max = max(0, float(intake_wait)), max(0, int(intake_max))
         self.intake_skipped, self.intake_answered = [], {}  # questions left open; {key: the words it was asked in}
@@ -376,6 +380,10 @@ class PlannedBriefJob(BriefJob):
     def _all_client_text(self):
         """The bounded full capture source for deterministic copy and already-answered checks."""
         return "\n\n".join(m.text for m in self.mats if m.readable)[:cap_stage.MAX_CHARS]
+
+    def _kept(self):
+        """Finish the brief (input.only_empty): the parts already written, which this job reads and never rewrites."""
+        return {k: get(self.W, k) for k in KEYS if k in self.locked and filled(get(self.W, k))} if self.only_empty else {}
 
     def _captured(self):
         return {k: v for k, v in self._values().items() if self.fm[k]["class"] == "captured" and filled(v)}
@@ -547,9 +555,12 @@ class PlannedBriefJob(BriefJob):
                    "lenses": LENSES if leaves else [], "categories": leaves,
                    "research_budget": self.research_max if leaves else 0}
         self._with_current(payload, keys)
+        kept = self._kept()
+        if kept:
+            payload["brief"] = kept
         if self.redraft or payload.get("current"):
             rl.note("redraft", flagged=self.redraft, current={k: v["by"] for k, v in (payload.get("current") or {}).items()})
-        plan = self.caps.model.structured("plan_brief", PLAN_SYSTEM, payload,
+        plan = self.caps.model.structured("plan_brief", PLAN_SYSTEM + (KEPT_NOTE if kept else ""), payload,
                                           _pk.extend_plan_schema(plan_schema(keys, LENSES, [x["code"] for x in leaves])), max_tokens=8000)
         self.plan_out = plan
         self._gated_precedent()
@@ -790,15 +801,18 @@ class PlannedBriefJob(BriefJob):
                    "parts": {k: WHAT.get(k, LABELS.get(k, k)) for k in keys},
                    "who_handles": {k: who for k, (_, who) in getattr(self, "routing", {}).items()}}
         self._with_current(payload, keys)
+        kept, system = self._kept(), DRAFT_SYSTEM
+        if kept:
+            payload["brief"], system = kept, DRAFT_SYSTEM + FILL_NOTE
         try:
             try:
-                out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM, payload, draft_schema(keys),
+                out = self.caps.model.structured("draft_brief_whole", system, payload, draft_schema(keys),
                                                  max_tokens=DRAFT_MAX_TOKENS)
             except ModelError as e:  # thinking counts against the cap: a cut-off draft is asked for once more with room
                 if not is_truncated(e):
                     raise
                 self.caps.runlog.note("draft_cut_off", max_tokens=DRAFT_MAX_TOKENS)
-                out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM, payload, draft_schema(keys),
+                out = self.caps.model.structured("draft_brief_whole", system, payload, draft_schema(keys),
                                                  max_tokens=DRAFT_MAX_TOKENS * 2)
             self.whole = self._clean(out, ev, "draft", keys=keys)
         except Exception as e:  # noqa: BLE001 - a brief never ends empty (Sai, 2026-12-03; D9, 4 Dec): three smaller drafts
@@ -821,7 +835,7 @@ class PlannedBriefJob(BriefJob):
         for i in range(0, len(keys), n):
             group = keys[i:i + n]
             p = dict(payload, parts={k: WHAT.get(k, LABELS.get(k, k)) for k in group},
-                     brief_so_far={k: v["value"] for k, v in self.whole.items()})
+                     brief_so_far={**self._kept(), **{k: v["value"] for k, v in self.whole.items()}})
             try:
                 out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM + GROUP_NOTE, p, draft_schema(group),
                                                  max_tokens=DRAFT_MAX_TOKENS)
@@ -844,7 +858,7 @@ class PlannedBriefJob(BriefJob):
             return
         got = {}
         p = dict(payload, parts={k: WHAT.get(k, LABELS.get(k, k)) for k in missing},
-                 brief={k: v["value"] for k, v in self.whole.items()})
+                 brief={**self._kept(), **{k: v["value"] for k, v in self.whole.items()}})
         try:
             out = self.caps.model.structured("draft_brief_whole", DRAFT_SYSTEM + FILL_NOTE, p, draft_schema(missing),
                                              max_tokens=DRAFT_MAX_TOKENS)
@@ -1514,7 +1528,10 @@ class PlannedBriefJob(BriefJob):
                      rsn.certainty("medium", "a model judged the whole brief against the rubric and its sources"),
                      "a part changes and the brief is reviewed again", only_option="one review of the whole brief",
                      attention=(f"{len(assumed)} part(s) are assumptions to confirm with the client." if assumed else None))
-        decisions.append(self.dec(("review", "whole"), "edit", "review", ["review"], vids, r, "judge"))
+        # `incomplete`: parts are still empty (the service failed part way), so the host holds the lock until they are
+        # written (Contract 4 §7.2 item 7). A review without it is a draft that finished.
+        left = {"incomplete": True} if self.task == "draft_brief" and self._missing(self._open_keys()) else {}
+        decisions.append(self.dec(("review", "whole"), "edit", "review", ["review"], vids, r, "judge", **left))
         self.add_chunk("judge", patch, decisions)
         with self.lock:
             for k, f in self.fields.items():

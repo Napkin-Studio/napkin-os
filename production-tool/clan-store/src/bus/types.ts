@@ -3,9 +3,10 @@
 // LocalTextBus run them in one browser over ClanDocumentStore; the sync service
 // (live-sync) will implement the same interfaces over the network and pass the
 // same contract tests (test/bus.contract.ts).
-import type { Doc, MapName } from '../types'
+import type { Doc, MapName, SET_MAPS } from '../types'
 
-export type EntityName = MapName | 'project' | 'assets'
+/** A set (features/set-contracts.clan) is patched like any map; its map is made on its first create. */
+export type EntityName = MapName | (typeof SET_MAPS)[number] | 'project' | 'assets'
 
 export interface Patch {
   op: 'create' | 'set' | 'delete'

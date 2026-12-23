@@ -23,6 +23,7 @@ import type {
 import { looksIn } from '../jobs/looks'
 import type { CheckInput, PictureCheck, StoryboardCheck, StoryboardCheckInput } from '../contracts/types'
 import { mockWrites } from './mockWrite'
+import { mockSetPlan } from './mockSet'
 import { AGENCY_SHELF } from '../contracts/types'
 import { quotaClassOf, SPEND_POLICY } from '../contracts/load'
 import { getBlob, putBlob } from '../lib/blobs'
@@ -89,7 +90,7 @@ interface LedgerItem {
   answeredBy?: string
   answeredAt?: number
   done?: {
-    state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize']
+    state: JobState; outputs?: Output[]; shots?: PlannedShot[]; writes?: Write[]; error?: ContractError; at: number; handoff?: Job['handoff']; sizePlan?: Job['sizePlan']; resize?: Job['resize']; setPlan?: Job['setPlan']
     /** features/claude-layer.clan: a shot list's continuity sheet, an edit plan, a document's excerpt. */
     continuity?: Continuity; editPlan?: EditPlan; excerpt?: DocumentExcerpt
     /** features/pt-media-inputs.clan: a media file's read (no stills here: the mock has no ffmpeg). */
@@ -362,6 +363,9 @@ export class MockRelay implements Relay {
       const fit = countFits(req.input.shotCount, req.input.targetS ?? 10)
       if (!fit.ok) throw new RelayError({ code: 'invalid_input', message: countRefusal(fit).replace(/^./, (c) => c.toUpperCase()), retryable: false }, 400)
     }
+    // A set_plan names its step, its set and the version it was made on (the relay's setplan.check_input).
+    if (req.op === 'set_plan' && !req.input.setPlan) throw new RelayError({ code: 'invalid_input', message: 'A set_plan sends the set to plan (input.setPlan).', retryable: false }, 400)
+    if (req.op === 'set_plan' && req.input.setPlan?.step === 'change' && !req.input.setPlan.words && !req.input.setPlan.issues?.length) throw new RelayError({ code: 'invalid_input', message: 'Say what to change, or send the checks to fix.', retryable: false }, 400)
     // A split names its picture, a read a finished split (the relay's _check_delayer; features/delayering.clan).
     if (req.op === 'delayer' && !this.ledger.has(req.jobId)) {
       const dl = req.input.delayer
@@ -519,6 +523,9 @@ export class MockRelay implements Relay {
         } else if (req.op === 'resize' && req.input.resize?.step === 'plan') {
           // The size planner (features/art-director.clan, slice C): the rules, said in words, as the relay's passthrough.
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], sizePlan: mockSizePlan(req.input) }
+        } else if (req.op === 'set_plan' && req.input.setPlan) {
+          // The Set agent (features/set-plan-relay.clan): the relay's passthrough, from the example festival, free.
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], setPlan: mockSetPlan(req.input.setPlan) }
         } else if (req.op === 'shot_list') {
           const names = (req.input.refs ?? []).flatMap((r) => (r.name ? [r.name] : []))
           const continuity = mockContinuity(`${req.input.script ?? ''}\n${req.input.text ?? ''}`)
@@ -691,6 +698,7 @@ export class MockRelay implements Relay {
     if (item.done?.writes) job.writes = item.done.writes
     if (item.done?.check) job.check = item.done.check
     if (item.done?.sizePlan) job.sizePlan = item.done.sizePlan
+    if (item.done?.setPlan) job.setPlan = item.done.setPlan
     if (item.done?.resize) job.resize = item.done.resize
     if (item.done?.error) job.error = item.done.error
     if (item.done?.handoff) job.handoff = item.done.handoff

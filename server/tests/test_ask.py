@@ -145,6 +145,35 @@ def test_the_question_is_checked_before_any_job(store):
     assert validate(clan, {"question": " Why? "}) == ("Why?", None, None)
 
 
+def uncategorised():
+    """A campaign whose category was skipped: a brand and a market, no category."""
+    return {"id": DOC, "version": "3", "facts": [], "findings": [], "decision_chain": {"decisions": []},
+            "data": {"campaign": {"brand": stated({"ref": "brand/mastercard", "name": "Mastercard"}, "created"),
+                                  "markets": stated(["FR"], "research")}}}
+
+
+def test_with_no_category_a_follow_up_question_and_the_lens_run_still_research(store):
+    # UAT 2026-12-21 (a B2B brief whose category was skipped): research_lens and ask_research were refused
+    # ("campaign.categories is absent: research cannot run"). They run about the brand, like the campaign's run.
+    from napkin.pipeline.research import validate_research
+    clan = uncategorised()
+    assert validate(clan, {"question": "Why?"}) == ("Why?", None, None)
+    lenses, markets, cats = validate_research(clan, {"lenses": ["media_spend"]})
+    assert (lenses, markets, cats) == (["media_spend"], ["FR"], [])
+    _, ch, _ = Researcher(DOC, "3", clan, "t@1.0", caps_for(store), lenses, markets, cats).run()
+    assert ch["facts_append"] and {f["entity"] for f in ch["facts_append"]} == {"brand/mastercard"}
+    clan = dict(clan, facts=ch["facts_append"])
+    research, jev = FakeResearch(), FakeJev(0.2, 0.7)
+    result, change, _ = ask(store, clan, q="What share of spend is on TV?", jev=jev, research=research)
+    assert research.calls == [("media_spend", "FR")] and result["searched"]
+    assert not any(f["entity"].startswith("category/") for f in change["facts_append"])
+    # markets still gate research: there is nothing to look up without one
+    no_market = uncategorised()
+    del no_market["data"]["campaign"]["markets"]
+    with pytest.raises(TaskError):
+        validate_research(no_market, {})
+
+
 def test_a_document_made_before_the_task_can_still_ask():
     clan = {"pipeline": {"tasks": {"compose_report": "compose_report@1"}}}
     mod, handler = registry.resolve("ask_research", clan)

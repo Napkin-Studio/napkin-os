@@ -8,6 +8,7 @@ three smaller groups (D9); only a real outage ends `failed`, saying so."""
 
 import inspect
 import json
+import threading
 from types import SimpleNamespace
 
 import pytest
@@ -20,7 +21,7 @@ from napkin.brief.planned import PlannedBriefJob
 
 from conftest import Server
 from test_brief import Host, check_change_rules, post, retrieval, run
-from test_planned_brief import THIN, planned_model
+from test_planned_brief import EVERYTHING, THIN, planned_model
 
 MASH = "sdkfjh qwpoeiru zmxnvb"
 REQUIRED = [k for k in KEYS if k != "open_questions"]
@@ -342,3 +343,132 @@ def test_a_passing_model_error_is_asked_again_with_a_growing_wait_and_then_gives
         pm = PatientModel(Flaky([kind]), None, lambda: log, sleep=waits.append)
         with pytest.raises(ModelError):
             pm.structured("capture", "s", {}, {})
+
+
+# -- Finish the brief: a run cut short, then only the empty parts written (UAT 2026-12-21, #565) -------------------------
+class _Restart(Exception):
+    pass
+
+
+def _cut_short(tmp_path):
+    """A brief as a service restart leaves it: the material read, what it says written, and the draft never reached."""
+    m, gone = planned_model({}), threading.Event()
+    whole = m.overrides["draft_brief_whole"]
+    m.overrides["draft_brief_whole"] = lambda p: gone.wait(20) and whole(p)
+    s = server(tmp_path / "first", m)
+
+    def restart(body):
+        if body["job"]["stage"] == "draft":
+            raise _Restart
+    host = Host()
+    try:
+        with pytest.raises(_Restart):
+            run(s, host, inp={"prompt": EVERYTHING, "attachments": []}, on_reply=restart)
+    finally:
+        s.stop()
+        gone.set()
+    return host, {k: get(host.data, k) for k in REQUIRED if filled(get(host.data, k))}
+
+
+def test_finish_writes_only_the_empty_parts_and_keeps_every_written_one(tmp_path):
+    host, kept = _cut_short(tmp_path)
+    assert kept and empty_parts(host.data), "part of a brief, as the person found it"
+    assert not [d for d in host.chain if d["action"] == "review"], "no review: how the host knows the draft never finished"
+    seen, planned, m = [], {}, planned_model({})
+    plan = m.overrides["plan_brief"]
+    m.overrides["plan_brief"] = lambda p: planned.update(p) or {**plan(p), "ask_client": []}
+    whole = m.overrides["draft_brief_whole"]
+    # a writer that rewrites everything it is shown: the kept parts are not the writer's to give
+    m.overrides["draft_brief_whole"] = lambda p: seen.append(p) or whole(p)
+    s = server(tmp_path, m)
+    try:
+        before = len(host.chain)
+        replies = run(s, host, inp={"prompt": EVERYTHING, "attachments": [], "only_empty": True})
+    finally:
+        s.stop()
+    last = replies[-1]
+    assert last["job"]["state"] == "done" and last["job"]["redraft"] is True, "it runs in place, as a redraft does"
+    assert empty_parts(host.data) == []
+    assert {k: get(host.data, k) for k in kept} == kept
+    assert set(seen[0]["parts"]) == set(KEYS) - set(kept), "the writer is asked for the empty parts (and the open questions)"
+    assert seen[0]["brief"] == planned["brief"] == kept, "and it and the planner read what is written"
+    assert {last["result"]["fields"][k]["state"] for k in kept} == {"kept"}
+    new = host.chain[:len(host.chain) - before]
+    wrote = {t.split("#", 1)[1] for d in new if d["action"] in ("draft", "propose", "extract") for t in d["targets"]}
+    assert not wrote & set(kept)
+    review = [d for d in new if d["action"] == "review"]
+    assert len(review) == 1 and "incomplete" not in review[0], "a finished draft no longer holds the lock"
+    check_change_rules(host)
+
+
+def test_finish_is_refused_when_nothing_is_empty_or_the_flag_is_not_a_flag(tmp_path):
+    m = planned_model({})
+    s = server(tmp_path, m)
+    try:
+        host = Host()
+        run(s, host, inp={"prompt": THIN, "attachments": []})
+        st, body = post(s, "draft_brief", {"prompt": THIN, "attachments": [], "only_empty": True}, host.clan())
+        assert st == 400 and "already written" in json.dumps(body)
+        st, body = post(s, "draft_brief", {"prompt": THIN, "attachments": [], "only_empty": "yes"}, Host().clan())
+        assert st == 400 and "only_empty" in json.dumps(body)
+    finally:
+        s.stop()
+
+
+def test_a_review_of_a_brief_with_parts_still_empty_says_so(tmp_path):
+    """The service answers the draft for some parts and never for the rest: the job fails, and the record says the
+    brief is not finished, so the host does not offer the lock on it."""
+    m = planned_model({})
+    whole = m.overrides["draft_brief_whole"]
+
+    def draft(p):
+        return {**whole(p), "insight": None, "media_roles": None}
+    m.overrides["draft_brief_whole"] = draft
+    s = server(tmp_path, m)
+    try:
+        host = Host()
+        replies = run(s, host, inp={"prompt": THIN, "attachments": []})
+    finally:
+        s.stop()
+    assert replies[-1]["job"]["state"] == "failed" and empty_parts(host.data) == ["insight", "media_roles"]
+    (review,) = [d for d in host.chain if d["action"] == "review"]
+    assert review["incomplete"] is True
+
+
+# -- how long a question waits (#567) ------------------------------------------------------------------------------------
+def test_a_question_waits_half_an_hour_and_never_longer():
+    from napkin.brief import job as J
+    from napkin.config import Settings
+    assert Settings.__dataclass_fields__["brief_intake_wait"].default == J.ASK_MAX == 1800
+    assert J.ASK_MAX * 2 <= J.STAGE_TIMEOUT, "the stage that asks still has as long again to do its work"
+
+
+@pytest.mark.parametrize("wait,longest", [(1800, 1800), (600, 1800), (900, 1800), (30, 90)])
+def test_wait_for_me_never_takes_a_wait_past_the_longest(monkeypatch, wait, longest):
+    from napkin.brief import job as J
+    now = [1000.0]
+    monkeypatch.setattr(J.time, "monotonic", lambda: now[0])
+    job = BriefJob.__new__(BriefJob)
+    job.lock = threading.RLock()
+    job.state, job.doc, job.id, job.unattended = "running", "doc", "job_1", False
+
+    class Cond:  # each wait: press "Wait for me" for as long as it adds time, then let it run out
+        def wait(self, timeout):
+            for _ in range(9):
+                job.answer({}, {"questions_id": job.questions_id, "extend": True})
+            job.longest = job.ask_end - 1000.0
+            now[0] = job.ask_end
+
+        def notify_all(self):
+            pass
+    job.cond = Cond()
+    answers, timed_out = job.ask([{"id": "q_a", "text": "x"}], wait)
+    assert timed_out and answers == {} and job.longest == longest and job.state == "running"
+
+
+def test_the_app_declares_every_part_a_finished_draft_writes():
+    """The host holds the lock by the schema's list (os-layer §7.2 item 7), so the list and KEYS move together."""
+    from conftest import REPO
+    schema = json.loads((REPO / "app/templates/brief-maker/schema.json").read_text())
+    assert schema["x-clan-drafted"]["task"] == "draft_brief"
+    assert sorted(schema["x-clan-drafted"]["parts"]) == sorted(REQUIRED)

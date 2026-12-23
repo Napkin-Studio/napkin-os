@@ -114,6 +114,25 @@ def without_context(raw: bytes) -> tuple[bytes, bool]:
     return json.dumps(job, separators=(",", ":")).encode(), True
 
 
+SET_WORDS = ("reading", "findings", "requirements")
+
+
+def without_set_words(raw: bytes) -> tuple[bytes, bool]:
+    """A /jobs body without what the Set's Producer read (features/producer-reads-all.clan): the words of a client's own
+    documents, and the list made from them. Whether they went is kept; the words are not."""
+    try:
+        job = json.loads(raw)
+    except (ValueError, UnicodeDecodeError):
+        return raw, False
+    inp = job.get("input") if isinstance(job, dict) else None
+    plan = inp.get("setPlan") if isinstance(inp, dict) else None
+    if not isinstance(plan, dict) or not any(k in plan for k in SET_WORDS):
+        return raw, False
+    for k in SET_WORDS:
+        plan.pop(k, None)
+    return json.dumps(job, separators=(",", ":")).encode(), True
+
+
 def capped(data):
     """An event's data, capped like a body: a shell event can carry what was typed."""
     raw = json.dumps(data, separators=(",", ":"), default=str).encode()

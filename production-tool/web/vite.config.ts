@@ -29,15 +29,17 @@ export default defineConfig({
   // The store Worker (src/store/worker.ts, features/engine-store.clan) is a module Worker: it imports napkin-wasm and zstd by URL.
   worker: { format: 'es' },
   server: {
-    fs: { allow: ['..', APP_SRC, fileURLToPath(new URL('../../app/templates/shared', import.meta.url))] },
+    // ../../fonts: the Set's pinned Geist and Geist Mono files (src/set/views/fonts.ts).
+    fs: { allow: ['..', APP_SRC, fileURLToPath(new URL('../../app/templates/shared', import.meta.url)), fileURLToPath(new URL('../../fonts', import.meta.url))] },
   },
   // Dev server only: crawl the canvas engine and the store Worker from the start. They load by dynamic
   // import (src/canvas/adapter/index.ts), so without this Vite found their packages (yjs, @tldraw/store,
   // rbush…) only when a canvas first opened, re-bundled, and reloaded the page under the person or a
   // test (the canvas-picture e2e failed on "Execution context was destroyed" once the own engine became
-  // the default). Builds are unaffected.
+  // the default). Builds are unaffected. The Set engine (../set-engine, features/set-engine.clan) loads the same
+  // way when a set card or room mounts: its entry is crawled too, so three is pre-bundled from the start.
   optimizeDeps: {
-    entries: ['index.html', 'src/canvas/adapter/own/engine.ts', 'src/store/worker.ts'],
+    entries: ['index.html', 'src/canvas/adapter/own/engine.ts', 'src/store/worker.ts', '../set-engine/src/index.ts'],
   },
   test: {
     environment: 'node',

@@ -6,6 +6,7 @@
 
 import type { ClipQuality, Id, ModelChoice, Op, RemakeDelta } from '../contracts/types'
 import type { FrameDeps } from './frames'
+import { MADE_WITH_LAYOUT, madeWithLayout } from './layoutGuides'
 
 export type { RemakeDelta }
 
@@ -40,6 +41,7 @@ export async function remakeWith(
   const why = remakeProblem(opts.delta)
   if (why) throw new Error(why)
   const op = remakeOp(opts.delta)
+  if (op === 'clip' && madeWithLayout(d, parent)) throw new Error(MADE_WITH_LAYOUT)
   return deps.runner.submit(op, {}, [parent.job_id], { for: 'remake', videoId: opts.videoId, parentId: parent.id }, undefined, opts.modelChoice, {
     ...(opts.quality && op !== 'clip_patch' ? { quality: opts.quality } : {}),
     remakeWith: { parentJobId: parent.job_id, parentId: parent.id, delta: opts.delta },

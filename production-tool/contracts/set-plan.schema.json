@@ -1,0 +1,5378 @@
+{
+  "$defs": {
+    "artSlot": {
+      "additionalProperties": false,
+      "properties": {
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "bg": {
+          "$ref": "#/$defs/css"
+        },
+        "blank_ok": {
+          "type": "boolean"
+        },
+        "copies": {
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "fg": {
+          "$ref": "#/$defs/css"
+        },
+        "fit": {
+          "enum": [
+            "cover",
+            "fill",
+            "contain",
+            "stretch",
+            "tile"
+          ]
+        },
+        "image": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "lang": {
+          "maxLength": 20,
+          "type": "string"
+        },
+        "min_px": {
+          "maximum": 400,
+          "minimum": 4,
+          "type": "number"
+        },
+        "owner": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "safe": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "sub": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 100000,
+          "type": "string"
+        },
+        "tiles": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/artSlot"
+              }
+            ],
+            "description": "a picture or null"
+          },
+          "maxItems": 64,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "cameraChange": {
+      "additionalProperties": true,
+      "description": "One camera's field changes: { field: value }; null takes a field out. The engine checks the camera they leave.",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "aspect",
+          "at",
+          "attach",
+          "fov",
+          "half",
+          "look",
+          "mode",
+          "name",
+          "note",
+          "plan",
+          "pos",
+          "roof_off"
+        ]
+      },
+      "type": "object"
+    },
+    "cameraEntry": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs pos and look ([x, y, z] in metres)",
+          "if": {
+            "not": {
+              "properties": {
+                "plan": {
+                  "const": true
+                }
+              },
+              "required": [
+                "plan"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "pos",
+              "look"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "aspect": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            {
+              "maxLength": 20,
+              "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*[:/x×]\\s*[0-9]+(\\.[0-9]+)?\\s*$",
+              "type": "string"
+            }
+          ],
+          "description": "a number or \"16:9\""
+        },
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "attach": {
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9_]{1,64}\\.gondola\\[[0-9]{1,3}\\]$",
+          "type": "string"
+        },
+        "fov": {
+          "description": "degrees",
+          "maximum": 169.9,
+          "minimum": 0.1,
+          "type": "number"
+        },
+        "half": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "look": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "mode": {
+          "maxLength": 40,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "plan": {
+          "type": "boolean"
+        },
+        "pos": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "rank": {
+          "$ref": "#/$defs/rank"
+        },
+        "roof_off": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "rank"
+      ],
+      "type": "object"
+    },
+    "change": {
+      "additionalProperties": true,
+      "description": "One item's field changes: { field: value }, each a leaf write items/<id>/<field>. The engine checks each value against the item's kind; a proposal can't change id, kind, rank or pinned.",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "a",
+          "aisle",
+          "along",
+          "arm",
+          "art",
+          "at",
+          "attach",
+          "avoid_paths",
+          "awning",
+          "awnings",
+          "back",
+          "band",
+          "banner",
+          "boarding",
+          "boxes",
+          "center",
+          "closed",
+          "color",
+          "colors",
+          "cols",
+          "count",
+          "crown_r",
+          "crown_y",
+          "curve",
+          "d",
+          "deck",
+          "density_max",
+          "entrance",
+          "every",
+          "face",
+          "flag",
+          "flags",
+          "for",
+          "form",
+          "from",
+          "from_row",
+          "gap",
+          "gaps",
+          "gondolas",
+          "group",
+          "h",
+          "hang",
+          "hub_h",
+          "hull",
+          "inside",
+          "inward",
+          "keep_clear",
+          "keep_paths_clear",
+          "kva",
+          "label",
+          "len",
+          "lift",
+          "loop",
+          "made_of",
+          "max",
+          "mood",
+          "n",
+          "name",
+          "names",
+          "note",
+          "offset",
+          "on",
+          "on_path_ok",
+          "openings",
+          "overlap_ok",
+          "owner",
+          "panel",
+          "per_m2",
+          "period_s",
+          "phase_in",
+          "phase_out",
+          "piece",
+          "pitch",
+          "pivot_h",
+          "points",
+          "queue",
+          "r",
+          "rel",
+          "ring",
+          "rows",
+          "s",
+          "sag",
+          "samples",
+          "seated",
+          "seats",
+          "setback",
+          "shape",
+          "side",
+          "sign",
+          "size",
+          "span",
+          "spin",
+          "square",
+          "squash",
+          "stall",
+          "storeys",
+          "swing_deg",
+          "taps",
+          "thick",
+          "tint",
+          "title",
+          "to",
+          "towers",
+          "turn_s_per_rev",
+          "use",
+          "w",
+          "width",
+          "wrap",
+          "x_off",
+          "yaw",
+          "zone"
+        ]
+      },
+      "type": "object"
+    },
+    "color": {
+      "anyOf": [
+        {
+          "maximum": 16777215,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "pattern": "^\\s*(#|0[xX])?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\s*$",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/colourName"
+        }
+      ],
+      "description": "A structure's colour: 0xE41E2B (a number), \"#E41E2B\", \"0xE41E2B\" or a colour name; stored as a number."
+    },
+    "colourName": {
+      "description": "A CSS colour name, any case.",
+      "pattern": "^\\s*([aA][lL][iI][cC][eE][bB][lL][uU][eE]|[aA][nN][tT][iI][qQ][uU][eE][wW][hH][iI][tT][eE]|[aA][qQ][uU][aA]|[aA][qQ][uU][aA][mM][aA][rR][iI][nN][eE]|[aA][zZ][uU][rR][eE]|[bB][eE][iI][gG][eE]|[bB][iI][sS][qQ][uU][eE]|[bB][lL][aA][cC][kK]|[bB][lL][aA][nN][cC][hH][eE][dD][aA][lL][mM][oO][nN][dD]|[bB][lL][uU][eE]|[bB][lL][uU][eE][vV][iI][oO][lL][eE][tT]|[bB][rR][oO][wW][nN]|[bB][uU][rR][lL][yY][wW][oO][oO][dD]|[cC][aA][dD][eE][tT][bB][lL][uU][eE]|[cC][hH][aA][rR][tT][rR][eE][uU][sS][eE]|[cC][hH][oO][cC][oO][lL][aA][tT][eE]|[cC][oO][rR][aA][lL]|[cC][oO][rR][nN][fF][lL][oO][wW][eE][rR][bB][lL][uU][eE]|[cC][oO][rR][nN][sS][iI][lL][kK]|[cC][rR][iI][mM][sS][oO][nN]|[cC][yY][aA][nN]|[dD][aA][rR][kK][bB][lL][uU][eE]|[dD][aA][rR][kK][cC][yY][aA][nN]|[dD][aA][rR][kK][gG][oO][lL][dD][eE][nN][rR][oO][dD]|[dD][aA][rR][kK][gG][rR][aA][yY]|[dD][aA][rR][kK][gG][rR][eE][eE][nN]|[dD][aA][rR][kK][gG][rR][eE][yY]|[dD][aA][rR][kK][kK][hH][aA][kK][iI]|[dD][aA][rR][kK][mM][aA][gG][eE][nN][tT][aA]|[dD][aA][rR][kK][oO][lL][iI][vV][eE][gG][rR][eE][eE][nN]|[dD][aA][rR][kK][oO][rR][aA][nN][gG][eE]|[dD][aA][rR][kK][oO][rR][cC][hH][iI][dD]|[dD][aA][rR][kK][rR][eE][dD]|[dD][aA][rR][kK][sS][aA][lL][mM][oO][nN]|[dD][aA][rR][kK][sS][eE][aA][gG][rR][eE][eE][nN]|[dD][aA][rR][kK][sS][lL][aA][tT][eE][bB][lL][uU][eE]|[dD][aA][rR][kK][sS][lL][aA][tT][eE][gG][rR][aA][yY]|[dD][aA][rR][kK][sS][lL][aA][tT][eE][gG][rR][eE][yY]|[dD][aA][rR][kK][tT][uU][rR][qQ][uU][oO][iI][sS][eE]|[dD][aA][rR][kK][vV][iI][oO][lL][eE][tT]|[dD][eE][eE][pP][pP][iI][nN][kK]|[dD][eE][eE][pP][sS][kK][yY][bB][lL][uU][eE]|[dD][iI][mM][gG][rR][aA][yY]|[dD][iI][mM][gG][rR][eE][yY]|[dD][oO][dD][gG][eE][rR][bB][lL][uU][eE]|[fF][iI][rR][eE][bB][rR][iI][cC][kK]|[fF][lL][oO][rR][aA][lL][wW][hH][iI][tT][eE]|[fF][oO][rR][eE][sS][tT][gG][rR][eE][eE][nN]|[fF][uU][cC][hH][sS][iI][aA]|[gG][aA][iI][nN][sS][bB][oO][rR][oO]|[gG][hH][oO][sS][tT][wW][hH][iI][tT][eE]|[gG][oO][lL][dD]|[gG][oO][lL][dD][eE][nN][rR][oO][dD]|[gG][rR][aA][yY]|[gG][rR][eE][eE][nN]|[gG][rR][eE][eE][nN][yY][eE][lL][lL][oO][wW]|[gG][rR][eE][yY]|[hH][oO][nN][eE][yY][dD][eE][wW]|[hH][oO][tT][pP][iI][nN][kK]|[iI][nN][dD][iI][aA][nN][rR][eE][dD]|[iI][nN][dD][iI][gG][oO]|[iI][vV][oO][rR][yY]|[kK][hH][aA][kK][iI]|[lL][aA][vV][eE][nN][dD][eE][rR]|[lL][aA][vV][eE][nN][dD][eE][rR][bB][lL][uU][sS][hH]|[lL][aA][wW][nN][gG][rR][eE][eE][nN]|[lL][eE][mM][oO][nN][cC][hH][iI][fF][fF][oO][nN]|[lL][iI][gG][hH][tT][bB][lL][uU][eE]|[lL][iI][gG][hH][tT][cC][oO][rR][aA][lL]|[lL][iI][gG][hH][tT][cC][yY][aA][nN]|[lL][iI][gG][hH][tT][gG][oO][lL][dD][eE][nN][rR][oO][dD][yY][eE][lL][lL][oO][wW]|[lL][iI][gG][hH][tT][gG][rR][aA][yY]|[lL][iI][gG][hH][tT][gG][rR][eE][eE][nN]|[lL][iI][gG][hH][tT][gG][rR][eE][yY]|[lL][iI][gG][hH][tT][pP][iI][nN][kK]|[lL][iI][gG][hH][tT][sS][aA][lL][mM][oO][nN]|[lL][iI][gG][hH][tT][sS][eE][aA][gG][rR][eE][eE][nN]|[lL][iI][gG][hH][tT][sS][kK][yY][bB][lL][uU][eE]|[lL][iI][gG][hH][tT][sS][lL][aA][tT][eE][gG][rR][aA][yY]|[lL][iI][gG][hH][tT][sS][lL][aA][tT][eE][gG][rR][eE][yY]|[lL][iI][gG][hH][tT][sS][tT][eE][eE][lL][bB][lL][uU][eE]|[lL][iI][gG][hH][tT][yY][eE][lL][lL][oO][wW]|[lL][iI][mM][eE]|[lL][iI][mM][eE][gG][rR][eE][eE][nN]|[lL][iI][nN][eE][nN]|[mM][aA][gG][eE][nN][tT][aA]|[mM][aA][rR][oO][oO][nN]|[mM][eE][dD][iI][uU][mM][aA][qQ][uU][aA][mM][aA][rR][iI][nN][eE]|[mM][eE][dD][iI][uU][mM][bB][lL][uU][eE]|[mM][eE][dD][iI][uU][mM][oO][rR][cC][hH][iI][dD]|[mM][eE][dD][iI][uU][mM][pP][uU][rR][pP][lL][eE]|[mM][eE][dD][iI][uU][mM][sS][eE][aA][gG][rR][eE][eE][nN]|[mM][eE][dD][iI][uU][mM][sS][lL][aA][tT][eE][bB][lL][uU][eE]|[mM][eE][dD][iI][uU][mM][sS][pP][rR][iI][nN][gG][gG][rR][eE][eE][nN]|[mM][eE][dD][iI][uU][mM][tT][uU][rR][qQ][uU][oO][iI][sS][eE]|[mM][eE][dD][iI][uU][mM][vV][iI][oO][lL][eE][tT][rR][eE][dD]|[mM][iI][dD][nN][iI][gG][hH][tT][bB][lL][uU][eE]|[mM][iI][nN][tT][cC][rR][eE][aA][mM]|[mM][iI][sS][tT][yY][rR][oO][sS][eE]|[mM][oO][cC][cC][aA][sS][iI][nN]|[nN][aA][vV][aA][jJ][oO][wW][hH][iI][tT][eE]|[nN][aA][vV][yY]|[oO][lL][dD][lL][aA][cC][eE]|[oO][lL][iI][vV][eE]|[oO][lL][iI][vV][eE][dD][rR][aA][bB]|[oO][rR][aA][nN][gG][eE]|[oO][rR][aA][nN][gG][eE][rR][eE][dD]|[oO][rR][cC][hH][iI][dD]|[pP][aA][lL][eE][gG][oO][lL][dD][eE][nN][rR][oO][dD]|[pP][aA][lL][eE][gG][rR][eE][eE][nN]|[pP][aA][lL][eE][tT][uU][rR][qQ][uU][oO][iI][sS][eE]|[pP][aA][lL][eE][vV][iI][oO][lL][eE][tT][rR][eE][dD]|[pP][aA][pP][aA][yY][aA][wW][hH][iI][pP]|[pP][eE][aA][cC][hH][pP][uU][fF][fF]|[pP][eE][rR][uU]|[pP][iI][nN][kK]|[pP][lL][uU][mM]|[pP][oO][wW][dD][eE][rR][bB][lL][uU][eE]|[pP][uU][rR][pP][lL][eE]|[rR][eE][bB][eE][cC][cC][aA][pP][uU][rR][pP][lL][eE]|[rR][eE][dD]|[rR][oO][sS][yY][bB][rR][oO][wW][nN]|[rR][oO][yY][aA][lL][bB][lL][uU][eE]|[sS][aA][dD][dD][lL][eE][bB][rR][oO][wW][nN]|[sS][aA][lL][mM][oO][nN]|[sS][aA][nN][dD][yY][bB][rR][oO][wW][nN]|[sS][eE][aA][gG][rR][eE][eE][nN]|[sS][eE][aA][sS][hH][eE][lL][lL]|[sS][iI][eE][nN][nN][aA]|[sS][iI][lL][vV][eE][rR]|[sS][kK][yY][bB][lL][uU][eE]|[sS][lL][aA][tT][eE][bB][lL][uU][eE]|[sS][lL][aA][tT][eE][gG][rR][aA][yY]|[sS][lL][aA][tT][eE][gG][rR][eE][yY]|[sS][nN][oO][wW]|[sS][pP][rR][iI][nN][gG][gG][rR][eE][eE][nN]|[sS][tT][eE][eE][lL][bB][lL][uU][eE]|[tT][aA][nN]|[tT][eE][aA][lL]|[tT][hH][iI][sS][tT][lL][eE]|[tT][oO][mM][aA][tT][oO]|[tT][uU][rR][qQ][uU][oO][iI][sS][eE]|[vV][iI][oO][lL][eE][tT]|[wW][hH][eE][aA][tT]|[wW][hH][iI][tT][eE]|[wW][hH][iI][tT][eE][sS][mM][oO][kK][eE]|[yY][eE][lL][lL][oO][wW]|[yY][eE][lL][lL][oO][wW][gG][rR][eE][eE][nN])\\s*$",
+      "type": "string"
+    },
+    "css": {
+      "anyOf": [
+        {
+          "maximum": 16777215,
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "pattern": "^\\s*(#|0[xX])?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})\\s*$",
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/colourName"
+        }
+      ],
+      "description": "A sign's colour: \"#E41E2B\", 0xE41E2B or a colour name; stored as \"#e41e2b\"."
+    },
+    "faceToward": {
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/ref"
+        },
+        "toward": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                },
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/ref"
+            }
+          ],
+          "description": "[x, z] or an item id"
+        }
+      },
+      "type": "object"
+    },
+    "fenceGapAt": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs at and width",
+          "required": [
+            "at",
+            "width"
+          ]
+        }
+      ],
+      "properties": {
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "width": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "fenceGapItem": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs item",
+          "required": [
+            "item"
+          ]
+        }
+      ],
+      "properties": {
+        "item": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "type": "object"
+    },
+    "fenceWrap": {
+      "additionalProperties": false,
+      "properties": {
+        "align": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "bg": {
+          "$ref": "#/$defs/css"
+        },
+        "blank_ok": {
+          "type": "boolean"
+        },
+        "copies": {
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "fg": {
+          "$ref": "#/$defs/css"
+        },
+        "fit": {
+          "enum": [
+            "cover",
+            "fill",
+            "contain",
+            "stretch",
+            "tile"
+          ]
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        },
+        "image": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "images": {
+          "items": {
+            "$ref": "#/$defs/artSlot"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "lang": {
+          "maxLength": 20,
+          "type": "string"
+        },
+        "min_px": {
+          "maximum": 400,
+          "minimum": 4,
+          "type": "number"
+        },
+        "owner": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "safe": {
+          "maximum": 1,
+          "minimum": 0,
+          "type": "number"
+        },
+        "sub": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "text": {
+          "maxLength": 100000,
+          "type": "string"
+        },
+        "tiles": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/artSlot"
+              }
+            ],
+            "description": "a picture or null"
+          },
+          "maxItems": 64,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "fixPatch": {
+      "$ref": "#/$defs/patch",
+      "description": "An issue's fix as a proposal without base_version: the web applies it to the current version through the same pin-checked path.",
+      "unevaluatedProperties": false
+    },
+    "issue": {
+      "additionalProperties": true,
+      "description": "A finding of the engine's: the check's own numbers (depth, gap, need, placed, wanted, …) may ride along for the interface.",
+      "properties": {
+        "check": {
+          "enum": [
+            "invalid_size",
+            "invalid_number",
+            "invalid_field",
+            "invalid_site",
+            "build_failed",
+            "too_many",
+            "relation_conflict",
+            "proposal_refused",
+            "unknown_kind",
+            "dup_id",
+            "unknown_ref",
+            "relation_cycle",
+            "invalid_camera",
+            "pinned_moved",
+            "stale_proposal",
+            "overlap",
+            "out_of_site",
+            "blocked_path",
+            "path_narrowed",
+            "entrance_blocked",
+            "fire_lane",
+            "crowd_density",
+            "motion_envelope",
+            "low_clearance",
+            "camera_inside",
+            "camera_occluded",
+            "near_clip",
+            "camera_path_collides",
+            "rule_unsatisfiable",
+            "unknown_phase",
+            "phase_order",
+            "artwork_cut",
+            "text_overflow",
+            "font_missing",
+            "artwork_distorted",
+            "artwork_lowres",
+            "artwork_empty",
+            "artwork_unreadable",
+            "sign_empty",
+            "keep_out",
+            "opening_blocked",
+            "artwork_small",
+            "slot_skipped",
+            "text_hyphenated",
+            "budget_calls",
+            "budget_texture",
+            "budget_tris",
+            "artwork_soft",
+            "font_fallback",
+            "crowd_hidden"
+          ]
+        },
+        "count": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "field": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "fix": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "fix_patch": {
+          "$ref": "#/$defs/fixPatch"
+        },
+        "id": {
+          "description": "The plan's own key as written (data: never put in a prompt).",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "ids": {
+          "items": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "maxItems": 200,
+          "type": "array"
+        },
+        "level": {
+          "enum": [
+            "error",
+            "warn",
+            "info"
+          ]
+        },
+        "msg": {
+          "maxLength": 4000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "check",
+        "id",
+        "msg",
+        "level"
+      ],
+      "type": "object"
+    },
+    "item": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stage"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stage"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "arch"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.arch"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "wheel"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.wheel"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stall"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stall"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "shop"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.shop"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "toilet_block"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.toilet_block"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tent"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.tent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "led_wall"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.led_wall"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "banner"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.banner"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "deck"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.deck"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "prop"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.prop"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ride"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.ride"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "line_array"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.line_array"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "giant_can"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.giant_can"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sign"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.sign"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "existing"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.existing"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bridge"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.bridge"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "truss"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.truss"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "portal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.portal"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "generator"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.generator"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "water_point"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.water_point"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stall_grid"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stall_grid"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "shop_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.shop_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stall_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stall_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "pole_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.pole_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "fence"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.fence"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "banner_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.banner_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bunting"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.bunting"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "path"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.path"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "crowd_zone"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.crowd_zone"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "queue"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.queue"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "walk"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.walk"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "seated"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.seated"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "table_rule"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.table_rule"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tree_scatter"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.tree_scatter"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "area"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.area"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "keep_out"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.keep_out"
+          }
+        }
+      ],
+      "description": "An item as the set keeps it: its key is its id, and rank orders it. A field its kind doesn't have is refused.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/kind"
+        },
+        "rank": {
+          "$ref": "#/$defs/rank"
+        }
+      },
+      "required": [
+        "kind",
+        "rank"
+      ],
+      "type": "object",
+      "unevaluatedProperties": false
+    },
+    "itemId": {
+      "description": "An item, camera or move id: its key in the set's map (the patch path's characters).",
+      "pattern": "^[A-Za-z0-9_]{1,64}$",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "stage",
+        "arch",
+        "wheel",
+        "stall",
+        "shop",
+        "toilet_block",
+        "tent",
+        "led_wall",
+        "banner",
+        "deck",
+        "prop",
+        "ride",
+        "line_array",
+        "giant_can",
+        "sign",
+        "existing",
+        "bridge",
+        "truss",
+        "portal",
+        "generator",
+        "water_point",
+        "stall_grid",
+        "shop_row",
+        "stall_row",
+        "row",
+        "pole_row",
+        "fence",
+        "banner_row",
+        "bunting",
+        "path",
+        "crowd_zone",
+        "queue",
+        "walk",
+        "seated",
+        "table_rule",
+        "tree_scatter",
+        "area",
+        "keep_out"
+      ]
+    },
+    "kind.arch": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A arch (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "banner": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "s": {
+          "description": "metres",
+          "maximum": 2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "span": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.area": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs zone",
+          "required": [
+            "zone"
+          ]
+        }
+      ],
+      "description": "A area (rule).",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "made_of": {
+          "enum": [
+            "trackway",
+            "ground_mat"
+          ]
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      },
+      "type": "object"
+    },
+    "kind.banner": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A banner (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "face": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "lift": {
+          "description": "metres",
+          "maximum": 200,
+          "minimum": 0,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.banner_row": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs along",
+          "required": [
+            "along"
+          ]
+        }
+      ],
+      "description": "A banner row (generator).",
+      "properties": {
+        "along": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ref"
+            },
+            {
+              "items": {
+                "$ref": "#/$defs/ref"
+              },
+              "maxItems": 100,
+              "minItems": 1,
+              "type": "array"
+            }
+          ],
+          "description": "a fence id or a list of them"
+        },
+        "art": {
+          "$ref": "#/$defs/artSlot"
+        },
+        "every": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.bridge": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A bridge (structure).",
+      "properties": {
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        },
+        "span": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "use": {
+          "enum": [
+            "vehicle",
+            "pedestrian"
+          ]
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.bunting": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs along",
+          "required": [
+            "along"
+          ]
+        }
+      ],
+      "description": "A bunting (generator).",
+      "properties": {
+        "along": {
+          "$ref": "#/$defs/ref"
+        },
+        "colors": {
+          "items": {
+            "$ref": "#/$defs/color"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "every": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "flag": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "type": "number"
+        },
+        "from": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": -100000,
+          "type": "number"
+        },
+        "from_row": {
+          "$ref": "#/$defs/ref"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 200,
+          "type": "number"
+        },
+        "sag": {
+          "description": "metres",
+          "maximum": 50,
+          "minimum": 0,
+          "type": "number"
+        },
+        "to": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": -100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.crowd_zone": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs zone",
+          "required": [
+            "zone"
+          ]
+        }
+      ],
+      "description": "A crowd zone (rule).",
+      "properties": {
+        "density_max": {
+          "maximum": 10,
+          "minimum": 0.05,
+          "type": "number"
+        },
+        "face": {
+          "anyOf": [
+            {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                },
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "$ref": "#/$defs/ref"
+            }
+          ],
+          "description": "[x, z] or an item id"
+        },
+        "keep_paths_clear": {
+          "type": "boolean"
+        },
+        "mood": {
+          "maxLength": 24,
+          "type": "string"
+        },
+        "n": {
+          "maximum": 200000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "queue": {
+          "type": "boolean"
+        },
+        "seated": {
+          "type": "boolean"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      },
+      "type": "object"
+    },
+    "kind.deck": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A deck (structure).",
+      "properties": {
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        },
+        "made_of": {
+          "enum": [
+            "stage_deck"
+          ]
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.existing": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A existing (structure).",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.fence": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs points",
+          "required": [
+            "points"
+          ]
+        }
+      ],
+      "description": "A fence (generator).",
+      "properties": {
+        "gaps": {
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/fenceGapItem"
+              },
+              {
+                "$ref": "#/$defs/fenceGapAt"
+              }
+            ],
+            "description": "{ item: id } or { at: [x, z], width }"
+          },
+          "maxItems": 500,
+          "type": "array"
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "made_of": {
+          "enum": [
+            "fence_panel",
+            "crowd_barrier"
+          ]
+        },
+        "on_path_ok": {
+          "type": "boolean"
+        },
+        "panel": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "points": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 5000,
+          "minItems": 2,
+          "type": "array"
+        },
+        "thick": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "type": "number"
+        },
+        "wrap": {
+          "$ref": "#/$defs/fenceWrap"
+        }
+      },
+      "type": "object"
+    },
+    "kind.generator": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A generator (structure).",
+      "properties": {
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "kva": {
+          "maximum": 5000,
+          "minimum": 1,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.giant_can": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A giant can (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "label": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "r": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.keep_out": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs zone",
+          "required": [
+            "zone"
+          ]
+        }
+      ],
+      "description": "A keep out (rule).",
+      "properties": {
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      },
+      "type": "object"
+    },
+    "kind.led_wall": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A led wall (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "face": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "lift": {
+          "description": "metres",
+          "maximum": 200,
+          "minimum": 0,
+          "type": "number"
+        },
+        "thick": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 5,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.line_array": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A line array (structure).",
+      "properties": {
+        "boxes": {
+          "maximum": 32,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "kind.path": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "points"
+              ]
+            },
+            {
+              "required": [
+                "shape"
+              ]
+            }
+          ],
+          "description": "needs points (or a shape)"
+        },
+        {
+          "description": "a circle needs r",
+          "if": {
+            "allOf": [
+              {
+                "properties": {
+                  "shape": {
+                    "const": "circle"
+                  }
+                },
+                "required": [
+                  "shape"
+                ]
+              },
+              {
+                "not": {
+                  "required": [
+                    "points"
+                  ]
+                }
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "r"
+            ]
+          }
+        },
+        {
+          "description": "a figure-eight needs a",
+          "if": {
+            "allOf": [
+              {
+                "properties": {
+                  "shape": {
+                    "const": "lemniscate"
+                  }
+                },
+                "required": [
+                  "shape"
+                ]
+              },
+              {
+                "not": {
+                  "required": [
+                    "points"
+                  ]
+                }
+              }
+            ]
+          },
+          "then": {
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "description": "A path (rule).",
+      "properties": {
+        "a": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "center": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "curve": {
+          "type": "boolean"
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "made_of": {
+          "enum": [
+            "trackway",
+            "ground_mat"
+          ]
+        },
+        "points": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 5000,
+          "minItems": 2,
+          "type": "array"
+        },
+        "r": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "samples": {
+          "maximum": 2000,
+          "minimum": 8,
+          "type": "integer"
+        },
+        "shape": {
+          "enum": [
+            "circle",
+            "lemniscate"
+          ]
+        },
+        "width": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.pole_row": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "along"
+              ]
+            },
+            {
+              "required": [
+                "points"
+              ]
+            }
+          ],
+          "description": "needs along (a path id) or points"
+        }
+      ],
+      "description": "A pole row (generator).",
+      "properties": {
+        "along": {
+          "$ref": "#/$defs/ref"
+        },
+        "art": {
+          "items": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/artSlot"
+              }
+            ],
+            "description": "a sign or null"
+          },
+          "maxItems": 20000,
+          "type": "array"
+        },
+        "banner": {
+          "$ref": "#/$defs/poleBanner"
+        },
+        "every": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "face": {
+          "anyOf": [
+            {
+              "enum": [
+                "south",
+                "north",
+                "east",
+                "west",
+                "path"
+              ]
+            },
+            {
+              "$ref": "#/$defs/faceToward"
+            }
+          ],
+          "description": "south, north, east, west, \"path\", { toward: [x, z] or an id } or { path: id }"
+        },
+        "flag": {
+          "$ref": "#/$defs/poleFlag"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 200,
+          "type": "number"
+        },
+        "n": {
+          "maximum": 20000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "offset": {
+          "description": "metres",
+          "maximum": 1000,
+          "minimum": -1000,
+          "type": "number"
+        },
+        "points": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 5000,
+          "minItems": 2,
+          "type": "array"
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right",
+            "both",
+            "outer"
+          ]
+        },
+        "yaw": {
+          "description": "degrees",
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.portal": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A portal (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "banner": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "s": {
+          "description": "metres",
+          "maximum": 2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "span": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.prop": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A prop (structure).",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.queue": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        }
+      ],
+      "description": "A queue (rule).",
+      "properties": {
+        "for": {
+          "$ref": "#/$defs/ref"
+        },
+        "len": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "maximum": 1000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          ],
+          "type": "array"
+        },
+        "n": {
+          "maximum": 200000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "kind.ride": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A ride (structure).",
+      "properties": {
+        "arm": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 200,
+          "type": "number"
+        },
+        "hull": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "period_s": {
+          "description": "seconds",
+          "maximum": 600,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "pivot_h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 200,
+          "minimum": 1,
+          "type": "number"
+        },
+        "swing_deg": {
+          "description": "degrees",
+          "maximum": 180,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.row": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs from",
+          "required": [
+            "from"
+          ]
+        },
+        {
+          "description": "needs to",
+          "required": [
+            "to"
+          ]
+        }
+      ],
+      "description": "A row (generator).",
+      "properties": {
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "face": {
+          "anyOf": [
+            {
+              "enum": [
+                "south",
+                "north",
+                "east",
+                "west",
+                "path"
+              ]
+            },
+            {
+              "$ref": "#/$defs/faceToward"
+            }
+          ],
+          "description": "south, north, east, west, \"path\", { toward: [x, z] or an id } or { path: id }"
+        },
+        "from": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "n": {
+          "maximum": 20000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "piece": {
+          "enum": [
+            "stage",
+            "arch",
+            "wheel",
+            "stall",
+            "shop",
+            "toilet_block",
+            "tent",
+            "led_wall",
+            "banner",
+            "deck",
+            "prop",
+            "ride",
+            "line_array",
+            "giant_can",
+            "sign",
+            "existing",
+            "bridge",
+            "truss",
+            "portal",
+            "generator",
+            "water_point"
+          ]
+        },
+        "size": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "square": {
+          "type": "boolean"
+        },
+        "storeys": {
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "to": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "yaw": {
+          "description": "degrees",
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.seated": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        }
+      ],
+      "description": "A seated (rule).",
+      "properties": {},
+      "type": "object"
+    },
+    "kind.shop": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A shop (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "fascia": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "awning": {
+          "$ref": "#/$defs/color"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "flags": {
+          "type": "boolean"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "storeys": {
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.shop_row": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs along",
+          "required": [
+            "along"
+          ]
+        }
+      ],
+      "description": "A shop row (generator).",
+      "properties": {
+        "along": {
+          "$ref": "#/$defs/ref"
+        },
+        "avoid_paths": {
+          "type": "boolean"
+        },
+        "awnings": {
+          "items": {
+            "$ref": "#/$defs/color"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "colors": {
+          "items": {
+            "$ref": "#/$defs/color"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "flags": {
+          "type": "boolean"
+        },
+        "from": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": -100000,
+          "type": "number"
+        },
+        "gap": {
+          "description": "metres",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "n": {
+          "maximum": 20000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "names": {
+          "items": {
+            "maxLength": 400,
+            "type": "string"
+          },
+          "maxItems": 20000,
+          "type": "array"
+        },
+        "setback": {
+          "description": "metres",
+          "maximum": 1000,
+          "minimum": -100,
+          "type": "number"
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right",
+            "both"
+          ]
+        },
+        "sign": {
+          "$ref": "#/$defs/artSlot"
+        },
+        "size": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "storeys": {
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "to": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": -100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.sign": {
+      "$ref": "#/$defs/kind.banner",
+      "description": "A sign (structure): the fields of a banner."
+    },
+    "kind.stage": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A stage (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "led": {
+              "$ref": "#/$defs/artSlot"
+            },
+            "tower": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "deck": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 6,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "s": {
+          "description": "metres",
+          "maximum": 2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "towers": {
+          "type": "boolean"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.stall": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A stall (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "fascia": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "flags": {
+          "type": "boolean"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.stall_grid": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs at",
+          "required": [
+            "at"
+          ]
+        }
+      ],
+      "description": "A stall grid (generator).",
+      "properties": {
+        "aisle": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "back": {
+          "description": "metres",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "cols": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "face": {
+          "anyOf": [
+            {
+              "enum": [
+                "south",
+                "north",
+                "east",
+                "west",
+                "path"
+              ]
+            },
+            {
+              "$ref": "#/$defs/faceToward"
+            }
+          ],
+          "description": "south, north, east, west, \"path\", { toward: [x, z] or an id } or { path: id }"
+        },
+        "flags": {
+          "type": "boolean"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "names": {
+          "items": {
+            "maxLength": 400,
+            "type": "string"
+          },
+          "maxItems": 20000,
+          "type": "array"
+        },
+        "pitch": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "rows": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "sign": {
+          "$ref": "#/$defs/artSlot"
+        },
+        "stall": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "storeys": {
+          "maximum": 8,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "yaw": {
+          "description": "degrees",
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.stall_row": {
+      "$ref": "#/$defs/kind.shop_row",
+      "description": "A stall row (generator): the fields of a shop row."
+    },
+    "kind.table_rule": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs zone",
+          "required": [
+            "zone"
+          ]
+        }
+      ],
+      "description": "A table rule (rule).",
+      "properties": {
+        "count": {
+          "maximum": 200000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "keep_clear": {
+          "description": "metres",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "max": {
+          "maximum": 200000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "per_m2": {
+          "description": "square metres",
+          "maximum": 1000000,
+          "minimum": 0.5,
+          "type": "number"
+        },
+        "seats": {
+          "maximum": 16,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      },
+      "type": "object"
+    },
+    "kind.tent": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A tent (structure).",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "form": {
+          "enum": [
+            "marquee",
+            "sail",
+            "stretch",
+            "pagoda"
+          ]
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "openings": {
+          "items": {
+            "anyOf": [
+              {
+                "enum": [
+                  "south",
+                  "north",
+                  "east",
+                  "west",
+                  "front",
+                  "back",
+                  "left",
+                  "right"
+                ]
+              },
+              {
+                "$ref": "#/$defs/tentOpening"
+              }
+            ],
+            "description": "a side name (south, north, east, west, front, back, left or right) or { face, from, to }"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.toilet_block": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A toilet block (structure).",
+      "properties": {
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "n": {
+          "maximum": 500,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.tree_scatter": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "points"
+              ]
+            },
+            {
+              "required": [
+                "ring"
+              ]
+            },
+            {
+              "required": [
+                "band"
+              ]
+            },
+            {
+              "required": [
+                "zone"
+              ]
+            }
+          ],
+          "description": "needs points, ring, band or zone"
+        }
+      ],
+      "description": "A tree scatter (rule).",
+      "properties": {
+        "band": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "crown_r": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number"
+        },
+        "crown_y": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "type": "number"
+        },
+        "keep_clear": {
+          "description": "metres",
+          "maximum": 100,
+          "minimum": 0,
+          "type": "number"
+        },
+        "n": {
+          "maximum": 200000,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "points": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 5000,
+          "minItems": 1,
+          "type": "array"
+        },
+        "ring": {
+          "maxItems": 4,
+          "minItems": 4,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "squash": {
+          "maximum": 20,
+          "minimum": 0.05,
+          "type": "number"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      },
+      "type": "object"
+    },
+    "kind.truss": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A truss (structure).",
+      "properties": {
+        "lift": {
+          "description": "metres",
+          "maximum": 200,
+          "minimum": 0,
+          "type": "number"
+        },
+        "s": {
+          "description": "metres",
+          "maximum": 2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "span": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.walk": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "description": "needs along",
+          "required": [
+            "along"
+          ]
+        }
+      ],
+      "description": "A walk (rule).",
+      "properties": {
+        "along": {
+          "$ref": "#/$defs/ref"
+        },
+        "n": {
+          "maximum": 200000,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "kind.water_point": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A water point (structure).",
+      "properties": {
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "taps": {
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "kind.wheel": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A wheel (structure).",
+      "properties": {
+        "gondolas": {
+          "maximum": 96,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "hub_h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "n": {
+          "maximum": 96,
+          "minimum": 6,
+          "type": "integer"
+        },
+        "r": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 200,
+          "minimum": 2,
+          "type": "number"
+        },
+        "s": {
+          "description": "metres",
+          "maximum": 2,
+          "minimum": 0.2,
+          "type": "number"
+        },
+        "spin": {
+          "maximum": 10,
+          "minimum": -10,
+          "type": "number"
+        },
+        "turn_s_per_rev": {
+          "description": "seconds",
+          "maximum": 3600,
+          "minimum": 1,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "meta": {
+      "properties": {
+        "group": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "label": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "owner": {
+          "maxLength": 200,
+          "type": "string"
+        },
+        "phase_in": {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        },
+        "phase_out": {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
+          "type": "string"
+        },
+        "pinned": {
+          "$ref": "#/$defs/pin"
+        },
+        "title": {
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "moveEntry": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs at least two keys",
+          "required": [
+            "keys"
+          ]
+        }
+      ],
+      "properties": {
+        "camera": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "keys": {
+          "description": "Times in seconds, going up; a move lasts at most 600 s (the validator checks both).",
+          "items": {
+            "$ref": "#/$defs/moveKey"
+          },
+          "maxItems": 500,
+          "minItems": 2,
+          "type": "array"
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "rank": {
+          "$ref": "#/$defs/rank"
+        }
+      },
+      "required": [
+        "rank"
+      ],
+      "type": "object"
+    },
+    "moveKey": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "a key has no [x, y, z] pos",
+          "required": [
+            "pos"
+          ]
+        },
+        {
+          "description": "a key has no time t",
+          "required": [
+            "t"
+          ]
+        }
+      ],
+      "properties": {
+        "fov": {
+          "maximum": 169.9,
+          "minimum": 0.1,
+          "type": "number"
+        },
+        "look": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "pos": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "t": {
+          "description": "seconds",
+          "maximum": 1000000,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "newCamera": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs pos and look ([x, y, z] in metres)",
+          "if": {
+            "not": {
+              "properties": {
+                "plan": {
+                  "const": true
+                }
+              },
+              "required": [
+                "plan"
+              ]
+            }
+          },
+          "then": {
+            "required": [
+              "pos",
+              "look"
+            ]
+          }
+        }
+      ],
+      "description": "A camera a proposal adds: its id is the key it will have; the web gives it a rank after the last. The engine keeps it above the ground and its look-at on or above it.",
+      "properties": {
+        "aspect": {
+          "anyOf": [
+            {
+              "maximum": 5,
+              "minimum": 0.2,
+              "type": "number"
+            },
+            {
+              "maxLength": 20,
+              "pattern": "^\\s*[0-9]+(\\.[0-9]+)?\\s*[:/x×]\\s*[0-9]+(\\.[0-9]+)?\\s*$",
+              "type": "string"
+            }
+          ],
+          "description": "a number or \"16:9\""
+        },
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "attach": {
+          "maxLength": 80,
+          "pattern": "^[A-Za-z0-9_]{1,64}\\.gondola\\[[0-9]{1,3}\\]$",
+          "type": "string"
+        },
+        "fov": {
+          "description": "degrees",
+          "maximum": 169.9,
+          "minimum": 0.1,
+          "type": "number"
+        },
+        "half": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "look": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "mode": {
+          "maxLength": 40,
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "plan": {
+          "type": "boolean"
+        },
+        "pos": {
+          "maxItems": 3,
+          "minItems": 3,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "roof_off": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "newItem": {
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stage"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stage"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "arch"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.arch"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "wheel"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.wheel"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stall"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stall"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "shop"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.shop"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "toilet_block"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.toilet_block"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tent"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.tent"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "led_wall"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.led_wall"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "banner"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.banner"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "deck"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.deck"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "prop"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.prop"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "ride"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.ride"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "line_array"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.line_array"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "giant_can"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.giant_can"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "sign"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.sign"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "existing"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.existing"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bridge"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.bridge"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "truss"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.truss"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "portal"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.portal"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "generator"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.generator"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "water_point"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.water_point"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stall_grid"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stall_grid"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "shop_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.shop_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "stall_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.stall_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "pole_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.pole_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "fence"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.fence"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "banner_row"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.banner_row"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "bunting"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.bunting"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "path"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.path"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "crowd_zone"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.crowd_zone"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "queue"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.queue"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "walk"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.walk"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "seated"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.seated"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "table_rule"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.table_rule"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "tree_scatter"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.tree_scatter"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "area"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.area"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "keep_out"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.keep_out"
+          }
+        }
+      ],
+      "description": "An item a proposal adds: its id is the key it will have; the web gives it a rank after the last item. It can't be pinned.",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "kind": {
+          "$ref": "#/$defs/kind"
+        }
+      },
+      "required": [
+        "id",
+        "kind"
+      ],
+      "type": "object",
+      "unevaluatedProperties": false
+    },
+    "newPhase": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs a name",
+          "required": [
+            "name"
+          ]
+        }
+      ],
+      "description": "A phase as a proposal lists it: its id, its name and optionally its dates.",
+      "properties": {
+        "end": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        },
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "start": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "type": "object"
+    },
+    "patch": {
+      "description": "What a proposal or a fix changes. Open: proposal and fixPatch close it. site, scale, phases and cameras were added 2026-12-22 (features/set-phases.clan; additive).",
+      "properties": {
+        "add": {
+          "items": {
+            "$ref": "#/$defs/newItem"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "cameras": {
+          "additionalProperties": false,
+          "description": "Camera (shot) changes: fields set on cameras the set has, cameras added, cameras removed, and a why per camera.",
+          "properties": {
+            "add": {
+              "items": {
+                "$ref": "#/$defs/newCamera"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "remove": {
+              "items": {
+                "$ref": "#/$defs/itemId"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "set": {
+              "additionalProperties": {
+                "$ref": "#/$defs/cameraChange"
+              },
+              "maxProperties": 100,
+              "propertyNames": {
+                "$ref": "#/$defs/itemId"
+              },
+              "type": "object"
+            },
+            "why": {
+              "additionalProperties": {
+                "maxLength": 280,
+                "minLength": 1,
+                "type": "string"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/itemId"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "phases": {
+          "description": "The whole list of build phases, in order. A phase items still name cannot be dropped.",
+          "items": {
+            "$ref": "#/$defs/newPhase"
+          },
+          "maxItems": 12,
+          "minItems": 1,
+          "type": "array"
+        },
+        "remove": {
+          "items": {
+            "$ref": "#/$defs/itemId"
+          },
+          "maxItems": 1000,
+          "type": "array"
+        },
+        "scale": {
+          "$ref": "#/$defs/scale",
+          "description": "Everything (items, cameras, the site) scaled by `by` about the point `about` ([x, z]; the middle of the site when unsaid), as one change. The engine works out each field; a pinned item keeps its place and size."
+        },
+        "set": {
+          "additionalProperties": {
+            "$ref": "#/$defs/change"
+          },
+          "maxProperties": 1000,
+          "propertyNames": {
+            "$ref": "#/$defs/itemId"
+          },
+          "type": "object"
+        },
+        "site": {
+          "additionalProperties": false,
+          "description": "The site's new sides, in metres (either or both). Its use is the person's.",
+          "minProperties": 1,
+          "properties": {
+            "d": {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 20000,
+              "type": "number"
+            },
+            "w": {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 20000,
+              "type": "number"
+            }
+          },
+          "type": "object"
+        },
+        "why": {
+          "additionalProperties": {
+            "maxLength": 280,
+            "minLength": 1,
+            "type": "string"
+          },
+          "description": "Why, per item the proposal sets, adds or removes: one short reason for the review card (owner, O6).",
+          "propertyNames": {
+            "$ref": "#/$defs/itemId"
+          },
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "phaseEntry": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs a name",
+          "required": [
+            "name"
+          ]
+        }
+      ],
+      "description": "A build phase as the set keeps it: its key is its id (what an item's phase_in and phase_out name), and rank orders it.",
+      "properties": {
+        "end": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "rank": {
+          "$ref": "#/$defs/rank"
+        },
+        "start": {
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "rank",
+        "name"
+      ],
+      "type": "object"
+    },
+    "pin": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "items": {
+            "enum": [
+              "pos",
+              "at",
+              "rot",
+              "rot_deg",
+              "yaw",
+              "size"
+            ]
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      ],
+      "description": "false, true (locks all but its look) or what is locked. Only a person pins."
+    },
+    "place": {
+      "properties": {
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "attach": {
+          "$ref": "#/$defs/ref"
+        },
+        "boarding": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "closed": {
+          "type": "boolean"
+        },
+        "entrance": {
+          "type": "boolean"
+        },
+        "face": {
+          "anyOf": [
+            {
+              "enum": [
+                "south",
+                "north",
+                "east",
+                "west",
+                "path"
+              ]
+            },
+            {
+              "$ref": "#/$defs/faceToward"
+            }
+          ],
+          "description": "south, north, east, west, \"path\", { toward: [x, z] or an id } or { path: id }"
+        },
+        "hang": {
+          "$ref": "#/$defs/ref"
+        },
+        "inside": {
+          "$ref": "#/$defs/ref"
+        },
+        "inward": {
+          "maximum": 1,
+          "minimum": -1,
+          "type": "number"
+        },
+        "on": {
+          "$ref": "#/$defs/ref"
+        },
+        "on_path_ok": {
+          "type": "boolean"
+        },
+        "overlap_ok": {
+          "type": "boolean"
+        },
+        "rel": {
+          "$ref": "#/$defs/rel"
+        },
+        "tint": {
+          "$ref": "#/$defs/color"
+        },
+        "x_off": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": -100000,
+          "type": "number"
+        },
+        "yaw": {
+          "description": "degrees",
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "poleBanner": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs both w and h",
+          "required": [
+            "w",
+            "h"
+          ]
+        }
+      ],
+      "properties": {
+        "fit": {
+          "enum": [
+            "cover",
+            "fill",
+            "contain",
+            "stretch",
+            "tile"
+          ]
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "poleFlag": {
+      "additionalProperties": false,
+      "properties": {
+        "colors": {
+          "items": {
+            "$ref": "#/$defs/color"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "proposal": {
+      "$ref": "#/$defs/patch",
+      "description": "Claude's proposal: one atomic batch and one undo step. Each change is checked on its own; a change that would move a pin is refused, and the rest apply.",
+      "properties": {
+        "base_version": {
+          "description": "The set's version the proposal was made against; any other is refused as stale.",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "base_version"
+      ],
+      "unevaluatedProperties": false
+    },
+    "rank": {
+      "description": "A fractional order key, as common.schema.json $defs.rank.",
+      "pattern": "^[a-zA-Z][0-9A-Za-z]{0,63}$",
+      "type": "string"
+    },
+    "ref": {
+      "description": "An item's id, optionally with a part it makes (food:aisle0) or a slot on it (deck.top).",
+      "pattern": "^[A-Za-z0-9_]{1,64}(:[A-Za-z0-9_]{1,40})?(\\.[A-Za-z0-9_\\-\\[\\]]{1,40})?$",
+      "type": "string"
+    },
+    "rel": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "east_of"
+              ]
+            },
+            {
+              "required": [
+                "west_of"
+              ]
+            },
+            {
+              "required": [
+                "north_of"
+              ]
+            },
+            {
+              "required": [
+                "south_of"
+              ]
+            }
+          ],
+          "description": "rel names no direction (east_of, west_of, north_of, south_of)"
+        },
+        {
+          "description": "rel says both east_of and west_of: pick one",
+          "not": {
+            "required": [
+              "east_of",
+              "west_of"
+            ]
+          }
+        },
+        {
+          "description": "rel says both north_of and south_of: pick one",
+          "not": {
+            "required": [
+              "north_of",
+              "south_of"
+            ]
+          }
+        }
+      ],
+      "properties": {
+        "east_of": {
+          "$ref": "#/$defs/ref"
+        },
+        "gap_m": {
+          "description": "metres",
+          "maximum": 1000,
+          "minimum": 0,
+          "type": "number"
+        },
+        "north_of": {
+          "$ref": "#/$defs/ref"
+        },
+        "south_of": {
+          "$ref": "#/$defs/ref"
+        },
+        "west_of": {
+          "$ref": "#/$defs/ref"
+        }
+      },
+      "type": "object"
+    },
+    "scale": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs by (the factor)",
+          "required": [
+            "by"
+          ]
+        }
+      ],
+      "properties": {
+        "about": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "by": {
+          "maximum": 100,
+          "minimum": 0.01,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "site": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "must be { w, d } in metres up to 20 km",
+          "required": [
+            "w",
+            "d"
+          ]
+        }
+      ],
+      "properties": {
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "type": "number"
+        },
+        "underlay": {
+          "additionalProperties": false,
+          "allOf": [
+            {
+              "description": "needs ref, px, m_per_px and at",
+              "required": [
+                "ref",
+                "px",
+                "m_per_px",
+                "at"
+              ]
+            }
+          ],
+          "properties": {
+            "at": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                },
+                {
+                  "description": "metres",
+                  "maximum": 100000,
+                  "minimum": -100000,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "cal": {
+              "additionalProperties": false,
+              "allOf": [
+                {
+                  "description": "needs both points and the length between them",
+                  "required": [
+                    "a",
+                    "b",
+                    "m"
+                  ]
+                }
+              ],
+              "properties": {
+                "a": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    },
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "b": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    },
+                    {
+                      "maximum": 1000000,
+                      "minimum": -1000000,
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "m": {
+                  "description": "metres",
+                  "exclusiveMinimum": 0,
+                  "maximum": 100000,
+                  "type": "number"
+                }
+              },
+              "type": "object"
+            },
+            "hidden": {
+              "type": "boolean"
+            },
+            "locked": {
+              "type": "boolean"
+            },
+            "m_per_px": {
+              "description": "metres",
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "type": "number"
+            },
+            "opacity": {
+              "maximum": 1,
+              "minimum": 0,
+              "type": "number"
+            },
+            "px": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "maximum": 100000,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "maximum": 100000,
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              ],
+              "type": "array"
+            },
+            "ref": {
+              "maxLength": 40,
+              "pattern": "^ref_[0-9A-HJKMNP-TV-Z]{26}$",
+              "type": "string"
+            },
+            "yaw": {
+              "description": "degrees",
+              "maximum": 1000000000,
+              "minimum": -1000000000,
+              "type": "number"
+            }
+          },
+          "type": "object"
+        },
+        "use": {
+          "enum": [
+            "outdoor",
+            "stand"
+          ]
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 20000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "tentOpening": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "face"
+              ]
+            },
+            {
+              "required": [
+                "side"
+              ]
+            }
+          ],
+          "description": "needs face (which wall it is in)"
+        }
+      ],
+      "properties": {
+        "at": {
+          "description": "metres",
+          "maximum": 100000,
+          "minimum": -100000,
+          "type": "number"
+        },
+        "face": {
+          "enum": [
+            "south",
+            "north",
+            "east",
+            "west",
+            "front",
+            "back",
+            "left",
+            "right"
+          ]
+        },
+        "from": {
+          "maximum": 1000,
+          "minimum": -1000,
+          "type": "number"
+        },
+        "side": {
+          "enum": [
+            "south",
+            "north",
+            "east",
+            "west",
+            "front",
+            "back",
+            "left",
+            "right"
+          ]
+        },
+        "to": {
+          "maximum": 1000,
+          "minimum": -1000,
+          "type": "number"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
+    "zone": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "anyOf": [
+            {
+              "required": [
+                "poly"
+              ]
+            },
+            {
+              "required": [
+                "at"
+              ]
+            }
+          ],
+          "description": "needs at: [x, z] and w, d (or poly)"
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "poly"
+              ]
+            },
+            {
+              "required": [
+                "w",
+                "d"
+              ]
+            }
+          ],
+          "description": "needs both w and d (or poly)"
+        }
+      ],
+      "properties": {
+        "at": {
+          "maxItems": 2,
+          "minItems": 2,
+          "prefixItems": [
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            },
+            {
+              "description": "metres",
+              "maximum": 100000,
+              "minimum": -100000,
+              "type": "number"
+            }
+          ],
+          "type": "array"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "poly": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 5000,
+          "minItems": 3,
+          "type": "array"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "yaw": {
+          "description": "degrees",
+          "maximum": 1000000000,
+          "minimum": -1000000000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "$id": "https://napkin.ie/production-tool/contracts/set-plan.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "GENERATED by production-tool/set-engine/scripts/schema.mjs from set-engine/src/plan/schema.ts: do not edit (CI fails on a diff). The plan a set holds (features/set-contracts.clan; PLAN D4, D5): the site, items keyed by id and ordered by rank, cameras and camera moves. Every written form the engine reads is accepted (colours as numbers, hex or names); the engine stores one form (set-kit.json canon). Rules JSON Schema can't say (rows × cols, a move's times going up, a camera's aspect value, references that resolve) are the validator's. $defs.proposal is Claude's answer to a set_plan job, $defs.issue the engine's findings.",
+  "properties": {
+    "camera_paths": {
+      "additionalProperties": {
+        "$ref": "#/$defs/moveEntry"
+      },
+      "description": "The camera moves, keyed by id and ordered by rank.",
+      "maxProperties": 100,
+      "propertyNames": {
+        "$ref": "#/$defs/itemId"
+      },
+      "type": "object"
+    },
+    "cameras": {
+      "additionalProperties": {
+        "$ref": "#/$defs/cameraEntry"
+      },
+      "description": "The cameras, keyed by id and ordered by rank.",
+      "maxProperties": 100,
+      "propertyNames": {
+        "$ref": "#/$defs/itemId"
+      },
+      "type": "object"
+    },
+    "items": {
+      "additionalProperties": {
+        "$ref": "#/$defs/item"
+      },
+      "description": "The items, keyed by id and ordered by rank; at most 1000.",
+      "maxProperties": 1000,
+      "propertyNames": {
+        "$ref": "#/$defs/itemId"
+      },
+      "type": "object"
+    },
+    "name": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "note": {
+      "maxLength": 2000,
+      "type": "string"
+    },
+    "phases": {
+      "additionalProperties": {
+        "$ref": "#/$defs/phaseEntry"
+      },
+      "description": "The build phases, keyed by id and ordered by rank (features/set-phases.clan). Absent: the defaults (set-kit.json phases.defaults), with every item standing in each. Added 2026-12-22 (additive).",
+      "maxProperties": 12,
+      "propertyNames": {
+        "$ref": "#/$defs/itemId"
+      },
+      "type": "object"
+    },
+    "site": {
+      "$ref": "#/$defs/site"
+    },
+    "style": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "title": {
+      "maxLength": 200,
+      "type": "string"
+    },
+    "version": {
+      "maximum": 9007199254740991,
+      "minimum": 0,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "site",
+    "items"
+  ],
+  "title": "Production Tool: a Set plan, its proposals and issues",
+  "type": "object"
+}

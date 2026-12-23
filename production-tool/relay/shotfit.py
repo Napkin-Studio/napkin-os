@@ -54,4 +54,4 @@ def refusal(count: int, target_s: float) -> Optional[str]:
 
 def wrong_count(planned: int, asked: int) -> str:
     """The words a plan with another count is refused with."""
-    return f"Claude planned {planned} {'shot' if planned == 1 else 'shots'}, not the {asked} asked for. Try again, or set Shots to Auto."
+    return f"The Producer planned {planned} {'shot' if planned == 1 else 'shots'}, not the {asked} asked for. Try again, or set Shots to Auto."

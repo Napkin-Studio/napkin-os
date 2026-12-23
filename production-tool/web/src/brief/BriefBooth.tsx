@@ -67,7 +67,7 @@ export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { brief
     items ? <ul>{items.map((x, i) => <li key={i}>{x}</li>)}</ul> : <span>{text}</span>
   return (
     <div className="bb" data-brief-booth={briefId}>
-      <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>{kind}</b>{notice && <><span>›</span><b>v{v} → v{notice.read.version}</b></>}
+      <div className="sp-crumb"><button type="button" onClick={onClose}>← Canvas</button><span>›</span><b>{kind}</b>{notice && notice.read.version !== v && <><span>›</span><b>v{v} → v{notice.read.version}</b></>}
         <button type="button" className="x" onClick={onClose} title="Back (Esc)" aria-label={`Close the ${kind.toLowerCase()}`}>×</button></div>
       <div className={`bb-src${route ? ' route' : ''}${research ? ' rs-src' : ''}`}><NodePlate tool={nodeTool(b)} />
         <span className="t"><b>{route ? `${route.name}` : b.title || kind}</b><small>{route ? `${app} · ${b.title} · v${route.version ?? 1} · frozen here` : research ? `Research${research.client ? ` · ${research.client}` : ''} · v${v} · frozen here` : `Brief Maker · v${v} · frozen here`}</small></span>
@@ -86,7 +86,7 @@ export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { brief
           })}
           <p className="bb-hint">{research ? 'If you update, the jobs it feeds read the newer research from then on. Nothing re-runs by itself.' : 'If you update, what this brief feeds is marked to update; the Director agent proposes the changes. Nothing re-runs by itself.'}</p>
           <div className="bb-acts">
-            <button type="button" className="btn primary" disabled={busy} onClick={() => void run(async () => { await takeNewer(store, briefId, notice.read); setNotice(null); setSaid(`Updated to v${notice.read.version}.${research ? '' : ' What it feeds is marked to update.'}`) })}>Update to v{notice.read.version}</button>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void run(async () => { await takeNewer(store, briefId, notice.read); setNotice(null); setSaid(`${notice.read.version === v ? 'Updated' : `Updated to v${notice.read.version}`}.${research ? '' : ' What it feeds is marked to update.'}`) })}>{notice.read.version === v ? 'Update' : `Update to v${notice.read.version}`}</button>
             <button type="button" className="btn" disabled={busy} onClick={() => void run(async () => { await keepVersion(store, briefId, notice.read); setNotice(null); setSaid(`Kept v${v}; recorded in Decisions.`) })}>Keep v{v}</button>
           </div>
         </div>
@@ -117,10 +117,10 @@ export function BriefBooth({ briefId, onClose, src = OS, paths: given }: { brief
         {feeds.length ? feeds.map((f) => {
           const w = research ? researchFeedLabel(f.kind) : feedLabel(f.kind)
           return <div key={`${f.kind}:${f.id}`} className="brow"><span className="t"><b>{w.title}</b><small>{w.sub}</small></span></div>
-        }) : <p className="bb-hint">Not linked yet: link it into a Script (drag from its port), and the script, its storyboard and film read it.</p>}
+        }) : <p className="bb-hint">Not linked yet: drag from its port into a Script (the script, its storyboard and film read it) or a Set (its Producer reads it{research ? ' as background' : ''}).</p>}
         {research
           ? <p className="bb-hint"><b>What a job reads from it:</b> the headline and the findings kept here (verified and proposed; never rejected), as a background document, the way a linked PDF goes, within each job’s budget for background. Never the facts or their sources. It never blocks a job or asks.</p>
-          : <p className="bb-hint">The Director agent gets this spine with every job it plans. The Review agent only flags a broken mandatory or don’t in Decisions, with an amber mark on the cut or size; it never blocks or asks.</p>}
+          : <p className="bb-hint">The Director agent gets this spine with every job it plans, and a Set’s Producer with every ask. The Review agent only flags a broken mandatory or don’t in Decisions, with an amber mark on the cut or size; it never blocks or asks.</p>}
       </div>
       {said && <p className="bb-hint" role="status">{said}</p>}
       <div className="bb-acts">

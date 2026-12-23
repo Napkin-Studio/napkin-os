@@ -53,6 +53,10 @@ export const LANDING_SAVE_MS = 10_000
 export const CLOSE_SAVE_WAIT_MS = 4_000
 /** A job sent is posted this long after it is sent (several in a row make one post: soonTimer). UAT 2026-12-12, #53. */
 export const SUBMIT_SAVE_MS = 3_000
+/** An edit (the document's or the canvas's) is posted this long after it is made; edits in a row make one post, and
+ *  while a post is on its way the next waits for it (issue #582: the server copy held an edit only at the next minute
+ *  tick, up to 60 s later, while the footer said Saved). The minute tick stays, as the retry. */
+export const EDIT_SAVE_MS = 4_000
 export const CREATED_SAVE_MS = 1_500
 
 /** The person the app UI's `me` names, as the document records them. */
@@ -143,6 +147,7 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
   // A landed generation is a save moment (B7, below): the server's copy is posted soon after.
   let saveSoon: (ms: number) => void = () => {}
   let saveTimer: ReturnType<typeof soonTimer> | null = null
+  let editTimer: ReturnType<typeof soonTimer> | null = null
   const frameDeps = { relay, doc, ui, runner, rooms: () => true, landed: () => saveSoon(LANDING_SAVE_MS) }
   wireJobs(frameDeps)
   runner.resume()
@@ -164,6 +169,8 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
       id, server: deps.server, index, storage, doc: () => doc.get(),
       upload: (blob, mime) => relay.upload(blob, mime),
       base: await readBase(storage, index, id),
+      // every edit, the canvas's too (canvas/controller.ts calls edited() itself), is on the server in seconds (#582)
+      onEdited: () => editTimer?.(EDIT_SAVE_MS),
     })
     // Every minute when something changed (clan-store startMirror posts nothing otherwise): every 5 minutes left
     // "saved hh:mm" up to 5 minutes behind the work, and people pressed Ctrl+S to be sure (UAT round 1 IMG-22).
@@ -178,6 +185,19 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
     const mirror = clan.clan
     saveTimer = soonTimer(() => { void mirror.mirrorNow('landing').catch(() => {}) })
     saveSoon = saveTimer
+    // The edit save: the timed post made early (it sends nothing when nothing changed since the last post), one at a
+    // time: a whole document goes each time, so edits made while one is on its way make one more post after it.
+    let posting = false, more = false
+    editTimer = soonTimer(() => {
+      if (posting) { more = true; return }
+      posting = true
+      let held = 0
+      // what was just changed goes too (the document's writes drain first), then the post; a post that found nothing
+      // new to send, or landed, leaves the server holding every edit counted before it
+      void doc.flush().catch(() => {}).then(() => { held = serverCopy!.editCount(); return mirror.mirrorNow('interval') })
+        .then(() => serverCopy!.caughtUp(held), () => {})
+        .finally(() => { posting = false; if (more) { more = false; editTimer?.(EDIT_SAVE_MS) } })
+    })
     // A job sent (UAT 2026-12-12, #53: Plan shots made the Storyboard node, the tab closed while the Director agent planned,
     // and the node was never on the server): posted in seconds, so the node and the job are there when the plan lands.
     runner.onSubmitted = () => saveSoon(SUBMIT_SAVE_MS)
@@ -235,6 +255,7 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
     edits: () => copy.editCount(),
     save: async () => {
       saveTimer?.cancel()
+      editTimer?.cancel()
       await doc.flush().catch(() => {})
       await clan.clan.mirrorNow('landing').catch(() => {})
     },
@@ -254,6 +275,7 @@ export async function openProjectSession(id: string, deps: SessionDeps): Promise
     runner.stop()
     offChange()
     if (saveTimer?.cancel()) changedSinceOpen = true
+    if (editTimer?.cancel()) changedSinceOpen = true
     const pending = !!timer
     if (timer) clearTimeout(timer)
     timer = null

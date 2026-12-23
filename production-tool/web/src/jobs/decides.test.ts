@@ -18,7 +18,7 @@ function doc(): ProductionDocument {
   } as unknown as ProductionDocument
 }
 
-describe('Claude decides, per step, on its node', () => {
+describe('The Producer decides, per step, on its node', () => {
   it('is on unless stored false; on takes the field away', () => {
     const d = doc()
     expect(decidesOn(d, 'storyboard', SB) && decidesOn(d, 'video', V) && decidesOn(d, 'sketch', SK)).toBe(true)

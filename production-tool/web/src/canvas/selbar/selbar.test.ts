@@ -22,6 +22,13 @@ describe('barFor (3.9)', () => {
     expect(ids({ units: 0 })).toEqual([])
   })
 
+  it('a Set node alone: Open and Send views to Storyboard (features/set-views.clan, ui-spec §8.4)', () => {
+    expect(ids({ set: true })).toEqual(['open', 'send-views', 'delete'])
+    expect(barFor(sel({ set: true }))[1]).toMatchObject({ label: 'Send views to Storyboard' })
+    expect(barFor(sel({ set: true, off: { 'send-views': 'Save a shot first' } }))[1]).toMatchObject({ off: 'Save a shot first' })
+    expect(ids({ set: true, cards: ['storyboard'], units: 2 })).not.toContain('send-views')
+  })
+
   it('a key group (owner 2026-10-15): Stack or Spread, never Ungroup (its names make it)', () => {
     expect(ids({ group: { ink: false, key: { label: 'Samurai · 3 views', stacked: false } } })).toEqual(['stack', 'move-to-board', 'delete'])
     expect(ids({ group: { ink: false, key: { label: 'Samurai · 3 views', stacked: true } } })).toEqual(['spread', 'move-to-board', 'delete'])

@@ -1,0 +1,34 @@
+{
+  "check": "blocked_path",
+  "id": "fence",
+  "ids": [
+    "fence",
+    "main_path"
+  ],
+  "msg": "Fence \"fence\" runs across path \"main_path\" at (0.0, 110.0): there is no gap where the path goes through",
+  "level": "warn",
+  "path": "main_path",
+  "at": [
+    0,
+    110
+  ],
+  "fix": "Give \"fence\" a gap there (gaps: [{ at: [0, 110], width: 12 }]), or move the path",
+  "fix_patch": {
+    "set": {
+      "fence": {
+        "gaps": [
+          {
+            "at": [
+              0,
+              110
+            ],
+            "width": 12
+          }
+        ]
+      }
+    },
+    "why": {
+      "fence": "A gap where the main path meets the fence."
+    }
+  }
+}

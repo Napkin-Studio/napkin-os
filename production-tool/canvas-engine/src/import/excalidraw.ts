@@ -73,7 +73,7 @@ export interface ConvertedScene {
 /** The document's nodes drawn on the canvas as a box with {kind, id} (customdata.schema.json). A brief
  *  (features/brief-node.clan) is a DOM card like the rest, so it is a node too and a click selects it; so is a Video or
  *  Audio file (media, features/pt-media-inputs.clan). */
-const DOC_NODES = new Set(['script', 'storyboard', 'video', 'document', 'format_set', 'suggestion', 'brief', 'media'])
+const DOC_NODES = new Set(['script', 'storyboard', 'video', 'document', 'format_set', 'suggestion', 'brief', 'media', 'set'])
 
 export const NOTICES = {
   rough: 'Hand-drawn shapes are drawn clean on the new canvas.',

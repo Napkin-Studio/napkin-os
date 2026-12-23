@@ -94,7 +94,7 @@ describe('the Booth on a video file', () => {
 })
 
 describe('the cards', () => {
-  it('a read video says how many stills; an audio file with no words says Claude cannot hear it', async () => {
+  it('a read video says how many stills; an audio file with no words says the Producer cannot hear it', async () => {
     const v = await mount(createElement(VideoFileCard, { id: VIDEO.id }))
     expect(v.el.textContent).toContain('Read · 1 still')
     expect(v.el.textContent).toContain('1920×1080')
@@ -102,7 +102,7 @@ describe('the cards', () => {
     act(() => root?.unmount())
     root = null
     const a = await mount(createElement(AudioFileCard, { id: AUDIO.id }))
-    expect(a.el.textContent).toContain("No words yet · Claude can't hear it")
+    expect(a.el.textContent).toContain("No words yet · The Producer can't hear it")
     expect(a.el.textContent).toContain('0:00 / 0:20')
     // Play is off while the file is not here yet, and says why.
     const play = a.el.querySelector<HTMLButtonElement>('button.rp')!

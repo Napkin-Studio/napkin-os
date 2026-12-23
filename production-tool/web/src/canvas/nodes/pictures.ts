@@ -6,17 +6,20 @@
 // with a board in the middle of the view), they go into it: its next free slots, the board growing to
 // hold them, or just outside when it cannot grow (boards/fitting; owner decision 2026-10-15).
 
-import type { Mime } from '../../contracts/types'
+import type { Mime, ProductionDocument } from '../../contracts/types'
 import { systemUpdate } from '../../doc/store'
 import type { DocumentStore } from '../../doc/types'
 import { putBlob } from '../../lib/blobs'
 import { downscale } from '../../lib/fitImage'
+import { fileWords, nameFromFile, putNamedRef } from '../../lib/names'
 import { newId } from '../../lib/ulid'
 import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { assetData } from '../scene'
-import { boardAt, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
-import { bringIntoView } from '../boards/boards'
+import { boardAt, boardFrame, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
+import { boardIdOf, bringIntoView } from '../boards/boards'
+import { guessRole } from '../boards/layout'
 import { cardOf } from './nodes'
+import { keepFull } from '../../set/needs/fullSize'
 
 /** A picture node's width on the canvas (the controller's NODE). */
 export const PICTURE_W = 300
@@ -69,14 +72,39 @@ export function pictureGrid(at: Pt, sizes: readonly { w: number; h: number }[]):
 }
 
 /**
+ * Name the placed pictures from the files they came in (UAT 2026-12-21, #552: nine drawings were all @picture_main,
+ * @picture2_main…), each a name of its own with a kind from its words and the board it is on, `other` when nothing says:
+ * never a character unless it is on a Characters board. A file whose name says nothing stays unnamed, as before.
+ */
+async function nameFromFiles(canvas: CanvasAdapter, doc: DocumentStore, files: readonly Blob[], els: readonly CanvasElement[]): Promise<void> {
+  const all = canvas.elements()
+  const named = files.flatMap((f, i) => {
+    const file = (f as File).name
+    const c = els[i]?.customData as { id: string; asset: string } | undefined
+    if (!file || !c || !fileWords(file).length) return []
+    const board = boardIdOf(boardFrame(all, all.find((e) => e.id === els[i].id)?.frameId) ?? els[i])
+    return [{ file, node: c.id, asset: c.asset, purpose: board ? doc.get().boards?.[board]?.purpose : undefined }]
+  })
+  if (!named.length) return
+  await systemUpdate(doc, (d) => {
+    for (const n of named) {
+      const name = nameFromFile(d as unknown as ProductionDocument, n.file, (words) => guessRole(words, n.purpose, 'other'))
+      if (name) putNamedRef(d as unknown as ProductionDocument, newId('ref'), n.asset, name, n.node)
+    }
+  }, 'name')
+}
+
+/**
  * Put pictures on the canvas, centred on `at` (else the middle of the view), as one undoable step, and
- * select them. Their assets go into the document (a system write). Returns the new elements.
+ * select them. Their assets go into the document (a system write), and each takes its name from its file (nameFromFiles).
+ * Returns the new elements.
  */
 export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, files: readonly Blob[], at?: Pt, target?: string | null): Promise<CanvasElement[]> {
   const got: { sha: string; blob: Blob; w: number; h: number }[] = []
   for (const f of files) {
     const { blob, w, h } = await downscale(f)
     const sha = await putBlob(blob)
+    void keepFull(sha, f, { w, h })
     got.push({ sha, blob, w, h })
   }
   if (!got.length) return []
@@ -124,6 +152,7 @@ export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, f
     return withFields(canvas, next, fit.fields)
   }, { undoable: true })
   if (board && fit) tellFull(board.id, fit)
+  await nameFromFiles(canvas, doc, files, els)
   const ids = new Set(els.map((e) => e.id))
   const placed = canvas.elements().filter((e) => ids.has(e.id))
   canvas.select(placed.map((e) => e.id))

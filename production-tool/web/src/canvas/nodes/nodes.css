@@ -4,7 +4,10 @@
    behaviour: cards take no pointer except their buttons and ports, so the canvas
    below selects, moves and draws through them. */
 
-.node-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+/* clip, not hidden, on every layer over the canvas (this, .overlay-layer, .set-layer, .campaign-layer): a hidden box still
+   scrolls to what is focused or shown in it, and then every card stood off its node, or out of sight, while its links and
+   bar stayed (UAT 2026-12-21, #540 and #524; e2e/canvas-nodes/layer-scroll.spec.ts). */
+.node-layer { position: absolute; inset: 0; pointer-events: none; overflow: clip; z-index: 3; }
 .node-layer .bl-cardbox { position: absolute; transform-origin: 0 0; pointer-events: none; }
 .node-layer .bl-card { pointer-events: none; left: 0; right: 0; top: 0; }
 /* The node element is the card itself; its board (a real frame) gives the margin round it. */

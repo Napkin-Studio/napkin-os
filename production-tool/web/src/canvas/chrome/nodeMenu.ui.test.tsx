@@ -34,4 +34,30 @@ describe('+ Node', () => {
     expect(opened).toBe(1)
     await act(async () => root.unmount())
   })
+
+  // features/set-node.clan: the Set row is there only with flags.set on (the stage passes onSet), and adds a set.
+  it('has a Set row only when the stage passes onSet (flags.set on)', async () => {
+    off = canvasActions.register({ node: () => {}, board: () => {} })
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const root = createRoot(host)
+    const rowsWith = async (onSet?: () => void) => {
+      await act(async () => root.render(createElement(CanvasToolbar, { chrome, ratio: '16:9', onNode: () => {}, onSet })))
+      await act(async () => (host.querySelector('.tb-node') as HTMLButtonElement).click())
+      const rows = [...document.querySelectorAll('[role="menuitem"]')] as HTMLButtonElement[]
+      await act(async () => (host.querySelector('.tb-node') as HTMLButtonElement).click())
+      return rows
+    }
+    expect((await rowsWith()).some((r) => r.hasAttribute('data-set-new'))).toBe(false)
+    let added = 0
+    const rows = await rowsWith(() => { added++ })
+    const set = rows.filter((r) => r.hasAttribute('data-set-new'))
+    expect(set).toHaveLength(1)
+    expect(set[0].textContent).toBe('Setnew')
+    expect(set[0].getAttribute('data-tip')).toBe('Build the event in 3D from a kit, then shoot it')
+    await act(async () => (host.querySelector('.tb-node') as HTMLButtonElement).click())
+    await act(async () => (document.querySelector('[data-set-new]') as HTMLButtonElement).click())
+    expect(added).toBe(1)
+    await act(async () => root.unmount())
+  })
 })

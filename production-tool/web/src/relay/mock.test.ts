@@ -232,7 +232,7 @@ describe('the mock workspace library', () => {
 })
 
 // features/claude-layer.clan: the mock answers the new pieces as the relay's passthroughs do, and its jobs stay valid.
-describe('mock relay: the Claude layer', () => {
+describe('mock relay: The Producer layer', () => {
   const validateJob = makeAjv().compile({ $ref: SCHEMA('relay-api') + '#/$defs/Job' })
   const asset = { sha256: `sha256:${'a'.repeat(64)}`, url: 'https://cdn.test/a', mime: 'image/png' } as const
   const done = async (req: JobRequest) => {

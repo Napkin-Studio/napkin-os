@@ -246,9 +246,9 @@ export function notApplied(n: number): string {
 
 /** What the versions menu says Apply will make (3.12), and what it lets go: hidden layers stay out of the new
  *  version entirely and are not kept (owner 2026-11-18, replacing IM3's carry-once). */
-export function applyLine(n: number, version: number, hidden = 0): string {
+export function applyLine(n: number, version: number, hidden = 0, newest = version): string {
   const gone = hidden ? ` ${plural(hidden, 'hidden layer')} ${hidden === 1 ? 'is' : 'are'} left out and not kept.` : ''
-  return `Apply saves your ${plural(n, 'edit')} as v${version + 1}. v${version} stays.${gone}`
+  return `Apply saves your ${plural(n, 'edit')} as v${newest + 1}. v${version} stays.${gone}`
 }
 
 /** "Next: Fill or remove Mask 1": the next Runway step, when a painted mask has no fill yet. */

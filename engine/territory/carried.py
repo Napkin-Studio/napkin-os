@@ -130,6 +130,83 @@ def split(upstream: dict | None) -> tuple[tuple[str, dict] | None, tuple[str, di
     return brief, research
 
 
+#: Where a brief names its media (Brief Maker's "Role of each medium" first, then a brief that keeps them under another name), and how many
+#: of them a route is developed through. A brief that names none is developed through the built-in weekend (``world.JOURNEY``).
+MEDIA_KEYS = ("media_roles", "channels", "media")
+MAX_MEDIA = 6
+_CHANNELS = re.compile(r"\b(?:channels|media)\s*:\s*([^.;\n]+)", re.I)
+
+
+def _medium(line: str) -> dict | None:
+    """One named medium from a line of the brief: ``Mondrian suites: private one-on-ones`` -> ``{name, role}``. A line with no short name
+    before a colon is its own name (cut at 60 characters) with the whole line as its role."""
+    line = re.sub(r"\s+", " ", str(line or "")).strip(" -•*\u2022")
+    if not line:
+        return None
+    name, sep, role = line.partition(":")
+    name, role = name.strip(), role.strip()
+    if not sep or not role or len(name) > 60:
+        name, role = line if len(line) <= 60 else line[:60].rsplit(" ", 1)[0].rstrip(",;:- "), line
+    name = name[:1].upper() + name[1:]
+    return {"name": name[:60], "role": role[:240]}
+
+
+def media_of(doc: dict) -> list[dict]:
+    """The media the carried brief names, in its own order and words: ``[{name, role}]`` (at most ``MAX_MEDIA``). Read from Brief Maker's
+    ``media_roles`` ("Role of each medium") or a ``channels`` / ``media`` field; else from a "Channels: a, b and c" sentence in its budget and
+    scope (names only). Empty when the brief names none, or no brief is carried. Parts marked Internal only are already gone (``split``)."""
+    got = split(_obj(doc).get("upstream"))[0]
+    if not got:
+        return []
+    src, out = got[1], []
+    for key in MEDIA_KEYS:
+        v = src.get(key)
+        lines = [ln for ln in text_of(v).split("\n") if ln.strip()]
+        out = [m for m in (_medium(ln) for ln in lines) if m]
+        if out:
+            break
+    if not out:
+        m = _CHANNELS.search(text_of(brief_value(src, "budget_scope")))
+        if m:
+            names = [n.strip(" ,") for n in re.split(r",|\band\b", m.group(1)) if n.strip(" ,")]
+            out = [{"name": (n[:1].upper() + n[1:])[:60], "role": ""} for n in names]
+    seen, uniq = set(), []
+    for m in out:
+        if m["name"].lower() not in seen:
+            seen.add(m["name"].lower())
+            uniq.append(m)
+    return uniq[:MAX_MEDIA]
+
+
+#: A Brand Clan's colour roles, in the order a route's palette reads them (frames.COLOUR_ORDER: the deck's tokens first).
+BRAND_COLOUR_ORDER = ("accent", "paper", "ink", "panel", "accent_ink", "chart", "other")
+
+
+def brand_colours(doc: dict) -> list[dict]:
+    """The client's colours from the Brand Clan the document carries (a kit in ``data.upstream`` whose ``visual.colours`` hold hexes,
+    docs/contracts/brand-clan.md): ``[{hex '#RRGGBB', role, name}]`` in role order, at most 6. Empty when it carries none."""
+    for src in (_obj(doc).get("upstream") or {}).values():
+        if not isinstance(src, dict):
+            continue
+        cols = (_obj(src.get("visual")).get("colours") or []) if isinstance(src.get("visual"), dict) else []
+        out = []
+        for c in cols:
+            h = str(_obj(c).get("hex") or "").strip().lstrip("#")
+            h = "".join(x * 2 for x in h) if len(h) == 3 else h
+            if re.fullmatch(r"[0-9a-fA-F]{6}", h):
+                out.append({"hex": "#" + h.upper(), "role": str(_obj(c).get("role") or "other"), "name": str(_obj(c).get("name") or "")[:40]})
+        if out:
+            rank = {r: i for i, r in enumerate(BRAND_COLOUR_ORDER)}
+            out.sort(key=lambda c: rank.get(c["role"], len(BRAND_COLOUR_ORDER)))
+            seen, uniq = set(), []
+            for c in out:
+                if c["hex"] not in seen:
+                    seen.add(c["hex"])
+                    uniq.append(c)
+            return uniq[:6]
+    return []
+
+
 def _rows(members, key: str) -> list | None:
     if members is None:
         return None

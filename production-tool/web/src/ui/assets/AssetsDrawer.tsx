@@ -17,6 +17,7 @@ import { InlineConfirm } from '../Undo'
 import { CharacterCard } from './CharacterCard'
 import type { AssetsTab } from '../chrome/panels'
 import type { NodeEnv } from '../../canvas/nodes/nodes'
+import { roleWord } from '../../canvas/naming'
 import { BriefsFromNapkin } from '../../brief/FromNapkin'
 import { useFrameLibrary } from '../shell/frameData'
 import './assets.css'
@@ -26,7 +27,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'project', label: 'This project' }, { id: 'library', label: 'Team library' }, { id: 'upload', label: 'Upload' }, { id: 'napkin', label: 'From Napkin' },
 ]
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'That did not work. Try again.')
-const roleWord = (r: RefRole) => (r === 'brand_rule' ? 'brand rule' : r)
 const GROUPS: { title: string; roles: RefRole[] | 'other' }[] = [
   { title: 'Characters', roles: ['character'] }, { title: 'Locations', roles: ['location'] }, { title: 'Products', roles: ['product'] }, { title: 'References', roles: 'other' },
 ]
@@ -115,10 +115,11 @@ export function AssetsLibrary({ ctrl, env, tab: firstTab, ask = 0, onClose, onPi
   )
 }
 
-/** From Napkin, with the film's client (the library's), so this client's briefs, research and boards come first. */
+/** From Napkin, with the film's client (the library's, else the project's own record): the documents listed are this client's. */
 function FromNapkinTab({ env }: { env: NodeEnv | null }) {
   const { client } = useFrameLibrary()
-  return <BriefsFromNapkin env={env} clientId={client?.id ?? null} />
+  const own = useDoc().project?.client_id
+  return <BriefsFromNapkin env={env} clientId={client?.id ?? own ?? null} clientName={client?.name} />
 }
 
 /** One named reference as a tile: its front (or first) picture, @name, what it is and how many views. */

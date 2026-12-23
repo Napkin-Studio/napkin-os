@@ -79,18 +79,27 @@ export function adLayout(els: readonly CanvasElement[], doc: ProductionDocument)
 const LOGO_WORDS = new Set(['logo', 'logos', 'logotype', 'wordmark', 'monogram', 'badge', 'emblem'])
 const PRODUCT_WORDS = new Set(['product', 'products', 'bottle', 'pack', 'packshot', 'packaging', 'can', 'jar', 'box', 'bag', 'tub', 'tube', 'sachet', 'tablet', 'refill', 'carton', 'pouch', 'spray'])
 
+/** A plan of the site, and any other plan or drawing, by how a name ends ("siteplan", "foodareaplan", "bridge drawing"). */
+const SITE_PLAN = /(site|master) ?(plan|map|layout)s?$/
+const DRAWING = /(plan|layout|drawing|elevation|blueprint|schematic|diagram)s?$/
+
 /**
  * The role a new name starts on, before the person picks one (UAT round 4 F19: @logo on the Brand board became a
  * character, so "No logo on the Brand board" stayed until the role was set by hand). The name's own words first
- * (logo → logo; product, bottle, pack… → product), then the board it sits on (Brand → logo, Products → product,
- * Locations → location), else a character as before. The pills still show it, so the person can change it.
+ * (logo → logo; product, bottle, pack… → product; site plan → site_map; plan, drawing… → layout, UAT 2026-12-21 #552:
+ * a site plan was kept as a character), then the board it sits on (Brand → logo, Products → product, Locations →
+ * location, Characters → character), else `otherwise`: a character as before, `style` for a picture of a set, `other` for
+ * a dropped file. The pills still show it, so the person can change it.
  */
-export function guessRole(key: string, purpose: BoardPurpose | undefined): RefRole {
+export function guessRole(key: string, purpose: BoardPurpose | undefined, otherwise: RefRole = 'character'): RefRole {
   const words = key.toLowerCase().split(/[^a-z]+/).filter(Boolean)
   if (words.some((w) => LOGO_WORDS.has(w))) return 'logo'
   if (words.some((w) => PRODUCT_WORDS.has(w))) return 'product'
+  if (words.some((w, i) => SITE_PLAN.test(w) || (i > 0 && SITE_PLAN.test(`${words[i - 1]} ${w}`)))) return 'site_map'
+  if (words.some((w) => DRAWING.test(w))) return 'layout'
   if (purpose === 'brand') return 'logo'
   if (purpose === 'product') return 'product'
   if (purpose === 'location') return 'location'
-  return 'character'
+  if (purpose === 'character') return 'character'
+  return otherwise
 }

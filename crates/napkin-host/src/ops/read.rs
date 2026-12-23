@@ -400,7 +400,7 @@ pub fn compose_export(
 /// decode it), while a task names it as written (`a b.pdf`): the lookup missed and the agent
 /// read nothing. Both spellings are tried, so files uploaded then are found without rewriting
 /// their documents.
-fn asset_bytes(
+pub(super) fn asset_bytes(
     doc: &Document,
     blobs: Option<&dyn BlobStore>,
     dir: &str,
@@ -573,9 +573,16 @@ fn splice_text(
         let Some(name) = a.get("name").and_then(|v| v.as_str()).map(str::to_string) else {
             continue;
         };
-        if let Some(text) = asset_bytes(doc, blobs, "human/assets/.extracted/", &name, ".txt")
-            .and_then(|b| String::from_utf8(b).ok())
-        {
+        let cached = asset_bytes(doc, blobs, "human/assets/.extracted/", &name, ".txt")
+            .and_then(|b| String::from_utf8(b).ok());
+        // A workbook attached before the host read them (2026-12-22) has no
+        // cached text: it is read now, so nobody has to attach it again.
+        let text = cached.or_else(|| {
+            let is_book = name.to_ascii_lowercase().ends_with(".xlsx");
+            let bytes = is_book.then(|| asset_bytes(doc, blobs, "human/assets/", &name, ""))??;
+            super::extract_text(&name, &bytes)
+        });
+        if let Some(text) = text {
             if let Some(obj) = a.as_object_mut() {
                 obj.insert(key.into(), Value::String(text));
             }

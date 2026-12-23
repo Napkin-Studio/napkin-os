@@ -14,6 +14,8 @@ export type LinkRole =
   | 'master' | 'frame' | 'layout' | 'made_from' | 'note_on_shot' | 'brief'
   /** A media file's uses (features/pt-media-inputs.clan). */
   | 'motion' | 'voice' | 'track'
+  /** A Set's link into the storyboard or shot it was made for (features/set-contracts.clan). */
+  | 'made_for'
 
 /** One end of a link: a kind, a board's purpose ('brand'), or a reference's role ('product', 'key_visual'). */
 export interface LinkEnd {
@@ -138,6 +140,12 @@ export const LINK_TABLE: readonly LinkRow[] = [
     effect: 'The brief\'s spine goes with the sketch area\'s Generate, within the op\'s budget.',
     sources: [{ kind: 'brief' }], targets: [{ kind: 'sketch' }], roles: ['brief'], limit: 'one-per-target',
   },
+  // features/set-agent.clan: a Brief feeds a Set; the Set agent lays the set out from it (its spine goes with set_plan).
+  {
+    fromTo: 'Brief → Set', roleLabel: '`brief`', allowed: 'One brief per set',
+    effect: 'The Set agent lays the set out from the brief: its spine goes with the Set agent\'s jobs, within the op\'s budget.',
+    sources: [{ kind: 'brief' }], targets: [{ kind: 'set' }], roles: ['brief'], limit: 'one-per-target',
+  },
   // A note, a text or a document into one shot (the Storyboard editor's shot inputs): that shot's frame and clip read its
   // words (jobs/linkedText.ts) and a frame the document's excerpt (jobs/context.ts); no other shot does.
   {
@@ -150,7 +158,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
   // with its card; Claude attaches only those it gives a reason for (model/scope.ts filmFrames, jobs/select.ts).
   {
     fromTo: 'Film → Script, Storyboard, Film or Sketch area', roleLabel: '`input`', allowed: 'One link per Film',
-    effect: 'Its shots\' chosen frames are offered to Claude as pictures; Claude adds the ones it has a reason for.',
+    effect: 'Its shots\' chosen frames are offered to the Producer as pictures; the Producer adds the ones it has a reason for.',
     sources: [{ kind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }],
     roles: ['input'], limit: 'one-per-source',
   },
@@ -166,7 +174,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
   // the file itself where the model takes it (part 2); everywhere else it goes as its card and the person's words (an input's stills are offered to Claude).
   {
     fromTo: 'Video file → Script, Storyboard, Film, Sketch area or Shot', roleLabel: '`input`', allowed: 'One link per file and target',
-    effect: 'Claude reads its card and may add its stills as pictures, with a reason. Every model gets it.',
+    effect: 'The Producer reads its card and may add its stills as pictures, with a reason. Every model gets it.',
     sources: [{ kind: 'media', mediaKind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }, { kind: 'shot' }],
     roles: ['input'], limit: 'one-per-source',
   },
@@ -194,6 +202,28 @@ export const LINK_TABLE: readonly LinkRow[] = [
     effect: 'Speak in this voice.',
     sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }, { kind: 'shot' }],
     roles: ['voice'], limit: 'one-per-target',
+  },
+  // A Set (features/set-contracts.clan, contracts item 44): pictures in any role (a site map, artwork for its surfaces, …)
+  // and one Brand Clan feed it; it feeds the storyboards and shots it was made for, its views going as layout pictures.
+  {
+    fromTo: 'Reference → Set', roleLabel: 'its role (`site_map`, `artwork`, `location`, …)', allowed: 'Many',
+    effect: 'The Set agent lays the set out from a site map and puts artwork on its surfaces as it is.',
+    sources: [{ kind: 'picture' }], targets: [{ kind: 'set' }], roles: ['reference'], limit: 'many',
+  },
+  {
+    fromTo: 'Brand Clan → Set', roleLabel: '`brand`', allowed: 'One Brand Clan per set',
+    effect: 'Its colours and rules go with the Set agent\'s jobs.',
+    sources: [{ kind: 'brand_clan' }], targets: [{ kind: 'set' }], roles: ['brand'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Set → Storyboard', roleLabel: '`made_for`', allowed: 'One link per set and storyboard',
+    effect: 'Its camera views go to the storyboard\'s frame jobs as layout pictures.',
+    sources: [{ kind: 'set' }], targets: [{ kind: 'storyboard' }], roles: ['made_for'], limit: 'one-per-source',
+  },
+  {
+    fromTo: 'Set → Shot', roleLabel: '`made_for`', allowed: 'One set per shot',
+    effect: 'Its view for that shot goes to the shot\'s frame job as a layout picture.',
+    sources: [{ kind: 'set' }], targets: [{ kind: 'shot' }], roles: ['made_for'], limit: 'one-per-target',
   },
 ]
 

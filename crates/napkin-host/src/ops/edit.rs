@@ -168,8 +168,9 @@ pub struct PatchData {
     /// recorded on the decision as given. Optional; checked against the open
     /// document in [`patch_data`].
     targets: Vec<String>,
-    /// What the decision rests on: addresses on any document, or decision
-    /// ids (`d_…`). Optional.
+    /// What the decision rests on: addresses on any document, decision ids
+    /// (`d_…`), or the ids of what this document holds as evidence
+    /// ([`is_evidence_id`]). Optional.
     cites: Vec<String>,
 }
 
@@ -214,6 +215,36 @@ fn addresses(json: &Value, key: &str, max: usize) -> HostResult<Vec<String>> {
 fn is_decision_id(s: &str) -> bool {
     s.strip_prefix(clan_sdk::decision::DECISION_ID_PREFIX)
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// The id of something a document holds as evidence, as the middleware cites it:
+/// a fact, a finding, a source, a material, a captured line of one, a passage.
+/// A person who edits part of a text keeps what the rest of it rests on
+/// (UAT 2026-12-21), and those cites are ids.
+fn is_evidence_id(s: &str) -> bool {
+    ["f_", "fi_", "src_", "mat_", "cap_", "psg_"]
+        .iter()
+        .filter_map(|p| s.strip_prefix(p))
+        .any(|rest| {
+            !rest.is_empty()
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        })
+}
+
+/// The `cites` of a body: addresses, decision ids and evidence ids.
+pub(super) fn cites_of(json: &Value) -> HostResult<Vec<String>> {
+    let cites = addresses(json, "cites", MAX_CITES)?;
+    if let Some(bad) = cites
+        .iter()
+        .find(|c| !is_address(c) && !is_decision_id(c) && !is_evidence_id(c))
+    {
+        return Err(HostError::bad_request(format!(
+            "cite {bad:?} is neither an address, a decision id nor the id of a fact, finding, source, material, capture or passage"
+        )));
+    }
+    Ok(cites)
 }
 
 /// `<doc-id>#<path>` that `normalise_target` can read, on whatever document it
@@ -288,12 +319,7 @@ impl PatchData {
                 "target {bad:?} is not an address (<doc-id>#<entity-keyed path>)"
             )));
         }
-        let cites = addresses(&json, "cites", MAX_CITES)?;
-        if let Some(bad) = cites.iter().find(|c| !is_address(c) && !is_decision_id(c)) {
-            return Err(HostError::bad_request(format!(
-                "cite {bad:?} is neither an address nor a decision id"
-            )));
-        }
+        let cites = cites_of(&json)?;
         if claim.is_none() && !(targets.is_empty() && cites.is_empty()) {
             return Err(HostError::bad_request(
                 "targets and cites are recorded on the decision; name an agent",
@@ -523,29 +549,59 @@ pub fn appearance_keys(doc: &Document) -> std::collections::BTreeSet<String> {
 /// [`appearance_keys`], from one archive's own schema.
 pub fn clan_appearance_keys(clan: &ClanFile) -> std::collections::BTreeSet<String> {
     let mut out = std::collections::BTreeSet::new();
-    let mut read = |clan: &ClanFile| {
-        let path = clan
-            .manifest()
-            .app
-            .as_ref()
-            .and_then(|a| a.schema.clone())
-            .unwrap_or_else(|| "agent/output-schema.json".into());
-        let Ok(bytes) = clan.read_entry(&path) else {
-            return;
-        };
-        let Ok(schema) = serde_json::from_slice::<Value>(&bytes) else {
-            return;
-        };
-        if let Some(props) = schema.get("properties").and_then(Value::as_object) {
-            for (k, v) in props {
-                if v.get("x-clan-appearance").and_then(Value::as_bool) == Some(true) {
-                    out.insert(k.clone());
-                }
+    if let Some(props) = app_schema(clan)
+        .as_ref()
+        .and_then(|s| s.get("properties"))
+        .and_then(Value::as_object)
+    {
+        for (k, v) in props {
+            if v.get("x-clan-appearance").and_then(Value::as_bool) == Some(true) {
+                out.insert(k.clone());
             }
         }
-    };
-    read(clan);
+    }
     out
+}
+
+/// An archive's own schema, where its app says it is.
+fn app_schema(clan: &ClanFile) -> Option<Value> {
+    let path = clan
+        .manifest()
+        .app
+        .as_ref()
+        .and_then(|a| a.schema.clone())
+        .unwrap_or_else(|| "agent/output-schema.json".into());
+    serde_json::from_slice(&clan.read_entry(&path).ok()?).ok()
+}
+
+/// The parts one task of an app writes, as its schema declares them:
+/// `"x-clan-drafted": {"task": "draft_brief", "parts": ["insight", …]}`.
+pub struct Drafted {
+    pub task: String,
+    /// Dotted data paths. Every one is written by a run that finishes.
+    pub parts: Vec<String>,
+}
+
+/// What the app's drafting task writes: from the installed app's schema, so a
+/// document made before the app declared it is held to it too, else from the
+/// document's own copy. None for an app that declares none.
+pub fn drafted_parts(doc: &Document) -> Option<Drafted> {
+    let of = |clan: &ClanFile| {
+        let schema = app_schema(clan)?;
+        let d = schema.get("x-clan-drafted")?;
+        Some(Drafted {
+            task: d.get("task")?.as_str()?.to_string(),
+            parts: d
+                .get("parts")?
+                .as_array()?
+                .iter()
+                .filter_map(|p| p.as_str().map(String::from))
+                .collect(),
+        })
+    };
+    doc.library_view()
+        .and_then(|v| of(v.template()))
+        .or_else(|| of(doc.clan()))
 }
 
 /// Write a look change, and record it in the rolling entry: the newest

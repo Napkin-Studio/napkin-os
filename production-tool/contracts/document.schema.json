@@ -268,6 +268,10 @@
       "$ref": "layer-stack.schema.json#/properties/layer_stacks",
       "description": "Picture layer stacks (features/delayering.clan): one per split picture, read by its owners (Frame.stack_id, format_set.master.stack_id, Size.placed). Optional: a document made before it has none. Added 2026-12-06 (additive)."
     },
+    "sets": {
+      "$ref": "set.schema.json#/properties/sets",
+      "description": "Sets (features/set-contracts.clan): one per Set node, a 3D set blocked out with the Set agent; items keyed by id and ordered by rank (set-plan.schema.json). Optional: a document made before it has none. Added 2026-12-19 (additive)."
+    },
     "stack_layers": {
       "$ref": "layer-stack.schema.json#/properties/stack_layers",
       "description": "The layers of the stacks, one entity each (a reorder is one rank write). Optional. Added 2026-12-06 (additive)."
@@ -2637,7 +2641,10 @@
               "feel",
               "mandatories",
               "donts",
-              "format"
+              "format",
+              "scope",
+              "open_questions",
+              "pictures"
             ]
           },
           "uniqueItems": true,

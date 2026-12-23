@@ -3,14 +3,14 @@
 import { useState } from 'react'
 import { useConfig, useDoc } from '../../app/context'
 import { OTHER_VIEWS, type CanvasController } from '../../canvas/controller'
-import { REF_ROLES, type KeyEntry, type RefRole } from '../../contracts/types'
+import { PLAIN_ROLES, roleWord } from '../../canvas/naming'
+import { type KeyEntry, type RefRole } from '../../contracts/types'
 import { refsList } from '../../model/selectors'
 import { RelayError } from '../../relay'
 import { PaidButton } from '../PaidButton'
 import { missingViews as missingOf, viewsWhat } from '../viewsWhat'
 
 const errText = (e: unknown) => (e instanceof Error ? e.message : 'That did not work. Try again.')
-const roleWord = (r: RefRole) => (r === 'brand_rule' ? 'brand rule' : r)
 
 /** A character's actions in its card: its role, Make the other views, Publish (the old row's, kept). */
 export function useKeyActions(k: KeyEntry, ctrl: CanvasController | null) {
@@ -36,7 +36,7 @@ export function useKeyActions(k: KeyEntry, ctrl: CanvasController | null) {
   return {
     role: (
       <select className="assetd-role" aria-label={`What ${k.key} is`} value={k.role} onChange={(e) => ctrl?.setRole(k.key, e.target.value as RefRole)}>
-        {REF_ROLES.map((r) => <option key={r} value={r}>{roleWord(r)}</option>)}
+        {[...(PLAIN_ROLES.includes(k.role) ? [] : [k.role]), ...PLAIN_ROLES].map((r) => <option key={r} value={r}>{roleWord(r)}</option>)}
       </select>
     ),
     views: controls.views && front && missingViews.length > 0

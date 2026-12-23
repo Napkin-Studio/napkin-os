@@ -166,7 +166,7 @@ fn tag_ends(rest: &str, n: usize) -> bool {
     matches!(rest.as_bytes().get(n), Some(b'>') | Some(b' ') | Some(b'/'))
 }
 
-fn unescape(s: &str) -> String {
+pub(super) fn unescape(s: &str) -> String {
     if !s.contains('&') {
         return s.to_string();
     }

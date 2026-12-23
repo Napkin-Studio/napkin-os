@@ -128,6 +128,9 @@ export function endOf(e: CanvasElement | undefined, doc: ProductionDocument, opt
   }
   // A Brand Clan node (Brand Clan phase 2): its card carries {kind: 'brand_clan', id}; an input only.
   if (t.kind === 'brand_clan' && t.id) return doc.brand_clans?.[t.id] ? { el: e, doc: { kind: 'brand_clan', id: t.id }, core: { kind: 'brand_clan' } } : null
+  // A Set node (features/set-node.clan): its card carries {kind: 'set', id}; pictures and a Brand Clan feed it, it feeds
+  // the storyboards and shots it was made for (core/links.ts).
+  if (t.kind === 'set' && t.id) return doc.sets?.[t.id] ? { el: e, doc: { kind: 'set', id: t.id }, core: { kind: 'set' } } : null
   // A Format set (the Sizes board's node): a target only, for a brief or a master (live test 2026-11-18: a
   // brief could not be linked to it, so the board never offered itself).
   if (t.kind === 'format_set' && t.id) return doc.format_sets?.[t.id] ? { el: e, doc: { kind: 'format_set', id: t.id }, core: { kind: 'format_set' } } : null
@@ -509,6 +512,7 @@ function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEnd; refR
     case 'format_set': return doc.format_sets?.[e.id] ? { core: { kind: 'format_set' } } : null
     case 'brief': return doc.briefs?.[e.id] ? { core: { kind: 'brief', ...(doc.briefs[e.id].research ? { purpose: 'research' } : {}) } } : null
     case 'brand_clan': return doc.brand_clans?.[e.id] ? { core: { kind: 'brand_clan' } } : null
+    case 'set': return doc.sets?.[e.id] ? { core: { kind: 'set' } } : null
     default: return null
   }
 }

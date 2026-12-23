@@ -44,7 +44,7 @@ describe('a job with no pick goes on Auto', () => {
     runner.stop()
   })
 
-  it('a take, an edit plan or its steps, a view, and Claude off: no Auto', async () => {
+  it('a take, an edit plan or its steps, a view, and the Producer off: no Auto', async () => {
     const { runner, send } = setup()
     expect((await send('clip', { text: 'x', mode: 'take' } as JobInput)).autoModel).toBeUndefined()
     expect((await send('region_edit', { planned: { planJobId: 'job_01K6XA7Q3M9V2D4R8T0B5C1E6F', step: 1 } } as JobInput)).autoModel).toBeUndefined()

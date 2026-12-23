@@ -73,10 +73,12 @@ export interface AppUi {
   motion?: 'still'
   /** The Booth hidden or shown, per person in this tool (ui/booth/state.ts boothKey; features/script-freeform.clan). */
   booth?: Record<string, 'hidden' | 'shown'>
+  /** The Set room's auto-pin turned off, per person in this tool (features/set-node.clan, owner O7: on by default). */
+  setAutoPin?: Record<string, 'off'>
 }
 
 /** The UiState fields that are the app's, not the project's. */
-const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth', 'setAutoPin'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {
@@ -97,8 +99,12 @@ export interface ProjectUi {
   /** Per shot, the references the person unticked from "Added by Dex" (features/canvas-nodes.clan): they are
    *  not offered to Dex on that shot's frames and clips, so Dex cannot add them again (jobs/select.ts). */
   declinedAdds?: Record<string, string[]>
+  /** Per film, the model picked for each box in the Make room, by shot (rooms/joinCut.ts savedPicks). */
+  boxModels?: Record<string, Record<string, ModelChoice>>
   /** "Update what follows" is under way (jobs/follow.ts). */
   following?: FollowRun
+  /** What the last update made, said in the update bar until the person says OK or starts another (#544). */
+  updated?: string
   /** "Make it for me" on a Film (Pro mode; jobs/producer.ts): the Producer's run, from Go to its report. */
   producer?: ProducerRun
   /** The last run, closed (Done, Close, Continue to clips): its report and flags stay until a new run starts, and the Film

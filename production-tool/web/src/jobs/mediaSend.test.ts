@@ -184,7 +184,7 @@ describe('a motion with claude-picks', () => {
     expect(stills.every((x) => /^still_[0-9A-HJKMNP-TV-Z]{26}$/.test(x.id) && x.role === 'composition')).toBe(true)
   })
 
-  it('with "Claude decides" off the stills are not offered', () => {
+  it('with "Producer decides" off the stills are not offered', () => {
     const { d, shot } = withStills()
     const off = jobCandidates(d, { kind: 'shot', shot }, 'clip', '', { motionStills: true, offer: false })
     expect(stillsOf(off)).toEqual([])

@@ -157,12 +157,12 @@ function Plan({ onMinimise }: { onMinimise: () => void }) {
         // closes and the step's own run opens (what each clip needs, then the clips on Claude's model per clip).
         <div className="pb-switch">
           <button type="button" role="switch" className="pt-switch" aria-checked="false" aria-labelledby="ub-decides" disabled={busy}
-            title="Turn on: Claude makes what each clip needs and picks each clip's model" onClick={() => act(async () => {
+            title="Turn on: the Producer makes what each clip needs and picks each clip's model" onClick={() => act(async () => {
               await cancelFollow(deps)
-              await updateDoc(docStore, (d) => setDecides(d, 'video', film.id, true), 'turn Claude decides on')
+              await updateDoc(docStore, (d) => setDecides(d, 'video', film.id, true), 'turn Producer decides on')
               openStep(deps, 'video', film.id)
             })} />
-          <span><b id="ub-decides">Claude decides</b><small>Off: clips from what is there and linked. Nothing else is made.</small></span>
+          <span><b id="ub-decides">Producer decides</b><small>Off: clips from what is there and linked. Nothing else is made.</small></span>
         </div>
       )}
       {fromWords.length > 0 && <p className="ub-intro ub-words" role="note"><b>{fromWords.length === 1 ? `Shot ${fromWords[0]} has no frame` : `Shots ${fromWords.join(', ')} have no frame`}</b>, so {fromWords.length === 1 ? 'it is' : 'they are'} filmed from {fromWords.length === 1 ? 'its' : 'their'} words and linked pictures.</p>}

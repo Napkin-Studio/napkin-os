@@ -40,7 +40,7 @@ export function besideBox(els: readonly CanvasElement[], src: Pick<CanvasElement
   const left = !!from && FLOW[kind] < FLOW[from]
   // Every card in the way: the stage nodes, and the Brief card and pictures too (UAT 2026-11-21, F18: after Plan
   // shots the Brief card sat on top of the new Storyboard node).
-  const inWay = (e: CanvasElement) => !!cardOf(e) || ['brief', 'brand_clan'].includes((e.customData as { kind?: string } | undefined)?.kind ?? '') || e.type === 'image'
+  const inWay = (e: CanvasElement) => !!cardOf(e) || ['brief', 'brand_clan', 'set'].includes((e.customData as { kind?: string } | undefined)?.kind ?? '') || e.type === 'image'
   // As they draw: a card is taller than its element with its step foot (shown.ts), and so is the new one.
   const nodes = els.filter((e) => !e.isDeleted && inWay(e)).map(shownBox)
   const tall = newCardHeight(kind, size.h)

@@ -131,7 +131,7 @@ const titled = (kind: string, title: string | undefined) => (title && title.trim
 const values = <T>(m: Record<string, T> | undefined): T[] => Object.values(m ?? {})
 const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
 const UPSTREAM: LinkRole[] = ['drives', 'renders']
-const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'unknown']
+const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'set', 'unknown']
 const PURPOSE_ROLES: Partial<Record<BoardPurpose, RefRole[]>> = {
   character: ['character'], location: ['location'], product: ['product'],
   reference: ['lighting', 'composition', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'other'],
@@ -143,7 +143,7 @@ export function nodeKindOf(d: Doc, id: Id): LinkEndpointKind | null {
   const maps: [LinkEndpointKind, Record<string, unknown> | undefined][] = [
     ['script', d.scripts], ['storyboard', d.storyboards], ['video', d.videos], ['sketch', d.sketches], ['format_set', d.format_sets],
     ['shot', d.shots], ['board', d.boards], ['ref', d.refs], ['frame', d.frames], ['render', d.renders], ['document', d.documents],
-    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media],
+    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media], ['set', d.sets],
   ]
   for (const [k, m] of maps) if (m?.[id]) return k
   return null
@@ -316,6 +316,19 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       // A Brand Clan node (Brand Clan phase 2): "Brand Clan · Zero · v2".
       const b = d.brand_clans?.[e.id]
       return b ? [{ ...base, kind: 'brand_clan', id: e.id, label: `Brand Clan · ${b.title} · v${b.source.version}` }] : []
+    }
+    case 'set': {
+      // A Set node (features/set-node.clan): "Set · Summer Sound". Its stills go as layout pictures (set-views).
+      const x = d.sets?.[e.id]
+      if (!x) return []
+      // Into a storyboard its views come too, in shot order, each a layout picture (features/set-views.clan); a shot
+      // gets its one view through that still's own layout link.
+      const views = l.to.kind === 'shot' ? [] : Object.entries(x.views ?? {})
+        .filter(([cam]) => x.cameras?.[cam])
+        .sort(([a], [b]) => { const ra = x.cameras?.[a]?.rank ?? '', rb = x.cameras?.[b]?.rank ?? ''; return ra < rb ? -1 : ra > rb ? 1 : a < b ? -1 : 1 })
+        .map(([, v]) => d.refs?.[v.ref]).filter((r): r is NamedRef => !!r)
+      const head: ScopeItem = { ...base, kind: 'set', id: e.id, label: titled('Set', x.name), ...(views.length ? { count: views.length } : {}) }
+      return [head, ...views.map((r) => refItem(d, r, via === 'link' ? 'board' : via, 'layout', l.id, e.id))]
     }
     case 'text': {
       // A text on the canvas (features/canvas-text.clan): its words are the node's input words.

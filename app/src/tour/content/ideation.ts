@@ -23,7 +23,7 @@ export const ideation: Tour = { id: 'ideation', name: 'Ideation', quick: [
   { id: 'territories', title: 'Territories your way', desc: 'Make your own', steps: [
     { id: 'own', title: 'Make your own', text: 'Drag cards onto New theme to start a territory. Cards added later wait in the tray below until you group them.', target: frame(hook('ideation.new-theme')), still: 'i-board', r: R(790, 164, 150, 486), b: B(432, 164) } ] },
   { id: 'alive', title: 'Bring it to life', desc: 'See it in the world', steps: [
-    { id: 'world', title: 'See it in the world', text: 'A weekend with it shows the campaign in real places over a weekend. All on one wall lays every execution out together, like a pin-up. ▶ Play animatic and ▶ Read it aloud let you see and hear it.', target: frame(hook('ideation.world-views')), still: 'i-world', r: R(44, 344, 876, 36), b: B(44, 398) } ] },
+    { id: 'world', title: 'See it in the world', text: 'Moment by moment shows the campaign in each medium the brief names (a brief that names none: A weekend with it, real places over a weekend). All on one wall lays every execution out together, like a pin-up. ▶ Play animatic and ▶ Read it aloud let you see and hear it.', target: frame(hook('ideation.world-views')), still: 'i-world', r: R(44, 344, 876, 36), b: B(44, 398) } ] },
   { id: 'exports', title: 'Every export', desc: 'For the client and the team', steps: [
     { id: 'formats', title: 'Other formats', text: 'Export… gives you the board, each campaign’s one-pager and the client copy. What the room said is a PDF of every card, by territory, with who said it.', target: SHARE, still: 'ideation-share', r: R(827, 520, 340, 130), b: B(469, 520) } ] },
 ] }

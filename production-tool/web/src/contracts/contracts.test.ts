@@ -114,7 +114,12 @@ describe('the tables in common.schema.json', () => {
       for (const p of [...r!.brief.whole, ...r!.brief.share]) expect(spine).toContain(p)
       for (const k of r!.context.kinds) expect(kinds).toContain(k)
     }
-    expect(OP_READS.shot_list!.brief.chars).toBe(3200)
+    expect(OP_READS.shot_list!.brief.chars).toBe(18000) // every mandatory whole (UAT 2026-12-21 R25)
+    // The brief's scope, open questions and named pictures go to the set planner only (R13, R15).
+    for (const [op, r] of Object.entries(OP_READS)) {
+      const parts: string[] = [...r!.brief.whole, ...r!.brief.share]
+      expect(['scope', 'open_questions', 'pictures'].some((p) => parts.includes(p))).toBe(op === 'set_plan')
+    }
     expect(Object.entries(OP_READS).filter(([, r]) => r!.paints).map(([op]) => op).sort()).toEqual(
       ['clip', 'clip_edit', 'clip_patch', 'edit_plan', 'frame', 'frame_edit', 'generate', 'region_edit'])
     expect(OP_READS.view).toBeUndefined()
@@ -128,7 +133,7 @@ describe('the tables in common.schema.json', () => {
   it('lets a text on the canvas feed a generating node as a note, once per node, and only a Brand board or a Brand Clan feed a text (owner 2026-10-16; UAT round 4 S2-2; Brand Clan links, owner 2026-11-30)', () => {
     const row = LINK_RULE.rules.find((r) => r.from.includes('text'))
     expect(row).toMatchObject({ roles: ['note', 'context'], per_target: 'many', per_source: 'one' })
-    expect(row?.to).toEqual(['script', 'storyboard', 'video', 'sketch', 'format_set'])
+    expect(row?.to).toEqual(['script', 'storyboard', 'video', 'sketch', 'format_set', 'set'])
     expect(LINK_RULE.rules.filter((r) => r.to.includes('text'))).toEqual([
       { from: ['board'], to: ['text', 'note'], roles: ['brand'], per_target: 'one', board_purpose: 'brand' },
       { from: ['brand_clan'], to: ['script', 'storyboard', 'video', 'sketch', 'format_set', 'frame', 'text', 'note'], roles: ['brand'], per_target: 'one' },
@@ -216,7 +221,7 @@ describe('typed fixtures', () => {
     expect(check(`${SCHEMA('relay-api')}#/$defs/Job`, TYPED_JOB)).toEqual([])
   })
 
-  it('carry the Claude layer fields and validate (features/claude-layer.clan)', () => {
+  it('carry the Producer layer fields and validate (features/claude-layer.clan)', () => {
     expect(check(SCHEMA('document'), TYPED_LAYER_DOC)).toEqual([])
     for (const r of [TYPED_PLAN_REQUEST, TYPED_STEP_REQUEST, TYPED_READ_REQUEST, TYPED_AUTO_REQUEST]) {
       expect(check(`${SCHEMA('relay-api')}#/$defs/JobRequest`, r)).toEqual([])

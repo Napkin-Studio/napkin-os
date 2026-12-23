@@ -326,3 +326,60 @@ test('the contract\'s requests have the engine\'s step names, and every write th
   }
   assert.equal(W.act(d, {}, { a: 'lead', id: 'nope', line }, ENV), null)
 })
+
+// UAT 2026-12-21 (feature uat-dec-mc-ideation, R18): a route developed through the brief's own media (world.moments, engine world.py) is shown
+// moment by moment in the brief's words, never as a weekend of TV and radio; a route without moments is the weekend as before.
+const MOMENTS = [
+  { where: 'Closed structure', when: 'Day one, 08:30', line: 'Your own brand, live, before the first panel.', scene: 'arrival' },
+  { where: 'Meeting suites', when: 'After the demo', line: 'An hour that pays back, one floor up.', scene: 'window' },
+  { where: 'Mealtimes, around town', when: 'Lunch', line: 'Bring the colleague who asked.', scene: 'table' },
+  { where: 'Festival and digital reach', line: 'Take the proof home.', scene: 'town' }]
+const momentDoc = (): Doc => {
+  const d = doc()
+  d.territories = d.territories.map((t: Doc) => t.id === 't_started' ? { ...t, world: { ...t.world, tv: [], radio: [], moments: MOMENTS } } : t)
+  return d
+}
+
+test('a route through the brief’s own media shows its moments in the brief’s words, never a weekend of TV and radio (UAT 2026-12-21 R18)', () => {
+  const d = momentDoc(), t = routeOf(d)
+  eq(valid(d), [], 'a world with moments and no TV or radio is valid against schema.json')
+  const body = W.worldBody(d, { wmore: true }, t), all = text(body)
+  assert.equal((body.match(/class="jstep jmom j-moment"/g) ?? []).length, 4)
+  for (const m of MOMENTS) assert.ok(all.includes(m.where) && all.includes(m.line), m.where)
+  assert.ok(all.includes('Day one, 08:30') && all.includes('After the demo'))
+  assert.doesNotMatch(all, /Thursday|after the news|Drive-time|Instagram|Table card|Show the whole weekend/)
+  // the first three, and the rest named
+  const short = text(W.worldBody(d, {}, t))
+  assert.match(short, /1 more moment: Festival and digital reach\./); assert.match(W.worldBody(d, {}, t), /Show every moment/)
+  // the wall: a cell per moment and the cards, no TV or radio cell when the world has none
+  const wall = W.worldBody(d, { wview: 'wall' }, t)
+  assert.equal((wall.match(/class="wcell w-moment"/g) ?? []).length, 4)
+  assert.doesNotMatch(wall, /w-tv|w-radio/); for (const k of ['poster', 'story', 'seat', 'email']) assert.match(wall, new RegExp(`class="wcell w-${k}"`))
+  // the view's name, the Booth's words, the animatic and Read it aloud follow the moments
+  const sheet = text(W.sheet(d, {}, t))
+  assert.match(sheet, /Moment by moment/); assert.doesNotMatch(sheet, /A weekend with it/)
+  assert.match(text(W.booth(d, { wtab: 'feel' }, true, t)), /through the brief’s own media: Closed structure, Meeting suites, Mealtimes, around town, Festival and digital reach/)
+  assert.doesNotMatch(text(W.booth(d, { wtab: 'feel' }, true, t)), /one weekend/)
+  const fr = W.animFrames(d, {}, t)
+  assert.equal(fr.length, 4); assert.ok(text(fr[0].html).includes('Day one, 08:30 · Closed structure'))
+  assert.equal(W.speech(d, {}, t).text, MOMENTS.map(m => m.line).join(' ... '))
+  // a route without moments is the weekend, as before
+  const other = routeOf(d, 't_passenger')
+  assert.match(text(W.sheet(d, {}, other)), /A weekend with it/); assert.equal((W.worldBody(d, { wmore: true }, other).match(/class="jstep jmom j-/g) ?? []).length, 6)
+})
+
+test('Check it again (UAT 2026-12-21 R21): the Test tab has the control its words name, it asks first, and sends recheck for the route', () => {
+  const d = doc(), t = routeOf(d)
+  const test_ = W.booth(d, { wtab: 'test' }, true, t)
+  assert.match(test_, new RegExp(`data-w-recheck="${t.id}">Check it again`))
+  assert.match(text(test_), /Check it again does, on the words as they stand/); assert.doesNotMatch(text(test_), /; Push it does\./)
+  const dlg = W.dialog(`recheck:${t.id}`, d)!
+  assert.ok(L.dialogFor(`recheck:${t.id}`, d), 'the page opens it through its dialog router')
+  assert.match(text(dlg.html), /two model calls, so nothing happens until you say go/); assert.match(dlg.html, new RegExp(`data-w-go="recheck:${t.id}"`))
+  assert.ok(W.handles('recheck'))
+  const r = W.act(d, {}, { a: 'recheck', id: t.id }, ENV)!
+  eq(r.writes, []); eq(r.request, { key: `recheck:${t.id}`, what: 'The checks', input: { step: 'recheck', territory_id: t.id, by: 'Shrey' } })
+  assert.match(W.act(d, { req: { key: 'push:x', state: 'running' } }, { a: 'recheck', id: t.id }, ENV)!.toast!, /still going through/)
+  const failed = { key: `recheck:${t.id}`, state: 'failed', error: 'The checks did not go through. Nothing changed.' }
+  assert.match(text(W.booth(d, { wtab: 'test', req: failed }, true, t)), /The checks did not go through/)
+})

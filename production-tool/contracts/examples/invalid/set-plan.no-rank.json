@@ -1,0 +1,18 @@
+{
+  "name": "Bad plan",
+  "version": 0,
+  "site": {
+    "w": 60,
+    "d": 40
+  },
+  "items": {
+    "main": {
+      "kind": "stage",
+      "at": [
+        0,
+        0
+      ],
+      "w": 12
+    }
+  }
+}

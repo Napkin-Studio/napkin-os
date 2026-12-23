@@ -8,7 +8,7 @@ import { continueFollow } from './follow'
 import { continueProducer, landCheck, watchProducer } from './producer'
 import { landFrameEditIn } from './frameEdit'
 import { continueDrawing, type FrameDeps } from './frames'
-import { landFrame, landRead, landRemake, landRender, landRunTake, landTake } from './handlers'
+import { landFrame, landRead, landRemake, landRender, landRunTake, landSetPlan, landTake } from './handlers'
 import { readFailed } from '../doc/documents'
 import { landMediaRead, mediaReadFailed } from '../doc/media'
 import { landingWhy } from './landing'
@@ -108,6 +108,10 @@ export function wireJobs(deps: FrameDeps) {
   // (features/claude-layer.clan item 5).
   runner.onComplete('read', (job, ctx) => {
     if (ctx.for === 'read') void landRead(doc, job, ctx).catch(warn('the read'))
+  })
+  // The Set agent's round (features/set-agent.clan): its proposal goes to the round waiting on it in this page.
+  runner.onComplete('set_plan', (job, ctx) => {
+    if (ctx.for === 'set_plan') landSetPlan(job, ctx)
   })
   // Nell's read of a video or audio file lands its stills and card (features/pt-media-inputs.clan).
   runner.onComplete('media_read', (job, ctx) => {

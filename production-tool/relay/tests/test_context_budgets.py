@@ -44,17 +44,19 @@ def _sent(wire) -> dict:
 # ── one table ────────────────────────────────────────────────────────────────
 
 def test_the_budgets_come_from_common_op_reads():
-    want_brief = {"write": 3200, "shot_list": 3200, "cutdown": 1600, "generate": 800, "frame": 1200, "clip": 1000,
-                  "frame_edit": 600, "clip_edit": 500, "region_edit": 400, "clip_patch": 400, "resize": 3200, "edit_plan": 300}
+    want_brief = {"write": 18000, "shot_list": 18000, "cutdown": 1600, "generate": 800, "frame": 1200, "clip": 1000,
+                  "frame_edit": 600, "clip_edit": 500, "region_edit": 400, "clip_patch": 400, "resize": 3200, "edit_plan": 300, "set_plan": 24000}
     want_context = {"write": 4000, "shot_list": 4000, "generate": 2400, "frame": 2400, "clip": 1600, "frame_edit": 1200,
-                    "region_edit": 1200, "cutdown": 1200, "clip_edit": 800, "clip_patch": 400, "resize": 2400, "edit_plan": 1600}
+                    "region_edit": 1200, "cutdown": 1200, "clip_edit": 800, "clip_patch": 400, "resize": 2400, "edit_plan": 1600, "set_plan": 8000}
     assert {op: b[0] for op, b in briefs.BUDGET.items()} == want_brief
     assert {op: c[0] for op, c in job_context.BUDGET.items()} == want_context
     assert briefs.PAINTS == {*PAINT, "edit_plan"}
-    # The whole spine fits a plan (briefSpine holds up to about 3,100 characters).
+    # Every part a plan reads fits it whole, every mandatory and don't at their longest (UAT 2026-12-21 R25), and so does
+    # every part the set planner reads.
     spine = json.loads((CONTRACTS / "common.schema.json").read_text())["$defs"]["briefSpine"]["properties"]
-    most = sum(p.get("maxLength", 0) or p["items"]["maxLength"] * p["maxItems"] for p in spine.values())
-    assert most <= briefs.BUDGET["shot_list"][0] and most <= briefs.BUDGET["write"][0]
+    for op in ("write", "shot_list", "set_plan"):
+        most = sum(p.get("maxLength", 0) or p["items"]["maxLength"] * p["maxItems"] for k, p in spine.items() if k in briefs.parts_of(op))
+        assert most <= briefs.BUDGET[op][0], op
 
 
 def test_every_op_that_reads_linked_notes_lists_note():

@@ -29,14 +29,18 @@ const NONE: Readonly<Record<NapkinKind, { none: string; make: string; unread: st
   board: { none: 'No Ideation boards', make: 'Make one in Ideation, then link it here.', unread: 'Napkin’s Ideation boards could not be read just now.' },
 }
 
-/** The documents of one kind the picker lists: this client's first when the client is known, each part newest first; the words
- *  to show when there are none or they cannot be read. */
-export async function briefChoices(src: BriefSource, kind: NapkinKind = 'brief', clientId?: string | null): Promise<{ items: OsBriefItem[]; empty?: string }> {
+/** The documents of one kind the picker lists, newest first, and the words to show when there are none or they cannot be
+ *  read. By default the film's client's only, and only those are asked for (UAT 2026-12-21, #523: every client's briefs
+ *  stood in one client's film); a film with no client lists the documents that have none. `all` (the person asked for it):
+ *  every client's, this client's first. */
+export async function briefChoices(src: BriefSource, kind: NapkinKind = 'brief', clientId?: string | null, all = false): Promise<{ items: OsBriefItem[]; empty?: string }> {
   try {
-    const mine = (i: OsBriefItem) => (clientId && i.client?.id === clientId ? 0 : 1)
-    const items = (await src.list(kind)).sort((a, b) => mine(a) - mine(b) || (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
+    const own = (i: OsBriefItem) => (i.client?.id ?? null) === (clientId ?? null)
+    const got = await (all || !clientId ? src.list(kind) : src.list(kind, clientId))
+    const items = (all ? [...got] : got.filter(own))
+      .sort((a, b) => (own(a) ? 0 : 1) - (own(b) ? 0 : 1) || (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0))
     const w = NONE[kind]
-    return items.length ? { items } : { items, empty: `${w.none}${clientId ? ' for this client' : ''} yet. ${w.make}` }
+    return items.length ? { items } : { items, empty: `${w.none}${all ? '' : clientId ? ' for this client' : ' without a client'} yet. ${w.make}` }
   } catch (e) {
     return { items: [], empty: e instanceof BriefReadError ? e.message : NONE[kind].unread }
   }

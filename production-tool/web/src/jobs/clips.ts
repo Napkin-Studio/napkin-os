@@ -20,6 +20,7 @@ import { LAST_FRAME } from '../model/purpose'
 import { takeTiming } from './takeTiming'
 import { liveGet } from '../model/live'
 import { checkFronts } from '../lib/names'
+import { isLayoutGuide, MADE_WITH_LAYOUT, madeWithLayout } from './layoutGuides'
 import { startPicture } from './startFrame'
 import { castShot, withoutOfferedCast } from './cast'
 import { lookShot } from './looks'
@@ -172,7 +173,8 @@ export async function makeTake(
   const offered: JobOfferRef[] = []
   for (const s of shots) {
     const own = await refsFor(deps.relay, d, s, opts.texts?.[s.id], { ui: deps.ui.get() })
-    for (const r of own.refs) if (!refs.some((x) => x.id === r.id)) refs.push(r)
+    // A Set's view guided the frame; it is never sent beside it (#547), nor counted against the model's pictures.
+    for (const r of own.refs) if (!isLayoutGuide(d, r.id) && !refs.some((x) => x.id === r.id)) refs.push(r)
     for (const o of own.offered) if (!offered.some((x) => x.id === o.id)) offered.push(o)
   }
   const { starts } = takeTiming(shots.map((s) => s.duration_s), opts.fit)
@@ -279,6 +281,7 @@ export async function remakeAsFinal(deps: Pick<FrameDeps, 'doc' | 'ui' | 'runner
   const d = liveGet(deps.doc)
   if (!take.job_id || !take.shot_ids[0]) throw new Error('This take cannot be made again.')
   const op = d.jobs[take.job_id]?.op === 'clip_edit' ? 'clip_edit' : 'clip'
+  if (op === 'clip' && madeWithLayout(d, take)) throw new Error(MADE_WITH_LAYOUT)
   const held = deps.ui.get().jobs[take.job_id]?.request
   return deps.runner.submit(op, held?.input ?? {}, [take.job_id], { for: 'clip', shotId: take.shot_ids[0], parentTakeId: take.id }, undefined,
     held?.modelChoice, { quality: 'final', promoteFrom: take.job_id })

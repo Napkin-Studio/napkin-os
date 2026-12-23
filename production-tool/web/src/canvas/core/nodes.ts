@@ -18,6 +18,8 @@ export type NodeKind =
   | 'document' | 'format_set' | 'brief' | 'brand_clan'
   /** A Video file or Audio file node (features/pt-media-inputs.clan): an input only. */
   | 'media'
+  /** A Set node (features/set-contracts.clan): a 3D set blocked out with the Set agent. */
+  | 'set'
 /** Not nodes: the tool's own marks. */
 export type SystemKind = 'pin' | 'provenance'
 /** Linkable, but not an element on the canvas. */
@@ -66,6 +68,11 @@ export const NODE_REGISTRY: readonly NodeEntry[] = [
   entry({ kind: 'brief', label: 'Brief', tag: 'brief', tagStatus: 'v3', element: 'rectangle', generates: false, opensEditor: false, port: null }),
   // A Brand Clan node (Brand Clan phase 2, DESIGN 4a): the client's look, frozen; an input only, like the Brief node.
   entry({ kind: 'brand_clan', label: 'Brand Clan', tag: 'brand_clan', tagStatus: 'v3', element: 'rectangle', generates: false, opensEditor: false, port: null }),
+  // features/set-contracts.clan: a Set (sets[id]); pictures and a brand feed it, it feeds the storyboards and shots it was
+  // made for. A generating node since features/set-agent.clan (PLAN §3.2): it sends set_plan jobs, so what feeds any
+  // generating node (a note, a document, a board, a brand board) feeds it, and a Brief does. Read in the scene once
+  // set-views puts it there.
+  entry({ kind: 'set', label: 'Set', tag: 'set', tagStatus: 'v3', element: 'rectangle', generates: true, opensEditor: true, port: null }),
   entry({ kind: 'format_set', label: 'Format set', tag: 'format_set', tagStatus: 'unassigned', element: 'rectangle', generates: true, opensEditor: true, port: null }),
   // A brand board is a board with purpose 'brand'.
   entry({ kind: 'board', label: 'Board', tag: 'board', tagStatus: 'v3', element: 'frame', generates: false, opensEditor: false, port: null }),
@@ -96,15 +103,16 @@ export const GENERATING_KINDS: readonly NodeKind[] = NODE_REGISTRY.filter((e) =>
  * note (loose text); an untagged stroke or shape is a 'stroke' (the person's
  * own marks, not yet a node). Groups are found by groupOf, not here.
  */
-export type Classified = 'picture' | 'drawing' | 'generated' | 'note' | 'sketch' | SystemKind | 'stroke' | 'unknown'
+export type Classified = 'picture' | 'drawing' | 'generated' | 'note' | 'sketch' | 'set' | SystemKind | 'stroke' | 'unknown'
 
 function tagOf(el: ElementLike): string | undefined {
   const c = el.customData as { kind?: unknown } | undefined
   return c && typeof c === 'object' && 'kind' in c && typeof c.kind === 'string' ? c.kind : undefined
 }
 
-/** The v3 tags this build reads: the sketch area (features/frame-aspect.clan). The others wait for canvas-nodes. */
-const LIVE_V3_TAGS: readonly string[] = ['sketch']
+/** The v3 tags this build reads: the sketch area (features/frame-aspect.clan) and the Set card (features/set-node.clan;
+ *  only flags.set makes one, and only SetLayer draws it). The others wait for canvas-nodes. */
+const LIVE_V3_TAGS: readonly string[] = ['sketch', 'set']
 const LIVE_TAGS = new Map(NODE_REGISTRY.filter((e) => e.tag && (e.tagStatus === 'v2' || LIVE_V3_TAGS.includes(e.tag))).map((e) => [e.tag!, e.kind]))
 
 export function classify(el: ElementLike): Classified {
@@ -117,6 +125,8 @@ export function classify(el: ElementLike): Classified {
     if (kind === 'note' && el.type !== 'text') return 'unknown'
     // A sketch area is a rectangle (adapter sketchArea).
     if (kind === 'sketch' && el.type !== 'rectangle') return 'unknown'
+    // A Set card is a rectangle (set/canvas.ts placeSet). It is no picture input: a selection plan passes it by.
+    if (kind === 'set' && el.type !== 'rectangle') return 'unknown'
     return kind as Classified
   }
   if (el.type === 'text') return 'note'

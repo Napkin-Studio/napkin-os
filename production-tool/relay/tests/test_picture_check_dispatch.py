@@ -139,7 +139,7 @@ def test_claude_off_makes_no_call_and_is_unverifiable():
     finally:
         picturecheck.make = orig
     assert job["state"] == "completed" and job["check"] == NONE and not called
-    assert "Claude is off" in job["director"]["rationale"]
+    assert "the Producer is off" in job["director"]["rationale"]
 
 
 def test_a_checker_that_raises_or_answers_off_the_contract_still_completes_unverifiable(monkeypatch):

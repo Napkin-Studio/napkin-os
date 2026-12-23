@@ -33,7 +33,8 @@ WORDS = {
     "seed_idea": "Wrote a starter card.", "push_idea": "Built a card on the one the room asked about.",
     "combine_ideas": "Combined the picked cards into one.", "suggest_source": "Suggested sources a card could rest on.",
     "find_theme": "Found a theme the cards share.", "file_idea": "Filed a card into a theme.", "redesign_theme": "Redesigned a theme.",
-    "build_campaign": "Built a campaign from a theme.", "propose": "Proposed a change to something a person set, for them to accept or ignore.",
+    "build_campaign": "Built a campaign from a theme.", "remove_campaign": "Took off a campaign whose theme is gone or empty.",
+    "recheck_route": "Checked a campaign against the brief again, as its words stand.", "propose": "Proposed a change to something a person set, for them to accept or ignore.",
     "find_insight": "Found an insight in the brief and the research.", "mark_sources": "Put every source the agents may quote in play.",
     "develop_campaign": "Developed a campaign into a world, with its checks and the blind judge's rank.",
     "relink_insight": "Took off a link to an insight that is no longer among the insights found.",
@@ -43,7 +44,7 @@ WORDS = {
 }
 #: The machinery's action per step, for what it writes beside the board.
 STEP_ACTION = {"insights": "find_insight", "seed_ideas": "find_insight", "build_campaigns": "develop_campaign", "more": "write_more",
-               "push": "push_world", "rerank_routes": "rerank_routes"}
+               "push": "push_world", "rerank_routes": "rerank_routes", "recheck": "recheck_route"}
 #: Members written as lists of items, and the key of an item.
 ITEM_KEY = {"territories": "id", "asks": "id", "notes": "id", "sends": "id", "lookups": "id", "finds": "id", "greenlit": "territory_id"}
 

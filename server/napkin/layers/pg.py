@@ -107,6 +107,14 @@ TREE_TTL = 300.0
 EXCERPT_MAX = 1500
 
 
+def _match_words(text: str) -> str:
+    """Text as the category matcher compares it: lower case, words split on anything but letters, digits,
+    "." and "+", and a "." kept only inside a word ("0.0", "finance.cards_payments"): a sentence's full stop
+    is not part of its last word (UAT 2026-12-21: "Not consumer payments." never matched "payments")."""
+    s = re.sub(r"[^a-z0-9.+]+", " ", text.lower())
+    return re.sub(r"(?<![a-z0-9])\.+|\.+(?![a-z0-9])", " ", s)
+
+
 def qualifier_slug(text) -> str:
     """A qualifier as one key segment (research/measures use the same rule): "Top 3" -> top_3."""
     out = re.sub(r"[^a-z0-9]+", "_", str(text or "").lower()).strip("_")[:80]
@@ -539,12 +547,12 @@ class PgLayers:
     def find(self, text: str) -> list[str]:
         """Leaf codes, names and aliases as whole words first; else every leaf
         of a matching vertical (§4.3: the rule every layers implementation shares)."""
-        t = " " + re.sub(r"[^a-z0-9.+]+", " ", (text or "").lower()) + " "
+        t = " " + _match_words(text or "") + " "
         if not t.strip():
             return []
 
         def hit(word: str) -> bool:
-            w = re.sub(r"[^a-z0-9.+]+", " ", word.lower()).strip()
+            w = _match_words(word).strip()
             return bool(w) and f" {w} " in t
 
         leaves, verts = self._tree()

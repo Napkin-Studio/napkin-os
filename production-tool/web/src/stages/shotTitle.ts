@@ -1,4 +1,4 @@
-// A storyboard card's title (stages/Storyboard.tsx): the first words of its action, else its size.
+// A storyboard card's title (stages/Storyboard.tsx): the first words of its action that are its own, else its size.
 import type { Shot } from '../contracts/types'
 import { cameraLabel } from '../jobs/frameEdit'
 
@@ -35,10 +35,37 @@ function firstClause(text: string): string {
  *  2026-11-16), and "Hands hold @bottle under a running tap" keeps "bottle" (UAT round 4 F20: it read "Hands hold
  *  under a…"). The name's view (_front) is left off. */
 export function titleOf(s: Pick<Shot, 'action' | 'camera'>): string {
-  const plain = withoutAsides(s.action ?? '')
-    .replace(/@([a-z][a-z0-9]*)(?:_\w+)?/gi, (_, k: string) => k)
-    .replace(/\s+/g, ' ')
-    .trim()
+  return titled(s, plainOf(s))
+}
+
+const plainOf = (s: Pick<Shot, 'action'>): string => withoutAsides(s.action ?? '')
+  .replace(/@([a-z][a-z0-9]*)(?:_\w+)?/gi, (_, k: string) => k)
+  .replace(/\s+/g, ' ')
+  .trim()
+
+/** A shot's words as they start a title, less the opening clauses another shot of the board opens with too ("Photograph of
+ *  the real build, not a 3D render: she walks in" is "she walks in"; #542: a shared style line titled all six shots
+ *  "Photograph of the real…"). A shot with nothing of its own left keeps its words. */
+function ownWords(text: string, others: readonly string[]): string {
+  const low = others.map((o) => o.toLowerCase())
+  let at = 0
+  for (;;) {
+    const rest = text.slice(at)
+    const next = at + firstClause(rest).length
+    const open = text.slice(0, next).toLowerCase()
+    if (!low.some((o) => o.startsWith(open) && !/[\p{L}\p{N}]/u.test(o.charAt(open.length)))) return rest
+    const skip = /^[\s.;,:\u2013\u2014-]*/.exec(text.slice(next))![0].length
+    if (next + skip >= text.length) return at ? rest : text
+    at = next + skip
+  }
+}
+
+/** A shot's title beside the other shots of its storyboard: what it says that they do not. */
+export function titleAmong(s: Pick<Shot, 'id' | 'action' | 'camera'>, shots: readonly Pick<Shot, 'id' | 'action'>[]): string {
+  return titled(s, ownWords(plainOf(s), shots.filter((x) => x.id !== s.id).map(plainOf).filter(Boolean)))
+}
+
+function titled(s: Pick<Shot, 'camera'>, plain: string): string {
   const words = firstClause(plain).trim()
   return words ? cap(words.length > 26 ? `${words.slice(0, 25).replace(/\s+\S*$/, '')}…` : words) : cap(cameraLabel('size', s.camera.size))
 }

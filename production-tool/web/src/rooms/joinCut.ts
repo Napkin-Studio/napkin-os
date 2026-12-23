@@ -8,6 +8,7 @@ import { clipRefCapacity, modelChoicesFor } from '../capabilities'
 import type { Config, Id, ModelChoice, ProductionDocument } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { selectedFrame } from '../jobs/frames'
+import { isLayoutGuide } from '../jobs/layoutGuides'
 import { joinBlock } from '../jobs/runs'
 import { gapJoins, videoShots, writeJoins } from '../jobs/runView'
 import { shotRefSet } from '../jobs/select'
@@ -68,12 +69,12 @@ export function pickedFor(models: Record<Id, ModelChoice>, box: Pick<Box, 'shotI
   return undefined
 }
 
-/** The picks of each film, kept while the page is open: the Make room's own state was lost each time the room
- *  closed, and the box then showed the last model that worked anywhere (UAT 2026-11-21, F3). */
-const PICKS = new Map<Id, Record<Id, ModelChoice>>()
-export const savedPicks = (videoId: Id | undefined): Record<Id, ModelChoice> => (videoId ? PICKS.get(videoId) ?? {} : {})
-export function savePicks(videoId: Id | undefined, models: Record<Id, ModelChoice>) {
-  if (videoId) PICKS.set(videoId, models)
+/** The picks of a film (UiState.boxModels), kept with the project in this browser: they were lost when the room closed
+ *  (UAT 2026-11-21, F3), then on a reload, and every box not made yet went back to the dearer default (#546). A model the
+ *  agency no longer offers is no pick. */
+export function savedPicks(ui: Pick<UiState, 'boxModels'>, videoId: Id | undefined, config: Config): Record<Id, ModelChoice> {
+  const offered = modelChoicesFor('clip', config)
+  return Object.fromEntries(Object.entries((videoId && ui.boxModels?.[videoId]) || {}).filter(([, m]) => offered.some((o) => o.provider === m.provider && o.model === m.model)))
 }
 
 /** The picks with none for this box (Auto: the Box tab's first row). */
@@ -91,6 +92,30 @@ export function withPick(models: Record<Id, ModelChoice>, box: Pick<Box, 'shotId
   return out
 }
 
+/** "Use WAN 3 for all boxes" (#546: the pick is per box, and boxes 4 to 6 were still made on a model at twice the price):
+ *  the picks with `m` on every box it can make, and the boxes it cannot, each with why. End cards have no model. */
+export function withPickAll(doc: Doc, boxes: readonly Box[], models: Record<Id, ModelChoice>, m: ModelChoice): { models: Record<Id, ModelChoice>; left: { box: Box; why: string }[] } {
+  let out = models
+  const left: { box: Box; why: string }[] = []
+  for (const box of boxes) {
+    if (box.endCard) continue
+    const why = boxModelWhyNot(doc, box, m)
+    if (why) left.push({ box, why })
+    else out = withPick(out, box, m)
+  }
+  return { models: out, left }
+}
+
+/** The other boxes' models by name, when any is not `box`'s: "Veo 3.1", "Veo 3.1 and Kling 3.0 Pro". */
+export function otherModels(doc: Doc, boxes: readonly Box[], box: Box, config: Config, models: Record<Id, ModelChoice>): string | undefined {
+  const mine = roomBoxModel(doc, box, config, models)
+  const names = [...new Set(boxes.filter((b) => !b.endCard && b.key !== box.key).flatMap((b) => {
+    const m = roomBoxModel(doc, b, config, models)
+    return m && mine && (m.model !== mine.model || m.provider !== mine.provider) ? [entryOf(m)?.label ?? m.model] : []
+  }))]
+  return names.length ? names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}` : undefined
+}
+
 /** A picture a box sends: a character's (named), or a shot's frame as its guide. */
 export interface BoxPicture { kind: 'character' | 'frame' | 'other'; id: Id; sha?: string; label: string; shotId?: Id; k?: number }
 
@@ -105,7 +130,7 @@ export function boxPictures(doc: Doc, box: Pick<Box, 'shotIds'>, declined: Recor
     try { set = shotRefSet(doc, shot, '', declined[id] ?? []) } catch { /* a bare @name with no picture: said elsewhere */ }
     // What the box asks for: the candidates ride beside the pictures (JobInput.offered) and never count against them
     // (features/pt-claude-picks.clan).
-    for (const { ref } of set.filter((x) => x.from !== 'offered')) {
+    for (const { ref } of set.filter((x) => x.from !== 'offered' && !isLayoutGuide(doc, x.ref.id))) {
       if (named.some((x) => x.id === ref.id)) continue
       named.push({ kind: ref.role === 'character' ? 'character' : 'other', id: ref.id, sha: ref.asset, label: `@${ref.key} · ${ref.variant}` })
     }

@@ -831,6 +831,36 @@
         "text"
       ]
     },
+    "moment": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One of the brief's own media as a moment of the route (feature uat-dec-mc-ideation): where is the medium's name in the brief's words, when the moment in the guest's or the audience's day, line what the route says there, scene the drawn picture.",
+      "properties": {
+        "where": {
+          "type": "string",
+          "maxLength": 60,
+          "minLength": 1
+        },
+        "when": {
+          "type": "string",
+          "maxLength": 40,
+          "minLength": 1
+        },
+        "line": {
+          "type": "string",
+          "maxLength": 160,
+          "minLength": 1
+        },
+        "scene": {
+          "$ref": "#/definitions/scene"
+        }
+      },
+      "required": [
+        "where",
+        "line",
+        "scene"
+      ]
+    },
     "radio_line": {
       "type": "object",
       "additionalProperties": false,
@@ -901,6 +931,14 @@
             "$ref": "#/definitions/radio_line"
           },
           "maxItems": 10
+        },
+        "moments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/moment"
+          },
+          "maxItems": 6,
+          "description": "The brief's own media, one moment each, in the brief's order, when the brief names its media (Role of each medium). Absent: the route lives in the built-in weekend (tv, radio, story, poster, table card, email). With moments, tv and radio are empty unless the brief names film or audio."
         },
         "social": {
           "type": "string",
@@ -1514,7 +1552,7 @@
           "type": "integer",
           "minimum": 1,
           "maximum": 32,
-          "description": "The blind judge's order, shown instead of the /35 score."
+          "description": "The blind judge's order, shown instead of the /35 score, except that a route whose mandatory check fails is placed after every route that keeps the mandatories (its judge check gives the judge's own number)."
         },
         "world": {
           "$ref": "#/definitions/world"

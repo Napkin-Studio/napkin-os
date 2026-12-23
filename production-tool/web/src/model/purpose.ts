@@ -72,6 +72,9 @@ export type JobPurpose =
   /** Claude checks a picture the Producer made (features/pt-producer.clan; jobs/check.ts): an op `frame` job that lands
    *  nothing; the run reads its answer. Its node is the storyboard the picture is for. */
   | { for: 'picture_check'; storyboardId: Id }
+  /** The Set agent plans a set (features/set-agent.clan): a round of set/agent/loop.ts. It lands nowhere in the document;
+   *  the loop applies its proposal to a copy and the person applies the result from the Booth's card. */
+  | { for: 'set_plan'; setId: Id }
 
 export type Purpose = JobPurpose['for']
 
@@ -125,6 +128,8 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
       return { kind: 'document', id: p.documentId }
     case 'media_read':
       return { kind: 'media', id: p.mediaId }
+    case 'set_plan':
+      return { kind: 'set', id: p.setId }
     default:
       // A Generate on today's canvas runs for the selection; its result is the canvas node named by the job's id.
       return { kind: 'group', id: jobId }
@@ -175,6 +180,8 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
       return j.node?.kind === 'document' ? { for: 'read', documentId: j.node.id } : null
     case 'media_read':
       return j.node?.kind === 'media' ? { for: 'media_read', mediaId: j.node.id } : null
+    case 'set_plan':
+      return j.node?.kind === 'set' ? { for: 'set_plan', setId: j.node.id } : null
     case 'run':
       return j.node?.kind === 'video' && how ? { for: 'run', videoId: j.node.id, runId: how } : null
     case 'remake':

@@ -24,6 +24,10 @@ import { linkBrief, placeBrief } from '../brief/canvas'
 import { ROUTE_CARD } from '../brief/routeNode'
 import type { Shell } from '../projects/shell'
 import { formatRoute, scriptRoute } from '../app/route'
+import festival from '../../../contracts/examples/set-plan.festival-v2.json'
+import { addSetEntity, newSet, type SetEntity } from '../set/model'
+import { placeSet } from '../set/canvas'
+import { setSheet } from '../set/sheet'
 
 export interface SeedFrameOpts {
   /** The storyboard's ratio ('16:9', '9:16', '1:1', '4:5'); 16:9 by default. */
@@ -195,6 +199,25 @@ export function installSeed(shell: Shell) {
       }, 'e2e seed')
       await (services.doc as { flush?: () => Promise<void> }).flush?.()
       services.ui.update((u) => { u.stage = 'character' }, 'e2e seed')
+    },
+    /** A Set node (features/set-node.clan; flags.set on): festival v2 from the contracts' examples, or an empty set,
+     *  placed on the canvas; `open` opens its room; `briefId` links that Brief into it. Needs the canvas open on our own engine. */
+    set: async (o: { empty?: boolean; open?: boolean; name?: string; briefId?: string } = {}) => {
+      const env = (window as unknown as { __canvasEnv?: NodeEnv }).__canvasEnv
+      const services = shell.get().session?.services
+      if (!env || !services) throw new Error('open a project on the canvas first')
+      const set: SetEntity = { ...newSet(o.name ?? festival.name ?? 'Festival'), site: { ...festival.site, use: 'outdoor' } }
+      if (!o.empty) {
+        set.items = structuredClone(festival.items) as unknown as SetEntity['items']
+        set.cameras = structuredClone(festival.cameras) as unknown as SetEntity['cameras']
+      }
+      await addSetEntity(services.doc, set)
+      await (services.doc as { flush?: () => Promise<void> }).flush?.()
+      const el = placeSet(env, set.id)
+      // A Brief linked into the set (features/set-agent.clan): Start from the brief lays it out.
+      if (o.briefId) { const r = await linkBrief(env, o.briefId, { kind: 'set', id: set.id }); if (!r.ok) throw new Error(r.reason) }
+      if (o.open) setSheet.openRoom(set.id)
+      return { setId: set.id, elementId: el.id }
     },
     /** Mock: the script's own words (a scene), so Plan shots has something to read. */
     scene: async () => {

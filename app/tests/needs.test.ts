@@ -98,3 +98,12 @@ test('a host event is for the document it names, and no other (os-layer §8.4)',
   assert.equal(isFor({ ok: true }, 'doc-a'), false, 'an event that names no document is no one\'s')
   assert.equal(isFor(null, 'doc-a'), false)
 })
+
+// UAT 2026-12-21: a run cut short by a restart left 17 parts empty and the document said Ready to lock.
+test('an unfinished draft is Incomplete, and a need only once the agents have stopped', () => {
+  const cut = { code: 'unfinished_draft', text: '17 parts are still empty: the agents stopped before they finished.', blocks_lock: true }
+  const view = { decisions: [{ who: { kind: 'agent' }, decision: { id: 'd_1' } }], attention: [cut], lock: { can_lock: false, blockers: 1, locked: false, reopened: [] } } as unknown as Parameters<typeof needsOf>[0]
+  assert.deepEqual(docStateOf(view), { label: 'Incomplete', tone: 'warn', locked: false })
+  assert.equal(needsOf(view).length, 1)
+  assert.equal(needsOf(view, true).length, 0, 'while they write, the empty parts are theirs')
+})

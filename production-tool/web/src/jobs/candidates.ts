@@ -25,6 +25,8 @@ import { frameLabel, offeredFrames } from './select'
 import { shotMedia } from './mediaSend'
 import { frameStale, shotChange } from './stale'
 import { nodeDecides, decidesOn, shotStep } from './decides'
+import { storyRole } from '../set/pictureRole'
+import { viewAbout } from '../set/views/about'
 
 /** The pictures one request carries at most (relay-api JobInput.refs maxItems). */
 export const REQUIRED_MAX = 14
@@ -370,9 +372,12 @@ function kindOf(doc: ProductionDocument, sha: Sha256): JobInputRef['kind'] {
   return origin === 'drawn' ? 'drawing' : origin === 'generated' || origin === 'mock' ? 'generated' : 'picture'
 }
 
-/** One candidate as a job input (uploaded if it is not yet). */
+/** One candidate as a job input (uploaded if it is not yet). A set's picture goes under the role the Set path reads it by
+ *  (set/pictureRole.ts, UAT 2026-12-21 R26b: textures went as characters); a Set view goes with what it shows in words,
+ *  its shot, note and the items in frame (set/views/about.ts, R50: the Director paired views with beats by number). */
 export async function candidateRef(relay: Relay, doc: ProductionDocument, c: Candidate): Promise<JobInputRef> {
-  return { id: c.id, ...(c.name ? { name: c.name } : {}), role: c.role, ...(c.label ? { label: c.label.slice(0, 60) } : {}), kind: kindOf(doc, c.asset), asset: await assetRef(relay, c.asset, doc) }
+  const about = viewAbout(doc, c.id)
+  return { id: c.id, ...(c.name ? { name: c.name } : {}), role: storyRole(doc, c.id, c.role), ...(c.label ? { label: c.label.slice(0, 60) } : {}), ...(about ? { about } : {}), kind: kindOf(doc, c.asset), asset: await assetRef(relay, c.asset, doc) }
 }
 
 /** The candidates as a request carries them: JobInput.refs (required) and JobInput.offered (each with where it came from). */

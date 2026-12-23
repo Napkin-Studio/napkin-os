@@ -31,6 +31,8 @@ export interface SelectionBarActions {
   generate?(): void
   /** A storyboard: its film's Make room, where its clips are made (UAT 2026-11-21, S3: it was greyed). */
   makeClips?(): void
+  /** A Set node: Send views to Storyboard (features/set-views.clan). */
+  sendViews?(): void
 }
 
 const TRASH = (
@@ -58,8 +60,9 @@ export function SelectionBar({ info, anchor, actions }: { info: SelInfo; anchor:
     else if (id === 'generate') actions.generate?.()
     else if (id === 'make-sizes') actions.makeSizes?.()
     else if (id === 'resize') actions.resize?.()
+    else if (id === 'send-views') actions.sendViews?.()
   }
-  const label = info.group?.key ? `${info.group.key.label} actions` : info.group?.ink ? 'Ink group actions' : info.cards.length ? 'Node actions' : 'Selection actions'
+  const label = info.group?.key ? `${info.group.key.label} actions` : info.group?.ink ? 'Ink group actions' : info.cards.length || info.set ? 'Node actions' : 'Selection actions'
   return (
     <div ref={ref} className="toolbar selbar" style={style} role="toolbar" aria-label={label} onPointerDown={(e) => e.stopPropagation()}>
       {bar.map((a) => a.icon

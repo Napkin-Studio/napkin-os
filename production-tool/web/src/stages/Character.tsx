@@ -19,6 +19,7 @@ import { cardOf, linkIdOf } from '../canvas/nodes/nodes'
 import { SelectionBar } from '../canvas/selbar/SelectionBar'
 import { groupLabel, keyGroupsOn, keyOfGroupId } from '../canvas/nodes/keyGroups'
 import { setStacked } from '../canvas/nodes/stack'
+import { planAskOn } from '../canvas/nodes/planAsk'
 import { busyQuestion, type CardKind, type SelInfo } from '../canvas/selbar/selbar'
 import { runningOn } from '../canvas/sync'
 import { CardChromeContext } from '../canvas/nodes/cardChrome'
@@ -36,6 +37,8 @@ import { usePanels } from '../ui/chrome/panels'
 import { AssetsLibrary } from '../ui/assets/AssetsDrawer'
 import { AgentFigure } from '../ui/agents/AgentFigure'
 import { sayer } from '../ui/agents/cast'
+import { firstRoles, nodeInSet, PICTURE_ROLES, PLAIN_ROLES, roleWord } from '../canvas/naming'
+import { setPictureRole } from '../set/pictureRole'
 import { CanvasController, OTHER_VIEWS, viewLabel, type CanvasSnapshot, type GenerateResult } from '../canvas/controller'
 import { countLine, countRefs, kindOfRole, refLimits, type RefKind, type RefLimits } from '../canvas/refBudget'
 import { croppedCaption } from '../canvas/core/sketch'
@@ -55,6 +58,11 @@ import type { ProducerItem } from '../doc/ui'
 import { scriptToWrite } from './scriptToWrite'
 import { useCarriedBrief } from '../brief/useCarriedBrief'
 import { useDefaultBrandClan } from '../brandClan/canvas'
+import { addSet } from '../set/canvas'
+import { setOn } from '../set/flag'
+import { setOfElement } from '../set/card'
+import { setSheet } from '../set/sheet'
+import { sendFromNode } from '../set/views/send'
 import { BriefBooth } from '../brief/BriefBooth'
 import { briefOfElement } from '../brief/canvas'
 import { Booth } from '../ui/booth/Booth'
@@ -76,7 +84,7 @@ import { sendingLine, useSlow } from '../ui/sending'
 import { missingViews, viewsWhat } from '../ui/viewsWhat'
 import { keptCaption } from '../canvas/fit'
 import { isBrandRole, payloadFor, payloadMissing, type BrandPayload } from '../canvas/swatches'
-import { REF_ROLES, type Ask, type CustomData, type ModelChoice, type NamedRef, type RefRole } from '../contracts/types'
+import { type Ask, type CustomData, type ModelChoice, type NamedRef, type RefRole } from '../contracts/types'
 import { REF_ROLE_TABLE } from '../contracts/load'
 import { LinkNotice } from '../LinkNotice'
 import { currentPictureFrame, keyNamed, keysList, mainScript, mainStoryboard, pictureVersions, refsList, videoOfStoryboard } from '../model/selectors'
@@ -191,9 +199,15 @@ export function Character({ initial, active, onPictureEditor }: {
   useEffect(() => {
     if (!ctrl || !canvas) return
     const onReveal = (e: Event) => {
-      const jobId = docStore.get().asks[(e as CustomEvent<string>).detail]?.job_id
+      const d = docStore.get()
+      const askId = (e as CustomEvent<string>).detail
+      const jobId = d.asks[askId]?.job_id
       const el = jobId ? byOwnId(canvas.elements(), jobId) : undefined
-      if (el && !el.isDeleted) ctrl.reveal([el.id], false)
+      if (el && !el.isDeleted) { ctrl.reveal([el.id], false); return }
+      // A plan's question stands beside its storyboard (NodeLayer .nl-ask): the canvas comes to the node, with room for the
+      // card. The layer itself never scrolls to it (UAT 2026-12-21, #524).
+      const node = jobId ? d.jobs[jobId]?.node : undefined
+      if (node?.kind === 'storyboard' && planAskOn(d, node.id)?.id === askId) ctrl.revealClear({ kind: 'storyboard', id: node.id }, ASK_ROOM_PX, false)
     }
     window.addEventListener(ASK_REVEAL_EVENT, onReveal)
     return () => window.removeEventListener(ASK_REVEAL_EVENT, onReveal)
@@ -363,7 +377,8 @@ export function Character({ initial, active, onPictureEditor }: {
     if (undo && offerGone(undo, new Set(els.map((e) => e.id)))) offerUndo(null)
   }, [els, undo, offerUndo])
   // A Brand Clan node is an input: no Generate bar on it (Brand Clan phase 2).
-  const selected = useMemo(() => els.filter((e) => vs?.selected.includes(e.id) && !cardOf(e) && !isBoard(e) && (e.customData as { kind?: string } | undefined)?.kind !== 'brand_clan'), [els, vs])
+  // A Brand Clan card and a Set card (features/set-node.clan: Open is on the card) have no Generate bar.
+  const selected = useMemo(() => els.filter((e) => vs?.selected.includes(e.id) && !cardOf(e) && !isBoard(e) && !['brand_clan', 'set'].includes((e.customData as { kind?: string } | undefined)?.kind ?? '')), [els, vs])
   // Resize… from the node bar is for the selection it opened on: another selection closes it.
   const selKey = vs?.selected.join(',') ?? ''
   const resizing = resizeOn && resizeOn.key === selKey ? resizeOn.els : null
@@ -381,7 +396,9 @@ export function Character({ initial, active, onPictureEditor }: {
     const key = kind.kind === 'group' ? keyOfGroupId(kind.group) : null
     const kg = key ? keyGroupsOn(els, doc).find((g) => g.key === key) : undefined
     const group = kind.kind === 'group' ? { ink: kind.ink, ...(kg ? { key: { label: groupLabel(kg), stacked: kg.stacked } } : {}) } : null
-    if (!cards.length && !links && !group) return null
+    // A Set node alone (features/set-views.clan): Open and Send views to Storyboard.
+    const setId = all.length === 1 ? setOfElement(all[0]) : null
+    if (!cards.length && !links && !group && !setId) return null
     const units = kind.kind === 'several' ? kind.count : kind.kind === 'none' ? 0 : 1
     // What cannot run on this selection now, with why (3.9: greyed with the reason).
     const d = doc
@@ -397,8 +414,9 @@ export function Character({ initial, active, onPictureEditor }: {
     }
     if (!canvasActions.canMake()) off['make-video'] = 'Make film needs the canvas'
     if (!controls.generate) off.generate = 'Generate is turned off here'
+    if (setId && !Object.keys(d.sets?.[setId]?.cameras ?? {}).length) off['send-views'] = 'Open it and save a shot first (C)'
     const pictures = resizableIn(all).count
-    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(pictures ? { pictures } : {}) }, els: all }
+    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(pictures ? { pictures } : {}), ...(setId ? { set: true } : {}) }, els: all }
   }, [ownEdit, vs, els, doc, controls.generate])
   const zoom = vs?.view.zoom ?? 1
 
@@ -846,7 +864,15 @@ export function Character({ initial, active, onPictureEditor }: {
             }
             return (
               <SelectionBar info={ownSel.info} anchor={{ x: top.x, top: top.y - (ownSel.info.group?.ink ? 30 : 0), bottom: toView({ x: b.minX, y: b.maxY }).y, ...(ownSel.info.cards.length ? { left: toView({ x: b.minX, y: b.minY }).x } : {}) }} actions={{
-                open: () => { const c = ownSel.els.map(cardOf).find(Boolean); if (c) open(c.kind, c.id) },
+                open: () => {
+                  const sid = setOfElement(ownSel.els[0])
+                  if (ownSel.info.set && sid) { setSheet.openRoom(sid); return }
+                  const c = ownSel.els.map(cardOf).find(Boolean); if (c) open(c.kind, c.id)
+                },
+                sendViews: () => {
+                  const sid = setOfElement(ownSel.els[0])
+                  if (sid) void sendFromNode({ doc: docStore, relay: services.relay }, sid, () => { setSheet.setWorkspace(sid, 'shots'); setSheet.openRoom(sid) })
+                },
                 makeVideo: () => onMakeVideo(ownSel.els),
                 // The storyboard's film opens on its Make room; with no film yet, Make film makes one and opens it.
                 makeClips: () => {
@@ -983,7 +1009,8 @@ export function Character({ initial, active, onPictureEditor }: {
         {/* Boards are frames on the canvas (⌥1…⌥9 jump, ⌥0 fits); on touch, with no ⌥, the Boards pill opens the jump sheet. */}
         {narrow && <BoardRail rows={rows} current={board} onPick={pickBoard} narrow />}
         <CanvasToolbar chrome={chrome} ratio={ratio} onNode={onNode} onBrief={() => { canvas?.select([]); panels.openAssets('napkin') }}
-          onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow} />
+          onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow}
+          onSet={setOn(config) && canvas ? () => { void addSet({ canvas, doc: docStore }) } : undefined} />
         <ZoomPill chrome={chrome} touch={narrow} />
         <LinksToggle chrome={chrome} />
       </div>
@@ -1321,6 +1348,8 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
     groups.push(
       <span key="name" className="row">
         <button className="btn sm" onClick={() => { setNameVariant(undefined); setOpen('name') }}>{named ? `@${nameOf(named)}` : 'Name…'}</button>
+        {/* What kind of picture it is, in sight: a site plan kept as a character was found only by opening the name (#552). */}
+        {named && <button className="btn xs ghost" title="What kind of picture it is: click to change it" onClick={() => { setNameVariant(undefined); setOpen('name') }}>{roleWord(named.role)}</button>}
         {named?.variant !== 'front' && (
           <button className="btn sm" title="Make this the front of a character or object" onClick={() => {
             if (named) void run('front', () => ctrl.name(singleImage.id, named.key, 'front'))
@@ -1338,7 +1367,7 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
               onYes={() => run('views', () => ctrl.makeViews(named.key, toMake, choiceToSend('view', config, viewChoice)))} />
           </>
         )}
-        {named && <button className="btn xs ghost" onClick={() => ctrl.unname(singleImage.id)}>Remove name</button>}
+        {named && <button className="btn xs ghost" title="The picture stays; what it is linked into lets go of it" onClick={() => void run('unname', () => ctrl.unname(singleImage.id))}>Remove name</button>}
       </span>,
     )
     // Edit: the picture in the Image editor; Apply puts the new version in its place (not a drawing's).
@@ -1458,9 +1487,9 @@ function Floating({ className, anchor, children }: { className: string; anchor: 
   return <div ref={ref} className={className} style={style} onPointerDown={(e) => e.stopPropagation()}>{children}</div>
 }
 
-/** The ten main role pills of the Name dialog (the rest under More…), as the contract's role table sorts them. */
-const MAIN_ROLES = REF_ROLES.filter((r) => REF_ROLE_TABLE[r].picker === 'main')
-const roleWord = (r: RefRole) => (r === 'brand_rule' ? 'brand rule' : r)
+/** Screen pixels right of a storyboard for its question's card (.nl-ask: 320 wide, 12 off the node). */
+const ASK_ROOM_PX = 340
+
 /** Two roles other than the one the key holds, as examples (UAT round 4, R4-F8: "@maya is a character… For another role
  *  (a font, a character…)"). */
 const otherRoles = (r: RefRole) => ['a character', 'a location', 'a font', 'a product'].filter((w) => w !== `a ${roleWord(r)}`).slice(0, 2).join(', ') + '…'
@@ -1705,7 +1734,8 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
   onClose: () => void
 }) {
   const doc = useDoc()
-  const [key, setKey] = useState(current?.key ?? keysList(doc)[0]?.key ?? '')
+  // A picture with no name yet starts on the first character, whose next view it may be.
+  const [key, setKey] = useState(current?.key ?? keysList(doc).find((k) => k.role === 'character')?.key ?? '')
   const [variant, setVariant] = useState(presetVariant ?? current?.variant ?? '')
   // The role starts from the name and the board it sits on until the person picks one (UAT round 4 F19).
   const [picked, setRole] = useState<RefRole | null>(null)
@@ -1714,10 +1744,15 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
   const [error, setError] = useState<string | null>(null)
   const [brand, setBrand] = useState<BrandPayload>({ swatches: current?.swatches, font: current?.font, rule: current?.rule })
   const ck = cleanKey(key)
-  const role: RefRole = picked ?? guessRole(ck, purpose)
   const isNewKey = !!ck && !keyNamed(doc, ck)
+  // Its own name kept: the kind it has can be changed here too (UAT 2026-12-21, #552), for every picture of the name.
+  const ownKey = !!current && current.key === ck
+  const siblings = refsList(doc).filter((r) => r.key === ck && r.node !== nodeId).length
+  const inSet = nodeInSet(doc, nodeId)
+  // A new name keeps the kind the picture had, unless its words say another; one in a set is never kept as a character.
+  const role: RefRole = picked ?? (ownKey ? current.role : current ? guessRole(ck, undefined, inSet ? setPictureRole(current.role) : current.role) : guessRole(ck, purpose))
   // The role the ref will hold: the one picked for a new key, else its key's (UAT round 2 R2-1: a brand role needs its payload).
-  const holds = (isNewKey ? role : (keyNamed(doc, ck)?.role as RefRole | undefined)) ?? role
+  const holds = (isNewKey || ownKey ? role : (keyNamed(doc, ck)?.role as RefRole | undefined)) ?? role
   // What this one shows matters where a name stands for the whole of something led by its front (a character, a
   // product): there it is asked for, and why. Elsewhere (a logo, a place…) it is optional, "main" when left empty
   // (UAT round 4 A20: Save stayed off for a logo until "front, laughing…" was filled, with no reason given).
@@ -1732,9 +1767,17 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
   const joinsKey = !!ck && !isNewKey && current?.key !== ck
   const problem = ck || variant.trim() ? nameProblem(ck, cv || 'x') : null
   const waitsForView = !!ck && !cv && viewNeeded ? `Say what this picture of the ${roleWord(holds)} shows (front, side, laughing…): its views are named, and @${ck} leads with its front.` : undefined
+  // The others of its name have no colours, font or words to be a palette, a font or a rule by.
+  const kinds = siblings > 0 ? PICTURE_ROLES.filter((r) => PLAIN_ROLES.includes(r) || r === role) : PICTURE_ROLES
+  const first = firstRoles(inSet)
+  const pickRole = (r: RefRole) => {
+    setRole(r)
+    // A character or a product is led by its front: a picture still on the plain "main" becomes it.
+    if (VIEW_ROLES.has(r) && variant === DEFAULT_VIEW && !refByName(doc, `${ck}_front`)) setVariant('front')
+  }
   const save = () => {
     try {
-      ctrl.name(nodeId, ck, cv, role, brandRole ? payloadFor(brandRole, brand) : undefined)
+      ctrl.name(nodeId, ck, cv, role, brandRole ? payloadFor(brandRole, brand) : undefined, ownKey && role !== keyNamed(doc, ck)?.role)
       onClose()
     } catch (e) {
       setError(errText(e))
@@ -1755,23 +1798,24 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
           }} />
         <datalist id="napkin-keys">{keysList(doc).map((k) => <option key={k.key} value={k.key} />)}</datalist>
       </div>
-      {isNewKey && (
+      {(isNewKey || ownKey) && (
         <div style={{ marginTop: 8 }}>
           <div className="row rolepills" role="radiogroup" aria-label={`What ${ck} is`}>
             <span className="faint" style={{ fontSize: 12 }}>{ck} is</span>
-            {(moreRoles || !MAIN_ROLES.includes(role) ? REF_ROLES : MAIN_ROLES).map((r) => (
-              <button key={r} role="radio" aria-checked={role === r} className={`btn xs ${role === r ? 'on' : ''}`} onClick={() => setRole(r)}>{roleWord(r)}</button>
+            {(moreRoles || !first.includes(role) ? kinds : first).map((r) => (
+              <button key={r} role="radio" aria-checked={role === r} className={`btn xs ${role === r ? 'on' : ''}`} onClick={() => pickRole(r)}>{roleWord(r)}</button>
             ))}
-            {!moreRoles && MAIN_ROLES.includes(role) && <button className="btn xs ghost" onClick={() => setMoreRoles(true)}>More…</button>}
+            {!moreRoles && first.includes(role) && <button className="btn xs ghost" onClick={() => setMoreRoles(true)}>More…</button>}
           </div>
           <div className="faint roleline">{roleLine(role)}</div>
+          {ownKey && siblings > 0 && role !== current.role && <div className="faint roleline" role="note">The other {siblings === 1 ? 'picture' : `${siblings} pictures`} of @{ck} {siblings === 1 ? 'changes' : 'change'} with it.</div>}
         </div>
       )}
       {/* A key in use already: say which role it has, and that this picture takes it (UAT round 3 R3-8, UX 7: the second
           "harbour" silently became a palette). The Save button says it again; another role needs a new name. */}
       {joinsKey && <div className="name-joins" role="note"><b>@{ck} is a {roleWord(holds)}.</b> This picture joins it as a {roleWord(holds)}. For another role ({otherRoles(holds)}), type a new name.</div>}
       {/* A brand key named before: its role's line once, above its fields (the pills above say it for a new key). */}
-      {brandRole && !isNewKey && <div className="faint roleline">{roleLine(brandRole)}</div>}
+      {brandRole && !isNewKey && !ownKey && <div className="faint roleline">{roleLine(brandRole)}</div>}
       {brandRole && <BrandFields role={brandRole} asset={asset} value={brand} onChange={setBrand} />}
       {ck && cv && <div className="mono" style={{ marginTop: 8 }}>@{ck}_{cv}</div>}
       {movesName && <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>Another image is @{ck}_{cv}. Saving moves the name here, and what was made from the other one is marked out of date.</div>}

@@ -192,3 +192,7 @@ button.bt-pill { cursor: pointer; }
 .side-agent .t small { display: block; font: 600 10px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--ag-base); }
 html[data-theme='dark'] .side-agent .t small { color: var(--ag-acc); }
 .side-agent .step { font: 500 11px var(--font-mono); color: var(--muted, var(--ink3)); white-space: nowrap; }
+
+/* The Set room opens over whatever page is under it; a Booth there keeps its tab fixed to the window's edge, above
+   the room's layer, so two BOOTH tabs showed (UAT 2026-12-20). While the room is open, only its own tab shows. */
+body:has(.setroom .booth-edge) .booth-edge:not(.setroom .booth-edge) { visibility: hidden; pointer-events: none; }

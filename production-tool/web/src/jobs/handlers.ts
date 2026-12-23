@@ -9,6 +9,7 @@
 // finish after a reload, or in another browser: they read only the job and
 // its purpose); the land* functions write them with the crew's why.
 
+import { deliverSetPlan } from '../set/agent/jobs'
 import { applyPatchGeneration, crewFor, newUlidId, type PatchDoc, type PatchJob } from '../../../clan-store/src'
 import type { Aspect, CrewId, DirectorCard, Frame, Generation, GenerationDelta, Job, Output, PersonRef, ProductionDocument, Render } from '../contracts/types'
 import { aspectOfRatio, exactRatio, reducedAspect } from '../canvas/core/sketch'
@@ -394,4 +395,12 @@ export function landRead(store: DocumentStore, job: Job, ctx: Extract<JobCtx, { 
       if (d) d.read = { state: 'failed', pages_read: 0 }
     }
   }, landingWhy(store, job.jobId, what, cardsOf(job, ctx)))
+}
+
+/** The Set agent's round landed (features/set-agent.clan): its proposal goes to the round waiting on it in this page
+ *  (set/agent/jobs.ts), which applies it to a copy; nothing is written to the document until the person applies the
+ *  card. A round no page waits on (the page was reloaded) lands nowhere: its job keeps what was asked. */
+export function landSetPlan(job: Job, ctx: Extract<JobCtx, { for: 'set_plan' }>): boolean {
+  void ctx
+  return deliverSetPlan(job)
 }

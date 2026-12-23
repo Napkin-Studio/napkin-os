@@ -24,6 +24,7 @@ import { ensureVideoPosters } from '../lib/videoPoster'
 import { newId, ulid } from '../lib/ulid'
 import { purposeInputs, purposeNode, purposeOf, purposeWords } from '../model/purpose'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
+import { withoutLayoutGuides } from './layoutGuides'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
 import { autoEligible } from '../capabilities'
@@ -250,20 +251,26 @@ export class JobRunner {
     input = liveInput(input, deadRefs(stored, lifeOf(this.doc).get()))
     // One picture is sent once, whatever assembled the input (jobs/onePicture.ts; UAT round 4, R4-F5).
     input = onePictureOnce(input)
+    // A Set's view, or any layout, guides a storyboard frame and is never a picture in a video (jobs/layoutGuides.ts; #547).
+    input = withoutLayoutGuides(stored, op, input)
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
     // The selection a canvas Generate is made from: its links are read as the node's (features/claude-layer.clan item 1).
     const from = extras.scopeFrom ?? []
     // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
-    const plain = !!input.check
-    const bare = plain || !!extras.lookOnly
+    // Nor does a step that only reads, groups or checks for a Set (features/producer-reads-all.clan): it is one source at a time.
+    const plain = !!input.check || (!!input.setPlan && ['read', 'merge', 'check'].includes(input.setPlan.step))
+    // A stage of a Set's build has its lines of the list, which the brief, Research and notes were read into: it takes the
+    // brand's look and nothing else twice.
+    const lookOnly = !!extras.lookOnly || !!input.setPlan?.stage
+    const bare = plain || lookOnly
     // The brief in the node's scope, its spine only (features/brief-node.clan).
     const briefed = bare ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
     // The project's brand rules, the notes and documents linked in (features/pt-dex-context.clan): a linked note goes here
     // as direction, never onto input.text (features/pt-context-budgets.clan). A look-only job (the Producer's reference
     // pictures, features/pt-producer.clan) keeps only the look; a picture check sends nothing.
-    const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), !!extras.lookOnly)
+    const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), lookOnly)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).

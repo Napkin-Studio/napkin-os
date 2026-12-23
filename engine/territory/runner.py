@@ -305,3 +305,10 @@ def rerank(doc, by, *, llm, store, facts=None, findings=None, sources=None, mark
     """``world.rerank``: the blind judge orders the live developed routes again (one call)."""
     return _move(doc, store, llm, cancel, cap_usd, doc_id, on_line, lambda d, m: world.rerank(
         d, m, by, facts=facts, findings=findings, sources=sources, marks=marks))
+
+
+def recheck(doc, territory_id, by, *, llm, store, facts=None, findings=None, sources=None, marks=None, cancel=None, cap_usd=None, doc_id="",
+            on_line=None) -> Result:
+    """``world.recheck``: ONE route's judged checks again on its words as they stand, and the blind judge's order again (two calls)."""
+    return _move(doc, store, llm, cancel, cap_usd, doc_id, on_line, lambda d, m: world.recheck(
+        d, m, territory_id, by, facts=facts, findings=findings, sources=sources, marks=marks))

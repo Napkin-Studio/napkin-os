@@ -213,6 +213,30 @@ describe('the Film card: Make it for me', () => {
     act(() => r2.unmount())
   })
 
+  it('a frame\'s question is asked in the box, whole, and the run says it waits for you (UAT 2026-12-21 R54)', async () => {
+    const m = await mount({
+      run: (d) => {
+        addShots(d, [planned('One.'), planned('Two.')])
+        const shots = shotsOf(d)
+        const asking = newId('job')
+        const q = 'q_01MAD1TZD19F0V646RKK7QSPV1'
+        d.jobs[asking] = { id: asking, v: 1, field_v: {}, op: 'frame', state: 'needs_input', node: { kind: 'shot', id: shots[1].id }, started_by: 'human:p', tenant_id: 't', nonce: 'n', crew: 'wren', parent_ids: [], input_hashes: [], created_at: '', ask_id: q } as never
+        d.asks[q] = { id: q, v: 1, field_v: {}, node: { kind: 'shot', id: shots[1].id }, job_id: asking, crew: 'wren', state: 'open', answers: [],
+          question: { id: q, kind: 'choice', text: 'No people at all, or only no crowd?', options: [{ id: 'none', label: 'No people at all', value: 'none' }, { id: 'only_two', label: 'Only the two of them', value: 'only_two' }], allow_text: true } } as never
+        return run(d, {
+          stage: 'frames', storyboardId: mainStoryboard(d)!.id, planJob: 'x',
+          items: shots.map((s, i) => ({ id: `frame:${s.id}`, kind: 'frame' as const, shotId: s.id, expect: '', tries: i === 1 ? [{ job: asking }] : [] })),
+        })
+      },
+    })
+    const box = m.box()!
+    expect(box.querySelector('.row .faint')?.textContent).toBe('waiting for you: the Camera agent asks about frame 2')
+    const asked = box.querySelector('.pb-ask')!
+    expect(asked.textContent).toContain('No people at all, or only no crowd?')
+    expect(button(asked, /Only the two of them/)).toBeTruthy()
+    expect(m.card().textContent).toContain('Waiting for you: the Camera agent asks about frame 2.')
+  })
+
   it('says "Needs your call" only when the Director agent asks: a film with only a line linked does not', async () => {
     const doc = snapshotDoc()
     const v2 = newId('video')

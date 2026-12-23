@@ -231,7 +231,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .cv-row { flex: 1; display: flex; min-height: 0; }
 .booth-canvas .booth { top: 12px; right: 12px; bottom: 12px; background: var(--paper); }
 /* Excalidraw's own accent (its variables, not ours): selection and its panel in the tool's blue. */
-.overlay-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.overlay-layer { position: absolute; inset: 0; pointer-events: none; overflow: clip; z-index: 4; }
 .overlay-layer > * { pointer-events: auto; }
 .refchips { position: absolute; display: flex; gap: 4px; align-items: center; transform: translateY(6px); white-space: nowrap; pointer-events: none; }
 /* A named picture's name under it, blue and mono (mock Main). */
@@ -448,6 +448,7 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .remakebar .remake-error { color: var(--danger); font-weight: 600; font-size: 12px; }
 .remakebar .remake-sep { width: 1px; height: 18px; background: var(--line); }
 .remakebar .remake-what.notmade { color: var(--ink2); }
+.remakebar .remake-done { font-size: 13px; font-weight: 600; color: var(--success); }
 
 /* One to one updates (features/one-to-one-updates.clan): a split button (ui/SplitButton.tsx), the quiet
    continuity note, the shot row's "Frame 3 uses the old words", and the plan in the update box. */
@@ -479,6 +480,9 @@ button:focus-visible, [tabindex]:focus-visible, input:focus-visible, textarea:fo
 .ub-foot { font-size: 12px; color: var(--muted); border-top: 1px solid var(--line-soft); padding-top: 10px; }
 /* The Producer's box (Pro mode, features/pt-producer.clan; mock producer-v1): the update box's shell, its steps, its report. */
 .producerbox { gap: 12px; }
+/* A run's question, answered in the box (UAT 2026-12-21 R54): whole, its answers in reach; scrolls on a short screen. */
+.producerbox .pb-ask { max-height: 55vh; overflow-y: auto; }
+.producerbox .pb-ask .askcard { margin: 0; }
 /* The head on one line: the title whole, the film's name cut with an ellipsis (live test 2026-12-11: "Make it / for me"). */
 .producerbox > .row:first-child { flex-wrap: nowrap; min-width: 0; }
 .producerbox > .row:first-child b { white-space: nowrap; flex: none; }

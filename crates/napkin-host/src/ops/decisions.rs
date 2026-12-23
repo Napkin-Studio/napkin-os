@@ -16,7 +16,8 @@
 //! - a finding still `proposed` (D1: findings need a person to verify them);
 //! - anything else that blocks the lock (D7): a field citing a rejected
 //!   finding or one a review superseded, a bad verdict nobody has answered,
-//!   an unmerged agent branch.
+//!   an unmerged agent branch;
+//! - a draft the agents never finished ([`unfinished_draft`]).
 //!
 //! The first two are cleared once a person has since decided about the
 //! decision itself or about every one of its targets, or it has been
@@ -390,6 +391,9 @@ pub fn decisions_parsed(
 
     let client = client_review(&ctx);
     let mut attention = lock_blockers(&ctx, clan);
+    if !client.locked {
+        attention.extend(unfinished_draft(&ctx, super::edit::drafted_parts(doc)));
+    }
     attention.extend(client.blockers);
     attention.extend(asked_for(&ctx));
     attention.extend(client.attention);
@@ -1547,6 +1551,86 @@ fn lock_blockers(ctx: &Lookup, clan: &clan_sdk::ClanFile) -> Vec<Attention> {
         }
     }
     out
+}
+
+/// The code of [`unfinished_draft`]'s item.
+pub const UNFINISHED_DRAFT: &str = "unfinished_draft";
+
+/// A draft that stopped before its parts were written (UAT 2026-12-21: a
+/// service restart ended a run with 17 of 23 parts empty, and the brief said
+/// it could be locked).
+///
+/// The run is not on the record, but what it wrote is: a run ends with a
+/// `review` of the document, marked `incomplete` when parts are still empty.
+/// So the draft is unfinished when the task has written here and its newest
+/// review is missing or says so, and a part it writes is still empty. A part a
+/// person emptied is theirs and is not counted. A run still going looks the
+/// same from here (jobs live in the middleware), so the listings leave this
+/// item out of what needs a person; the app that shows the run says which.
+///
+/// One item for the whole document, on no part: it is settled by writing them.
+fn unfinished_draft(ctx: &Lookup, drafted: Option<super::edit::Drafted>) -> Option<Attention> {
+    let drafted = drafted?;
+    let own = ctx.carried.as_ref().map_or(usize::MAX, |(_, at)| *at);
+    let runs = || {
+        ctx.chain.decisions.iter().take(own).filter(|d| {
+            d.agent
+                .strip_prefix(drafted.task.as_str())
+                .is_some_and(|rest| rest.starts_with('@'))
+        })
+    };
+    runs().next()?;
+    let review = ctx.address("review");
+    let reviewed =
+        runs().find(|d| d.action == "review" && d.targets.iter().any(|t| ctx.qualify(t) == review));
+    if reviewed.is_some_and(|d| {
+        d.extra
+            .get("incomplete")
+            .and_then(serde_yaml::Value::as_bool)
+            != Some(true)
+    }) {
+        return None;
+    }
+    let empty = |path: &str| {
+        let v = path.split('.').try_fold(ctx.data, |v, k| v.get(k));
+        match v {
+            None | Some(Value::Null) => true,
+            Some(Value::String(s)) => s.trim().is_empty(),
+            Some(Value::Array(a)) => a.is_empty(),
+            Some(Value::Object(o)) => o.is_empty(),
+            Some(_) => false,
+        }
+    };
+    let by_a_person = |path: &str| {
+        let address = ctx.address(path);
+        ctx.chain
+            .decisions
+            .iter()
+            .enumerate()
+            .any(|(i, d)| is_person(d) && is_edit(d) && ctx.touches(i, &address))
+    };
+    let left = drafted
+        .parts
+        .iter()
+        .filter(|p| empty(p) && !by_a_person(p))
+        .count();
+    (left > 0).then(|| Attention {
+        code: UNFINISHED_DRAFT,
+        text: format!(
+            "{} still empty: the agents stopped before they finished.",
+            if left == 1 {
+                "1 part is".to_string()
+            } else {
+                format!("{left} parts are")
+            }
+        ),
+        blocks_lock: true,
+        decision: None,
+        address: None,
+        label: None,
+        can_set_aside: false,
+        finding: None,
+    })
 }
 
 /// Client review as derived from the snapshot, and what it asks of a person.

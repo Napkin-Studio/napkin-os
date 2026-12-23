@@ -126,8 +126,8 @@ describe('a node job (a sketch area, a picture, a plan)', () => {
     const d = withFilm(2)
     link(d, { kind: 'video', id: FILM }, { kind: 'sketch', id: SKETCH }, 'input')
     const row = (offer: boolean) => linkedRows(d, SKETCH, [], [], offer).find((r) => r.item.kind === 'video')!
-    expect(row(true)).toMatchObject({ label: 'Film · Harbour · input (linked)', goes: 'offers 2 frames: Claude adds the ones it needs' })
-    expect(row(false)).toMatchObject({ off: 'Claude decides is off' })
+    expect(row(true)).toMatchObject({ label: 'Film · Harbour · input (linked)', goes: 'offers 2 frames: The Producer adds the ones it needs' })
+    expect(row(false)).toMatchObject({ off: 'Producer decides is off' })
     expect(mayOffer(d, { kind: 'node', id: SKETCH }, 'generate')).toBe(true)
     d.sketches[SKETCH].claude_decides = false
     expect(mayOffer(d, { kind: 'node', id: SKETCH }, 'generate')).toBe(false)
@@ -160,7 +160,7 @@ describe('a note or a document linked into one shot reaches that shot only', () 
   })
 })
 
-describe('History: which offered pictures Claude added, why, and how many it left out', () => {
+describe('History: which offered pictures the Producer added, why, and how many it left out', () => {
   it('reads the job\'s director block: its additions, the relay\'s left, and where each came from', () => {
     const job = {
       director: {

@@ -10,11 +10,11 @@ export function SaveStatus({ dot = false }: { dot?: boolean }) {
   if (!can) return null
   const label = state.kind === 'saving' ? 'Saving…' : state.kind === 'saved' ? `Saved · ${saveTime(state.at)}` : state.kind === 'failed' ? 'Not saved · retry' : 'Save'
   const title = state.kind === 'failed' ? `Not saved: ${state.why}. Your work is still in this browser; try again.`
-    : 'Save your project to the server now (Ctrl+S). It also saves every 5 minutes.'
+    : 'Save your project to the server now (Ctrl+S). It also saves by itself a few seconds after each change.'
   const small = dot && state.kind !== 'failed'
   return (
     <button type="button" className={`pt-savebtn ${state.kind === 'failed' ? 'failed' : ''} ${small ? 'dot' : ''}`} data-state={state.kind}
-      disabled={state.kind === 'saving'} title={title} aria-label={small ? `${label}. ${title}` : undefined} onClick={() => void save()}>
+      disabled={state.kind === 'saving' && !state.background} title={title} aria-label={small ? `${label}. ${title}` : undefined} onClick={() => void save()}>
       {small ? <span className="pt-savedot" aria-hidden="true" /> : label}
     </button>
   )

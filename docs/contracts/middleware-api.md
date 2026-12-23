@@ -204,7 +204,7 @@ name the stand-in, its port, or branch on which implementation answered.
 | Task | `input` | Notes |
 |---|---|---|
 | `extract_ask` | `{ "prompt": "...", "attachments": [{ "name", "sha256", "text"? }] }` | `text` is the host-extracted text. An attachment without it is recorded as unread and grounds nothing. Nothing to read at all is `400 invalid_input` |
-| `research_lens` | `{ "lenses"?: [lens ids], "markets"?: [ISO 3166-1 alpha-2] }` | Defaults: all eight lenses × `campaign.markets`. One run per lens × market (N4), merged by entity + key + market. `UK` is not a code (the UK is `GB`). Research with no markets or no categories is `400 invalid_input` (gate `research`) |
+| `research_lens` | `{ "lenses"?: [lens ids], "markets"?: [ISO 3166-1 alpha-2] }` | Defaults: all eight lenses × `campaign.markets`. One run per lens × market (N4), merged by entity + key + market. `UK` is not a code (the UK is `GB`). Research with no markets is `400 invalid_input` (gate `research`). With no categories it runs about the brand and its comparators, without the category benchmarks, as `start_campaign`'s research does (*changed 2026-12-21: it was `400`*) |
 | `synthesise_findings` | `{ "lenses"?: [lens ids], "redo"?: "audience" }` | Reads `clan.facts` (pins only). Never proposes a finding the document already holds, a rejected one included, and sends the rejected ones (statement, reason) to the model. `redo: "audience"` proposes `campaign.audience` again without rejected findings, replacing only an audience the agent proposed, and writes nothing else |
 | `start_campaign` | `{ "prompt": "...", "attachments": [{ "material_id", "name", "sha256", "text"? }] }` | The chat intake (§8). Long. Each `material_id` must be a key of `clan.data.materials` with that `sha256` (the view indexes the file first). Nothing to read at all is `400 invalid_input`, as for `extract_ask` |
 | `answer_question` | `{ "job_id": "...", "question_id": "...", "option_id"?: "...", "text"?: "...", "skip"?: true }` | Exactly one of `option_id` / `text` / `skip` (§8.3; *`skip` added 2026-11-12*). For a `draft_brief` job waiting at intake it is `{ "job_id", "questions_id", "answers": { "<question id>": "<text>" \| null } }` instead (§10.3) |
@@ -212,7 +212,7 @@ name the stand-in, its port, or branch on which implementation answered.
 | `draft_brief` | `{ "prompt"?: "...", "attachments": [{ "name", "label"?, "sha256", "media_type"?, "asset"?, "text"?, "image"?: { "media_type", "data" } }], "intake"?: true, "redraft"?: true }` | Brief Maker (§10). Long. `image` is base64 bytes of a picture attachment (§10.1). `label` is the file's own name as the person chose it; `name` is the stored one the host reads it by. The material is named by `label` when given (*`label` added 2026-11-25*). `intake: true` lets the job stop once for a few questions (§10.3). Nothing to read at all is `400 invalid_input` |
 | `regenerate_field` | `{ "field": "<dotted field key>", "guidance"?: "..." }` | Brief Maker (§10.10). Long. `field` one of the eighteen keys of §10.4 |
 | `fix_parts` | `{ "verdict": "<decision id>", "guidance"?: "..." }` | Brief Maker (§10.15). Long. `verdict` a bad verdict still standing on the brief |
-| `ask_research` | `{ "question": "...", "lens"?: "<lens id>", "about"?: "f_…" \| "fi_…", "ask_id"?: "ask_…", "again"?: true, "hint"?: "...", "attachments"?: [{ "name", "sha256", "text"? }] }` | Research Tool. Long. `question` up to 1000 characters. `lens` puts the answer after that lens's section; without it the answer gets a section of its own. `about` is the fact or finding the question was asked from: it must be in the document and in use (a fact not superseded, excluded or rejected; a finding `proposed` or `verified` that cites no fact out of use), else `400 invalid_input`. It leads the evidence, and the prompt says the question is about it. The answer is written to `data.asks[<id>]`, which records `about` (`null` when none was given) and `in_report`: `true` for a general question, `false` for one with `about`, whose answer the view shows under that item until a person adds it to the report (their attributed write of `in_report: true`, `in_report_by`, `in_report_at`; Take out writes `false`). Needs markets and categories, as `research_lens` does (*`about`, `in_report` added 2026-11-12*). `ask_id` names a question already in `data.asks`: it is answered again in that record, keeping its `asked_in` (`prompt` for one `start_campaign` found in the prompt), else `400 invalid_input`. jev decides the answer's `status` (a choice: answered / partly / not answered); on the final answer, when it is not answered fully, a second jev call says for each missing item whether the sources read speak to it, written to `gaps[]` (`no_source`, `unconfirmed`, or `not_searched` from the search record). No claim about where information exists (*added 2026-12-03*). It searches when jev's status is not answered, or (setting `NAPKIN_ASK_SEARCH_GAPS`, on) the first answer lists something missing or jev's grounded score is under `NAPKIN_ASK_GROUNDED_MIN` (0.5). Before searching, an earlier record of the same question (same words, lower case, punctuation and whitespace collapsed; same lens asked in) whose searches ran and added no facts holds the search back: the answer is from what is here and the record carries `already_searched: {at, sources, searches}`. `again: true` lifts that; `hint` (up to 300 characters, where else to look) joins the search focus (`… Look in: <hint>`), and pages earlier searches on the question read are dropped before pinning (the research port cannot exclude URLs), counted in `searches[].left_out` and `left_out`. A record that searched carries `found_nothing` (no new facts) and `searched_cost` (USD, when the research service reports `trace.cost_usd`; each search's in `searches[].cost`), plus `asked_lens`, and `again`/`hint` when given (*added 2026-12-11*) |
+| `ask_research` | `{ "question": "...", "lens"?: "<lens id>", "about"?: "f_…" \| "fi_…", "ask_id"?: "ask_…", "again"?: true, "hint"?: "...", "attachments"?: [{ "name", "sha256", "text"? }] }` | Research Tool. Long. `question` up to 1000 characters. `lens` puts the answer after that lens's section; without it the answer gets a section of its own. `about` is the fact or finding the question was asked from: it must be in the document and in use (a fact not superseded, excluded or rejected; a finding `proposed` or `verified` that cites no fact out of use), else `400 invalid_input`. It leads the evidence, and the prompt says the question is about it. The answer is written to `data.asks[<id>]`, which records `about` (`null` when none was given) and `in_report`: `true` for a general question, `false` for one with `about`, whose answer the view shows under that item until a person adds it to the report (their attributed write of `in_report: true`, `in_report_by`, `in_report_at`; Take out writes `false`). Needs markets, as `research_lens` does; with no categories it searches about the brand (*`about`, `in_report` added 2026-11-12; categories optional 2026-12-21*). `ask_id` names a question already in `data.asks`: it is answered again in that record, keeping its `asked_in` (`prompt` for one `start_campaign` found in the prompt), else `400 invalid_input`. jev decides the answer's `status` (a choice: answered / partly / not answered); on the final answer, when it is not answered fully, a second jev call says for each missing item whether the sources read speak to it, written to `gaps[]` (`no_source`, `unconfirmed`, or `not_searched` from the search record). No claim about where information exists (*added 2026-12-03*). It searches when jev's status is not answered, or (setting `NAPKIN_ASK_SEARCH_GAPS`, on) the first answer lists something missing or jev's grounded score is under `NAPKIN_ASK_GROUNDED_MIN` (0.5). Before searching, an earlier record of the same question (same words, lower case, punctuation and whitespace collapsed; same lens asked in) whose searches ran and added no facts holds the search back: the answer is from what is here and the record carries `already_searched: {at, sources, searches}`. `again: true` lifts that; `hint` (up to 300 characters, where else to look) joins the search focus (`… Look in: <hint>`), and pages earlier searches on the question read are dropped before pinning (the research port cannot exclude URLs), counted in `searches[].left_out` and `left_out`. A record that searched carries `found_nothing` (no new facts) and `searched_cost` (USD, when the research service reports `trace.cost_usd`; each search's in `searches[].cost`), plus `asked_lens`, and `again`/`hint` when given (*added 2026-12-11*) |
 | `job_status` | `{ "job_id": "..." }` | Free: never charged to quota (§9) |
 
 Lens ids, in taxonomy order: `market_structure`, `brands_positioning`,
@@ -778,8 +778,12 @@ goes on without the field in `attention`), an agent message saying so, a gap
 with `skipped: true` in the run log. The field's question is not asked again
 in that job. What each skipped field leaves: the **brand**, no roster row is
 looked up and research covers the category and markets; the **categories**,
-research needs a category, so it does not run (its lens × market pairs are
-gaps); the **markets**, research runs once per market, so it does not run.
+research still runs, about the brand and its comparators in each market, and
+the category benchmarks are skipped: no fact is filed about a category, the
+searches use the person's typed words for it when they gave any, and the
+research message and the merge decision's `attention` say so (*changed
+2026-12-21: until then research did not run, and every lens × market pair was
+a gap*); the **markets**, research runs once per market, so it does not run.
 With nothing to cite the job still ends `done`, with no report and a message
 saying what was skipped (§8.5).
 
@@ -893,8 +897,12 @@ The stand-in and the real middleware both follow these.
   candidates → `needs_input`: options the candidates (and, when there are
   two, both together — each option's value is a whole list) plus "Something
   else". Never classify by retrieving.
-- **Client.** From the roster row (`roster.client_org`) → `proposed`; else as
-  `extract_ask` would.
+- **Client.** The desk client the document belongs to (`clan.workspace_client`)
+  → `proposed`, citing it; a client named in the material or the roster row
+  stands only when it is that client (*changed 2026-12-21: a name in the
+  material, such as the agency an RFP was sent to, overrode the desk client*).
+  Without a desk client: from the roster row (`roster.client_org`) →
+  `proposed`; else as `extract_ask` would.
 - **Markets.** None in the material → `needs_input`, free text; research
   cannot run without them (gate `research`).
 - The answer becomes a `confirmed` field, by the person (§8.3), and the job
@@ -931,7 +939,7 @@ not reach a brief; and the data flag let a view lock around the lock list.
 
 ### 10.1 Input
 
-`draft_brief`: `{ "prompt"?, "attachments": [...], "intake"?, "redraft"? }`.
+`draft_brief`: `{ "prompt"?, "attachments": [...], "intake"?, "redraft"?, "only_empty"? }`.
 
 - `prompt` — the planner's typed ask (`data.brief_input`). It is a material
   (`kind: prompt`, sha256 of its UTF-8 bytes).
@@ -958,6 +966,12 @@ not reach a brief; and the data flag let a view lock around the lock list.
   capped, and `by`: `person` or `agent`, from its last writer). Locked parts are
   never in it, and the holder rule is unchanged: a part a person wrote last is
   proposed, not written.
+- `only_empty` — optional boolean, false when absent (*added 2026-12-22*,
+  brief-lost-drafts). `true` is Finish the brief, after a run that was cut short:
+  every part that holds words is `kept`, as a locked one is, and the plan and the
+  draft are asked for the empty parts only, reading the written ones as `brief`.
+  `open_questions` stays open, so the new parts can add theirs. It runs in place
+  (`job.redraft` is true). `400 invalid_input` when no part is empty.
 
 The drafters also read `clan.facts` and `clan.findings` (§1) — in a brief
 spun off from research, the pins and findings it carried (§10.13); capture
@@ -1064,14 +1078,16 @@ never asked, and an answered question is never asked again.
 - **The wait has a clock** (additive, WP07). While `needs_input`, the job also carries
   `job.questions_left_s` (seconds left on the wait) and `job.questions_can_extend`.
   `answer_question` with `{ job_id, questions_id, extend: true }` adds one wait (to a
-  ceiling of three) and leaves the questions open. `draft_brief` input may carry
+  ceiling of three, and never past 30 minutes in all, so at the default wait there is
+  nothing to add) and leaves the questions open. `draft_brief` input may carry
   `client` (the desk's client name): intake does not ask which client it is for.
   A `draft_brief` job's reply carries `job.redraft` (true for a draft in place).
-- **The wait is bounded** (`settings.brief_intake_wait`, 600 seconds; 0 turns
+- **The wait is bounded** (`settings.brief_intake_wait`, 1800 seconds; 0 turns
   intake off). When it runs out the job goes on exactly as if every question
   were skipped, and says so; `cancel_job` ends the wait at once
   (`cancelled`, from `needs_input` as from `running`). The 60-minute stage
-  limit never ends it.
+  limit never ends it. A job that waits holds one idle thread and its document
+  (one draft at a time), nothing else: no model call is open.
 - **An answer is the client's word, as the planner gave it.** It lands as one
   material (`kind: other`, name `Intake answers`, text `Q: … A: …`, sha256 of
   that text) and one capture item per answer (`status: fact`, `quote` the answer
@@ -1988,7 +2004,7 @@ is no engine URL, no sidecar and no second container. The document is the only s
 so a step that dies resumes from the document.
 
 - **Model steps on a route** (long, one stage `run`; a job thread calls `engine/territory/runner.py`): `more` (`territory_id`, `steer?`, `n?`,
-  `by`), `push` (`territory_id`, `instruction?`, `by`), `rerank_routes` (`by`; one blind-judge call).
+  `by`), `push` (`territory_id`, `instruction?`, `by`), `rerank_routes` (`by`; one blind-judge call), `recheck` (`territory_id`, `by`; the route's three judged checks again on its words as they stand, the lead line included, and the blind judge again: two calls; nothing else changes).
 - **Quick moves** (no model; answered in the request: the first reply is already `done` with its change, or `failed` with the refusal in words):
   `greenlight_route` / `remove_route` (`territory_id`, `by`), `answer_ask` (`ask_id`, `answer`, `note?`, `by`), `record_review` (`by`), `approve`
   (`gate`, `note?`, `by`), `send_routes` (`to` one of `deck-maker`, `production-tool`, `territory_ids`, `not_chosen`, `by`). The rules are
@@ -2058,7 +2074,7 @@ and the same envelope, errors and `409 job_state` (one step of a document at a t
   `insights` (the engine's insights stage, no Pick gate; then the starters once, when the board has none), `seed_ideas`, `push_idea` (`card`,
   `kind`, `instruction?`), `combine_ideas` (`cards[]`, `instruction?`), `suggest_sources`, `find_themes`, `file_ideas`, `redesign_theme` (`theme`),
   `build_campaigns` (`by`: the press is the `campaigns` approval, recorded in `run.approvals` as any approval is; one campaign per theme with cards,
-  replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes` and the quick
+  replacing the route an earlier build made for that theme; then develop, then the Greenlight gate). `more`, `push`, `rerank_routes`, `recheck` and the quick
   moves (`greenlight_route`, `remove_route`, `answer_ask`, `record_review`, `approve`, `send_routes`, `set_lead`, `star_line`, `keep_feel`,
   `set_final`, `set_rights`, `pin_quote`, `lookup`, `place_pictures`) are §13's, on the members Ideation keeps. A board's gates are `campaigns` and
   `greenlight` (`engine/territory/gates.py`, board mode).

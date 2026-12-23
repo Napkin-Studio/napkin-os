@@ -54,10 +54,11 @@ def _label(text) -> str:
 
 
 def labelled(items: list[dict], fetch: Callable[[str], bytes] | None, max_n: int, px: int, images: list[dict],
-             budget_s: float = BUDGET_S) -> list[dict]:
+             budget_s: float = BUDGET_S, carry: tuple[str, ...] = (), px_key: str | None = None) -> list[dict]:
     """Up to `max_n` of `items` ({asset: {url}, role?, label?}) as pictures for Claude: each downscaled to `px` and
     appended to `images`, described as {picture (its 1-based place in `images`), role, label?}. One that cannot be
-    fetched or read is left out."""
+    fetched or read is left out. `carry`: keys of an item kept on its description as they are. `px_key`: a key the
+    caller sets on an item to give it a size of its own (never a key a request can set)."""
     from cards import downscale
 
     chosen = [p for p in items if ((p.get("asset") or {}).get("url"))][:max(0, max_n)]
@@ -67,10 +68,11 @@ def labelled(items: list[dict], fetch: Callable[[str], bytes] | None, max_n: int
         if data is None:
             continue
         try:
-            media_type, b64 = downscale(data, px)
+            media_type, b64 = downscale(data, p[px_key] if px_key and isinstance(p.get(px_key), int) and p[px_key] > 0 else px)
         except Exception:
             continue
         images.append({"media_type": media_type, "data": b64})
         label = _label(p.get("label"))
-        out.append({"picture": len(images), "role": p.get("role") or "other", **({"label": label} if label else {})})
+        out.append({"picture": len(images), "role": p.get("role") or "other", **({"label": label} if label else {}),
+                    **{k: p[k] for k in carry if k in p}})
     return out
