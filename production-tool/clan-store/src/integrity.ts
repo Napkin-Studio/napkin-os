@@ -6,7 +6,7 @@
 import common from '../../contracts/common.schema.json'
 import { isValidRank } from './rank'
 import { windowProblem } from './time'
-import { LAYER_MAPS, MAP_NAMES, MEDIA_MAPS, type Doc, type Entity } from './types'
+import { AUDIO_MAPS, LAYER_MAPS, MAP_NAMES, MEDIA_MAPS, type Doc, type Entity } from './types'
 
 interface Endpoint { kind: string; id: string }
 interface Rule {
@@ -30,7 +30,7 @@ export const MAX_PROSE_BYTES = 64 * 1024
 /** The map each document-entity endpoint kind lives in. group, note and ink are canvas things; a text is in texts (README item 20). */
 export const ENDPOINT_MAP: Record<string, string | null> = {
   board: 'boards', script: 'scripts', storyboard: 'storyboards', video: 'videos', ref: 'refs', key: 'keys', frame: 'frames', render: 'renders',
-  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', brand_clan: 'brand_clans', media: 'media', group: null, note: null, ink: null,
+  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', brand_clan: 'brand_clans', media: 'media', radio: 'radios', group: null, note: null, ink: null,
 }
 
 /** The first rule that allows a link from `from` to `to` as `role`, or why none does (in the canvas's words). */
@@ -48,8 +48,10 @@ export function linkRuleFor(from: string, to: string, role: string, boardPurpose
     return { refused: `A ${mediaKind ?? 'media'} file does not feed a ${to} as ${role}.` }
   }
   if (from === 'media') return { refused: `A ${mediaKind ?? 'media'} file cannot feed a ${to}.` }
-  // A Film feeds a script, a storyboard, a film or a sketch area as an input (features/pt-link-anything.clan), and a set as its master.
-  if (from === 'video' && !['script', 'storyboard', 'video', 'sketch', 'format_set'].includes(to)) return { refused: 'A video feeds only a script, a storyboard, a video or a sketch area, or a cut-down set as its master.' }
+  // A Radio (features/audio-studio.clan): nothing is made from it yet.
+  if (from === 'radio') return { refused: 'Nothing is made from a radio ad yet: no link leaves it.' }
+  // A Film feeds a script, a storyboard, a film, a sketch area or a radio ad as an input (features/pt-link-anything.clan), and a set as its master.
+  if (from === 'video' && !['script', 'storyboard', 'video', 'sketch', 'format_set', 'radio'].includes(to)) return { refused: 'A video feeds only a script, a storyboard, a video, a sketch area or a radio ad, or a cut-down set as its master.' }
   if (['ref', 'document', 'brief', 'brand_clan'].includes(to)) return { refused: `Nothing feeds a ${to}: it is an input only.` }
   if (!LINK_RULE.rules.some((r) => r.from.includes(from) && r.to.includes(to))) return { refused: `A ${from} cannot feed a ${to}.` }
   return { refused: `A ${from} does not feed a ${to} as ${role}.` }
@@ -102,13 +104,14 @@ export function integrity(doc: Doc): string[] {
   const say = (s: string) => p.push(s)
 
   // Keys are ids; no key holds '.', '[', ']' or '#'; ranks are valid; prose fits. The layer maps (features/delayering.clan)
-  // and the media map (features/pt-media-inputs.clan) are optional and not made with a new document, so they are not among
-  // MAP_NAMES.
-  for (const map of [...MAP_NAMES, ...LAYER_MAPS, ...MEDIA_MAPS]) {
+  // the media map (features/pt-media-inputs.clan) and the sound maps (features/audio-studio.clan) are optional and not made
+  // with a new document, so they are not among MAP_NAMES.
+  for (const map of [...MAP_NAMES, ...LAYER_MAPS, ...MEDIA_MAPS, ...AUDIO_MAPS]) {
     for (const [k, e] of entities(doc, map)) {
       if (/[.[\]#]/.test(k)) say(`${map}: the key ${JSON.stringify(k)} holds '.', '[', ']' or '#'`)
       if (e.id !== k) say(`${map}[${k}]: its id is ${JSON.stringify(e.id)}, not its key`)
       if (typeof e.rank === 'string' && !isValidRank(e.rank)) say(`${map}[${k}].rank ${JSON.stringify(e.rank)} is not an order key`)
+      if (typeof e.order_key === 'string' && !isValidRank(e.order_key)) say(`${map}[${k}].order_key ${JSON.stringify(e.order_key)} is not an order key`)
       if (e.prose && JSON.stringify(e.prose).length > MAX_PROSE_BYTES) say(`${map}[${k}].prose is over 64 KB`)
     }
   }
@@ -238,6 +241,19 @@ export function integrity(doc: Doc): string[] {
     const sid = (z.placed as { stack_id?: string } | undefined)?.stack_id
     if (sid !== undefined && !get(doc, 'layer_stacks', sid)) say(`sizes[${id}].placed: its stack ${sid} is not in the document`)
   }
+
+  // Sound (features/audio-studio.clan): a cue plays in a film or radio ad that is there, in a voice that is there, one of its
+  // own takes or an Audio file; a film's cue has its time; a take has its cue.
+  for (const [id, c] of entities(doc, 'audio_cues')) {
+    const owner = c.owner as { kind: string; id: string }
+    if (!get(doc, ENDPOINT_MAP[owner.kind] ?? '', owner.id)) say(`audio_cues[${id}]: its ${owner.kind} ${owner.id} is not in the document`)
+    if (owner.kind === 'video' && c.at_s === undefined) say(`audio_cues[${id}]: a film's cue has a time (at_s)`)
+    if (c.voice_id !== undefined && !get(doc, 'voices', c.voice_id)) say(`audio_cues[${id}]: its voice ${String(c.voice_id)} is not in the document`)
+    if (c.script_id !== undefined && !get(doc, 'scripts', c.script_id)) say(`audio_cues[${id}]: its script ${String(c.script_id)} is not in the document`)
+    if (c.pick !== undefined && get(doc, 'audio_takes', c.pick)?.cue_id !== id) say(`audio_cues[${id}].pick names ${String(c.pick)}, which is not one of its takes`)
+    if (c.media_id !== undefined && get(doc, 'media', c.media_id)?.kind !== 'audio') say(`audio_cues[${id}]: its file ${String(c.media_id)} is not an audio file in the document`)
+  }
+  for (const [id, t] of entities(doc, 'audio_takes')) if (!get(doc, 'audio_cues', t.cue_id)) say(`audio_takes[${id}]: its cue ${String(t.cue_id)} is not in the document`)
 
   // Asks: keyed by their question, with their job.
   for (const [id, a] of entities(doc, 'asks')) {

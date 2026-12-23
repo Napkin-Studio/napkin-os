@@ -3,9 +3,9 @@
 // LocalTextBus run them in one browser over ClanDocumentStore; the sync service
 // (live-sync) will implement the same interfaces over the network and pass the
 // same contract tests (test/bus.contract.ts).
-import type { Doc, MapName } from '../types'
+import type { AUDIO_MAPS, Doc, MapName } from '../types'
 
-export type EntityName = MapName | 'project' | 'assets'
+export type EntityName = MapName | (typeof AUDIO_MAPS)[number] | 'project' | 'assets'
 
 export interface Patch {
   op: 'create' | 'set' | 'delete'
