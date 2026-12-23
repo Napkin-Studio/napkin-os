@@ -536,6 +536,11 @@ def limiter(gain_db: float, ceiling_db: float) -> str:
             f"release={_n(r['releaseMs'])}:level=0:latency=1,aresample={RATE}:osf=s16:dither_method=triangular")
 
 
+def _prepare_all(t: Tools, layers: list[dict], tmp: str, name: str) -> list[dict]:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        return list(pool.map(lambda p: prepare(t, p[1], tmp, f"{name}{p[0]}"), enumerate(layers)))
+
+
 def make(t: Tools, mix: dict, length_s: float | None, tmp: str, native: str | None = None, film: bool = False,
          stems: bool = False, native_db: list[tuple[float, float]] | None = None) -> dict:
     """The whole mix, its layers already on disk (each with "path"): {"wav", "stems", "report", "detail",
@@ -545,21 +550,24 @@ def make(t: Tools, mix: dict, length_s: float | None, tmp: str, native: str | No
     buses = mix.get("buses") or {}
     muted = {b for b, s in buses.items() if s.get("muted")}
     layers = [dict(x, atS=float(x.get("atS") or 0)) for x in mix.get("layers") or [] if x["bus"] not in muted]
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        ready = list(pool.map(lambda p: prepare(t, p[1], tmp, f"layer{p[0]}"), enumerate(layers)))
-    voices = [x for x in ready if x["bus"] == "voice"]
+    voices = _prepare_all(t, [x for x in layers if x["bus"] == "voice"], tmp, "voice")
     speech = union([(x["atS"] + a, x["atS"] + b) for x in voices for a, b in x["speech"]])
-    # The length: to the sample. Words past it are never cut from a sound-only ad: it runs on and says so.
     said = max((b for _, b in speech), default=0.0)
-    if length_s is None:
-        length_s = max([x["atS"] + x["samples"] / RATE for x in ready], default=0.0)
-        if length_s <= 0:
-            raise RuntimeError("There is no sound to mix yet.")
+    # The length: to the sample. Words past it are never cut from a sound-only ad: it runs on and says so.
     r = RULES["master"]
-    over = said - length_s if said - length_s > r["overToleranceS"] else 0.0
-    total = samples(length_s)
-    if over and not film:
-        total = samples(said + r["overTailS"])
+    over = said - length_s if length_s is not None and said - length_s > r["overToleranceS"] else 0.0
+    end = said + r["overTailS"] if over and not film else length_s
+    rest = [x for x in layers if x["bus"] != "voice"]
+    for x in rest:  # a long track is read, and levelled, only as far as the ad hears it (and 1 s, so its end shows as cut)
+        if end is not None and x.get("loopToS") is None:
+            last = float(x.get("inS") or 0) + max(0.0, end - x["atS"]) + 1
+            x["outS"] = last if x.get("outS") is None else min(last, float(x["outS"]))
+    ready = voices + _prepare_all(t, rest, tmp, "bed")
+    if end is None:
+        end = length_s = max([x["atS"] + x["samples"] / RATE for x in ready], default=0.0)
+        if end <= 0:
+            raise RuntimeError("There is no sound to mix yet.")
+    total = samples(end)
     heard = [(a, min(b, total / RATE)) for a, b in speech if a < total / RATE]
     shape = duck_shape(heard)
 

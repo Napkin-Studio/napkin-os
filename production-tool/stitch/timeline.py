@@ -363,7 +363,7 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
             native = None
             if mix:
                 native = os.path.join(tmp, "native.f32")
-                playing = {x["key"] for x in mix["layers"]}
+                playing = {x.get("key") for x in mix["layers"]}
                 for j, t in enumerate(tracks):
                     if event["tracks"][j]["key"] not in playing:
                         mix["layers"].append({**t, "id": f"track{j + 1}", "bus": "music", "asIs": True, "atS": float(t.get("startS") or 0)})
