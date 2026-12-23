@@ -539,12 +539,16 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
     mode = event["mode"]
     try:
         with tempfile.TemporaryDirectory() as tmp:
-            step = {"cut": cut, "splice": splice, "take_cuts": take_cuts, "land": land}[mode]
+            from chain import chain, seg_end  # beside this file (features/make-together-continuous.clan)
+
+            step = {"cut": cut, "splice": splice, "take_cuts": take_cuts, "land": land, "seg_end": seg_end,
+                    "chain": chain}[mode]
             result = step(event, get=get, put=put, ffmpeg=ffmpeg, ffprobe=ffprobe, tmp=tmp)
     except Exception as e:  # the relay retries a failed splice once, and fails a cut with a refund
         print(json.dumps({"kind": f"stitch_{mode}_failed", "jobId": event.get("jobId"), "error": str(e)[:1500]}))
         word = {"cut": "get the take ready for the fix", "take_cuts": "find the take's cuts",
-                "land": "find where the clip lands"}.get(
+                "land": "find where the clip lands", "seg_end": "read where the segment ended",
+                "chain": "join the segments"}.get(
             mode, "splice the fix back into the take")
         result = {"ok": False, "error": f"Could not {word}."}
     put_json(event["resultKey"], result)
