@@ -46,10 +46,10 @@ import { BrandClanCard, BrandClanTip } from '../../brandClan/BrandClanCard'
 import { brandClanOfElement } from '../../brandClan/canvas'
 import { addDocuments, documentFiles, documentOfElement } from '../../doc/documents'
 import { DocumentCard } from './cards'
-import { addMediaFiles, mediaFiles, mediaOfElement, type MediaRefusal } from '../../doc/media'
+import { addMediaFiles, hearMedia, isHeardFor, mediaFiles, mediaOfElement, type MediaRefusal } from '../../doc/media'
 import { MediaCard } from './mediaCards'
 import { RolePick, RefusedSheet } from './mediaLink'
-import { ROLE_WORDS } from './mediaWords'
+import { ROLE_WORDS, usesOf } from './mediaWords'
 import { linkedLabel } from '../../brandClan/model'
 import { briefOpenUrl } from '../../brief/feedWords'
 import { useUpstreamPaths } from '../../brief/openPath'
@@ -546,10 +546,12 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     return () => window.removeEventListener('keydown', onKey)
   }, [drag, into, picker, rolePick, cancel])
 
-  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false, role?: LinkRole) =>
-    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = link }, before && link.from.kind === 'ref' ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}${role ? ` as ${role}` : ''}`).then(() => {}), { single, ...(role ? { role } : {}) })
+  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false, role?: LinkRole, about?: string) =>
+    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = about ? { ...link, about } : link }, before && link.from.kind === 'ref' ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}${role ? ` as ${role}` : ''}`).then(() => {}), { single, ...(role ? { role } : {}) })
       .then((r) => {
         if (!r.ok) setRefusal({ at, text: r.reason })
+        // A recording to read or copy goes to be written down: the choice said so (features/audio-inputs.clan).
+        else if (soundOn && r.link.from.kind === 'media' && isHeardFor(services.doc.get().media?.[r.link.from.id], r.link.role)) void hearMedia(services, r.link.from.id).catch((err) => setRefusal({ at, text: err instanceof Error ? err.message : 'It was linked, but not written down.' }))
         return r.ok
       })
       .catch((err) => {
@@ -572,12 +574,13 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       if (to.id === from.id) return
       // A media file with two uses here asks which (features/pt-media-inputs.clan; mock 05).
       const check = mediaOfElement(from) ? linkCheck(canvas.elements(), services.doc.get(), from, to) : null
-      if (check?.ok && check.roles.length > 1) {
+      const uses = check?.ok ? usesOf(services.doc.get().media?.[mediaOfElement(from)!], check.roles, soundOn) : []
+      if (check?.ok && uses.length > 1) {
         setDrag(null)
-        setRolePick({ from, to, at, roles: check.roles, single })
+        setRolePick({ from, to, at, roles: uses, single })
         return
       }
-      void writeLink(from, to, at, single).then((ok) => { if (ok) cancel() })
+      void writeLink(from, to, at, single, uses[0]).then((ok) => { if (ok) cancel() })
       return
     }
     const kinds = takers(from)
@@ -613,11 +616,12 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       // Linking into a fixed node: the click picks what feeds it.
       if (!el || el.id === into.el.id) return
       const check = mediaOfElement(el) ? linkCheck(canvas.elements(), services.doc.get(), el, into.el) : null
-      if (check?.ok && check.roles.length > 1) {
-        setRolePick({ from: el, to: into.el, at: hostLocal(e.clientX, e.clientY), roles: check.roles, single: e.altKey })
+      const uses = check?.ok ? usesOf(services.doc.get().media?.[mediaOfElement(el)!], check.roles, soundOn) : []
+      if (check?.ok && uses.length > 1) {
+        setRolePick({ from: el, to: into.el, at: hostLocal(e.clientX, e.clientY), roles: uses, single: e.altKey })
         return
       }
-      void writeLink(el, into.el, hostLocal(e.clientX, e.clientY), e.altKey).then((ok) => { if (ok) cancel() })
+      void writeLink(el, into.el, hostLocal(e.clientX, e.clientY), e.altKey, uses[0]).then((ok) => { if (ok) cancel() })
       return
     }
     if (!drag) {
@@ -858,7 +862,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const p = toLocal(pointerAt.x, pointerAt.y)
         return (
           <span className={`nl-tip ${hoverCheck.ok ? 'ok' : ''}`} role="status" style={{ left: p.x, top: p.y }}>
-            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.roles.length > 1 && source && mediaOfElement(source) ? hoverCheck.roles.map((r) => ROLE_WORDS[r] ?? r).join(' or ') : hoverCheck.docRole}` : hoverCheck.reason}
+            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.roles.length > 1 && source && mediaOfElement(source) ? usesOf(doc.media?.[mediaOfElement(source)!], hoverCheck.roles, soundOn).map((r) => ROLE_WORDS[r] ?? r).join(' or ') : hoverCheck.docRole}` : hoverCheck.reason}
           </span>
         )
       })()}
@@ -883,10 +887,10 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       {refusal && <span className="nl-refusal" role="status" style={{ left: refusal.at.x, top: refusal.at.y }}>{refusal.text}</span>}
       {rolePick && (
         <RolePick at={rolePick.at} from={rolePick.from} to={rolePick.to} roles={rolePick.roles} onCancel={cancel}
-          onPick={(role) => {
+          onPick={(role, about) => {
             const { from, to, at, single } = rolePick
             setRolePick(null)
-            return writeLink(from, to, at, single, role).then((ok) => { if (ok) cancel(); return ok })
+            return writeLink(from, to, at, single, role, about).then((ok) => { if (ok) cancel(); return ok })
           }} />
       )}
       {refused && <RefusedSheet at={refused.at} items={refused.items} added={refused.added} onClose={() => setRefused(null)} />}

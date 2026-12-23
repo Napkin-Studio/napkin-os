@@ -152,7 +152,9 @@ export async function mockSound(req: JobRequest, input: GetInput): Promise<{ fil
       const ad = i.soundPlan
       return { files: [], answer: { soundPlan: {
         casting: [...new Set((ad?.lines ?? []).map((l) => l.who ?? 'Voice-over'))].slice(0, 4).map((who) => ({ who, about: 'Warm and unhurried', direction: 'As if to one person' })),
-        cues: [{ kind: 'sfx', text: 'A kettle clicks off', purpose: 'It starts the scene', afterLine: 0, lengthS: 2 }],
+        cues: [{ kind: 'sfx', text: 'A kettle clicks off', purpose: 'It starts the scene', afterLine: 0, lengthS: 2 },
+          // A person's own sounds (features/audio-inputs.clan): each as it is, at the end.
+          ...(ad?.files ?? []).filter((f) => f.use === 'track').map((f) => ({ kind: 'sfx' as const, text: f.name, purpose: 'Where you said it plays', afterLine: ad!.lines.length, mediaId: f.id, ...(ad!.shots?.length ? { shotId: ad!.shots.at(-1)!.id } : {}) }))],
         silence: [], music: { use: true, brief: 'A light piano line that leaves room for the voice' },
       } } }
     }

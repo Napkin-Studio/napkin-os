@@ -14,6 +14,8 @@ export type LinkRole =
   | 'master' | 'frame' | 'layout' | 'made_from' | 'note_on_shot' | 'brief'
   /** A media file's uses (features/pt-media-inputs.clan). */
   | 'motion' | 'voice' | 'track'
+  /** A recording to make it like (features/audio-inputs.clan): its structure, pace and feel, never its words. */
+  | 'like'
 
 /** One end of a link: a kind, a board's purpose ('brand'), or a reference's role ('product', 'key_visual'). */
 export interface LinkEnd {
@@ -195,6 +197,25 @@ export const LINK_TABLE: readonly LinkRow[] = [
     sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }, { kind: 'shot' }],
     roles: ['voice'], limit: 'one-per-target',
   },
+  // Into a radio ad a sound to play is the first of its uses.
+  {
+    fromTo: 'Audio file → Radio ad', roleLabel: '`track`', allowed: 'Any number; one per file',
+    effect: 'A sound the ad can use: a cue plays the file as it is.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'radio' }], roles: ['track'], limit: 'many',
+  },
+  // What a recording is for (features/audio-inputs.clan): both send it once to ElevenLabs to be written down.
+  {
+    fromTo: 'Audio file → Script, Storyboard, Film, Shot or Radio ad', roleLabel: '`input`', allowed: 'Any number; one per file',
+    effect: 'Read it: what is said in it informs the work.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'shot' }, { kind: 'radio' }],
+    roles: ['input'], limit: 'many',
+  },
+  {
+    fromTo: 'Audio file → Script, Storyboard, Film or Radio ad', roleLabel: '`like`', allowed: 'Any number; one per file',
+    effect: 'Make it like this: its structure, pace and feel, never its words, names or claims.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'radio' }],
+    roles: ['like'], limit: 'many',
+  },
   // A radio ad (features/audio-studio.clan): sound only, so pictures, boards and notes do not feed it.
   {
     fromTo: 'Script → Radio ad', roleLabel: '`drives`', allowed: 'One script per radio ad',
@@ -215,11 +236,6 @@ export const LINK_TABLE: readonly LinkRow[] = [
     fromTo: 'Film → Radio ad', roleLabel: '`input`', allowed: 'One link per Film',
     effect: 'The film the radio ad goes with.',
     sources: [{ kind: 'video' }], targets: [{ kind: 'radio' }], roles: ['input'], limit: 'one-per-source',
-  },
-  {
-    fromTo: 'Audio file → Radio ad', roleLabel: '`track`', allowed: 'Any number; one per file',
-    effect: 'A sound the ad can use: a cue plays the file as it is.',
-    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'radio' }], roles: ['track'], limit: 'many',
   },
 ]
 

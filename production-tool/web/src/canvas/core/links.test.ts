@@ -86,7 +86,7 @@ const CASES: Case[] = [
   ['Brief → Radio ad', 'brief', 'radio', ['brief']],
   ['Brand Clan → Radio ad', 'brand_clan', 'radio', ['brand']],
   ['Film → Radio ad', 'video', 'radio', ['input']],
-  ['Audio file → Radio ad', { kind: 'media', mediaKind: 'audio' }, 'radio', ['track']],
+  ['Audio file → Radio ad', { kind: 'media', mediaKind: 'audio' }, 'radio', ['track', 'input', 'like']],
   ['Video file → Radio ad (refused)', { kind: 'media', mediaKind: 'video' }, 'radio', `A video file cannot feed a radio ad. ${RADIO_TAKES}`],
   ['Storyboard → Radio ad (refused)', 'storyboard', 'radio', `A storyboard cannot feed a radio ad. ${RADIO_TAKES}`],
   ['Reference → Radio ad (refused)', 'picture', 'radio', `A reference cannot feed a radio ad. ${RADIO_TAKES}`],
@@ -103,14 +103,15 @@ describe('canLink: every row of 3.4', () => {
     else expect(got).toEqual({ ok: true, roles: want })
   })
 
-  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film, media file and Radio ad rows: twenty-seven rows, four refusals', () => {
+  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film, media file and Radio ad rows: twenty-nine rows, four refusals', () => {
     expect(LINK_TABLE.map((r) => r.fromTo)).toEqual([
       'Script → Storyboard', 'Storyboard → Video', 'Script → Video', 'Reference → any generating node, or a Shot', 'Board or group → any generating node',
       'Note, ink group or Document → any generating node', 'Brand board → any generating node', 'Brand board → Note', 'Frame, key visual or Video → Format set',
       'Image, frame or generated picture → Shot', 'Sketch area → Frame', 'Ink group → Shot', 'Brief → Script, Storyboard, Video or Format set',
       'Brief → Sketch area', 'Note or Document → Shot', 'Film → Script, Storyboard, Film or Sketch area', 'Brand Clan → any generating node or Note',
       'Video file → Script, Storyboard, Film, Sketch area or Shot', 'Video file → Storyboard, Film or Shot', 'Audio file → Script or Storyboard', 'Audio file → Film', 'Audio file → Film or Shot',
-      'Script → Radio ad', 'Brief → Radio ad', 'Brand Clan → Radio ad', 'Film → Radio ad', 'Audio file → Radio ad',
+      'Audio file → Radio ad', 'Audio file → Script, Storyboard, Film, Shot or Radio ad', 'Audio file → Script, Storyboard, Film or Radio ad',
+      'Script → Radio ad', 'Brief → Radio ad', 'Brand Clan → Radio ad', 'Film → Radio ad',
     ])
     expect(REFUSALS.map((r) => r.fromTo)).toEqual([
       'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', 'Film → anything but a Script, Storyboard, Film, Sketch area, Format set or Radio ad', 'Radio ad → anything', 'A link that would form a loop',
@@ -125,14 +126,14 @@ describe('canLink: every row of 3.4', () => {
   })
 
   // features/pt-media-inputs.clan: each kind of media file has its own uses; nothing links into one.
-  it('a video file feeds as an input or motion, an audio file as a track or a voice', () => {
+  it('a video file feeds as an input or motion, an audio file as a track or a voice, or to be read or copied', () => {
     const video = { kind: 'media', mediaKind: 'video' } as const
     const audio = { kind: 'media', mediaKind: 'audio' } as const
     expect(canLink(video, 'shot')).toEqual({ ok: true, roles: ['input', 'motion'] })
     expect(canLink(video, 'script')).toEqual({ ok: true, roles: ['input'] })
     expect(canLink(video, 'sketch')).toEqual({ ok: true, roles: ['input'] })
-    expect(canLink(audio, 'video')).toEqual({ ok: true, roles: ['track', 'voice'] })
-    expect(canLink(audio, 'shot')).toEqual({ ok: true, roles: ['voice'] })
+    expect(canLink(audio, 'video')).toEqual({ ok: true, roles: ['track', 'voice', 'input', 'like'] })
+    expect(canLink(audio, 'shot')).toEqual({ ok: true, roles: ['voice', 'input'] })
     expect(canLink(audio, 'sketch')).toEqual({ ok: false, reason: 'Not a target for an audio file' })
     expect(canLink('script', video)).toEqual({ ok: false, reason: 'A script cannot feed a video file' })
     const g = { nodes: [{ id: 'a', ...audio }, { id: 'b', ...audio }, { id: 'f', kind: 'video' as const }], links: [{ from: 'a', to: 'f', role: 'voice' as const }] }
@@ -314,7 +315,7 @@ describe('canLink agrees with examples/links.json', () => {
   }
   const end = (kind: string, purpose?: string, mediaKind?: string): LinkEnd =>
     CORE[kind] ?? { kind: kind as LinkKind, ...(purpose ? { purpose } : {}), ...(mediaKind ? { mediaKind: mediaKind as 'video' | 'audio' } : {}) }
-  const STRUCTURAL = ['drives', 'renders', 'input', 'note', 'context', 'brand', 'master', 'made_from', 'note_on_shot', 'brief', 'motion', 'voice', 'track']
+  const STRUCTURAL = ['drives', 'renders', 'input', 'note', 'context', 'brand', 'master', 'made_from', 'note_on_shot', 'brief', 'motion', 'voice', 'track', 'like']
   // A reference's own role (character, lighting, …) is `reference` to the rules; frame and layout into a shot are their own.
   const role = (r: string, from: string, to: string): LinkRole =>
     ((from === 'ref' || from === 'key') && !STRUCTURAL.includes(r) && !(to === 'shot' && (r === 'frame' || r === 'layout')) ? 'reference' : r) as LinkRole

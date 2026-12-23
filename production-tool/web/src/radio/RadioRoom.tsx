@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
 import { CueInspector, JobLine } from '../audio/CueInspector'
 import { soundBrief } from '../audio/help'
+import { OwnSounds } from '../audio/OwnSounds'
 import { SoundPlanner, SoundReview } from '../audio/SoundHelp'
 import { addCue, cueName, KIND_WORD, setWho, setWords } from '../audio/cues'
 import { arrangeRadio, outstanding, radioLayers, soundOf, type RadioArrangement } from '../audio/kit'
@@ -145,6 +146,7 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
 
         <main className="rr-main">
           {/* A plan's sounds are placed by the lines they follow, so there has to be one. */}
+          <OwnSounds owner={owner} where={picked ? 'After the picked sound' : 'At the end'} busy={busy} onAdd={(c) => once(async () => { const after = picked && cues.some((x) => x.id === picked) ? picked : undefined; const id = await addCue(store, owner, { ...c, ...(after ? { after } : {}), ...(c.kind === 'music' ? { under: true } : {}) }); setPicked(id); setSaid('Your sound added') })} />
           <SoundPlanner owner={owner} brief={brief} disabledWhy={cues.some((c) => c.kind === 'line' && c.text.trim()) ? undefined : 'Write a line first'} onAdded={(ids) => { if (ids[0]) show(ids[0]) }} />
           {error && <div className="rm-error" role="alert">{error}</div>}
           {changes > 0 && cues.length > 0 && (

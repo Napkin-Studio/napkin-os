@@ -4,6 +4,8 @@
 
 import type { BriefNode, LinkRole, Id, LinkEndpoint, ProductionDocument, Sha256 } from '../contracts/types'
 import { isKeyGroup, keyViews } from '../lib/names'
+import type { LinkRole as CoreRole } from '../canvas/core/links'
+import { ROLE_WORDS, usesOf } from '../canvas/nodes/mediaWords'
 import { linkInputCheck } from '../canvas/nodes/nodes'
 import { firstWords, nodeKindOf, type ScopeItem } from '../model/scope'
 import { refName, refsList, shotNumber } from '../model/selectors'
@@ -34,8 +36,9 @@ export function nodeEnd(d: Doc, nodeId: Id): LinkEndpoint | null {
 }
 
 /** What "+ Link input" offers for a node: its boards, then the keys with two or more views, then each reference, the briefs,
- *  the texts and documents (into one shot, features/pt-link-anything.clan) and the Films. linkRule says which may feed it. */
-export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
+ *  the texts and documents (into one shot, features/pt-link-anything.clan) and the Films. linkRule says which may feed it.
+ *  `sound`: an audio file may be read or copied too (features/audio-inputs.clan). */
+export function linkChoices(d: Doc, nodeId: Id, sound = false): LinkChoice[] {
   const to = nodeEnd(d, nodeId)
   if (!to) return []
   const into = Object.values(d.links ?? {}).filter((l) => l.to.id === nodeId)
@@ -55,7 +58,7 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
     for (const s of byId(d.scripts)) out.push(choice({ kind: 'script', id: s.id }, named(s.title, 'Script'), 'script'))
     for (const b of byId(d.briefs)) out.push(brief(b))
     for (const b of byId(d.brand_clans)) out.push(choice({ kind: 'brand_clan', id: b.id }, named(b.title, 'Brand Clan'), 'brand'))
-    for (const m of byId(d.media)) if (m.kind === 'audio') out.push(choice({ kind: 'media', id: m.id }, m.file_name, 'audio file', undefined, 'track'))
+    for (const m of byId(d.media)) if (m.kind === 'audio') for (const role of usesOf(m, ['track', 'input', 'like'], sound) as LinkRole[]) out.push(choice({ kind: 'media', id: m.id }, m.file_name, sound ? ROLE_WORDS[role as CoreRole]! : 'audio file', undefined, role))
     for (const v of byId(d.videos)) out.push(film(v))
     return out
   }
@@ -82,10 +85,10 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
     out.push(choice({ kind: 'document', id: doc.id }, doc.file_name, 'document'))
   }
   // Video and audio files (features/pt-media-inputs.clan): one row per use each may have here (a video as input or motion,
-  // an audio file as track or voice); only the uses linkRule allows into this node.
+  // an audio file as track or voice, and to be read or copied); only the uses linkRule allows into this node.
   for (const m of Object.values(d.media ?? {}).sort((a, z) => (a.file_name < z.file_name ? -1 : 1))) {
-    for (const role of (m.kind === 'video' ? ['motion', 'input'] : ['voice', 'track']) as LinkRole[]) {
-      const c = choice({ kind: 'media', id: m.id }, `${m.file_name} · ${role}`, role, undefined, role)
+    for (const role of (m.kind === 'video' ? ['motion', 'input'] : usesOf(m, ['input', 'like', 'voice', 'track'], sound)) as LinkRole[]) {
+      const c = choice({ kind: 'media', id: m.id }, `${m.file_name} · ${ROLE_WORDS[role as CoreRole] ?? role}`, m.kind === 'video' ? 'video file' : 'audio file', undefined, role)
       if (!c.reason || c.linked) out.push(c)
     }
   }

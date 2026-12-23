@@ -52,7 +52,7 @@ function put<K extends keyof AudioCue>(c: AudioCue, k: K, v: AudioCue[K] | undef
   else c[k] = v
 }
 
-export interface NewCue { kind: AudioCueKind; text?: string; atS?: number; lengthS?: number; voiceId?: Id; who?: string; note?: string; under?: boolean; after?: Id | null }
+export interface NewCue { kind: AudioCueKind; text?: string; atS?: number; lengthS?: number; voiceId?: Id; who?: string; note?: string; under?: boolean; after?: Id | null; /** A person's own file it plays as it is (features/audio-inputs.clan). */ mediaId?: Id }
 
 /** Put sounds into a draft, each after `after` (null: first), else last. Their ids, in order. */
 export function putCues(d: ProductionDocument, owner: AudioOwner, list: readonly NewCue[]): Id[] {
@@ -65,7 +65,7 @@ export function putCues(d: ProductionDocument, owner: AudioOwner, list: readonly
       order_key: rankBetween(all[i]?.order_key ?? null, all[i + 1]?.order_key ?? null),
       ...(owner.kind === 'video' || n.atS !== undefined ? { at_s: clamp(tenth(n.atS ?? 0), 0, 600) } : {}),
       ...(n.lengthS !== undefined ? { length_s: clamp(n.lengthS, MIN_CUE_S, 600) } : {}),
-      ...(n.voiceId ? { voice_id: n.voiceId } : {}), ...(n.who ? { who: n.who.slice(0, 60) } : {}), ...(n.note ? { note: n.note.slice(0, 500) } : {}), ...(n.under ? { under: true } : {}),
+      ...(n.voiceId ? { voice_id: n.voiceId } : {}), ...(n.who ? { who: n.who.slice(0, 60) } : {}), ...(n.note ? { note: n.note.slice(0, 500) } : {}), ...(n.under ? { under: true } : {}), ...(n.mediaId ? { media_id: n.mediaId } : {}),
     }
     d.audio_cues = { ...d.audio_cues, [id]: cue }
     return id

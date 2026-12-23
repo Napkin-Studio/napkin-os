@@ -39,7 +39,7 @@ export interface CueLike {
 }
 /** document.schema.json audio_take, as far as these functions read it. */
 export interface TakeLike { id: string; v: number; cue_id: string; asset: string; duration_s: number; words: string; check?: { ok: boolean } }
-interface LinkLike { id: string; from: { kind: string; id: string }; to: { kind: string; id: string }; role: string; start_s?: number; gain_db?: number }
+interface LinkLike { id: string; from: { kind: string; id: string }; to: { kind: string; id: string }; role: string; start_s?: number; gain_db?: number; about?: string }
 type BusName = 'native' | 'voice' | 'effects' | 'music'
 interface MixLike { target?: 'online' | 'tv' | 'radio'; music_under_db?: number; effects_under_db?: number; buses?: Partial<Record<BusName, { gain_db?: number; muted?: boolean }>> }
 /** The parts of the document sound is read from. The web's ProductionDocument is one. */
@@ -365,7 +365,8 @@ export function radioLayers(doc: SoundDoc, radioId: string): SoundMix {
     if (sound) layers.push({ ...layerOf(cue, sound, it.at_s, it.length_s), ...(cue.kind === 'line' && plan.speed !== 1 ? { speed: plan.speed } : {}) })
   }
   const end = plan.over_s ? plan.ends_s : plan.length_s
-  const tracks = values(doc.links).filter((l) => l.role === 'track' && l.to.kind === 'radio' && l.to.id === radioId && l.from.kind === 'media')
+  // A file the person said something of (its about, features/audio-inputs.clan) plays where a cue puts it, never under it all.
+  const tracks = values(doc.links).filter((l) => l.role === 'track' && l.to.kind === 'radio' && l.to.id === radioId && l.from.kind === 'media' && !l.about)
   for (const l of tracks.sort((a, b) => (a.id < b.id ? -1 : 1))) {
     const m = doc.media?.[l.from.id]
     const atS = r3(l.start_s ?? 0)

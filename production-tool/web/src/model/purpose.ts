@@ -67,8 +67,9 @@ export type JobPurpose =
   /** Nell reads a document once (features/claude-layer.clan item 5): it lands its excerpt on the document. */
   | { for: 'read'; documentId: Id }
   /** Nell reads a video or audio file once (features/pt-media-inputs.clan): a video's stills and card land on the media
-   *  node; an audio file's read only confirms its length (no model hears it). */
-  | { for: 'media_read'; mediaId: Id }
+   *  node; an audio file's read only confirms its length. `hear`: it is sent to ElevenLabs to be written down
+   *  (features/audio-inputs.clan). */
+  | { for: 'media_read'; mediaId: Id; hear?: boolean }
   /** Claude checks a picture the Producer made (features/pt-producer.clan; jobs/check.ts): an op `frame` job that lands
    *  nothing; the run reads its answer. Its node is the storyboard the picture is for. */
   | { for: 'picture_check'; storyboardId: Id }
@@ -157,9 +158,12 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
   }
 }
 
+/** The input row of a recording sent to be written down: what its card reads its state from. */
+export const HEARD_BY = 'written down by ElevenLabs'
 /** The input rows a purpose keeps (what the job is a new version of, the notes it fixes). */
 export function purposeInputs(p: JobPurpose): JobInputRow[] {
   const rows: JobInputRow[] = []
+  if (p.for === 'media_read' && p.hear) rows.push({ kind: 'media', ref: p.mediaId, used_as: HEARD_BY, included: true })
   if ((p.for === 'frame' || p.for === 'frame_edit' || p.for === 'image_edit') && p.parentFrameId) rows.push({ kind: 'frame', ref: p.parentFrameId, used_as: 'new version of', included: true })
   if (p.for === 'clip' && p.parentTakeId) rows.push({ kind: 'generation', ref: p.parentTakeId, used_as: 'new version of', included: true })
   if (p.for === 'remake') rows.push({ kind: 'generation', ref: p.parentId, used_as: 'new version of', included: true })

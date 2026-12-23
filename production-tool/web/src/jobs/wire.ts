@@ -121,8 +121,8 @@ export function wireJobs(deps: FrameDeps) {
     if (ctx.for !== 'media_read') return
     const m = doc.get().media?.[ctx.mediaId]
     const n = job.media?.stills?.length ?? 0
-    const what = m ? (m.kind === 'video' ? `${m.file_name}, ${n} ${n === 1 ? 'still' : 'stills'}${job.media?.card ? ' and a card' : ''}` : `${m.file_name}, ${job.media?.durationS?.toFixed(1) ?? m.duration_s.toFixed(1)} s (no model hears audio)`) : 'a media file'
-    void landMediaRead(doc, deps.relay, job, ctx.mediaId, landingWhy(doc, job.jobId, what, job.director?.cards)).catch(warn('the read'))
+    const what = m ? (m.kind === 'video' ? `${m.file_name}, ${n} ${n === 1 ? 'still' : 'stills'}${job.media?.card ? ' and a card' : ''}` : `${m.file_name}, ${job.media?.durationS?.toFixed(1) ?? m.duration_s.toFixed(1)} s${job.media?.heard ? ', written down' : ''}`) : 'a media file'
+    void landMediaRead(doc, deps.relay, job, ctx.mediaId, landingWhy(doc, job.jobId, what, job.director?.cards), deps.ui.get().jobs[job.jobId]?.request?.input.media?.[0]?.hear?.names).catch(warn('the read'))
   })
   // The Producer's checks (features/pt-producer.clan): each answer goes on the picture it checked, and the run moves on.
   // The run also moves when any of its jobs changes state, a failure included (watchProducer).

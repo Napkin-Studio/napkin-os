@@ -258,6 +258,9 @@ describe('the mixes', () => {
     expect(at(id('cue', 3))).toBeUndefined()
     expect(at(L)).toEqual({ id: L, bus: 'music', asset: sha(50), atS: 2, inS: 0, outS: 8, gainDb: -10 })
     expect(mix.layers.filter((l) => l.speed).every((l) => l.bus === 'voice')).toBe(true)
+    // One the person said something of waits for a cue to place it (features/audio-inputs.clan).
+    d.links![L].about = 'Under the last line'
+    expect(radioLayers(d, RADIO).layers.some((l) => l.id === L)).toBe(false)
   })
 
   it('no speed when the ad fits', () => {

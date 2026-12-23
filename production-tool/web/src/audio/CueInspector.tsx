@@ -117,15 +117,15 @@ function Panel({ cue, lengthS, at, disabledWhy, onGone, children }: { cue: Audio
       {!pause && (
         <div className="au-takes">
           <div className="rm-kicker pt-mono">Takes</div>
-          {own && <p className="rm-note">It plays your file {own.file_name}. Pick a take to play that instead.</p>}
+          {own && <p className="rm-note">It plays your file {own.file_name} as it is.{takes.length > 0 && ' Pick a take to play that instead.'}</p>}
           {!takes.length && !making && !own && <p className="rm-note">None yet.</p>}
           {takes.map((t, i) => <TakeRow key={t.id} take={t} n={i + 1} cue={cue} off={off} used={!own && cue.pick === t.id} onUse={() => run(() => pickTake(store, t.id))} />)}
           <JobLine now={now} onAgain={make} />
           <div className="rm-row wrap">
-            <button type="button" className="btn sm primary" disabled={off || busy || making || !ready} title={ready ? undefined : line && cue.text.trim() ? 'Pick a voice first' : 'Write what it is first'} onClick={make}>
+            {!own && <button type="button" className="btn sm primary" disabled={off || busy || making || !ready} title={ready ? undefined : line && cue.text.trim() ? 'Pick a voice first' : 'Write what it is first'} onClick={make}>
               {making ? 'Making…' : made ? 'Make again' : 'Make it'}
-            </button>
-            <button type="button" className="btn sm" disabled={off || busy} onClick={() => file.current?.click()}>Use my own file</button>
+            </button>}
+            <button type="button" className="btn sm" disabled={off || busy} onClick={() => file.current?.click()}>{own ? 'Use another file' : 'Use my own file'}</button>
             <input ref={file} type="file" accept={AUDIO_FILES} hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(() => uploadTake(store, id, f)) }} />
           </div>
         </div>

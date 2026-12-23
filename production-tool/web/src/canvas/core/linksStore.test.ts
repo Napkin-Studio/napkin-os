@@ -53,7 +53,7 @@ describe('every link the canvas allows, the store accepts', () => {
   // The other way round for a radio ad (features/audio-studio.clan): what the store takes into one, the canvas offers.
   it('a radio ad takes the same links on both sides, and none leaves it', () => {
     for (const a of ENDS) for (const from of a.doc) {
-      const store = ['drives', 'renders', 'input', 'note', 'context', 'brand', 'brief', 'track', 'voice', 'motion', 'character'].filter((r) => 'rule' in linkRuleFor(from, 'radio', r, a.purpose, a.media))
+      const store = ['drives', 'renders', 'track', 'input', 'like', 'note', 'context', 'brand', 'brief', 'voice', 'motion', 'character'].filter((r) => 'rule' in linkRuleFor(from, 'radio', r, a.purpose, a.media))
       const can = canLink(a.end, 'radio')
       expect([from, can.ok ? can.roles : []]).toEqual([from, store])
       expect(canLink('radio', a.end).ok).toBe(false)

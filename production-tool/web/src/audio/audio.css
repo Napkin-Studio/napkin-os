@@ -39,6 +39,7 @@
 .au-rows .warn .au-verdict { color: var(--warn); }
 .au-help { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-items: stretch; }
 .au-help > .btn { align-self: flex-start; }
+.au-own { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .au-ask { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
 .au-ask .rm-input { width: 100%; }
 .au-plan { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; }

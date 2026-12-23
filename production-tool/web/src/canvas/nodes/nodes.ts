@@ -550,10 +550,30 @@ export function linkInputCheck(doc: ProductionDocument, from: LinkEndpoint, to: 
 function linkWords(doc: ProductionDocument, link: Link): string {
   const m = link.from.kind === 'media' && link.role === 'track' ? doc.media?.[link.from.id] : undefined
   if (!m) return `link ${link.from.kind} to ${link.to.kind}`
+  if (link.about) return `put \u201c${m.file_name}\u201d in the ad: ${link.about.slice(0, 120)}`
   const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s`
   return link.to.kind === 'video'
     ? `put \u201c${m.file_name}\u201d under the film as a track: it plays from the start at 0 dB (its ${len}); its start and level are set in the Edit room`
     : `time the film to \u201c${m.file_name}\u201d: its ${len} and its words go to the script and the shot plan`
+}
+
+/** Change what a linked media file is for, or what is said of a sound (features/audio-inputs.clan): the link is made again
+ *  with its new use, one undo step. */
+export async function changeUse(store: DocumentStore, linkId: string, role: LinkRole, about?: string): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
+  const d = store.get()
+  const was = d.links[linkId]
+  if (!was) return { ok: false, reason: 'That link is gone.' }
+  const { [linkId]: _was, ...links } = d.links
+  const check = linkInputCheck({ ...d, links }, was.from, was.to, role)
+  if (!check.ok) return check
+  if (check.role !== role) return { ok: false, reason: 'It cannot be used that way here.' }
+  const link: Link = withWindow(d, { id: newId('link'), v: 1, field_v: {}, from: was.from, to: was.to, role, ...(about && role === 'track' ? { about } : {}) })
+  await updateDoc(store, (x) => {
+    delete x.links[linkId]
+    x.links[link.id] = link
+    if (role === 'voice') impliedSpeech(x, link.from.id)
+  }, linkWords(d, link))
+  return { ok: true, link }
 }
 
 /**
@@ -561,10 +581,10 @@ function linkWords(doc: ProductionDocument, link: Link): string {
  * undo step. Only the document is written; the canvas draws its arrow on its next reconcile
  * (reconcileLinks draw), as for any link written off the canvas, and takes it away again on undo.
  */
-export async function linkInput(store: DocumentStore, doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint, role?: LinkRole): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
+export async function linkInput(store: DocumentStore, doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint, role?: LinkRole, about?: string): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
   const check = linkInputCheck(doc, from, to, role)
   if (!check.ok) return check
-  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role })
+  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role, ...(about && check.role === 'track' ? { about } : {}) })
   await updateDoc(store, (d) => {
     d.links[link.id] = link
     if (link.role === 'voice' && link.from.kind === 'media') impliedSpeech(d, link.from.id)

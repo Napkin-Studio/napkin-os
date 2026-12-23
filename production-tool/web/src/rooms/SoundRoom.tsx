@@ -27,6 +27,7 @@ import { compileWithEndLine } from './endLine'
 import { loadPreviewMuted, savePreviewMuted, tc } from './media'
 import type { RoomData } from './Rooms'
 import { SoundLanes, type Bar, type ShotBar } from './SoundLanes'
+import { OwnSounds } from '../audio/OwnSounds'
 import { LevelSlider } from './TrackParts'
 import { filmTracks } from './tracks'
 import { readCut } from './timelineModel'
@@ -171,6 +172,7 @@ export function SoundRoom({ data, shots, register }: { data: RoomData; shots: Sh
       </div>
       <aside className="sd-side" aria-label="Sound settings">
         {sel ? <CueInspector cueId={sel} lengthS={lengthS} onGone={() => setPicked(null)} /> : cues.length > 0 && <p className="rm-note">Pick a sound to change its words, voice, takes or level.</p>}
+        {!sel && <OwnSounds owner={owner} where={`At ${tc(t)}, where the playhead is`} busy={busy} onAdd={(c) => run(async () => setPicked(await addCue(store, owner, { ...c, atS: t })))} />}
         {!sel && <SoundPlanner owner={owner} brief={brief} onAdded={(ids) => { if (ids.length === 1) setPicked(ids[0]) }} />}
         <section className="sd-mix" aria-label="Mix">
           <b>Mix</b>

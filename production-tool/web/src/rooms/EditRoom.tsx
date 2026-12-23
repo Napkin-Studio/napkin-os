@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { adTimeToSource } from '../../../clan-store/src'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
+import { ownSounds } from '../audio/ownSounds'
 import { filmMix, heardLines, soundChecks, withoutMixedTracks } from '../audio/filmSound'
 import { cuesOf, sameWords } from '../audio/kit'
 import { useFilmSound } from '../audio/useFilmSound'
@@ -407,6 +408,8 @@ export function RenderAd({ data }: { data: RoomData }) {
   for (const f of under) if (!full.tracks?.some((x) => x.link_id === f.linkId)) checks.push({ text: `${f.fileName} starts after the film ends: nothing of it plays`, ok: false })
   if (mix) checks.push(...soundChecks(doc, data.videoId, mix))
   else checks.push({ text: soundOn && !plan.tracks?.length ? 'The render keeps each clip\u2019s own sound' : plan.tracks?.length ? 'The clips keep their own sound under the tracks' : 'The render keeps each clip\u2019s own sound; music and voice come with Sound', ok: true })
+  // A person's own sound that no one placed yet is not heard (features/audio-inputs.clan).
+  if (soundOn) for (const f of ownSounds(doc, { kind: 'video', id: data.videoId })) if (!f.placed) checks.push({ text: `Your sound ${f.name} is not placed yet, so it will not be heard: place it in the Sound tab`, ok: false })
   // A line or voice-over no clip voices is said before the render, not found after it (UAT 2026-11-21, F8: the
   // NARRATOR's end-card voice-over was never voiced and nothing said so).
   const sb = storyboardOfVideo(doc, data.videoId)

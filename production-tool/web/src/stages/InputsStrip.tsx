@@ -12,7 +12,9 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { useDoc, useServices } from '../app/context'
+import { useConfig, useDoc, useServices } from '../app/context'
+import { AskAbout } from '../canvas/nodes/AskAbout'
+import { hearMedia, isHeardFor } from '../doc/media'
 import { usePanels } from '../ui/chrome/panels'
 import { canvasActions } from '../canvas/chrome/actions'
 import { linkInput, unlinkInput } from '../canvas/nodes/nodes'
@@ -103,20 +105,28 @@ function InputChip({ item, onShow, onUnlink }: { item: ScopeItem; onShow: ShowIn
 /** "+ Link input"'s picker: boards, groups, references, briefs, texts, documents and Films, with search. Picking one links it. */
 export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?: string) => void }) {
   const doc = useDoc()
-  const { doc: store } = useServices()
+  const services = useServices()
+  const store = services.doc
   const [typed, setTyped] = useState('')
   const [busy, setBusy] = useState(false)
   const [why, setWhy] = useState<string | null>(null)
   const panels = usePanels()
-  const all = useMemo(() => linkChoices(doc, nodeId), [doc, nodeId])
+  const sound = useConfig().config.flags.sound === true
+  const [asking, setAsking] = useState<LinkChoice | null>(null)
+  const all = useMemo(() => linkChoices(doc, nodeId, sound), [doc, nodeId, sound])
   const shown = searchChoices(all, typed)
   const to = nodeEnd(doc, nodeId)
-  const pick = async (c: LinkChoice) => {
+  const pick = async (c: LinkChoice, about?: string) => {
     if (!to || c.linked || c.reason || busy) return
+    // A sound to put in the ad: what it is and when it plays, asked first (features/audio-inputs.clan).
+    if (sound && c.role === 'track' && about === undefined) return setAsking(c)
     setBusy(true)
     try {
-      const r = await linkInput(store, doc, c.from, to, c.role)
-      if (r.ok) onDone()
+      const r = await linkInput(store, doc, c.from, to, c.role, about)
+      if (r.ok && sound && c.from.kind === 'media' && isHeardFor(doc.media?.[c.from.id], r.link.role)) {
+        await hearMedia(services, c.from.id)
+        onDone('Linked. Sent to ElevenLabs to be written down.')
+      } else if (r.ok) onDone()
       else setWhy(r.reason)
     } catch (e) {
       setWhy(e instanceof Error ? e.message : 'That link was not made.')
@@ -136,6 +146,14 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
     ['Media files', shown.filter((c) => c.from.kind === 'media')],
     ['Films', shown.filter((c) => c.from.kind === 'video')],
   ]
+  if (asking) return (
+    <div className="in-pick">
+      <b>{doc.media?.[asking.from.id]?.file_name}</b>
+      <AskAbout into={to?.kind} busy={busy} onPut={(about) => void pick(asking, about)} onBack={() => setAsking(null)} />
+      {why && <p className="in-why-not" role="alert">{why}</p>}
+    </div>
+  )
+  const recordings = sound && shown.some((c) => (c.role === 'input' || c.role === 'like') && c.from.kind === 'media' && isHeardFor(doc.media?.[c.from.id], c.role) && !c.linked)
   return (
     <div className="in-pick">
       <input className="input" type="search" autoFocus placeholder={to?.kind === 'radio' ? 'Search scripts, briefs, films, audio files' : 'Search pictures, texts, documents, films'} aria-label="Search what to link"
@@ -152,6 +170,7 @@ export function LinkPicker({ nodeId, onDone }: { nodeId: string; onDone: (said?:
         {groups.filter(([title, cs]) => !LINKABLE_ONLY.includes(title) || cs.some((c) => c.linked || !c.reason)).map(([title, cs]) => cs.length > 0 && (
           <div key={title} role="group" aria-label={title}>
             <div className="in-pickhead">{title}</div>
+            {title === 'Media files' && recordings && <p className="in-none">A recording to read or to make it like is sent to ElevenLabs to be written down.</p>}
             {cs.map((c) => <ChoiceRow key={`${c.from.kind}:${c.from.id}:${c.role ?? ''}`} c={c} onPick={() => void pick(c)} />)}
           </div>
         ))}

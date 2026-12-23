@@ -308,6 +308,12 @@ html[data-theme='dark'] .wave i.p { background: var(--ag-acc, var(--tool)); }
 .mf-choice b { font-weight: 600; font-size: 13px; }
 .mf-choice span { color: var(--ink2); font-size: 12px; line-height: 1.4; }
 .mf-choice small { color: var(--ink3); font-size: 11px; line-height: 1.4; }
+/* What a sound is and when it plays, asked where it is put in the ad (features/audio-inputs.clan). */
+.mf-about { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; font-size: 12.5px; line-height: 1.4; }
+.mf-about label { font-weight: 600; }
+.mf-about textarea { width: 100%; box-sizing: border-box; font: inherit; padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink); resize: vertical; }
+.mf-about small { color: var(--ink2); font-size: 11.5px; }
+.mf-about .row { display: flex; justify-content: flex-end; gap: 8px; }
 .mf-pop .mf-failed { margin: 2px 10px; font-size: 11.5px; color: var(--alert); }
 .mf-pop .mf-pf { display: flex; justify-content: space-between; align-items: center; padding: 6px 4px 2px 10px; border-top: 1px solid var(--line-soft); margin-top: 2px; font-family: var(--f-mono); font-size: 11px; color: var(--ink3); }
 .node-layer .mf-refused { position: absolute; z-index: 8; width: 400px; pointer-events: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow-pop); padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--ink); }

@@ -11,6 +11,7 @@ import { purposeOf, type JobPurpose } from '../model/purpose'
 import { pickTake, putCues, setPerformed, takesOfCue, type NewCue } from './cues'
 import { cuesOf, sameWords, soundOf, spokenSeconds } from './kit'
 import type { MixFound } from './lastMix'
+import { filesOf } from './ownSounds'
 import { sendCue, type SoundDeps } from './send'
 
 type Jobs = Pick<UiState, 'jobs'>
@@ -29,11 +30,13 @@ const same = (a: AudioOwner, b: AudioOwner) => a.kind === b.kind && a.id === b.i
 export function soundBrief(d: ProductionDocument, owner: AudioOwner, o: { lengthS: number; shots?: SoundBrief['shots']; lines?: readonly NewCue[]; brand?: string; note?: string }): SoundBrief {
   const own = linesOf(d, owner)
   const from: { text: string; who?: string; atS?: number }[] = own.length ? own.map((c) => ({ text: c.text, who: c.who, atS: c.at_s })) : (o.lines ?? []).map((l) => ({ text: l.text ?? '', who: l.who, atS: l.atS }))
+  const files = filesOf(d, owner)
   return {
     kind: owner.kind === 'video' ? 'film' : 'radio', lengthS: Math.min(600, Math.max(1, o.lengthS)),
     lines: from.filter((l) => l.text.trim()).slice(0, 200).map((l) => ({ text: l.text.trim().slice(0, 2000), ...(l.who ? { who: l.who.slice(0, 60) } : {}), ...(l.atS !== undefined ? { atS: l.atS } : {}) })),
     ...(o.shots?.length ? { shots: o.shots.slice(0, 100).map((s) => ({ ...s, action: s.action.slice(0, 1000) })) } : {}),
     ...(o.brand?.trim() ? { brand: o.brand.trim().slice(0, 4000) } : {}), ...(o.note?.trim() ? { note: o.note.trim().slice(0, 1000) } : {}),
+    ...(files.length ? { files } : {}),
   }
 }
 
@@ -129,9 +132,15 @@ function startOf(d: ProductionDocument, owner: AudioOwner, sent: SoundBrief, x: 
 export function planItems(d: ProductionDocument, owner: AudioOwner, sent: SoundBrief, plan: SoundPlan): PlanItem[] {
   const film = owner.kind === 'video'
   const all = cues(d, owner)
+  // A person's own sound is in the ad when a sound of it plays the file.
+  const isIn = (c: SoundPlan['cues'][number]) => (c.mediaId ? all.some((x) => x.media_id === c.mediaId) : has(c.kind, c.text))
+  const fileOf = (c: SoundPlan['cues'][number]) => (c.mediaId ? sent.files?.find((f) => f.id === c.mediaId) : undefined)
+  const titleOf = (c: SoundPlan['cues'][number]) => { const f = fileOf(c); return f ? `Your file ${f.name}` : c.text }
   const has = (kind: AudioCue['kind'], text: string) => all.some((c) => c.kind === kind && c.text.trim() === text.trim())
+  // In a film a sound put on a shot says which: that is where it goes.
+  const whereOf = (c: SoundPlan['cues'][number]) => { const n = film && c.atS === undefined ? (sent.shots ?? []).findIndex((x) => x.id === c.shotId) + 1 : 0; return n ? `on shot ${n}` : afterWords(c.afterLine, sent.lines) }
   const place = (x: SoundPlan['cues'][number]): NewCue & { afterLine: number } => ({
-    kind: x.kind, text: x.text, afterLine: x.afterLine, ...(film ? { atS: startOf(d, owner, sent, x) } : {}), ...(x.lengthS ? { lengthS: x.lengthS } : x.kind === 'pause' ? { lengthS: 1 } : {}),
+    kind: x.kind, text: fileOf(x)?.about ?? x.text, afterLine: x.afterLine, ...(x.mediaId ? { mediaId: x.mediaId } : {}), ...(film ? { atS: startOf(d, owner, sent, x) } : {}), ...(x.lengthS ? { lengthS: x.lengthS } : x.kind === 'pause' ? { lengthS: 1 } : {}),
     ...(!film && (x.under ?? (x.kind === 'ambience' || x.kind === 'music')) ? { under: true } : {}),
   })
   const quiet = (n: number) => { const c = cueOfLine(d, owner, sent, n); const i = c ? all.findIndex((y) => y.id === c.id) : -1; return all[i + 1]?.kind === 'pause' }
@@ -144,7 +153,7 @@ export function planItems(d: ProductionDocument, owner: AudioOwner, sent: SoundB
     }),
     // A pause is a radio ad's: a film's sounds have times of their own.
     ...plan.cues.filter((c) => !(film && c.kind === 'pause') && c.kind !== 'music').map((c, i): PlanItem => ({
-      id: `cue-${i}`, group: c.kind === 'pause' ? 'Silences' : 'Sounds', title: c.kind === 'pause' ? 'A pause' : c.text, where: afterWords(c.afterLine, sent.lines), why: c.purpose, add: place(c), added: c.kind === 'pause' ? quiet(c.afterLine) : has(c.kind, c.text),
+      id: `cue-${i}`, group: c.kind === 'pause' ? 'Silences' : 'Sounds', title: c.kind === 'pause' ? 'A pause' : titleOf(c), where: whereOf(c), why: c.purpose, add: place(c), added: c.kind === 'pause' ? quiet(c.afterLine) : isIn(c),
     })),
     ...plan.silence.map((s, i): PlanItem => ({
       id: `silence-${i}`, group: 'Silences', title: film ? 'Leave it quiet' : 'A pause', where: afterWords(s.afterLine, sent.lines), why: s.why,
@@ -156,7 +165,7 @@ export function planItems(d: ProductionDocument, owner: AudioOwner, sent: SoundB
     }] : [{ id: 'music', group: 'Music' as const, title: 'No music', ...(plan.music.why ? { why: plan.music.why } : {}), added: false }]),
     // Music that comes in at its own moment, beside the bed.
     ...plan.cues.filter((c) => c.kind === 'music' && !(plan.music.use && c.text.trim() === plan.music.brief.trim())).map((c, i): PlanItem => ({
-      id: `music-${i}`, group: 'Music', title: c.text, where: afterWords(c.afterLine, sent.lines), why: c.purpose, add: place(c), added: has('music', c.text),
+      id: `music-${i}`, group: 'Music', title: titleOf(c), where: whereOf(c), why: c.purpose, add: place(c), added: isIn(c),
     })),
   ]
 }

@@ -21,7 +21,7 @@ import type {
   Continuity, DocumentExcerpt, EditPlan, MediaRead, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
 import { looksIn } from '../jobs/looks'
-import type { CheckInput, PictureCheck } from '../contracts/types'
+import type { CheckInput, Heard, PictureCheck } from '../contracts/types'
 import { isSoundOp, mockMixReport, mockSound, type SoundAnswer } from './mockSound'
 import { mockWrites } from './mockWrite'
 import { AGENCY_SHELF } from '../contracts/types'
@@ -35,6 +35,7 @@ import type { DelayerResult, LayerKind, LayerRead } from '../layers/types'
 import { lineCapMin, smallOnSize, type MasterStack } from '../campaign/relayout'
 import probeB from '../../../contracts/examples/delayer-result.probe-b.json'
 import delayerJob from '../../../contracts/examples/job.delayer.json'
+import heardJob from '../../../contracts/examples/job.read-hear.json'
 import type { AnswerResult, Relay, UploadResult } from './types'
 import { RelayError } from './types'
 
@@ -525,9 +526,10 @@ export class MockRelay implements Relay {
           const continuity = mockContinuity(`${req.input.script ?? ''}\n${req.input.text ?? ''}`)
           item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? [], req.input.shotCount), outputs: [], ...(continuity ? { continuity } : {}) }
         } else if (req.op === 'read' && req.input.media?.length) {
-          // Nell reads a media file (features/pt-media-inputs.clan): a canned card for a video, nothing for an audio file.
+          // Nell reads a media file (features/pt-media-inputs.clan): a canned card for a video, nothing for an audio file, and
+          // with `hear` a canned call between two people (features/audio-inputs.clan).
           const m = req.input.media[0]
-          item.done = { state: 'completed', at: this.opts.now(), outputs: [], media: { kind: m.kind, durationS: m.durationS, stills: [], ...(m.kind === 'video' ? { card: `Mock card of ${m.fileName}: what happens, the camera, the pace and the look, in a few lines.` } : {}) } }
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], media: { kind: m.kind, durationS: m.durationS, stills: [], ...(m.kind === 'video' ? { card: `Mock card of ${m.fileName}: what happens, the camera, the pace and the look, in a few lines.` } : {}), ...(m.hear ? { heard: heardJob.media.heard as Heard } : {}) } }
         } else if (req.op === 'read' && req.input.document) {
           // Nell reads the file: a canned excerpt (the relay's docread; a text file is read in the browser, never here).
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], excerpt: { text: `Mock excerpt of ${req.input.document.fileName}: the product, the audience and the mandatories, in a few lines.`, pages: 3 } }
