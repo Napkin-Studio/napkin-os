@@ -4,6 +4,7 @@
 // ends. So a page closed half way loses at most the call in flight, and the next press goes on from there.
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { useDoc, useServices } from '../../app/context'
+import { useUpstreamPaths } from '../../brief/openPath'
 import { pageBriefSource } from '../../brief/os'
 import { systemUpdate, updateDoc } from '../../doc/store'
 import type { SetNeedFacts, SetRequirement, SetStage } from '../../contracts/types'
@@ -16,7 +17,7 @@ import { refPicks } from '../refPicks'
 import { linkedRefs } from '../refs'
 import { scopeOf } from '../../model/scope'
 import { buildAll, judge, toDo, type BuildDeps, type BuildEnd, type BuildProgress } from './build'
-import { checkAll, tally, type NeedStates, type Tally } from './check'
+import { checkAll, isSite, namesSite, tally, type NeedStates, type Tally } from './check'
 import { both, buildEstimate, readEstimate, type Estimate } from './estimate'
 import { inOrder, ranked, type Needs } from './list'
 import { pictureDeps, picturesFor } from './pictures'
@@ -61,7 +62,12 @@ export interface NeedsAgent {
   add(what: string, stage: SetStage): void
   remove(id: string): void
   choose(id: string, option: number): void
+  /** The person says how big the site is (NeedsCard, when the site drawing could not be read): the list's site line, as theirs. */
+  sized(w: number, d: number): Promise<void>
 }
+
+/** The largest site a person may give, in metres (set.schema.json requirement w and d). */
+export const SITE_MOST = 10_000
 
 /** Change the list as the person's step. */
 const change = (store: Parameters<typeof updateDoc>[0], setId: string, fn: (n: Needs) => void, words: string) =>
@@ -75,11 +81,12 @@ export function useNeeds(set: SetEntity, engine: SetEngine | null, built: Built 
   const [seen, setSeen] = useState<{ sources: Source[]; key: string } | null>(null)
 
   const linked = useMemo(() => new Set([...scopeOf(doc, set.id).filter((i) => i.via === 'link').map((i) => i.id), ...linkedRefs(doc, set.id).map((r) => r.id)]).size, [doc, set.id])
+  const paths = useUpstreamPaths()
   const sourcesNow = useCallback(async (): Promise<Source[]> => {
     const now = setOf(store.get(), set.id)
     const os = pageBriefSource()
-    return now ? gather(store.get(), now, { ...(await os.available().catch(() => false) ? { os } : {}), blob: getBlob, off: refPicks(set.id)?.off ?? [] }) : []
-  }, [store, set.id])
+    return now ? gather(store.get(), now, { ...(await os.available().catch(() => false) ? { os } : {}), paths, blob: getBlob, off: refPicks(set.id)?.off ?? [] }) : []
+  }, [store, set.id, paths])
   const look = useCallback(() => { void sourcesNow().then((sources) => setSeen({ sources, key: sourcesKey(sources) })).catch(() => {}) }, [sourcesNow])
 
   const states = useMemo(() => (built && set.requirements ? checkAll(set, built) : null), [set, built])
@@ -198,11 +205,29 @@ export function useNeeds(set: SetEntity, engine: SetEngine | null, built: Built 
     delete r.why; delete r.judged
   }, `choose for "${set.requirements?.[id]?.what ?? ''}"`), [store, set.id, set.requirements])
 
+  const sized = useCallback<NeedsAgent['sized']>(async (w, d) => {
+    if (!(w > 0 && d > 0 && w <= SITE_MOST && d <= SITE_MOST)) return
+    await change(store, set.id, (n) => {
+      const lines = inOrder(n).filter((r) => r.type === 'need')
+      const r = lines.find((x) => isSite(x)) ?? lines.find((x) => namesSite(x.what))
+      if (r) {
+        const line = n[r.id]!
+        Object.assign(line, { w, d, edited: true, basis: 'stated' })
+        delete line.why; delete line.judged
+        return
+      }
+      let k = 1
+      while (n[`r_own_${k}`]) k++
+      const next = ranked([{ id: `r_own_${k}`, r: { what: 'Site', type: 'need', stage: 'site', basis: 'stated', w, d, edited: true, sources: [{ name: 'You' }] } }, ...inOrder(n).map(({ id, ...x }) => ({ id, r: x }))])
+      for (const id of Object.keys(next)) n[id] = next[id]!
+    }, `the site is ${w} × ${d} m`)
+  }, [store, set.id])
+
   // Look at what is linked once, when there is no list yet: the button then says what it will take.
   const none = !set.requirements && linked > 0
   useEffect(() => { if (none) look() }, [none, look])
   return {
     run, busy, linked, toRead: (seen?.sources ?? []).map((s) => ({ name: s.name, ...(s.state === 'not_read' ? { not: s.why ?? 'It cannot be read.' } : {}) })), states, tally: counts, estimate, changed: !!seen && !!set.reading?.key && seen.key !== set.reading.key,
-    look, read, build, check, stop, dismiss, edit, add, remove, choose,
+    look, read, build, check, stop, dismiss, edit, add, remove, choose, sized,
   }
 }

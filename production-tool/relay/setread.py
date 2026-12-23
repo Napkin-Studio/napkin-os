@@ -44,8 +44,6 @@ TYPES = ("need", "rule", "cannot")
 BASES = ("stated", "measured", "assumed")
 STATUSES = ("met", "partly", "missing", "unknown")
 EFFORT_DRAWING, EFFORT_WORDS, EFFORT_LIST = "medium", "low", "low"
-# The whole answer with its thinking has to come back inside the room (at roughly 80 tokens a second, 52 s is about 4,000).
-MAX_TOKENS = {"read": 5000, "merge": 5000, "check": 4000}
 FINDINGS_MAX = 45     # asked for of one part; the contract takes 80
 FINDINGS_KEEP = 80
 PICTURES_MAX = 8
@@ -307,11 +305,17 @@ def ask(port, sp: dict, fetch, *, model: str, effort: str, room_s: float | None,
     deadline = clock() + (setplan.ROOM_S if room_s is None else float(room_s))
     body, images = payload(sp, fetch)
     usage = Usage()
+    t0 = clock()
+    cap = setplan.cap_for(sp, deadline - setplan.SETTLE_S - t0)
+    body["length"] = setplan.length_words(cap)
+    capped = setplan.call_port(port, min(deadline - setplan.SETTLE_S, t0 + cap.hard_s), clock, cap.hard_tokens)
     try:
-        answer = setplan.call_port(port, deadline - setplan.SETTLE_S, clock).call(
+        answer = capped.call(
             PURPOSE[step], system_prompt(step), body, output_schema(step), usage=usage, attribution=job_id,
-            images=images or None, vision=bool(images), model=model, max_tokens=MAX_TOKENS[step], effort=effort)
+            images=images or None, vision=bool(images), model=model,
+            max_tokens=setplan.CAPS[setplan.cap_name(sp)].hard_tokens, effort=effort)
     except Exception as e:
-        e.usage = setplan.spent(usage)
+        e.usage = setplan.spent(usage, capped)
         raise
-    return {**settle(step, answer, sp), "_usage": setplan.spent(usage)}
+    tokens = setplan.spent(usage, capped)
+    return {**settle(step, answer, sp), "_usage": tokens, "_over": setplan.is_over(cap, clock() - t0, tokens)}

@@ -40,3 +40,8 @@
 .sn-toread summary { cursor: pointer; min-height: 24px; }
 .sn-toread ul { text-align: left; max-height: 160px; overflow: auto; }
 .sn .sl-ghead .pt-mono { white-space: nowrap; }
+/* the size a person gives when the site drawing could not be read (NeedsCard SiteAsk) */
+.sn-size { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; font-size: 12.5px; }
+.sn-size .bc-note { flex-basis: 100%; margin: 0; }
+.sn-size label { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.sn-size input { width: 72px; }

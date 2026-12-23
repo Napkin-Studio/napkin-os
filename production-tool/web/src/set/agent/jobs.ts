@@ -9,24 +9,36 @@ import type { JobRunner } from '../../jobs/runner'
 import { newId } from '../../lib/ulid'
 import { refsToSend, type RefPicks } from '../refs'
 
-type Waiter = { resolve: (r: SetPlanResult) => void; reject: (e: Error) => void }
+/** A round's answer, with what the call cost (the relay's cost.agentUsd) and whether it went past a soft cap (relay
+ *  setplan.CAPS), so the next part is made smaller (needs/limits.ts). */
+export type SetAnswer = SetPlanResult & { usd?: number; over?: boolean }
+type Waiter = { resolve: (r: SetAnswer) => void; reject: (e: Error) => void }
 const waiting = new Map<string, Waiter>()
 
 /** A set_plan job landed: its answer goes to the round waiting on it. False when none waits (another page sent it). */
-export function deliverSetPlan(job: Pick<Job, 'jobId' | 'setPlan'>): boolean {
+export function deliverSetPlan(job: Pick<Job, 'jobId' | 'setPlan'> & Partial<Pick<Job, 'cost' | 'director'>>): boolean {
   const w = waiting.get(job.jobId)
   if (!w) return false
   waiting.delete(job.jobId)
-  if (job.setPlan) w.resolve(job.setPlan)
+  // (a job with no cost of the agent's was free: a kept reading, or the rules)
+  if (job.setPlan) w.resolve({ ...job.setPlan, ...(job.cost ? { usd: job.cost.agentUsd ?? 0 } : {}), ...((job.director?.output as { over?: unknown } | undefined)?.over === true ? { over: true } : {}) })
   else w.reject(new Error('The Set agent sent nothing back.'))
   return true
 }
 
-/** Why a round's call failed: the job's message, and its error code (`timeout`: the relay ran out of time, so less may
- *  be asked at once; loop.ts). */
+/** Why a round's call failed: the job's message, and its error code (`timeout`: the relay ran out of time or the answer was
+ *  cut off, so less may be asked at once; loop.ts, needs/limits.ts). `usd`: what it cost all the same; `estimated` when that
+ *  is the most it can have cost (relay setplan.spent). */
 export class SetAskError extends Error {
   code?: string
-  constructor(message: string, code?: string) { super(message); this.name = 'SetAskError'; if (code) this.code = code }
+  usd?: number
+  estimated?: boolean
+  constructor(message: string, code?: string, cost?: Job['cost']) {
+    super(message)
+    this.name = 'SetAskError'
+    if (code) this.code = code
+    if (cost?.agentUsd) { this.usd = cost.agentUsd; this.estimated = (cost.estimate ?? 0) > 0 }
+  }
 }
 
 /** How many rounds wait on an answer now (tests). */
@@ -36,9 +48,9 @@ export type RunnerLike = Pick<JobRunner, 'submit' | 'subscribe' | 'cancel' | 'li
 
 /** Send one round and wait for its answer. Rejects when the job failed or was refused (with its message), or with an
  *  AbortError when the person pressed Stop (the job is cancelled at the relay). */
-export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: string, input: SetPlanInput, signal?: AbortSignal): Promise<SetPlanResult> {
+export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: string, input: SetPlanInput, signal?: AbortSignal): Promise<SetAnswer> {
   const jobId = newId('job')
-  return new Promise<SetPlanResult>((resolve, reject) => {
+  return new Promise<SetAnswer>((resolve, reject) => {
     let done = false
     const finish = (fn: () => void) => { if (done) return; done = true; waiting.delete(jobId); off(); signal?.removeEventListener('abort', onAbort); fn() }
     const onAbort = () => finish(() => { void runner.cancel(jobId).catch(() => {}); reject(new DOMException('Stopped', 'AbortError')) })
@@ -47,8 +59,8 @@ export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: strin
       if (st !== 'failed' && st !== 'cancelled') return
       // The runner writes the job's error to the document just after it says so.
       setTimeout(() => finish(() => {
-        const why = doc.get().jobs[jobId]?.error
-        reject(new SetAskError(why?.message ?? (st === 'cancelled' ? 'The round was stopped.' : 'The Set agent could not answer.'), why?.code))
+        const job = doc.get().jobs[jobId], why = job?.error
+        reject(new SetAskError(why?.message ?? (st === 'cancelled' ? 'The round was stopped.' : 'The Set agent could not answer.'), why?.code, job?.cost))
       }), 0)
     })
     waiting.set(jobId, { resolve: (r) => finish(() => resolve(r)), reject: (e) => finish(() => reject(e)) })

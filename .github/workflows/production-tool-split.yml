@@ -1,0 +1,317 @@
+name: Production tool, split (trial)
+
+# The `production-tool` job of ci.yml as jobs that run at the same time, on the same commit, to compare the two: the same
+# tests, their counts, and the time. That job took 51 minutes on 2026-12-22, one step after another on one machine: 22 for
+# the Set engine, 15 for the browser specs, 7 for the web app. Nothing here gates a merge. When it has been steady, these
+# jobs replace that one in ci.yml under its own name, and this file goes.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/production-tool-split.yml'
+      - 'production-tool/**'
+      - 'crates/napkin-wasm/**'
+      - 'crates/clan-cli/**'
+
+concurrency:
+  group: production-tool-split-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  python:
+    name: "Split: relay, stitch, contracts"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      # The tests encode with the same static ffmpeg the stitch Lambda's layer carries (version, URL and
+      # sha256 read from build-layer.sh, so they cannot drift), not Ubuntu's apt build: 7.x differs from 6.1
+      # in frame rates, scene scores and filter edges. Cached by the script's hash; the download is checked.
+      - name: Cache the Lambda's ffmpeg
+        id: ffmpeg
+        uses: actions/cache@v4
+        with:
+          path: ~/ffmpeg-lambda
+          key: ffmpeg-lambda-${{ hashFiles('production-tool/stitch/build-layer.sh') }}
+      - name: Install the Lambda's ffmpeg (the static build build-layer.sh pins)
+        if: steps.ffmpeg.outputs.cache-hit != 'true'
+        run: |
+          script=production-tool/stitch/build-layer.sh
+          version=$(sed -n 's/^FFMPEG_VERSION=//p' "$script")
+          sha=$(sed -n 's/^FFMPEG_SHA256=//p' "$script")
+          tarball="ffmpeg-${version}-amd64-static.tar.xz"
+          curl -fsSL -o "$tarball" "https://johnvansickle.com/ffmpeg/releases/$tarball"
+          echo "$sha  $tarball" | sha256sum -c --quiet -
+          mkdir -p ~/ffmpeg-lambda
+          tar -xJf "$tarball" --strip-components=1 -C ~/ffmpeg-lambda --wildcards '*/ffmpeg' '*/ffprobe'
+      - name: Put the Lambda's ffmpeg on PATH
+        run: |
+          echo "$HOME/ffmpeg-lambda" >> "$GITHUB_PATH"
+          "$HOME/ffmpeg-lambda/ffmpeg" -version | head -1
+      - name: Install fonts (the stitch text tests)
+        run: sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+      - name: Relay tests (offline)
+        working-directory: production-tool/relay
+        run: uv run --python 3.12 pytest -q
+      - name: Stitch tests
+        working-directory: production-tool/stitch
+        run: uv run --python 3.12 pytest -q
+      - name: Contracts
+        run: uv run --no-project --with jsonschema --with rfc3339-validator python production-tool/contracts/check.py
+
+  store:
+    name: "Split: CLAN store"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain (wasm32)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Cache cargo build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: production-tool-split
+          # wasm-bindgen-cli and clan-cli live in ~/.cargo/bin
+          cache-all-crates: true
+      # The CLI and the crate must be the exact same version, or the bindings are rejected at load.
+      - name: Install wasm-bindgen CLI
+        run: |
+          version=$(grep -oP 'wasm-bindgen = "=\K[0-9.]+' crates/napkin-wasm/Cargo.toml)
+          if [ "$(wasm-bindgen --version 2>/dev/null | awk '{print $2}')" != "$version" ]; then
+            cargo install wasm-bindgen-cli --version "$version" --locked
+          fi
+      - name: Build the clan CLI (the store's tests read the .clan with it)
+        run: cargo build --release -p clan-cli && echo "CLAN_BIN=$PWD/target/release/clan" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            production-tool/web/package-lock.json
+            production-tool/clan-store/package-lock.json
+            production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
+      - name: CLAN store (build napkin-wasm, lint, test)
+        working-directory: production-tool/clan-store
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run lint
+          npm test
+      # built once here; the web app and the browser specs take it
+      - uses: actions/upload-artifact@v4
+        with:
+          name: split-napkin-wasm
+          path: production-tool/clan-store/src/wasm
+          if-no-files-found: error
+          retention-days: 1
+
+  engines:
+    name: "Split: canvas and Set engines (Node)"
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            production-tool/web/package-lock.json
+            production-tool/clan-store/package-lock.json
+            production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
+      - name: Canvas engine (lint, test, bench)
+        working-directory: production-tool/canvas-engine
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+          npm run bench
+      - name: Set plan schema (generated from schema.ts, no diff)
+        run: node production-tool/set-engine/scripts/schema.mjs --check
+      - name: Set engine (lint, test, fuzz, bench)
+        working-directory: production-tool/set-engine
+        run: |
+          npm ci --no-audit --no-fund
+          npm run lint
+          npm test
+          npm run fuzz
+          npm run bench
+
+  acceptance:
+    name: "Split: Set acceptance ${{ matrix.part.name }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # every suite of acceptance/lib/rounds.mjs is in one part, the fuzzer's seeds in two halves (the step below checks it)
+        part:
+          - { name: a, only: 'round5' }
+          - { name: b, only: 'round4,round6' }
+          - { name: c, only: 'round1,round2,round3,round7,round8' }
+          - { name: d, only: 'fuzz', fuzz: '1/2' }
+          - { name: e, only: 'fuzz', fuzz: '2/2' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            production-tool/web/package-lock.json
+            production-tool/clan-store/package-lock.json
+            production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
+      - name: Every round is in one part
+        working-directory: production-tool/set-engine
+        run: |
+          node --input-type=module -e "
+            import { readFileSync } from 'node:fs'
+            import { ROUNDS } from './acceptance/lib/rounds.mjs'
+            const yml = readFileSync('../../.github/workflows/production-tool-split.yml', 'utf8')
+            const parts = [...yml.matchAll(/only: '([a-z0-9,]+)'(?:, fuzz: '([0-9]+\/[0-9]+)')?/g)]
+            const halves = parts.filter((m) => m[2]).map((m) => m[2]).sort().join()
+            const got = [...new Set(parts.flatMap((m) => m[1].split(',')))].sort().join()
+            const want = [...Object.keys(ROUNDS), 'fuzz'].sort().join()
+            if (got !== want || halves !== '1/2,2/2') { console.error('parts', got, 'rounds', want, 'halves', halves); process.exit(1) }"
+      - name: Acceptance (${{ matrix.part.only }} ${{ matrix.part.fuzz }})
+        env:
+          SET_FUZZ_SHARD: ${{ matrix.part.fuzz }}
+        working-directory: production-tool/set-engine
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node --test acceptance/frozen.test.mjs
+          node acceptance/run.mjs --jobs 2 --only ${{ matrix.part.only }} --out acceptance/out
+      - if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: split-acceptance-${{ matrix.part.name }}
+          path: |
+            production-tool/set-engine/acceptance/out/report.json
+            production-tool/set-engine/acceptance/out/summary.md
+            production-tool/set-engine/acceptance/out/*/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  web:
+    name: "Split: web app ${{ matrix.part }}"
+    needs: store
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [lint-build, tests-1, tests-2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            production-tool/web/package-lock.json
+            production-tool/clan-store/package-lock.json
+            production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: split-napkin-wasm
+          path: production-tool/clan-store/src/wasm
+      - name: Install
+        run: for d in clan-store canvas-engine set-engine web; do (cd production-tool/$d && npm ci --no-audit --no-fund); done
+      - name: Web (${{ matrix.part }})
+        working-directory: production-tool/web
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          case "$PART" in
+            lint-build) npm run lint && npm run build:web ;;
+            tests-*) npm test -- --shard="${PART#tests-}/2" ;;
+          esac
+
+  e2e:
+    name: "Split: browser specs ${{ matrix.shard }} of 3"
+    needs: store
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            production-tool/web/package-lock.json
+            production-tool/clan-store/package-lock.json
+            production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: split-napkin-wasm
+          path: production-tool/clan-store/src/wasm
+      - name: Install
+        run: for d in clan-store canvas-engine set-engine web; do (cd production-tool/$d && npm ci --no-audit --no-fund); done
+      - name: Browser specs
+        working-directory: production-tool/web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e -- --shard=${{ matrix.shard }}/3
+        env:
+          E2E_SKIP_PERF: '1' # its own job, below
+
+  # The image editor's timing spec, alone: it asks that no task runs long, and one pause of a shared machine fails it with
+  # nothing wrong (2026-12-22, a PR that touched no web code). It gets a second go; a real slowdown fails both.
+  perf:
+    name: "Split: image editor timing"
+    needs: store
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: |
+            production-tool/web/package-lock.json
+            production-tool/clan-store/package-lock.json
+            production-tool/canvas-engine/package-lock.json
+            production-tool/set-engine/package-lock.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: split-napkin-wasm
+          path: production-tool/clan-store/src/wasm
+      - name: Install
+        run: for d in clan-store canvas-engine set-engine web; do (cd production-tool/$d && npm ci --no-audit --no-fund); done
+      - name: Timing spec
+        working-directory: production-tool/web
+        run: |
+          npx playwright install --with-deps chromium
+          npm run e2e -- e2e/image-editor/perf.spec.ts --retries=1
+
+  # One result for all of it: green only when every part is. A part that was skipped or cancelled is not green.
+  all:
+    name: "Split: production tool, all parts"
+    if: always()
+    needs: [python, store, engines, acceptance, web, e2e, perf]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every part passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

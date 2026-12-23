@@ -2516,6 +2516,8 @@ class Relay:
             return
         cost = dict(job.get("cost") or {"currency": "USD", "unknown": True})
         cost["agentUsd"] = round(float(cost.get("agentUsd") or 0) + usd, 6)
+        if (usage or {}).get("estimated"):  # a call that never came back (setplan.spent): `estimate` says how much of it is one
+            cost["estimate"] = round(float(cost.get("estimate") or 0) + usd, 6)
         job["cost"] = cost
         self.ledger.adjust(job.get("_tenant"), job.get("_month") or self.ledger.month(), usd)
 
@@ -2811,6 +2813,7 @@ class Relay:
         usage = out.pop("_usage", None)
         model = out.pop("_model", None) or getattr(planner, "model", "unknown")
         effort = out.pop("_effort", None)
+        over = out.pop("_over", False)  # past a soft cap (setplan.CAPS): the web makes the next part smaller
         # What the call got (setplan.received: counts, roles, parts and kinds; no words, names or pictures), so the job's
         # trace says what the Set agent read: the linked pictures, the brief's parts, the context's kinds, the cameras.
         got = out.pop("_received", None) or setplan.received(req)
@@ -2833,7 +2836,7 @@ class Relay:
         block = {"model": model, "promptVersion": getattr(planner, "prompt_version", setplan.PROMPT_VERSION),
                  "output": {"step": step, "by": plan["by"], "set": len(p["set"]), "add": len(p["add"]),
                             "remove": len(p["remove"]), "dropped": len(out.get("dropped") or []),
-                            **({"effort": effort} if effort else {})},
+                            **({"effort": effort} if effort else {}), **({"over": True} if over else {})},
                  "rationale": plan["words"][:2000], "latencyMs": latency}
         return self._finish(saved, "completed", setPlan=plan, director=block, outputs=[], kind="generated", paid=False)
 
@@ -2892,7 +2895,7 @@ class Relay:
             # (never the exception's own text: it may quote the source)
             log.error("set %s of %s failed (%s)", step, saved["jobId"], kind or type(e).__name__)
             return fail("internal", "The Producer could not read this one. Try again.", True)
-        usage = out.pop("_usage", None)
+        usage, over = out.pop("_usage", None), out.pop("_over", False)
         self._agent_spend(saved, usage, model)
         jobtrace.trace("director", saved["jobId"], op="set_plan", step=step, model=model, effort=effort,
                        promptVersion=setread.PROMPT[step], latencyMs=took(), usage=usage, received=setread.received(sp),
@@ -2906,8 +2909,8 @@ class Relay:
                 self.blobs.put(key, json.dumps(out, ensure_ascii=False).encode(), "application/json")
             except Exception:
                 log.error("job %s: could not keep the reading", saved["jobId"])
-        return self._finish(saved, "completed", setPlan=plan, director=block(plan["words"], took()), outputs=[], kind="generated",
-                            paid=False, **done)
+        return self._finish(saved, "completed", setPlan=plan, director=block(plan["words"], took(), **({"over": True} if over else {})),
+                            outputs=[], kind="generated", paid=False, **done)
 
     # ── Nell reads a video or audio file (features/pt-media-inputs.clan) ──────
     @staticmethod
