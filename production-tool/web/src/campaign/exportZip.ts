@@ -14,7 +14,7 @@ import { fullPlan } from './delivery'
 import { formatById, shortName } from './formats'
 import { sizesOf } from './make'
 
-export const CONFIRM = 'Confirm with the media owner'
+const CONFIRM = 'Confirm with the media owner'
 
 const previewOfSize = (s: Size) => previewOfSize0(s.delivery)
 const safe = (s: string) => s.trim().toLowerCase().replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').slice(0, 48) || 'project'

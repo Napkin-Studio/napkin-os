@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rectToRegion, regionAround, regionToRect } from './region'
+import { rectToRegion, regionToRect } from './region'
 import { checkDurations, drawnCount, splitTarget, totalSeconds } from './shots'
 import { ID_PATTERN, newId } from './ulid'
 
@@ -20,12 +20,6 @@ describe('region math', () => {
   it('round-trips through pixels', () => {
     const r = rectToRegion({ x: 40, y: 20 }, { x: 240, y: 120 }, display)!
     expect(regionToRect(r, { w: 1600, h: 800 })).toEqual({ x: 160, y: 80, w: 800, h: 400 })
-  })
-  it('click-select boxes stay inside the image', () => {
-    const r = regionAround({ x: 395, y: 195 }, display)
-    expect(r.x + r.w).toBeLessThanOrEqual(1)
-    expect(r.y + r.h).toBeLessThanOrEqual(1)
-    expect(r.w).toBeGreaterThan(0)
   })
 })
 

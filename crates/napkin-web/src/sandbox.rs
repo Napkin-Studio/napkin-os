@@ -83,6 +83,13 @@ async fn dispatch(
     // every call through it but a middleware `job_status` poll, which waits on
     // work already charged (`meter::charged`; an unreadable body is charged).
     if path == "/api-proxy" && crate::meter::charged(&body) {
+        // At the agency's monthly cap nothing new starts (features/spend-caps.clan);
+        // a poll of running work is not charged, so it never gets here.
+        if let Some(u) = &ctx.usage {
+            if !u.may_start(&grant.person) {
+                return crate::usage::reached_response();
+            }
+        }
         if let Err(usage) = ctx.meter.try_spend(&grant.tenant) {
             return refuse(
                 StatusCode::TOO_MANY_REQUESTS,
@@ -97,7 +104,16 @@ async fn dispatch(
     crate::timing::note_who(grant.tenant.as_str(), &grant.person);
     crate::timing::note_op(&path);
     let workspace = ctx.workspace(&grant.tenant);
-    let session = match crate::timing::phase("session", || workspace.session(&grant.doc)) {
+    // A cold session opens its document: blocking work, off the runtime's workers.
+    let session = {
+        let (ws, doc) = (workspace.clone(), grant.doc.clone());
+        let lane = ws.open_lane(&doc);
+        crate::timing::blocking(lane, move || {
+            crate::timing::phase("session", || ws.session(&doc))
+        })
+        .await
+    };
+    let session = match session {
         Ok(s) => s,
         Err(e) => return refuse(status_of(e.status), &e.message),
     };
@@ -112,17 +128,41 @@ async fn dispatch(
     } else {
         body.clone()
     };
+    let sent_text = String::from_utf8_lossy(&sent).into_owned();
     let req = HostRequest::new(path.clone(), query.unwrap_or_default(), sent.to_vec());
     // The grant, not the request, says who this is: an app frame cannot name
     // its own actor or scope.
-    let resp = napkin_host::dispatch_async(
-        &grant.tenant.ctx_for(&grant.person),
-        &session,
-        &*ctx.config,
-        req,
-    )
-    .await;
+    let acting = grant.tenant.ctx_for(&grant.person);
+    // The host's synchronous routes read and write the document under its view lock and may read the whole
+    // tenant: they run on the blocking pool, so a slow one never takes a runtime worker from other requests
+    // (features/store-scan-under-lock.clan). The two that await the network stay on the runtime.
+    let resp = if napkin_host::is_async(&path) {
+        // the middleware hands the signed scope back with the job's spend (usage.rs)
+        let scope = ctx.usage.as_ref().map(|u| u.scope_for(&grant.person));
+        api_proxy(
+            ctx.config.clone(),
+            acting,
+            session.clone(),
+            sent_text,
+            scope,
+        )
+        .await
+    } else {
+        let (app, session) = (ctx.clone(), session.clone());
+        crate::timing::blocking(host_lane(&method, &path), move || {
+            napkin_host::dispatch(&acting, &session, &*app.config, req)
+        })
+        .await
+    };
     crate::timing::add_ms("dispatch", started);
+    // The Decisions panel's story is built in the background when the document changes (and when it opens,
+    // in `document`), so opening the panel reads it from the cache (features/decisions-panel-plain.clan).
+    if resp.status < 300
+        && ctx.flags().decisions_story
+        && host_lane(&method, &path) == crate::timing::Lane::Write
+    {
+        warm(&tokio::runtime::Handle::current(), session.clone());
+    }
     // An app that builds its own export (`clan://export`) gets back a temp file
     // on this server. The browser cannot fetch a server path, so it is stashed
     // behind a handle. The event goes to every tab of the tenant (in accounts
@@ -149,7 +189,9 @@ async fn dispatch(
                 },
                 &crate::tokens::frame_id(&token),
             ),
-            other => ctx.events.publish(&grant.tenant, other),
+            other => ctx
+                .events
+                .publish_for_doc(&grant.tenant, other, grant.doc.as_str()),
         }
     }
     let job = (ctx.dogfood.is_some() && path == "/api-proxy")
@@ -236,48 +278,81 @@ async fn document(
         return stale_token();
     };
     crate::timing::note_who(grant.tenant.as_str(), &grant.person);
-    let ws = ctx.workspace(&grant.tenant);
-    let session = match crate::timing::phase("session", || ws.session(&grant.doc)) {
-        Ok(s) => s,
-        Err(e) => return refuse(status_of(e.status), &e.message),
-    };
     let started = std::time::Instant::now();
     let origin = frame_origin(ctx.sandbox_origin.as_deref(), &headers, &token);
-    let page = crate::timing::phase("compose", || {
-        session.frame_page(query.as_deref().unwrap_or(""), Reach::Origin(origin))
-    });
-    let response = match page {
-        Ok(page) => {
-            crate::timing::note_bytes(page.len());
-            let tag = crate::timing::phase("etag", || crate::etag::tag_of(page.as_bytes()));
-            let held = headers
-                .get(header::IF_NONE_MATCH)
-                .and_then(|v| v.to_str().ok())
-                .is_some_and(|h| crate::etag::matches(h, &tag));
-            let tag = HeaderValue::from_str(&tag).expect("base64 and quotes are a valid header");
-            let no_cache = HeaderValue::from_static("private, no-cache");
-            if held {
-                (
-                    StatusCode::NOT_MODIFIED,
-                    [(header::ETAG, tag), (header::CACHE_CONTROL, no_cache)],
-                )
-                    .into_response()
-            } else {
-                (
-                    [
+    let gzip = crate::precompress::accepts_gzip(&headers);
+    // Opening, composing (about 100 ms for a 1 MB page), hashing and compressing are blocking work: all of it
+    // runs on the blocking pool (features/phase-0a.clan), and the body leaves already compressed.
+    let (response, app) = {
+        let (ws, doc) = (ctx.workspace(&grant.tenant), grant.doc.clone());
+        let lane = ws.open_lane(&doc);
+        // With the flag `frame_cache` on, the page holds no token and is kept under its key
+        // (features/slim-raw-copy.clan, crate::frame_cache); with it off, develop's page below.
+        let cached = ctx.flags.read().frame_cache.then(|| {
+            let asked = crate::frame_cache::Asked::of(&headers);
+            (ctx.frame_cache.clone(), grant.tenant.clone(), asked)
+        });
+        let held_header = headers
+            .get(header::IF_NONE_MATCH)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_string);
+        let warm_story = ctx
+            .flags()
+            .decisions_story
+            .then(tokio::runtime::Handle::current);
+        crate::timing::blocking(lane, move || {
+            let session = match crate::timing::phase("session", || ws.session(&doc)) {
+                Ok(s) => s,
+                Err(e) => return (refuse(status_of(e.status), &e.message), None),
+            };
+            if let Some(rt) = warm_story.as_ref() {
+                warm(rt, session.clone());
+            }
+            if let Some((cache, tenant, asked)) = cached {
+                let query = query.as_deref().unwrap_or("");
+                let response =
+                    crate::frame_cache::serve(&cache, &tenant, &doc, &session, query, &asked)
+                        .unwrap_or_else(|e| refuse(status_of(e.status), &e.message));
+                return (response, session.app_id());
+            }
+            let page = crate::timing::phase("compose", || {
+                session.frame_page(query.as_deref().unwrap_or(""), Reach::Origin(origin))
+            });
+            let response = match page {
+                Ok(page) => {
+                    crate::timing::note_bytes(page.len());
+                    let tag = crate::timing::phase("etag", || crate::etag::tag_of(page.as_bytes()));
+                    let held = held_header
+                        .as_deref()
+                        .is_some_and(|h| crate::etag::matches(h, &tag));
+                    let tag =
+                        HeaderValue::from_str(&tag).expect("base64 and quotes are a valid header");
+                    let no_cache = HeaderValue::from_static("private, no-cache");
+                    if held {
                         (
+                            StatusCode::NOT_MODIFIED,
+                            [(header::ETAG, tag), (header::CACHE_CONTROL, no_cache)],
+                        )
+                            .into_response()
+                    } else {
+                        let mut resp = crate::timing::phase("compress", || {
+                            crate::precompress::body(page.into_bytes(), gzip)
+                        });
+                        let h = resp.headers_mut();
+                        h.insert(
                             header::CONTENT_TYPE,
                             HeaderValue::from_static("text/html; charset=utf-8"),
-                        ),
-                        (header::ETAG, tag),
-                        (header::CACHE_CONTROL, no_cache),
-                    ],
-                    page,
-                )
-                    .into_response()
-            }
-        }
-        Err(e) => refuse(status_of(e.status), &e.message),
+                        );
+                        h.insert(header::ETAG, tag);
+                        h.insert(header::CACHE_CONTROL, no_cache);
+                        resp
+                    }
+                }
+                Err(e) => refuse(status_of(e.status), &e.message),
+            };
+            (response, session.app_id())
+        })
+        .await
     };
     // the dogfood build records the call, as it records every sandbox call
     if ctx.dogfood.is_some() {
@@ -286,7 +361,7 @@ async fn document(
             crate::dogfood::SandboxCall {
                 person: &grant.person,
                 doc: grant.doc.as_str(),
-                app: session.app_id(),
+                app,
                 path: "/document",
                 method: "GET",
                 body: &Bytes::new(),
@@ -402,6 +477,7 @@ mod tests {
         let cfg = crate::production::Config::from_vars(
             true,
             Some("https://relay.example/"),
+            Some(KEY),
             Some(KEY),
             None,
         )
@@ -553,4 +629,143 @@ mod tests {
         assert_eq!(frame_origin(None, &odd, "t"), "/s/t");
         assert_eq!(frame_origin(None, &HeaderMap::new(), "t"), "/s/t");
     }
+}
+
+/// Build the open document's story in the background lane (features/decisions-panel-plain.clan).
+fn warm(rt: &tokio::runtime::Handle, session: std::sync::Arc<napkin_host::Session>) {
+    rt.spawn(crate::timing::blocking(
+        crate::timing::Lane::Background,
+        move || {
+            let _ = session.story();
+        },
+    ));
+}
+
+/// The lane of a host route behind `/s/{token}/…` (features/phase-0a.clan): writes queue with writes,
+/// cross-document reads with scans, the rest is light.
+fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
+    use crate::timing::Lane;
+    // The shell's own listings: quick, polled, and never queued behind an app's tenant-wide read.
+    const SCANS: &[&str] = &["/apps", "/recent"];
+    // An app's tenant-wide reads: seconds each on a large tenant (UAT, 2026-12-09), in their own lane.
+    const GRAPH: &[&str] = &[
+        "/upstream",
+        "/attach-targets",
+        "/related",
+        "/upstream/story",
+        "/cite",
+        "/spinoff-targets",
+    ];
+    const WRITES: &[&str] = &[
+        "/snapshot",
+        "/patch",
+        "/patch-data",
+        "/patch-schema",
+        "/fork",
+        "/upload-asset",
+        "/verdict",
+        "/classify",
+        "/resolve",
+        "/edit-text",
+        "/edit",
+        "/correct",
+        "/acknowledge",
+        "/unapprove",
+        "/approve",
+        "/verify",
+        "/client-review",
+        "/client-review/confirm",
+        "/client-review/reopen",
+        "/upstream/update",
+        "/upstream/undo",
+        "/attach",
+        "/attach/update",
+        "/attach/detach",
+        "/launch",
+        "/spinoff",
+        "/set-title",
+        "/set-context",
+    ];
+    if WRITES.contains(&path) || (path == "/client-models" && method == Method::POST) {
+        Lane::Write
+    } else if SCANS.contains(&path) {
+        Lane::Scan
+    } else if GRAPH.contains(&path) {
+        Lane::Graph
+    } else if path == "/export" {
+        Lane::Export
+    } else {
+        Lane::Free
+    }
+}
+
+/// A middleware change the host refused (`change.applied: false`), logged with its reason. The page tells the
+/// person in plain words and never shows the reason (Review D, major 3), so without this line nobody could
+/// say why a finished build did not land (UAT 2026-12-10: a Fizzwell deck, refused, its reason seen nowhere).
+/// `already applied` is another poll's success, not a refusal.
+fn log_refused_change(session: &napkin_host::Session, envelope: &serde_json::Value) {
+    let data = &envelope["data"];
+    let change = &data["change"];
+    if change["applied"].as_bool() != Some(false) {
+        return;
+    }
+    let reason = change["reason"].as_str().unwrap_or("");
+    if reason == "already applied" {
+        return;
+    }
+    let doc = session
+        .current_id()
+        .map(|d| d.as_str().to_string())
+        .unwrap_or_default();
+    tracing::warn!(
+        doc = %doc,
+        task = %data["task"].as_str().unwrap_or(""),
+        job = %data["job"]["id"].as_str().unwrap_or(""),
+        reason = %reason,
+        "middleware change refused"
+    );
+}
+
+/// `/api-proxy` in halves (features/phase-0a.clan): building the context (chain, data, schema, members,
+/// attached files) and settling a middleware reply into the document are blocking work and run on the
+/// blocking pool; only the wait for the endpoint stays on the runtime. Answers exactly as
+/// `napkin_host::dispatch_async` does.
+pub(crate) async fn api_proxy(
+    config: Arc<dyn napkin_host::HostConfig>,
+    acting: napkin_host::Ctx,
+    session: Arc<napkin_host::Session>,
+    body: String,
+    scope: Option<String>,
+) -> HostResponse {
+    use crate::timing::{blocking, Lane};
+    let prepared = {
+        let session = session.clone();
+        blocking(Lane::Free, move || {
+            napkin_host::proxy::proxy_prepare(&session, &body)
+        })
+        .await
+    };
+    let result = match prepared {
+        Ok(prepared) => {
+            let headers: Vec<(&str, String)> = scope
+                .map(|s| vec![(crate::usage::SCOPE_HEADER, s)])
+                .unwrap_or_default();
+            let reply = napkin_host::proxy::proxy_send_with(&*config, &prepared, &headers).await;
+            let lane = if prepared.writes() {
+                Lane::Write
+            } else {
+                Lane::Free
+            };
+            let session = session.clone();
+            let settled = blocking(lane, move || {
+                let out = napkin_host::proxy::proxy_finish(&acting, &session, &prepared, reply);
+                log_refused_change(&session, &out.0);
+                out
+            })
+            .await;
+            Ok(settled)
+        }
+        Err(e) => Err(e),
+    };
+    napkin_host::routes::api_proxy_response(&session, result)
 }

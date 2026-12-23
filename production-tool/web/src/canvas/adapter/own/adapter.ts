@@ -29,6 +29,7 @@ import { drawElements, svgOf, type Ctx2D } from './draw'
 import { ownChrome } from './chrome'
 import type { CanvasChrome } from '../../chrome/controls'
 import { DEFAULT_PEN, type PenChoice } from '../../chrome/penStyle'
+import { fitClear } from '../../chrome/boxColumn'
 
 /** What the canvas sits on and how boards look, in a theme (engine.ts reads them from the chrome's tokens). */
 export interface Surface {
@@ -470,12 +471,9 @@ export class OwnAdapter implements CanvasAdapter {
   }
 
   /** Centre the elements and zoom so they cover `zoomFactor` of the viewport (no animation yet), never past `maxZoom`. */
-  fit(els: readonly CanvasElement[], opts: { zoomFactor: number; animate: boolean; maxZoom?: number }) {
+  fit(els: readonly CanvasElement[], opts: { zoomFactor: number; animate: boolean; maxZoom?: number; clear?: { left?: number; right?: number } }) {
     if (!els.length) return
-    const b = this.bounds(els)
-    const { width, height } = this.vp
-    const zoom = Math.min(opts.maxZoom ?? 30, Math.max(0.1, Math.min(width / Math.max(1, b.w), height / Math.max(1, b.h)) * opts.zoomFactor))
-    this.setViewport({ zoom, scrollX: width / (2 * zoom) - (b.minX + b.w / 2), scrollY: height / (2 * zoom) - (b.minY + b.h / 2) })
+    this.setViewport(fitClear(this.bounds(els), this.vp, opts))
   }
 
   refresh() {
@@ -630,6 +628,17 @@ export class OwnAdapter implements CanvasAdapter {
     const s = this.text.begin(p)
     this.changed()
     return s
+  }
+
+  /** Words written on the canvas from code (CanvasAdapter.addText): the Text tool's own begin and commit, so the scene, the sync
+   *  that records texts[id] and undo see it as they see a typed one. Nothing stays selected. */
+  addText(at: Pt, words: string): string | null {
+    if (this.scene.readOnly || !words.trim()) return null
+    this.startText(at)
+    const id = this.commitText(words)
+    this.selector.set([])
+    this.changed()
+    return id
   }
 
   /** Edit a text in place (a double-click, or T on a text). False when it cannot be edited. */

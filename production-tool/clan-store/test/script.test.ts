@@ -3,7 +3,7 @@
 // and moveShot as one batch and one undo step.
 import { describe, expect, it } from 'vitest'
 import {
-  checkpoint, flatLength, hydrate, integrity, keepSuggestion, LIMITS, LocalPatchBus, LocalTextBus, LocalUndo, moveShot, proseFromLines, proseHash,
+  checkpoint, hydrate, integrity, keepSuggestion, LocalPatchBus, LocalTextBus, LocalUndo, moveShot, proseFromLines, proseHash,
   unknownNames, type Prose,
 } from '../src/index'
 import { MAYA, defaults, id, jobValue, shotValue, store } from './fixtures'
@@ -100,23 +100,12 @@ async function project() {
 const t = (text: string) => ({ type: 'text', text })
 const mention = (refId: string, label: string) => ({ type: 'mention', attrs: { id: refId, label } })
 
-describe('flatLength', () => {
+describe('a mention counts as checkpoint flattens it (@key_variant), not as its label', () => {
   const refs = { [id('ref', 1)]: { key: 'maya', variant: 'laughing' } }
-  it('counts a mention as checkpoint flattens it (@key_variant), not as its label', () => {
-    const prose: Prose = { type: 'doc', content: [
-      { type: 'action', content: [t('Walks.')] },
-      { type: 'direction', content: [mention(id('ref', 1), 'm'), t(' smiles')] },
-    ] }
-    expect(flatLength(prose, refs, 'direction')).toBe('@maya_laughing smiles'.length)
-    expect(flatLength(prose, refs, 'direction')).toBe(String(checkpoint('shot', prose, { refs }).fields.direction).length)
-    expect(flatLength(prose.content![1], refs)).toBe(21)
-  })
-
-  it('a direction whose labels count under 4,000 but flattens past it is caught by the same count', () => {
+  it('a direction whose labels count under 4,000 but flattens past it overflows', () => {
     // 200 mentions labelled "m" (2 shown characters each) flatten to "@maya_laughing" (14 each).
     const many = Array.from({ length: 200 }, () => [mention(id('ref', 1), 'm'), t(' ')]).flat()
     const prose: Prose = { type: 'doc', content: [{ type: 'direction', content: [...many, t('x'.repeat(3990 - 600))] }] }
-    expect(flatLength(prose, refs, 'direction')).toBeGreaterThan(LIMITS.shot.direction)
     expect(checkpoint('shot', prose, { refs }).overflow[0]).toMatchObject({ field: 'direction' })
   })
 

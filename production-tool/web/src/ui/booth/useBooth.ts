@@ -10,7 +10,7 @@ function subscribeResize(fn: () => void) {
   return () => window.removeEventListener('resize', fn)
 }
 /** The window's width, kept current. */
-export function useWindowWidth(): number {
+function useWindowWidth(): number {
   return useSyncExternalStore(subscribeResize, () => window.innerWidth, () => 1600)
 }
 

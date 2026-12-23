@@ -23,13 +23,15 @@ from jsonschema import Draft202012Validator, FormatChecker
 from referencing import Registry, Resource
 
 from providers import CapabilityMissing, ProviderJob, check_capabilities
-from providers.types import CONTRACTS, prompt_max, utf16_units
+from providers.types import CONTRACTS, effective_sheet, prompt_max, utf16_units
 from providers.tags import TAG as TAG_IN_TEXT, UnknownTag, rewrite_tags, unsent_in_words
 
 import brief as briefs
 import job_context
+import model_cards
+import shotfit
 from . import record
-from .base import fit_duration, prompt_number, require_prompt, view_angle, view_subject
+from .base import fit_duration, require_prompt, view_angle, view_subject
 from .model import AnthropicWire, ModelPort, Usage
 
 BASE = "https://napkin.ie/production-tool/contracts/"
@@ -65,12 +67,16 @@ KEYFRAME_MAX_S = 30  # Runway aleph2 keyframe seconds run 0 to 30
 # per op. The prompt states these; the code refuses past 1.5 times (the relay then makes the job as written).
 TAKE_LINE_BUDGET = 120
 ADD_BUDGET = {"generate": 250, "view": 200, "frame": 500, "region_edit": 250, "clip": 300, "clip_edit": 250, "clip_patch": 250}
-# How long Dex may take (features/pt-canvas-r2.clan, UAT round 2 R2-3: a 14-picture Generate timed out at 20 s, twice):
-# the port's own seconds for up to CALL_REFS_FREE pictures, CALL_S_PER_REF more for each one after, at most CALL_MAX_S
-# (one try when longer than the port's, Director._port_for: the relay's Lambda runs 60 s and the provider submit follows).
-CALL_REFS_FREE = 4
-CALL_S_PER_REF = 2.0
+# How long Dex may take (features/claude-layer.clan): every POST /jobs runs in one 60 s Lambda (napkin-web waits 65 s), so
+# a request has ROOM_S for Dex and the provider submit after it. Each call gets min(CALL_MAX_S, what is left of the room
+# less SUBMIT_RESERVE_S), in one try (no SDK retry: two long tries would outrun the Lambda). With under MIN_CALL_S left,
+# Dex is skipped and the words go as they are (OUT_OF_TIME). A plan has no submit after it and gets up to 45 s.
+ROOM_S = 52.0
+SUBMIT_RESERVE_S = 6.0
+MIN_CALL_S = 12.0
 CALL_MAX_S = 40.0
+LONG_CALL_MAX_S = {"shot_list": 45.0}
+OUT_OF_TIME = "Dex ran out of time, so your words went as they are."
 # The capability sheet Dex reads is cut to the op (R2-3: every job sent the whole 32 KB sheet, ~9k tokens): its own op
 # entry, the models that op can run on, and the sheet's small facts; never the sources, prices' notes or other ops.
 SHEET_DROP = ("sources", "concurrency", "checked", "usdPerCredit")
@@ -93,8 +99,11 @@ PREVIOUS_IS_NOT_A_COPY = ("@previous is the moment before, for continuity only: 
 # UAT round 5 (R5-F3): the kettle insert, a shot with no one in it, came back with Maya beside the kettle. The web says so
 # in the shot's direction (web jobs/cast.ts NO_ONE_LINE); the relay says it in the frame's prompt, in its own words.
 NO_ONE_SEEN = "Cast: no one is seen in this shot"
-NO_PEOPLE = "No people in this shot."
-_PEOPLE_SAID = re.compile(r"\bno (?:people|person|one|figures?|humans?)\b|\bnobody\b|\bempty of people\b", re.I)
+# UAT acceptance A51 (Sunday Drop, frame 1): a shot with no one in it came back with a figure seen from behind. The brief's
+# no-faces line went FIRST ("People may appear … seen only from behind, in silhouette") and this one sat mid-prompt; an image
+# model weighs what it reads first. A shot that shows no one says so first, in full, and never gets the no-faces line: with no
+# one in it there is no face to hide (honour the shot).
+NO_PEOPLE = "No people in this shot: no person, figure, silhouette, hand or body anywhere in the frame."
 # The brief says "no real faces" (UAT 2026-11-24: the tram frames showed real, clear faces): that means unrecognisable only
 # (owner 2026-11-23), so people may appear but no one identifiable, even when the shot's text shows people.
 # UAT 2026-11-23 (Tidewell): the old line ("no clear face of any real person") was in frame 5's prompt and the picture still
@@ -111,6 +120,14 @@ SHOT_FRAMING = "Frame it as a {size} shot{angle}, as the shot list says."
 # pentagon (Dex wrote the card's "pentagon"). A layout with no words is a photograph of real things.
 LAYOUT_ONLY_PHOTO = ("A finished photograph, not a drawing or clip art: each shape in the layout is the real thing "
                      "it stands for (a round shape in the sky is the sun), never a geometric shape.")
+# UAT 2026-12-21 R55: a Set view is a placeholder blocking render (grey capsules for people, flat low-poly tents), and its
+# look leaked into the frames ("in the low-poly outdoor fair layout"). A frame or a picture from a layout says, in the
+# relay's own words, that the layout gives where things sit and nothing of how anything looks.
+LAYOUT_PLACEHOLDER = ("{tags} {is_are} only a placeholder layout (a blocking render or sketch): take where things sit, the "
+                      "camera and the scale from {it_them}, and ignore {its_their} materials, surfaces, colours, light and "
+                      "stand-in figures. The look comes from the other pictures, the brief and the palette: a real place, photographed.")
+_PLACEHOLDER_SAID = re.compile(r"only a placeholder layout", re.I)
+LAYOUT_OPS = ("frame", "generate")
 RELAY_LINES = (NO_OTHER_BRANDS, NO_REAL_SIGNS, PREVIOUS_IS_NOT_A_COPY)
 # A palette is accents (UAT round 3 R3-2: "Use only these colours" made every photo a flat 3-colour poster): unless the
 # palette says Strict, the relay rewrites an "only these colours" Dex still writes into accents, whatever prompt version.
@@ -125,11 +142,16 @@ IMAGE_OPS = ("generate", "frame", "view", "region_edit")
 VIDEO_ONLY_FIELDS = ("firstFrame", "lastFrame", "keyframe", "keyframes", "video", "durationS", "audio", "strength")
 # The shared sections a job without that input never needs.
 SECTION_NEEDS = {"## Context: brand rules and documents": "context", "## The brief": "brief"}
-# How hard Dex thinks, and how much it may write, per op (round 3 R3-11: a 1-ref frame took 34.8 s and 2,091 output
-# tokens at the model's default effort, its thinking counted as output). A plan keeps the model's default.
-EFFORT = {"generate": "low", "frame": "low", "view": "low", "region_edit": "low"}
-MAX_TOKENS = {"shot_list": 6000, "frame": 2000, "view": 1500}
-MAX_TOKENS_DEFAULT = 3000
+# How hard Dex thinks, and how much it may write, per op (features/claude-layer.clan: Opus 5.5 at effort medium for every
+# step, owner 2026-12-06; config director.efforts lowers a step with no deploy). Opus's thinking counts against max_tokens,
+# so the caps leave it room: a truncated answer would fall to the passthrough.
+EFFORT_DEFAULT = "medium"
+MAX_TOKENS = {"generate": 6000, "view": 3000, "frame": 8000, "region_edit": 6000, "frame_edit": 8000, "clip": 8000,
+              "clip_edit": 6000, "clip_patch": 6000, "shot_list": 20000}
+MAX_TOKENS_DEFAULT = 8000
+# The ops whose request carries the pictures it is about (features/claude-layer.clan): a frame_edit's frame, a clip_patch's
+# moment, a region_edit's picture with the area tinted, a clip's first (and last) frame, a frame's @anchor and @previous.
+IMAGE_SEEN_OPS = ("frame_edit", "clip_patch", "region_edit", "clip", "frame")
 _PREVIOUS_SAID = re.compile(r"not a copy of @previous|@previous is the moment before", re.I)
 # A prompt file split by "<!-- ops: a b -->" markers: the part before the first is for every op.
 SECTION = re.compile(r"^<!-- ops: ([a-z_ ]+) -->\s*$", re.M)
@@ -163,8 +185,11 @@ PLACE_WORDS = re.compile(
 CAST_TAG = re.compile(r"@cast\b", re.I)
 # A recast ask's options (frame_edit and the Image editor's region_edit on a shot's frame).
 RECAST_VALUES = ("redraw", "edit")
-# Words that take one thing from a picture: "like @x", "@x's", "the dress of @x", "from @x", "as in @x".
-DONOR = re.compile(r"(?:\blike|\bfrom|\bas in|\bof)\s+@([a-z][a-z0-9_]{2,15})\b|@([a-z][a-z0-9_]{2,15})'s\b")
+# Words that take one thing from a picture: "like @x", "@x's", "the dress of @x", "from @x", "as in @x". A possessive
+# that says where something is by the person ("at @maeve_front's feet", "by @tom's side") takes nothing from them: the
+# Producer's live test (2026-12-11) had Maeve sent as an object for "the dog at @maeve_front's feet".
+_BY_THE_PERSON = r"(?:feet|foot|side|sides|shoulders?|lap|knees?|heels?|arms|elbows?|left|right)\b"
+DONOR = re.compile(r"(?:\blike|\bfrom|\bas in|\bof)\s+@([a-z][a-z0-9_]{2,15})\b|@([a-z][a-z0-9_]{2,15})'s\b(?!\s+" + _BY_THE_PERSON + ")")
 
 
 
@@ -243,8 +268,8 @@ def _clip_frame_only(job: dict, op: str, sheet: dict) -> None:
         job["refs"] = []
 
 
-# The ops whose refs are a shot's (owner 2026-10-15, features/canvas-nodes.clan): the pictures its words
-# name and those linked into it are required; the rest of its scope comes `optional`.
+# The ops whose refs are a shot's (owner 2026-10-15, features/canvas-nodes.clan): every input ref is required (the words
+# name it, or it is linked into the shot); candidates nobody asked for come in input.offered (features/pt-claude-picks.clan).
 SHOT_OPS = ("frame", "clip")
 
 
@@ -261,40 +286,64 @@ def _refs_go(op: str, job: dict, sheet: dict) -> bool:
 
 def _hold_refs(op: str, job: dict, payload: dict, output: dict, sheet: dict) -> None:
     """The references a shot sends are the ones asked for (owner 2026-10-15: "instead of just using
-    '@samurai' [it] used different references for the frames, unless it offers a definite advantage").
+    '@samurai' [it] used different references for the frames, unless it offers a definite advantage"), plus the
+    candidates Dex picks (features/pt-claude-picks.clan).
 
-    - A frame or clip that can carry refs sends every required input ref (one without `optional`):
-      an answer that leaves one out, or swaps it for another picture, is refused, and the relay then
-      makes the job as written (the passthrough sends exactly the required refs).
-    - An optional ref goes only with a reason in `added`; one sent without is taken out (its @tag is
-      then said in words, below), and `added` keeps only the optional refs the job sends.
+    - A frame or clip that can carry refs sends every input ref (all required): an answer that leaves one out, or
+      swaps it for another picture, is refused, and the relay then makes the job as written (the passthrough sends
+      the required refs and the fixed rule's view).
+    - A candidate from input.offered goes only with a reason in `added`; one sent without is taken out (its @tag is
+      then said in words, below), and `added` keeps only the candidates the job sends.
+    - The additions are held to the room the routed model has left (picks.room), in the order `added` lists them:
+      the last ones past it are taken out too.
     """
+    import picks
     refs_in = payload.get("refs") or []
-    optional = {r["asset"]["sha256"] for r in refs_in if r.get("optional")}
+    offered = {r["asset"]["sha256"] for r in payload.get("offered") or []}
     if op in SHOT_OPS and _refs_go(op, job, sheet):
         sent = {r["sha256"] for r in job.get("refs") or []}
-        missing = [r for r in refs_in if not r.get("optional") and r["asset"]["sha256"] not in sent]
+        missing = [r for r in refs_in if r["asset"]["sha256"] not in sent]
         if missing:
             r = missing[0]
             raise DirectorError(f"left out @{r.get('tag') or r.get('name') or r['id']}, which the shot asks for")
-    why = {a["name"]: a["why"].strip() for a in output.get("added") or [] if (a.get("why") or "").strip()}
-    job["refs"] = [r for r in job.get("refs") or [] if r["sha256"] not in optional or r["name"] in why]
-    added = [{"name": r["name"], "why": why[r["name"]][:120]} for r in job["refs"] if r["sha256"] in optional]
+    listed = [a for a in output.get("added") or [] if (a.get("why") or "").strip()]
+    why = {a["name"]: a["why"].strip() for a in listed}
+    job["refs"] = [r for r in job.get("refs") or [] if r["sha256"] not in offered or r["name"] in why]
+    job["refs"], _ = picks.hold_room(job["refs"], [a["name"] for a in listed], offered, picks.room(op, payload, effective_sheet(sheet, op, job.get("model"))))
+    sent_names = {r["name"] for r in job["refs"] if r["sha256"] in offered}
+    added = [{"name": a["name"], "why": why[a["name"]][:120]} for a in listed if a["name"] in sent_names]
     if added:
-        output["added"] = added
+        output["added"] = list({a["name"]: a for a in added}.values())
     else:
         output.pop("added", None)
 
 
-def call_timeout(base: float, payload: dict) -> float:
-    """Dex's seconds for this job: more pictures, more to read (R2-3)."""
-    n = len(payload.get("refs") or [])
-    return min(CALL_MAX_S, max(base, base + CALL_S_PER_REF * max(0, n - CALL_REFS_FREE)))
+def call_seconds(op: str, room_s: float | None) -> float:
+    """Dex's seconds for this call: CALL_MAX_S (45 for a plan), or what is left of this request's room less the submit's
+    reserve when that is less. `room_s` None: no deadline known (the local server, the tests)."""
+    cap = LONG_CALL_MAX_S.get(op, CALL_MAX_S)
+    return cap if room_s is None else min(cap, room_s - SUBMIT_RESERVE_S)
 
 
-def sheet_for(op: str, sheet: dict, payload: dict) -> dict:
+class OutOfTime(Exception):
+    """Too little of the request's room is left for Dex: the words go as they are (OUT_OF_TIME)."""
+
+
+def model_guide(op: str, sheet: dict, auto: list | None = None) -> dict:
+    """The cards of the models this job may run on (features/claude-layer.clan): the routed model (and a related op's,
+    for a Change this frame), and on Auto each candidate. A model with no card is left out."""
+    want: list[str] = []
+    for o in (op, *RELATED_OPS.get(op, ())):
+        spec = (sheet.get("ops") or {}).get(o) or {}
+        want += [m for m in (spec.get("model"), spec.get("regionModel")) if m]
+    want += [a["model"] for a in auto or []]
+    return {m: c for m in dict.fromkeys(want) if (c := model_cards.card_for_op(op, m))}
+
+
+def sheet_for(op: str, sheet: dict, payload: dict, auto: list | None = None) -> dict:
     """The capability sheet as Dex reads it for one op (R2-3): the op's own entry and the models it can run on (its
-    model, region model, alternates and the one picked), without prices' notes; the checks still use the whole sheet."""
+    model, region model, alternates and the one picked), without prices' notes, and the cards of the models it may run on
+    (modelGuide, features/claude-layer.clan); the checks still use the whole sheet."""
     ops = {o: (sheet.get("ops") or {}).get(o) for o in (op, *RELATED_OPS.get(op, ()))}
     ops = {o: spec for o, spec in ops.items() if spec}
     want = {payload.get("model")}
@@ -306,6 +355,9 @@ def sheet_for(op: str, sheet: dict, payload: dict) -> dict:
     out["ops"] = ops
     if models:
         out["models"] = models
+    guide = model_guide(op, sheet, auto)
+    if guide:
+        out["modelGuide"] = guide
     return out
 
 
@@ -375,34 +427,44 @@ def _previous_is_not_a_copy(job: dict, op: str, sheet: dict) -> None:
         _add_line(job, PREVIOUS_IS_NOT_A_COPY, sheet)
 
 
-def _no_people(job: dict, op: str, payload: dict, sheet: dict) -> None:
-    """A frame whose shot shows no one (its direction says so, R5-F3) says it in the prompt, unless Dex did; never when
-    a character picture goes with it."""
-    shot = payload.get("shot") if isinstance(payload.get("shot"), dict) else {}
+def shows_no_one(job: dict, op: str, payload: dict | None) -> bool:
+    """A frame whose shot shows no one: its direction says so (web jobs/cast.ts NO_ONE_LINE, R5-F3) and no character
+    picture goes with it."""
+    shot = (payload or {}).get("shot")
+    shot = shot if isinstance(shot, dict) else {}
     if op != "frame" or NO_ONE_SEEN not in (shot.get("direction") or ""):
-        return
-    if any(r.get("role") == "character" for r in job.get("refs") or []) or _PEOPLE_SAID.search(job.get("prompt") or ""):
-        return
-    _add_line(job, NO_PEOPLE, sheet)
+        return False
+    return not any(r.get("role") == "character" for r in job.get("refs") or [])
 
 
-def _unrecognisable_people(job: dict, op: str, faces: bool, sheet: dict) -> None:
+def _no_people(job: dict, op: str, payload: dict, sheet: dict) -> None:
+    """A frame whose shot shows no one says it as the prompt's first sentence, whatever Dex wrote after (UAT acceptance
+    A51: Dex's own "No people." mid-prompt did not hold)."""
+    if shows_no_one(job, op, payload) and NO_PEOPLE not in (job.get("prompt") or ""):
+        _add_first(job, NO_PEOPLE, sheet)
+
+
+def _unrecognisable_people(job: dict, op: str, faces: bool, sheet: dict, payload: dict | None = None) -> None:
     """A frame or a clip of a project whose linked brief says no real faces says, as its own line, that people may
     appear but no one is recognisable, even when the shot's text shows people (the brief is read whole, not as cut
     to the op's budget, which drops a mandatory from a clip)."""
-    if not (faces and op in FACES_OPS):
+    if not (faces and op in FACES_OPS) or shows_no_one(job, op, payload):
         return
     _drop_expressions(job)
     if not _UNRECOGNISABLE_SAID.search(job.get("prompt") or ""):
         _add_first(job, UNRECOGNISABLE, sheet)
 
 
-def say_unrecognisable(out: dict, op: str, brief: dict | None, sheet: dict | None) -> None:
-    """The same line on an answer that did not come from the director's own check (the passthrough: a one-video take, a
-    director fault), which the Tidewell UAT clip never had. In place; a no-op unless the brief says no real faces."""
+def say_unrecognisable(out: dict, op: str, brief: dict | None, sheet: dict | None, payload: dict | None = None) -> None:
+    """The same lines on an answer that did not come from the director's own check (the passthrough: a one-video take, a
+    director fault), which the Tidewell UAT clip never had: no one in a shot that shows no one (A51), else the no-faces
+    line when the brief says no real faces. In place."""
     job = out.get("providerJob")
-    if job and sheet and op in FACES_OPS and briefs.no_real_faces(brief):
-        _unrecognisable_people(job, op, True, sheet)
+    if not (job and sheet):
+        return
+    _no_people(job, op, payload or {}, sheet)
+    if op in FACES_OPS and briefs.no_real_faces(brief):
+        _unrecognisable_people(job, op, True, sheet, payload)
 
 
 def _shot_framing(job: dict, op: str, payload: dict, sheet: dict) -> None:
@@ -432,6 +494,27 @@ def _layout_is_a_photo(job: dict, op: str, payload: dict, sheet: dict) -> None:
     _add_line(job, LAYOUT_ONLY_PHOTO, sheet)
 
 
+def _layout_is_a_placeholder(job: dict, op: str, payload: dict, sheet: dict) -> None:
+    """A frame or a picture sent with a layout says that the layout is a placeholder: where things sit, never how they look
+    (R55). The layout's tags are the provider job's names for the pictures the payload sends as layouts."""
+    if op not in LAYOUT_OPS or _PLACEHOLDER_SAID.search(job.get("prompt") or ""):
+        return
+    layouts = {(r.get("asset") or {}).get("sha256") for r in payload.get("refs") or [] if r.get("role") == "layout"}
+    layouts.discard(None)
+    if not layouts:
+        return
+    names = []
+    for r in job.get("refs") or []:
+        if isinstance(r, dict) and r.get("sha256") in layouts and r.get("name") and r["name"] not in names:
+            names.append(r["name"])
+    if not names:
+        return
+    one = len(names) == 1
+    tags = f"@{names[0]}" if one else ", ".join(f"@{n}" for n in names[:-1]) + f" and @{names[-1]}"
+    _add_line(job, LAYOUT_PLACEHOLDER.format(tags=tags, is_are="is" if one else "are", it_them="it" if one else "them",
+                                             its_their="its" if one else "their"), sheet)
+
+
 def strict_palette(payload: dict) -> bool:
     """The job's palette is the only colours (its text says Strict:); otherwise it is accents."""
     return any(i.get("kind") == "palette" and str(i.get("text") or "").lstrip().lower().startswith("strict")
@@ -452,11 +535,13 @@ def schema_for(op: str, schema: dict, payload: Optional[dict] = None) -> dict:
     brief). Every answer is still checked against the whole schema (_check)."""
     payload = payload or {}
     props = dict(schema.get("properties") or {})
+    props.pop("left", None)  # the relay's own (features/pt-claude-picks.clan), never Dex's
     if op == "shot_list":
         for k in ("providerJob", "frameEdit", "added"):
             props.pop(k, None)
     else:
         props.pop("shots", None)
+        props.pop("continuity", None)
         if op != "frame_edit":
             props.pop("frameEdit", None)
     if not payload.get("brief"):
@@ -723,6 +808,60 @@ def load_prompt(path: Path, contracts: Path = CONTRACTS) -> str:
 MENTION = re.compile(r"(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)")
 
 
+# UAT acceptance A53: the brief's "COPPERELL wordmark, always top right" went into EVERY shot's action ("… line of nice
+# things. COPPERELL wordmark top right."), so the frames and the clip painted the wordmark into the footage. A logo or wordmark
+# placed on the picture, and the legal small print, belong to the end card (or a packshot the person asks for), never to a
+# shot's own action or its picture: the relay takes those clauses out of every other shot, whatever the prompt version.
+_OVERLAY = re.compile(
+    r"\b(?:word ?mark|logo(?:type)?|brand mark)\b.*\b(?:top|bottom)[ -](?:right|left)\b"
+    r"|\b(?:top|bottom)[ -](?:right|left)\b.*\b(?:word ?mark|logo(?:type)?|brand mark)\b"
+    r"|\b(?:word ?mark|logo(?:type)?)\b.*\b(?:in the corner|fixed|overlaid|overlay|on screen)\b", re.I)
+_LEGAL = re.compile(r"keep out of reach of children|read the label before use|\bsmall (?:print|line)\b|\blegal line\b", re.I)
+_SENTENCE = re.compile(r"[^.!?]+[.!?]*")
+_LOGO = re.compile(r"\b(?:word ?mark|logo(?:type)?|brand mark)\b", re.I)
+
+
+def without_overlays(text: str) -> str:
+    """`text` without the clauses that put a logo or wordmark on the picture or carry the legal small print (A53). A
+    sentence that is only that goes whole; one with a shot's own words in it keeps them."""
+    out = []
+    for sentence in _SENTENCE.findall(text or ""):
+        if not (_OVERLAY.search(sentence) or _LEGAL.search(sentence)):
+            out.append(sentence.strip())
+            continue
+        end = sentence.rstrip()[-1:] if sentence.rstrip()[-1:] in ".!?" else "."
+        placed = bool(_OVERLAY.search(sentence))  # a sentence that places a logo: every logo clause in it goes
+        kept = [c.strip() for c in re.split(r"[,;:]", sentence.rstrip().rstrip(".!?"))
+                if c.strip() and not (_OVERLAY.search(c) or _LEGAL.search(c) or (placed and _LOGO.search(c)))]
+        if kept:
+            said = ", ".join(kept)
+            out.append(said[:1].upper() + said[1:] + end)
+    return " ".join(x for x in out if x)
+
+
+def _no_overlays_in_shots(shots: list) -> None:
+    """Every planned shot but the end card loses its logo, wordmark and small-print clauses (A53). In place."""
+    for shot in shots or []:
+        if shot.get("kind") == "end_card":
+            continue
+        for field in ("action", "direction"):
+            if isinstance(shot.get(field), str) and (_OVERLAY.search(shot[field]) or _LEGAL.search(shot[field])):
+                shot[field] = without_overlays(shot[field])
+
+
+def _no_overlays_in_picture(job: dict, op: str, payload: dict) -> None:
+    """A frame or a clip of one shot that is not the end card paints no logo, wordmark or small print (A53). In place."""
+    shot = payload.get("shot") if isinstance(payload.get("shot"), dict) else None
+    if op not in ("frame", "clip") or not shot or shot.get("kind") == "end_card":
+        return
+    prompt = job.get("prompt") or ""
+    if _OVERLAY.search(prompt) or _LEGAL.search(prompt):
+        job["prompt"] = without_overlays(prompt)
+        # A logo picture the prompt no longer names is not sent either: it would be painted in all the same.
+        job["refs"] = [r for r in job.get("refs") or []
+                       if not (re.search(r"logo|word_?mark", r.get("name") or "", re.I) and f"@{r.get('name')}" not in job["prompt"])]
+
+
 def _keep_script_names(payload: dict, shots: list) -> None:
     """A plan keeps the script's @names (owner 2026-10-15): where the script says a bare @samurai, a
     shot that names one of its views the script never names (@samurai_back) goes back to @samurai,
@@ -752,8 +891,36 @@ def _keep_script_names(payload: dict, shots: list) -> None:
             shot["refs"] = refs
 
 
+def _note_long_shots(output: dict, clip_model: Optional[dict]) -> None:
+    """A planned shot longer than the clip model makes stays as planned (the shots still add up to the target), and the
+    rationale says plainly what its clip will do (features/claude-layer.clan): no second call. In place."""
+    longest = (clip_model or {}).get("maxShotS")
+    if not longest:
+        return
+    label = clip_model.get("label") or clip_model.get("model") or "the clip model"
+    notes = [f"Shot {i} runs {s['duration_s']:g} s; {label} makes at most {longest:g} s, so its clip holds its last frame "
+             f"for {s['duration_s'] - longest:g} s."
+             for i, s in enumerate(output["shots"], 1) if s.get("kind") != "end_card" and s["duration_s"] > longest + 1e-9]
+    if not notes:
+        return
+    said = " ".join(notes)
+    if len(said) > 300:
+        said = said[:299].rsplit(" ", 1)[0] + "…"
+    own = (output.get("rationale") or "").strip()
+    room = 300 - len(said) - 1
+    output["rationale"] = (f"{own[:room].rstrip()} {said}" if room > 20 and own else said)[:300]
+
+
 class DirectorError(Exception):
     """The director's answer cannot be used: it breaks the routed sheet or the job's own facts."""
+
+    words = False  # the message is a sentence a person reads as it is (the relay's job error), not a check's note
+
+    @classmethod
+    def said(cls, message: str) -> "DirectorError":
+        e = cls(message)
+        e.words = True
+        return e
 
 
 @dataclass
@@ -813,7 +980,7 @@ def _sound(job: dict, inp: dict, sheet: dict, spec: dict) -> None:
 
 
 # Sheet facts the relay acts on alone, never Dex's to weigh: left out of what Dex reads, so its input is unchanged.
-RELAY_ONLY = ("refAspect",)
+RELAY_ONLY = ("refAspect", "media")  # media: what the relay sends as itself (features/pt-media-inputs.clan), never Dex
 
 
 def _sheet_for_dex(sheet: dict) -> dict:
@@ -850,7 +1017,7 @@ def _without_dialogue(op: str, payload: dict) -> dict:
 class Director:
     def __init__(self, model_port: ModelPort, prompt_dir: Path, sheets: dict, *,
                  per_click_model: Optional[str] = None, shot_list_model: Optional[str] = None,
-                 prompt_version: str = "director.v6", contracts: Path = CONTRACTS):
+                 prompt_version: str = "director.v21", contracts: Path = CONTRACTS):
         """No model ids: the port's own (its default route, resolved for its wire), never a bare id that one
         wire refuses (UAT 2026-11-18: "claude-sonnet-5-5" is not a Bedrock id). The relay passes its own
         (director/claude.py PER_CLICK, SHOT_LIST)."""
@@ -861,26 +1028,31 @@ class Director:
         self.per_click_model = per_click_model or port_model
         self.shot_list_model = shot_list_model or port_model
         self.prompt_dir = Path(prompt_dir)
+        self.efforts: dict[str, str] = {}  # config director.efforts (ClaudeDirector.use_config); absent: medium
         require_prompt(prompt_version)
         self.prompt_version = prompt_version
         self.system = load_prompt(self.prompt_dir / f"{prompt_version}.md", contracts)
-        if prompt_number(prompt_version) >= 17:  # a palette is accents (R3-2); the contract's role line says "keep to"
-            self.system = self.system.replace(PALETTE_ROLE_LINE, PALETTE_ROLE_LINE_V17)
+        # A palette is accents (R3-2, since director.v17); the contract's role line says "keep to".
+        self.system = self.system.replace(PALETTE_ROLE_LINE, PALETTE_ROLE_LINE_V17)
         schemas = load_schemas(contracts)
         self.schema = bundle(schemas)
         registry = Registry().with_resources((BASE + n, Resource.from_contents(s)) for n, s in schemas.items())
         self._validate = lambda name, pointer="": Draft202012Validator(
             {"$ref": BASE + name + pointer}, registry=registry, format_checker=FormatChecker())
 
-    def _port_for(self, payload: dict):
-        """The model port for this job: the shared one, or for a job with many pictures (R2-3) a copy with more
-        seconds and no SDK retry, since two long tries would outrun the relay's Lambda (60 s). model.py is the
+    def effort_for(self, op: str) -> str:
+        """How hard Dex thinks on this op: config director.efforts, else medium (owner 2026-12-06)."""
+        return self.efforts.get(op) or EFFORT_DEFAULT
+
+    def _port_for(self, op: str, room_s: float | None = None):
+        """The model port for this call: a copy with this call's seconds (call_seconds) and no SDK retry, since two long
+        tries would outrun the relay's Lambda (60 s). Raises OutOfTime with under MIN_CALL_S left. model.py is the
         middleware's copy and stays as it is."""
+        seconds = call_seconds(op, room_s)
+        if seconds < MIN_CALL_S:
+            raise OutOfTime(f"{max(0.0, seconds):.0f} s left for Dex")
         base = getattr(self.port, "timeout", None)
         if not isinstance(base, (int, float)):
-            return self.port
-        seconds = call_timeout(base, payload)
-        if seconds <= base:
             return self.port
         port = copy.copy(self.port)  # shares the routes and what the endpoint refused
         port.timeout = seconds
@@ -899,10 +1071,7 @@ class Director:
         return bool(SECTION.search(self.system))
 
     def schema_sent(self, op: str, payload: Optional[dict] = None) -> dict:
-        """The schema Dex answers in: the whole one for a prompt before director.v17 (sent as it was, for a rollback);
-        from v17 its op's cut (schema_for), without descriptions."""
-        if prompt_number(self.prompt_version) < 17:
-            return self.schema
+        """The schema Dex answers in: its op's cut (schema_for), without descriptions (since director.v17)."""
         return without_descriptions(schema_for(op, self.schema, payload))
 
     def system_for(self, op: str, payload: Optional[dict] = None) -> str:
@@ -912,8 +1081,7 @@ class Director:
         parts = SECTION.split(self.system)
         if len(parts) == 1:
             return self.system
-        # From director.v17 on (older prompts are sent byte for byte, for a rollback).
-        common, sections = (drop_sections(parts[0], payload) if prompt_number(self.prompt_version) >= 17 else parts[0]), {}
+        common, sections = drop_sections(parts[0], payload), {}
         for ops, body in zip(parts[1::2], parts[2::2]):
             for o in ops.split():
                 sections[o] = body
@@ -922,12 +1090,16 @@ class Director:
         return common.rstrip() + ("\n\n" + body if body else "") + tail
 
     def run(self, op: str, payload: dict, provider_name: Optional[str] = None, job_id: str = "",
-            extra_hashes: tuple = (), images: Optional[list] = None) -> DirectorResult:
+            extra_hashes: tuple = (), images: Optional[list] = None, *, pictures: Optional[list] = None,
+            auto_models: Optional[list] = None, clip_model: Optional[dict] = None,
+            room_s: Optional[float] = None) -> DirectorResult:
         """`payload` is the job's input (relay-api.schema.json#/$defs/JobInput). shot_list needs
         no provider, so `provider_name` may be None for it. `extra_hashes` are artifacts the relay
         made itself and the job may name though the input does not (a clip_edit keyframe).
-        `images`: the pictures the model sees ({media_type, data}); only a frame_edit sends one, its
-        current frame (features/frame-change-edit.clan). Every other op sends none."""
+        `images`: the pictures the model sees ({media_type, data}), on IMAGE_SEEN_OPS only; `pictures`: what each one
+        is ([{picture, is}]), put in the ask. `auto_models`: Auto's candidates ([{model, label, relativeCost}]): Dex picks
+        one, and the checks run on its sheet. `clip_model`: the shot list's clip model ({model, label, durationsS?, minS?,
+        maxS?, maxShotS}). `room_s`: what this request has left for Dex and the submit (features/claude-layer.clan)."""
         sheet = None
         if op != "shot_list":
             sheet = self.sheets.get(provider_name)
@@ -936,17 +1108,41 @@ class Director:
             if op not in sheet["ops"]:
                 raise DirectorError(f"{provider_name} does not support {op}")
         model = self.shot_list_model if op == "shot_list" else self.per_click_model
+        if op == "shot_list" and payload.get("shotCount") and payload.get("targetS"):
+            # A count that cannot fit the length is refused before the call: nothing is spent (features/pt-step-controls.clan).
+            misfit = shotfit.refusal(payload["shotCount"], payload["targetS"])
+            if misfit:
+                raise DirectorError.said(misfit[:1].upper() + misfit[1:])
         raw = payload  # the input as it came: its spoken lines go into a clip made with sound (sound.py), never to Dex
         payload = _without_dialogue(op, payload)
-        # A linked brief (features/brief-node.clan), cut to this op's budget; no brief: the input as it came.
+        # A linked brief (features/brief-node.clan), cut to this op's budget; no brief: the input as it came. On an op that
+        # paints, its on-screen copy (an end line, a legal line, a super) goes first (features/pt-context-budgets.clan).
+        copy = briefs.copy_in(op, payload)
         payload = briefs.for_op(op, payload)
-        # The project's brand rules and linked documents (features/pt-dex-context.clan), cut to this op's kinds and budget.
-        payload = job_context.for_op(op, payload)
+        # The project's brand rules, the linked notes and documents (features/pt-dex-context.clan), cut to this op's kinds
+        # and budget (common opReads); on an op that paints, without their on-screen copy or the brief's.
+        payload = job_context.for_op(op, payload, copy)
         ask = {"op": op, "input": payload}
+        auto = [a for a in auto_models or [] if a.get("model")] if sheet else []
         if sheet:
             ask["provider"] = provider_name
-            ask["sheet"] = sheet_for(op, _sheet_for_dex(sheet), payload)  # relay-only fields out, then cut to the op
-        given = record.for_record(payload)  # kept on the job even when Dex fails (R2-3)
+            # relay-only fields out, then cut to the op, with the cards of the models it may run on
+            ask["sheet"] = sheet_for(op, _sheet_for_dex(sheet), payload, auto)
+        if auto:
+            ask["autoModels"] = auto
+        seen = list(images or []) if op in IMAGE_SEEN_OPS else []
+        if seen and pictures:
+            ask["pictures"] = pictures
+        if sheet and payload.get("offered"):
+            # The room the routed model has left for the candidates (features/pt-claude-picks.clan): held after Dex too.
+            import picks
+            ask["room"] = picks.room(op, payload, effective_sheet(sheet, op, sheet["ops"][op]["model"]))
+        if op == "shot_list" and clip_model:
+            ask["clipModel"] = clip_model
+        # kept on the job even when Dex fails (R2-3): what Dex was given, with what each picture was (never its bytes)
+        given = record.for_record({**payload, **({"pictures": ask["pictures"]} if "pictures" in ask else {}),
+                                   **({"autoModels": auto} if auto else {}),
+                                   **({"clipModel": clip_model} if "clipModel" in ask else {})})
 
         usage = Usage()
         t0 = time.monotonic()
@@ -954,11 +1150,11 @@ class Director:
         # name it, so a job's Dex call is found by its jobId. Metadata only (peripherals.md §0.2).
         headers = {"X-Napkin-Handler": "relay.director", "X-Napkin-Job": job_id} if job_id else None
         try:
-            output = self._port_for(payload).call(PURPOSE, self.system_for(op, payload), ask,
-                                                  self.schema_sent(op, payload), usage=usage,
-                                                  attribution=job_id or op, model=model, headers=headers,
-                                                  max_tokens=MAX_TOKENS.get(op, MAX_TOKENS_DEFAULT), effort=EFFORT.get(op),
-                                                  images=list(images or []) if op in ("frame_edit", "clip_patch") else None)
+            output = self._port_for(op, room_s).call(PURPOSE, self.system_for(op, payload), ask,
+                                                     self.schema_sent(op, payload), usage=usage,
+                                                     attribution=job_id or op, model=model, headers=headers,
+                                                     max_tokens=MAX_TOKENS.get(op, MAX_TOKENS_DEFAULT),
+                                                     effort=self.effort_for(op), images=seen or None)
         except Exception as e:
             e.given = given
             raise
@@ -968,8 +1164,8 @@ class Director:
             output["providerJob"].setdefault("audio", False)  # explicit on every video request
         briefs.settle_flags(output, payload)  # only lines of the brief this job was given
         try:
-            self._check(op, payload, provider_name, sheet, output, set(extra_hashes),
-                        faces=briefs.no_real_faces(raw.get("brief")))
+            sheet = self._check(op, payload, provider_name, sheet, output, set(extra_hashes),
+                                faces=briefs.no_real_faces(raw.get("brief")), auto={a["model"] for a in auto})
         except DirectorError as e:
             e.answer = output  # what Dex wrote, for the relay's director_rejected line
             e.given = given
@@ -977,8 +1173,11 @@ class Director:
         if op in ("clip", "frame") and "providerJob" in output:
             # No clock time in a frame's prompt either (UAT round 4, R4-F10: "1 a.m." reached frame 1's prompt).
             _onscreen(output["providerJob"], raw)
+            _no_overlays_in_picture(output["providerJob"], op, raw)
         if op == "clip" and "providerJob" in output:
             _sound(output["providerJob"], raw, sheet, sheet["ops"][op])
+        if op == "shot_list" and output.get("shots"):
+            _note_long_shots(output, clip_model)
         # What Dex was given, after the relay's cuts, kept small on the job record (features/pt-canvas-r1.clan).
         agent_block = {"model": model, "promptVersion": self.prompt_version, "output": output,
                        "rationale": output["rationale"], "latencyMs": latency_ms, "input": given}
@@ -987,30 +1186,35 @@ class Director:
             raise DirectorError(f"agent block: {errs[0].message}")
         return DirectorResult(output, agent_block, usage.as_dict())
 
-    def _check(self, op, payload, provider_name, sheet, output, extra=frozenset(), faces: bool = False) -> None:
+    def _check(self, op, payload, provider_name, sheet, output, extra=frozenset(), faces: bool = False,
+               auto: frozenset | set = frozenset()) -> Optional[dict]:
+        """Holds the answer to what the schema cannot say; returns the sheet the job runs on (on Auto, the picked
+        model's: effective_sheet, features/claude-layer.clan)."""
         asked = op  # a frame_edit runs as frame below; its refs are Dex's to choose (frame-change-edit)
         errs = sorted(self._validate("director.schema.json").iter_errors(output), key=lambda e: list(e.path))
         if errs:
             raise DirectorError("; ".join(f"{'/'.join(map(str, e.path)) or '$'}: {e.message}" for e in errs[:5]))
         if output["op"] != op:
             raise DirectorError(f"answered op {output['op']!r} for {op!r}")
+        output.pop("left", None)  # the relay writes it after Dex (service._direct; features/pt-claude-picks.clan)
         if "providerJob" not in output:
             output.pop("added", None)  # additions are refs a provider job sends
         if op == "shot_list":
             if output.get("question") is not None:
                 if "shots" in output:
                     raise DirectorError("answered with a question and shots; send one or the other")
-                return
+                return sheet
             self._check_shots(payload, output["shots"])
             _keep_script_names(payload, output["shots"])
-            return
+            _no_overlays_in_shots(output["shots"])
+            return sheet
         if "shots" in output:
             raise DirectorError(f"shots belong to shot_list, not {op}")
         if op == "frame_edit":
             # Dex's reading resolves the op the provider job runs as; every check below runs under it.
             run_as = self._check_frame_edit(payload, output)
             if run_as is None:
-                return  # a question, or a change of camera movement only: nothing to draw
+                return sheet  # a question, or a change of camera movement only: nothing to draw
             if output["frameEdit"].get("maskUnused"):
                 payload = {k: v for k, v in payload.items() if k not in ("region", "mask")}
             op = run_as
@@ -1030,10 +1234,14 @@ class Director:
                           if isinstance(o.get("value"), dict)}
                 if not {"fix", "remake"} <= values:
                     raise DirectorError("a clip_patch asks only 'fix this moment or remake the clip': options fix and remake")
-            return  # a question for a person: the job waits in needs_input
+            return sheet  # a question for a person: the job waits in needs_input
         if "providerJob" not in output:
             raise DirectorError("answered with neither a job nor a question")
         job = output["providerJob"]
+        if auto and job.get("model") in auto:
+            # Auto (features/claude-layer.clan): Dex picked among the candidates; every check below reads that model's
+            # sheet (its durations, refs and video fields), as the relay will run it.
+            sheet = effective_sheet(sheet, op, job["model"])
         if "ratio" not in job and (payload.get("ratio") or payload.get("aspect")) and (job.get("provider"), op) not in NO_RATIO:
             # 2026-10-07: Haiku sometimes leaves out the ratio it was given ("frame needs a ratio").
             # Take it from the request; the nearest-size mapping below makes it fit the model.
@@ -1051,7 +1259,8 @@ class Director:
         models = {sheet["ops"][op]["model"], sheet["ops"][op].get("regionModel")}
         if job["model"] not in models:
             # The routing chose the model, not the director: a reply naming another one (an older
-            # default, a recorded answer) runs on the sheet's (features/default-models.clan).
+            # default, a recorded answer, an Auto pick outside the list) runs on the sheet's
+            # (features/default-models.clan).
             job["model"] = sheet["ops"][op]["model"]
         stray = _hashes(job) - _hashes(payload) - extra
         if stray:
@@ -1065,7 +1274,7 @@ class Director:
             # obedient Dex already sent refs=[], so checking the output is too late. The web makes a storyboard
             # frame first (it carries the character); here we refuse rather than make a character-less clip.
             if not job.get("firstFrame") and not sheet["video"].get("refsWithoutFrame") and any(
-                    r.get("role") == "character" and not r.get("optional") for r in payload.get("refs") or []):
+                    r.get("role") == "character" for r in payload.get("refs") or []):
                 raise DirectorError(f"a clip with a character and no first frame cannot carry the character "
                                     f"on {job['model']}; make a storyboard frame first")
             # A take, a landing frame or a take's window (features/connected-video.clan): the frames, refs and
@@ -1096,10 +1305,11 @@ class Director:
             _within_budget(job, op, payload)
         _views_are_one(job, op, payload)  # the relay's own words: outside the director's budget
         _previous_is_not_a_copy(job, asked, sheet)
-        _no_people(job, asked, payload, sheet)
-        _unrecognisable_people(job, asked, faces, sheet)
+        _unrecognisable_people(job, asked, faces, sheet, payload)
+        _no_people(job, asked, payload, sheet)  # after: its line goes first
         _shot_framing(job, asked, payload, sheet)
         _layout_is_a_photo(job, asked, payload, sheet)
+        _layout_is_a_placeholder(job, asked, payload, sheet)
         _no_other_brands(job, asked, sheet)
         _palette_as_accents(job, asked, payload)
         view_subject(job, op, payload)  # a view of a person goes as a person, and says who (pt-canvas-r1)
@@ -1107,7 +1317,7 @@ class Director:
         # A named input picture this job does not send (a model that takes no refs, Veo 3.1 Fast) is said
         # in words. A name in none of the input, or @current/@anchor/@previous without their picture (the
         # frame would lose its continuity), is still refused, and the relay makes the job as written.
-        given = {r.get("tag") for r in payload.get("refs") or [] if r.get("tag")}
+        given = {r.get("tag") for r in [*(payload.get("refs") or []), *(payload.get("offered") or [])] if r.get("tag")}
         job["prompt"] = TAG_IN_TEXT.sub(
             lambda m: m.group(0) if m.group(1) in names or m.group(1) not in given else unsent_in_words(m.group(0), []),
             job["prompt"])
@@ -1118,6 +1328,7 @@ class Director:
             raise DirectorError(str(e)) from e
         if op == "region_edit":
             self._check_region_edit(payload, sheet, job)
+        return sheet
 
     def _check_frame_edit(self, payload: dict, output: dict) -> Optional[str]:
         """Change this frame (features/frame-change-edit.clan): hold Dex's reading of the words to what
@@ -1326,6 +1537,14 @@ class Director:
             # so it is dropped rather than failing the job (2026-10-09).
             del job["ratio"]
         elif ratio and provider == "runway":
+            if op == "clip" and re.fullmatch(r"auto_[0-9]+p", ratio):
+                # The catalogue lists a keyframed model's "auto_720p" and Dex copies it, but the adapter sizes a
+                # keyframed clip itself from the shot's shape (providers/runway.py _auto_ratio): the shape goes, as the
+                # payload asks, else the model's default size (Producer live rounds 4-5: every WAN 3 plan was refused).
+                m = ((sheet.get("models") or {}).get(job.get("model") or "") or {})
+                ratio = (payload or {}).get("ratio") or (m.get("defaults") or {}).get("ratio") \
+                    or next((a.get("defaults", {}).get("ratio") for a in sheet["ops"][op].get("alternates") or []
+                             if a.get("model") == job.get("model")), None) or "16:9"
             # The model often writes the plain ratio it was given ('9:16'); map it to the nearest
             # size this model takes rather than failing the job (2026-10-07: storyboard frames).
             # The input's exact shape (frame-aspect) sets the size over what the model wrote: the
@@ -1364,3 +1583,8 @@ class Director:
         total = sum(s["duration_s"] for s in shots)
         if target is not None and abs(total - target) > 0.5:
             raise DirectorError(f"shots add up to {total} s, not the {target} s asked for")
+        # An exact number of shots (features/pt-step-controls.clan): the drawn shots, the end card not counted.
+        asked = payload.get("shotCount")
+        drawn = sum(1 for s in shots if s.get("kind") != "end_card")
+        if asked and drawn != asked:
+            raise DirectorError.said(shotfit.wrong_count(drawn, asked))

@@ -39,6 +39,8 @@ BASE_MODELS: dict[str, str] = {
     "claude-haiku-4-5": "haiku",
     "claude-haiku-4-5-20251001": "haiku",
     "claude-fable-5-1": "fable",
+    # Ideation's idea model (NAPKIN_IDEATION_IDEA_MODEL): the exact id, so the walk shows Fable 5.2 answered, not a fallback
+    "claude-fable-5-2": "claude-fable-5-2",
 }
 DEFAULT_ALIASES: dict[str, str] = {
     "nvidia/llama-3.3-nemotron-super-49b-v1": "sonnet",

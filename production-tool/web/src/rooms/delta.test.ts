@@ -2,7 +2,7 @@
 // what the preview draws at a moment of the plan (one plan for the preview and the render).
 import { describe, expect, it } from 'vitest'
 import { cameraDelta, changeLabel, changesSomething, diffLines, keepsWords, shortWords } from './delta'
-import { frameAt, sourceTime, type Plan, type PlanClip } from './timeline'
+import { frameAt, sourceTime, type Plan, type PlanClip } from './timelineModel'
 
 const no = (id: string) => ({ s3: 3, s4: 4 } as Record<string, number>)[id] ?? 0
 

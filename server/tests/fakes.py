@@ -67,6 +67,9 @@ class FakeModel:
             self.calls.append((purpose, payload, kw))
         fn = self.overrides.get(purpose) or getattr(self, "r_" + purpose, None) or brief_responder(self, purpose)
         out = fn(payload)
+        if purpose == "plan_brief" and isinstance(out, dict):  # the plan's spine and approach (planning knowledge)
+            out = {"get": "Under-30s", "who": "They have not tried it", "to": "Try it once", "by": "One easy first step",
+                   "approach": {"framework_id": "AW-P001", "why": "fits", "missing_evidence": "none"}, **out}
         text = out if isinstance(out, str) else json.dumps(out)
         return SimpleNamespace(content=[SimpleNamespace(type="text", text=text)], stop_reason="end_turn",
                                usage=SimpleNamespace(input_tokens=100, output_tokens=50))
@@ -133,7 +136,8 @@ class FakeModel:
             if (x := re.search(r"Director, (.+)", t)):
                 client = {"name": x.group(1).strip(), "quote": x.group(1).strip(), "material_id": mid}
             for rx, leaf in ((r"\b[Tt]onic\b|soft drink", "soft_drinks.carbonates"),
-                             (r"\b(?:EV|Ev|electric)\b", "automotive.ev_charging"), (r"\bhybrid\b", "automotive.hybrid")):
+                             (r"\b(?:EV|Ev|electric)\b", "automotive.ev_charging"), (r"\bhybrid\b", "automotive.hybrid"),
+                             (r"\bcleaning\b", "household.laundry_cleaning"), (r"\bgreen claims\b", "energy.green_claims")):
                 if (x := re.search(rx, t)) and leaf not in [c["leaf"] for c in cats]:
                     cats.append({"leaf": leaf, "quote": x.group(0), "material_id": mid})
         mids = [m["material_id"] for m in p["materials"]]
@@ -151,7 +155,12 @@ class FakeModel:
                 out.append({"lens": "effectiveness_evidence", "run": True,
                             "skip_markets": [m for m in p["markets"] if m not in named], "reason": sent})
         pid = [p["prompt_material_id"]] if p.get("prompt_material_id") else []
-        return {"lenses": out, "grounds": reasoning(
+        # every sentence ending in a question mark is a question the prompt asks; one naming "Six Nations" is
+        # one no lens covers (a specific event)
+        qs = [{"text": q.strip(), "quote": q.strip(), "lens": "media_spend" if re.search(r"TV|spend", q) else
+               "rhythm_moments", "covered": not re.search(r"Six Nations", q)}
+              for q in re.findall(r"[^.?!\n]*\?", p["prompt"]) if q.strip()]
+        return {"lenses": out, "questions": qs, "grounds": reasoning(
             [("The prompt limits effectiveness to some markets" if out else "The prompt asks for everything", pid)],
             rejected=[("research everything everywhere", "the prompt limits a lens")] if out else [],
             only=None if out else "the prompt limits nothing")}
@@ -171,10 +180,12 @@ class FakeModel:
                                                                           "quote": x.group(0)})
                 if (x := re.search(r"counts (\d+) players", q)):
                     fl.setdefault(x.group(1), []).append({"source_id": s["source_id"], "quote": x.group(0)})
-        cat = p["categories"][0]["code"]
+        # no category settled: what the sources say is about the subject brand (a category fact is never filed)
+        cat = p["categories"][0]["code"] if p["categories"] else None
+        about = "category" if cat else "subject"
         name, numeric = INDICATOR[p["lens"]]
         for (v, y), ev in ind.items():
-            facts.append({"about": "category", "category": cat, "competitor": None, "key_suffix": name,
+            facts.append({"about": about, "category": cat, "competitor": None, "key_suffix": name,
                           "value_number": int(v) / 100 if numeric else None,
                           "value_text": None if numeric else f"{v}%", "value_boolean": None,
                           "unit": "proportion" if numeric else "text", "as_of": f"{y}-12-31",

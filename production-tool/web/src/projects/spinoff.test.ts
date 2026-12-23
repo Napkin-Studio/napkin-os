@@ -42,20 +42,18 @@ describe('a deck from the project', () => {
   })
 })
 
-describe('the document menu', () => {
-  const menu = readFileSync(new URL('../ui/chrome/DocMenu.tsx', import.meta.url), 'utf8')
-  it('offers New deck from this project only where Napkin serves the page and the project can be saved; the stub is gone', () => {
-    expect(menu).toContain('New deck from this project')
-    expect(menu).not.toContain('New deck from this film')
-    expect(menu).toContain('deck={deckOn && saving.can}')
-    expect(menu).toMatch(/\{deck && \(\s*<MenuItem[^>]*>[^]*?New deck from this project/)
-    expect(menu).toContain('deckOffered()')
+describe('Portals makes the deck (it was the document menu\'s Continue in; os-bar-portals)', () => {
+  const portals = readFileSync(new URL('../ui/shell/FramePortals.tsx', import.meta.url), 'utf8')
+  it('offers Deck only where Napkin serves the page and the project can be saved', () => {
+    expect(portals).toContain("targets: deckOn && saving.can ? [{ appId: DECK, name: 'Deck Maker' }] : []")
+    expect(portals).toContain('deckOffered()')
+    expect(readFileSync(new URL('../ui/chrome/DocMenu.tsx', import.meta.url), 'utf8')).not.toContain('New deck from this film')
   })
   it('saves first, then calls the OS, then opens the new deck in the shell; a failed save makes no deck', () => {
-    const row = menu.slice(menu.indexOf("run('deck'"), menu.indexOf("busy === 'deck'"))
-    expect(row.indexOf('await save()')).toBeGreaterThan(-1)
-    expect(row.indexOf('await save()')).toBeLessThan(row.indexOf('newDeckFromProject('))
-    expect(row).toContain('window.location.assign(')
-    expect(row).toMatch(/could not be saved, so the deck was not made/)
+    const fn = portals.slice(portals.indexOf('const makeDeck'), portals.indexOf('const linkBrief'))
+    expect(fn.indexOf('await saving.save()')).toBeGreaterThan(-1)
+    expect(fn.indexOf('await saving.save()')).toBeLessThan(fn.indexOf('newDeckFromProject('))
+    expect(fn).toContain('window.location.assign(')
+    expect(fn).toMatch(/could not be saved, so the deck was not made/)
   })
 })

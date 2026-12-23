@@ -8,14 +8,14 @@
 //   PUT    /t/{t}/d/{doc}/save             a save; If-Match is the version this copy is based on, 409 + `latest` when not
 //   DELETE /t/{t}/d/{doc}                  to the Trash, restorable for 30 days
 // A version is "sha256:<hex>" on the wire; here (ServerMark.etag) it is the bare hex, the sha256 of the bytes.
-// And on the relay, which only keeps the pictures:
-//   POST /uploads                          "do you have this picture?" (in/<sha256>), and the place to put it
+// And the relay, which only keeps the pictures, through napkin-web's own route for the document:
+//   POST /t/{t}/d/{doc}/production/uploads   "do you have this picture?" (in/<sha256>), and the place to put it
 // Only with the real relay and host: the in-browser mock keeps nothing on a server.
 
-import type { InputMime, SavedProject, UploadResponse } from '../contracts/types'
+import type { DocAsset, InputMime, SavedProject, UploadResponse } from '../contracts/types'
 import { RelayError } from '../relay'
 import { accessOf, type Access } from '../relay/access'
-import { setMediaBase } from '../lib/media'
+import { mediaUrls, setMediaBase, setWorkspace } from '../lib/media'
 
 /** Someone saved the project (from another browser or tab) since this one last saved or opened it. */
 export class SaveConflict extends Error {
@@ -28,7 +28,12 @@ export class SaveConflict extends Error {
 }
 
 /** What POST /uploads takes; a picture of another type can only travel in an Export. */
-export const SENDABLE: readonly InputMime[] = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4']
+export const SENDABLE: readonly InputMime[] = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'audio/mpeg', 'audio/wav', 'audio/mp4']
+
+/** The largest file POST /uploads takes (contracts/relay-api.schema.json, UploadRequest.bytes maximum: 32 MiB). A larger
+ *  one is never asked about: the relay refuses the question itself (UAT 2026-11-30: "Invalid UploadRequest: bytes:
+ *  42815609 is greater than the maximum of 33554432", a 48-sheet's file at full size, and no save landed again). */
+export const UPLOAD_MAX_BYTES = 33_554_432
 
 export const APP_ID = 'ie.napkin.production'
 const bare = (v: string) => v.replace(/^W\//, '').replace(/"/g, '').replace(/^sha256:/, '')
@@ -44,17 +49,15 @@ export interface ServerSession { tenant: string; media_base: string | null }
 
 export class ProjectServer {
   private readonly host: string
-  private readonly relay: string
   private readonly signedIn_: () => boolean
   private readonly fetchFn: typeof fetch
   private session_: Promise<ServerSession> | null = null
   /** Told when an answer says this person cannot use the tool (relay/access.ts), as HttpRelay does. */
   onUnauthorised?: (why: Access) => void
 
-  /** `host`: where Napkin OS's /api is (default the page's origin); `base`: the relay (the pictures). No token: who is asking is the session cookie. */
-  constructor(opts: { base: string; host?: string; signedIn: () => boolean; fetchFn?: typeof fetch; onUnauthorised?: (why: Access) => void }) {
+  /** `host`: where Napkin OS's /api is (default the page's origin). No token: who is asking is the session cookie. */
+  constructor(opts: { host?: string; signedIn: () => boolean; fetchFn?: typeof fetch; onUnauthorised?: (why: Access) => void }) {
     this.onUnauthorised = opts.onUnauthorised
-    this.relay = opts.base.replace(/\/+$/, '')
     this.host = (opts.host ?? '/api').replace(/\/+$/, '')
     this.signedIn_ = opts.signedIn
     this.fetchFn = opts.fetchFn ?? ((...a) => fetch(...a))
@@ -96,6 +99,7 @@ export class ProjectServer {
       if (!res.ok) return this.fail(res)
       const s = (await res.json()) as { tenant: string; media_base?: string | null }
       setMediaBase(s.media_base)
+      setWorkspace(s.tenant)
       return { tenant: s.tenant, media_base: s.media_base ?? null }
     })()
     this.session_.catch(() => { this.session_ = null })
@@ -189,12 +193,6 @@ export class ProjectServer {
     return { restorableUntil: ((await res.json()) as { restorable_until: string }).restorable_until }
   }
 
-  /** Back from the Trash to the library (the host's restore: 404 when it is not in the Trash). */
-  async restore(id: string): Promise<void> {
-    const res = await this.req(this.host, 'POST', await this.doc(id, '/restore'))
-    if (!res.ok) return this.fail(res)
-  }
-
   /** The bytes at one of our public URLs (in/, out/); null when they cannot be had. */
   async download(url: string): Promise<Uint8Array | null> {
     try {
@@ -205,10 +203,22 @@ export class ProjectServer {
     }
   }
 
-  /** Where the relay keeps a picture or clip it has as an upload (in/<sha256>); null when it has none. */
-  async where(sha256: string, mime: string, bytes: number): Promise<string | null> {
+  /** Whether the media base already serves these bytes by their hash (in/ or out/, lib/media.ts): asked for a file too big
+   *  for POST /uploads, which the relay made itself (a size's file at full size is kept at out/<sha256>). False without
+   *  a media base. */
+  async has(a: Pick<DocAsset, 'sha256' | 'origin'>): Promise<boolean> {
+    for (const url of mediaUrls(a)) {
+      try {
+        if ((await this.fetchFn(url, { method: 'HEAD' })).ok) return true
+      } catch { /* try the next */ }
+    }
+    return false
+  }
+
+  /** Where the relay keeps a picture or clip of project `docId` it has as an upload (in/<sha256>); null when it has none. */
+  async where(docId: string, sha256: string, mime: string, bytes: number): Promise<string | null> {
     if (!SENDABLE.includes(mime as InputMime)) return null
-    const res = await this.req(this.relay, 'POST', '/uploads', {
+    const res = await this.req(this.host, 'POST', await this.doc(docId, '/production/uploads'), {
       body: JSON.stringify({ sha256, mime, bytes: Math.max(1, bytes) }), headers: { 'Content-Type': 'application/json' },
     })
     if (!res.ok) return null

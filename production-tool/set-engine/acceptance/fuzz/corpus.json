@@ -1,0 +1,401 @@
+{
+ "why": "Every fuzz seed that broke an invariant in a gate run of cycles 5-9 (scratchpad fuzz/fail-c5a..fail-c9c and fail/, the plans fuzz; the big fuzz's seeds are not kept). gen.cjs is frozen and seeded, so a seed is the same plan every run. The PR tier runs these after seeds 1..N; 'long' (B6) breaks are quarantined like every timing row.",
+ "seeds": [
+  {
+   "seed": 15,
+   "seen": [
+    "fail:long"
+   ]
+  },
+  {
+   "seed": 16,
+   "seen": [
+    "fail-c6a:long"
+   ]
+  },
+  {
+   "seed": 27,
+   "seen": [
+    "fail:long"
+   ]
+  },
+  {
+   "seed": 29,
+   "seen": [
+    "fail-c6a:long"
+   ]
+  },
+  {
+   "seed": 47,
+   "seen": [
+    "fail-c8a:long",
+    "fail-c8b:long"
+   ]
+  },
+  {
+   "seed": 68,
+   "seen": [
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 76,
+   "seen": [
+    "fail-c7a:long",
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 78,
+   "seen": [
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 79,
+   "seen": [
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 85,
+   "seen": [
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 88,
+   "seen": [
+    "fail-c8b:long",
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 90,
+   "seen": [
+    "fail-c6a:long"
+   ]
+  },
+  {
+   "seed": 95,
+   "seen": [
+    "fail-c8b:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 106,
+   "seen": [
+    "fail-c6a:long"
+   ]
+  },
+  {
+   "seed": 108,
+   "seen": [
+    "fail-c6a:long"
+   ]
+  },
+  {
+   "seed": 115,
+   "seen": [
+    "fail-c8a:long",
+    "fail-c8b:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 118,
+   "seen": [
+    "fail-c6b:long"
+   ]
+  },
+  {
+   "seed": 120,
+   "seen": [
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 124,
+   "seen": [
+    "fail:pins"
+   ]
+  },
+  {
+   "seed": 127,
+   "seen": [
+    "fail-c7a:long"
+   ]
+  },
+  {
+   "seed": 130,
+   "seen": [
+    "fail:pins"
+   ]
+  },
+  {
+   "seed": 136,
+   "seen": [
+    "fail-c6b:long",
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 139,
+   "seen": [
+    "fail-c9b:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 140,
+   "seen": [
+    "fail-c7a:long"
+   ]
+  },
+  {
+   "seed": 146,
+   "seen": [
+    "fail-c6b:long",
+    "fail-c8a:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 170,
+   "seen": [
+    "fail-c6d:long"
+   ]
+  },
+  {
+   "seed": 180,
+   "seen": [
+    "fail-c8p:long"
+   ]
+  },
+  {
+   "seed": 189,
+   "seen": [
+    "fail-c6b:long"
+   ]
+  },
+  {
+   "seed": 206,
+   "seen": [
+    "fail-c6a:long"
+   ]
+  },
+  {
+   "seed": 239,
+   "seen": [
+    "fail-c8b:long",
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 240,
+   "seen": [
+    "fail-c7a:long"
+   ]
+  },
+  {
+   "seed": 249,
+   "seen": [
+    "fail:pins"
+   ]
+  },
+  {
+   "seed": 279,
+   "seen": [
+    "fail-c6a:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 280,
+   "seen": [
+    "fail-c7a:long"
+   ]
+  },
+  {
+   "seed": 289,
+   "seen": [
+    "fail-c6b:long"
+   ]
+  },
+  {
+   "seed": 306,
+   "seen": [
+    "fail:pins"
+   ]
+  },
+  {
+   "seed": 339,
+   "seen": [
+    "fail-c6d:long",
+    "fail-c8b:long",
+    "fail-c9b:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 389,
+   "seen": [
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 390,
+   "seen": [
+    "fail-c8p:long"
+   ]
+  },
+  {
+   "seed": 410,
+   "seen": [
+    "fail-c6d:long"
+   ]
+  },
+  {
+   "seed": 439,
+   "seen": [
+    "fail-c6a:long"
+   ]
+  },
+  {
+   "seed": 440,
+   "seen": [
+    "fail-c8b:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 449,
+   "seen": [
+    "fail:pins"
+   ]
+  },
+  {
+   "seed": 450,
+   "seen": [
+    "fail-c8b:long"
+   ]
+  },
+  {
+   "seed": 479,
+   "seen": [
+    "fail-c6b:long",
+    "fail-c6d:long",
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 510,
+   "seen": [
+    "fail-c6a:long",
+    "fail-c6b:long",
+    "fail-c6d:long",
+    "fail-c8b:long",
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 570,
+   "seen": [
+    "fail-c6a:long",
+    "fail-c6b:long",
+    "fail-c8a:long",
+    "fail-c8b:long",
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 579,
+   "seen": [
+    "fail-c6d:long",
+    "fail-c7a:long",
+    "fail-c8p:long",
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 580,
+   "seen": [
+    "fail-c8a:long"
+   ]
+  },
+  {
+   "seed": 628,
+   "seen": [
+    "fail-c8p:long"
+   ]
+  },
+  {
+   "seed": 659,
+   "seen": [
+    "fail-c9b:long"
+   ]
+  },
+  {
+   "seed": 710,
+   "seen": [
+    "fail-c6b:long"
+   ]
+  },
+  {
+   "seed": 720,
+   "seen": [
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 757,
+   "seen": [
+    "fail-c8p:long"
+   ]
+  },
+  {
+   "seed": 835,
+   "seen": [
+    "fail-c8p:long"
+   ]
+  },
+  {
+   "seed": 867,
+   "seen": [
+    "fail-c6b:long"
+   ]
+  },
+  {
+   "seed": 880,
+   "seen": [
+    "fail-c7a:long"
+   ]
+  },
+  {
+   "seed": 892,
+   "seen": [
+    "fail-c7a:long"
+   ]
+  },
+  {
+   "seed": 929,
+   "seen": [
+    "fail-c6b:long",
+    "fail-c7a:long"
+   ]
+  },
+  {
+   "seed": 950,
+   "seen": [
+    "fail-c9c:long"
+   ]
+  },
+  {
+   "seed": 960,
+   "seen": [
+    "fail-c9c:long"
+   ]
+  }
+ ]
+}

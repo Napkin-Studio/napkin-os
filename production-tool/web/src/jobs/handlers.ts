@@ -9,6 +9,7 @@
 // finish after a reload, or in another browser: they read only the job and
 // its purpose); the land* functions write them with the crew's why.
 
+import { deliverSetPlan } from '../set/agent/jobs'
 import { applyPatchGeneration, crewFor, newUlidId, type PatchDoc, type PatchJob } from '../../../clan-store/src'
 import type { Aspect, CrewId, DirectorCard, Frame, Generation, GenerationDelta, Job, Output, PersonRef, ProductionDocument, Render } from '../contracts/types'
 import { aspectOfRatio, exactRatio, reducedAspect } from '../canvas/core/sketch'
@@ -20,6 +21,7 @@ import { pickInCut } from '../doc/cutWrites'
 import { modelLabel } from '../capabilities'
 import { landingWhy } from './landing'
 import { takeTiming, takeWindows } from './takeTiming'
+import { dbWords } from '../rooms/tracks'
 
 export { applyShotList, landShotList } from './plan'
 export { landingWhy } from './landing'
@@ -294,7 +296,7 @@ export function applyRemake(d: ProductionDocument, job: Job, ctx: RemakeCtx): Ge
 
 /** A stitch job's result as its video's new render (ctx.videoId, else the main video), picked now.
  *  Landing twice does nothing. */
-export function applyStitch(d: ProductionDocument, job: Job, ctx?: { videoId?: string }): Render | undefined {
+function applyStitch(d: ProductionDocument, job: Job, ctx?: { videoId?: string }): Render | undefined {
   const out = job.outputs?.[0]
   const video = (ctx?.videoId && d.videos[ctx.videoId]) || mainVideo(d)
   if (!out || !video) return undefined
@@ -364,6 +366,41 @@ export function landRunTake(store: DocumentStore, job: Job, ctx: Extract<JobCtx,
 /** Edie's ad, picked as the video's render: "edit the ad v2". */
 export function landRender(store: DocumentStore, job: Job, ctx?: Extract<JobCtx, { for: 'stitch' }>) {
   const d = store.get()
-  const what = `the ad v${nextVersion(rendersOf(d, ctx?.videoId ?? mainVideo(d)?.id))}`
+  // The tracks it mixed under the film (features/pt-media-inputs.clan part 3), from the request this browser sent.
+  const sent = (ctx?.request?.input as { timeline?: { tracks?: { asset: { sha256: string }; gainDb: number }[] } } | undefined)?.timeline?.tracks ?? []
+  const named = sent.map((t) => `${Object.values(d.media ?? {}).find((m) => m.asset === t.asset.sha256)?.file_name ?? 'a track'} at ${dbWords(t.gainDb)}`)
+  const what = `the ad v${nextVersion(rendersOf(d, ctx?.videoId ?? mainVideo(d)?.id))}${named.length ? ` with ${named.join(' and ')} under it` : ''}`
   return landUpdate(store, (x) => { applyStitch(x, job, ctx) }, landingWhy(store, job.jobId, what, cardsOf(job, ctx)))
+}
+
+/** Nell's read of a document (features/claude-layer.clan item 5): its excerpt and pages on the document, state read, one
+ *  decision ("read Brand book.pdf, 12 pages"). Undefined: the document is gone or the job kept nothing. */
+export function applyRead(d: ProductionDocument, job: Pick<Job, 'excerpt'>, documentId: string): boolean {
+  const doc = d.documents?.[documentId]
+  const text = job.excerpt?.text?.trim()
+  if (!doc || !text) return false
+  doc.excerpt = text.slice(0, 2000)
+  doc.pages = Math.max(0, Math.round(job.excerpt!.pages ?? 0))
+  doc.read = { state: 'read', pages_read: doc.pages }
+  return true
+}
+
+export function landRead(store: DocumentStore, job: Job, ctx: Extract<JobCtx, { for: 'read' }>) {
+  const doc = store.get().documents?.[ctx.documentId]
+  const pages = job.excerpt?.pages ?? 0
+  const what = `${doc?.file_name ?? 'a document'}, ${pages} ${pages === 1 ? 'page' : 'pages'}`
+  return landUpdate(store, (x) => {
+    if (!applyRead(x, job, ctx.documentId)) {
+      const d = x.documents?.[ctx.documentId]
+      if (d) d.read = { state: 'failed', pages_read: 0 }
+    }
+  }, landingWhy(store, job.jobId, what, cardsOf(job, ctx)))
+}
+
+/** The Set agent's round landed (features/set-agent.clan): its proposal goes to the round waiting on it in this page
+ *  (set/agent/jobs.ts), which applies it to a copy; nothing is written to the document until the person applies the
+ *  card. A round no page waits on (the page was reloaded) lands nowhere: its job keeps what was asked. */
+export function landSetPlan(job: Job, ctx: Extract<JobCtx, { for: 'set_plan' }>): boolean {
+  void ctx
+  return deliverSetPlan(job)
 }

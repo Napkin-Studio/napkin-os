@@ -19,7 +19,14 @@ type P = [number, number]
 /** The app's dev hooks, as the specs see them. */
 declare global {
   interface Window {
-    __seed: { frame: (o?: object) => Promise<Seeded>; storyboard: () => void; canvas: () => Promise<void> }
+    __seed: {
+      frame: (o?: object) => Promise<Seeded>; storyboard: () => void; canvas: () => Promise<void>
+      /** A node from another tool on the canvas (src/dev/seed.ts): Brief Maker's or the Research Tool's data, or an Ideation campaign. */
+      brief: (data: unknown, title?: string) => Promise<{ briefId: string; elementId: string }>
+      route: (name?: string) => Promise<{ briefId: string; elementId: string }>
+      /** A Set node (features/set-node.clan): festival v2, or an empty set; `open` opens its room. */
+      set: (o?: { empty?: boolean; open?: boolean; name?: string; briefId?: string }) => Promise<{ setId: string; elementId: string }>
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     __pt: any
     __longTasks?: number[]
@@ -41,7 +48,7 @@ async function settled<T>(page: Page, fn: () => Promise<T>): Promise<T> {
 
 /** Opens the app, seeds a project with a drawn frame and opens it in the Image editor. */
 export async function openEditor(page: Page, opts: OpenOpts = {}): Promise<Seeded> {
-  const q = new URLSearchParams({ engine: 'own', ...(opts.mockDelay ? { mockDelay: String(opts.mockDelay) } : {}) })
+  const q = new URLSearchParams({ ...(opts.mockDelay ? { mockDelay: String(opts.mockDelay) } : {}) })
   await page.addInitScript(() => {
     // Long tasks from the start, for the performance checks.
     window.__longTasks = []

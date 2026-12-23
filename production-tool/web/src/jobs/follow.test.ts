@@ -6,11 +6,11 @@ import { describeWrite } from '../doc/describe'
 import { SnapshotStore, updateDoc } from '../doc/store'
 import { initialUi, type UiState } from '../doc/ui'
 import { putBlob } from '../lib/blobs'
-import { beatsOf, cutItemFor, jobsList, mainVideo, shotsOf } from '../model/selectors'
+import { beatsOf, cutItemFor, framesOf, jobsList, mainVideo, shotsOf } from '../model/selectors'
 import { pickTake } from '../stages/videoEdits'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { addKey, addRef, addScene, addShots, note, planned, snapshotDoc } from '../test/jobFixtures'
-import { adLengthS, makeClip, renderAd, selectedTake, stitchInput } from './clips'
+import { makeClip, renderAd, selectedTake, stitchInput } from './clips'
 import { fixFrameLanded, fixInShot, fixProgress, remakeFixClip, resumeFixes, shotsBeingFixed } from './fix'
 import { beginFollow, cancelFollow, continueFollow, lastWorkedModel, shotsInTheMaking, makeAwaited, planFollow, planFor, planMissing, planWords, restAsTheyAre, startFollow } from './follow'
 import { drawFrame, selectedFrame, selectFrame, type FrameDeps } from './frames'
@@ -322,11 +322,6 @@ describe('the ad is trimmed to the shots', () => {
     expect(s.inputOf(id).clips!.map((c) => c.trimS)).toEqual([3, 2, 4, 4, 2])
   })
 
-  it('ad length = the sum of the shots, no studio card after them (UAT 2026-11-24: a 15 s ad came out 17.4 s)', () => {
-    expect(adLengthS([{ duration_s: 3 }, { duration_s: 2 }, { duration_s: 2 }, { duration_s: 4 }, { duration_s: 4 }])).toBe(15)
-    expect(adLengthS([{ duration_s: 2.5 }, { duration_s: 4 }])).toBe(6.5)
-  })
-
   it('the ad lands as a render of the main video, picked, by edie', async () => {
     const s = await setup(2)
     await s.makeAll()
@@ -491,6 +486,22 @@ describe('Update what follows', () => {
     expect(planFor(s.doc.get(), { kind: 'after', item: { kind: 'clip', shotId: s.shotId(2) } })).toEqual({ frames: [], clips: [s.shotId(2), s.shotId(3)], ad: true })
   })
 
+  it('a take waiting in the Bin (not in the cut yet) is filmed: not made yet, Make clips and carry leave it alone', async () => {
+    const s = await setup(4)
+    await s.makeAll()
+    // The rooms land a take in the Bin only; the cut is assembled in Edit (final live test 2026-12-12:
+    // "6 clips not made yet" after one clip, and Make clips would have filmed it again).
+    await updateDoc(s.doc, (d) => {
+      const v = mainVideo(d)!
+      const item = cutItemFor(d, s.shotId(1), v.id)!
+      delete d.videos[v.id].timeline[item.id]
+    }, 'take out of the cut')
+    expect(cutItemFor(s.doc.get(), s.shotId(1))).toBeUndefined()
+    expect(planMissing(s.doc.get())).toEqual({ frames: [], clips: [], ad: false })
+    expect(planFor(s.doc.get(), { kind: 'unmade' }).clips).toEqual([])
+    expect(planFor(s.doc.get(), { kind: 'carry' }).clips).toEqual([])
+  })
+
   it('a run of what is out of date makes only those items: the frame (a length is for the next take); its clip is offered next', async () => {
     const s = await setup(4)
     await s.makeAll()
@@ -501,6 +512,10 @@ describe('Update what follows', () => {
     const ran = s.all().filter((j) => j.ctx?.followRun)
     const where = (j: (typeof ran)[number]) => `${j.op}:${'shotId' in j.ctx ? s.shots().findIndex((x) => x.id === (j.ctx as { shotId: string }).shotId) + 1 : ''}`
     expect(ran.map(where)).toEqual(['frame:3'])
+    // Its new number goes on, though the version it replaced is taken out; and the bar says it is done (#544).
+    const kept = framesOf(s.doc.get(), s.shotId(2))
+    expect(kept.map((f) => f.version)).toEqual([2])
+    expect(s.ui.get().updated).toBe('1 frame updated')
     expect(frameStale(s.doc.get(), s.shotId(2))).toBeUndefined() // drawn from the current words
     expect(frameStale(s.doc.get(), s.shotId(3))).toBeUndefined() // frame 4 was never touched
     expect(frameDrift(s.doc.get(), s.shotId(3))).toBe(3) // only the quiet note

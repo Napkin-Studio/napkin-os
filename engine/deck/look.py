@@ -35,8 +35,8 @@ When no tier above the default contributed anything and no Style Pack is attache
 and the deck is exactly today's: nothing is stamped, ``meta.brand`` is the ``--brand`` JSON untouched. That is what
 keeps every golden byte-identical. The result is handed to the renderers through ``meta.brand``, which they already read.
 
-The Brand Clan joins through one function, ``brand_tokens``, the only place that will know Contract 6's shape. It is
-a seam for now: Contract 6 is unmerged, so it returns nothing.
+The Brand Clan joins through one function, ``brand_tokens``, the only place that knows its shape
+(docs/contracts/brand-clan.md section 8): colours by deck token role, type by ``head``/``body``, imagery bans.
 
 Stdlib only.
 """
@@ -55,17 +55,119 @@ WEARS = ("agency", "client", "co_branded")
 TIERS = spec.THEME_TIERS
 
 
-def brand_tokens(frozen_brand: dict | None = None) -> dict:
-    """The seam: a frozen Brand Clan (``data.upstream.<brand document id>``) as the tokens the deck reads.
+def brand_tokens(frozen_brand: dict | None = None, document_id: str | None = None) -> dict:
+    """A frozen Brand Clan (``data.upstream.<brand document id>``, docs/contracts/brand-clan.md section 8) as the tokens the deck reads.
 
     Returns ``{name, colours: {role: hex}, colour_ids: {id: hex}, fonts: {head, body}, type_ids: {id: family}, logos: {light, dark},
-    logo_placement, imagery_bans: [], chart: [], kit: {document_id, version}}``. This is the one place that will know
-    Contract 6's shape (visual.colours roles, typography, logos, imagery, rules); until Contract 6 is merged and Shrey
-    has answered the asks in features/deck-look-kits.clan (design.shrey_asks) it is a stub and returns nothing, with
-    or without a kit attached. A deck works without it.
+    logo_placement, imagery_bans: [], chart: [], kit: {document_id, version}, held: [], by_order: []}``. Colours fill a deck token by the role
+    the Brand Clan gives them (accent, paper, ink, panel, accent_ink); when no colour has one (a Brand Clan made by hand files every colour as
+    ``other``), the order is the role (``_by_order``), and the same for faces (first head, second body). ``by_order`` names the tokens filled
+    that way. Every colour is reachable by id for a Style Pack pointer. ``logos`` stays
+    empty: a frozen copy carries the logo's asset name, not its bytes (attach takes ``shared/data.yaml`` only), so the logo is held and the
+    reason is in ``held``. Anything that is not a Brand Clan (no ``visual`` and no ``imagery``) gives the empty tokens, so a deck works without one.
     """
-    return {"name": "", "colours": {}, "colour_ids": {}, "fonts": {}, "type_ids": {}, "logos": {}, "logo_placement": None,
-            "imagery_bans": [], "chart": [], "kit": {}}
+    out = {"name": "", "colours": {}, "colour_ids": {}, "fonts": {}, "type_ids": {}, "logos": {}, "logo_placement": None,
+           "imagery_bans": [], "chart": [], "kit": {}, "held": [], "by_order": []}
+    fb = frozen_brand if isinstance(frozen_brand, dict) else None
+    if not fb or not (isinstance(fb.get("visual"), dict) or isinstance(fb.get("imagery"), dict)):
+        return out
+    visual = fb.get("visual") if isinstance(fb.get("visual"), dict) else {}
+    out["name"] = str(fb.get("name") or "").strip()
+    cols = []   # (hex, role) in the Brand Clan's order
+    for c in visual.get("colours") or []:
+        if not isinstance(c, dict):
+            continue
+        h = _hex(c.get("hex"))
+        if not h:
+            continue
+        if c.get("id"):
+            out["colour_ids"][str(c["id"])] = h
+        cols.append((h, str(c.get("role") or "")))
+    given = {h: r for h, r in cols if r in COLOUR_TOKENS}
+    for h, role in cols:
+        if role in COLOUR_TOKENS and role not in out["colours"]:
+            out["colours"][role] = h
+    if not given:   # no colour has a role (a Brand Clan made by hand): the order is the role (brand-clan.md 2.1, "By order")
+        for token, h in _by_order([h for h, r in cols if r != "chart"]):
+            out["colours"][token] = h
+            out["by_order"].append(token)
+    placed = {h: t for t, h in out["colours"].items()}
+    out["chart"] = [h for h, r in cols if placed.get(h, r) not in ("paper", "ink", "panel")]
+    faces = []
+    for t in visual.get("typography") or []:
+        if not isinstance(t, dict) or not str(t.get("family") or "").strip():
+            continue
+        fam = str(t["family"]).strip()
+        if t.get("id"):
+            out["type_ids"][str(t["id"])] = fam
+        faces.append((fam, str(t.get("role") or "")))
+    for fam, role in faces:
+        if role in FONT_TOKENS and role not in out["fonts"]:
+            out["fonts"][role] = fam
+    if not any(r in FONT_TOKENS for _, r in faces):   # no face has a role: the first is the headline face, the second the body face
+        for token, (fam, _) in zip(FONT_TOKENS, faces):
+            out["fonts"][token] = fam
+            out["by_order"].append(token)
+    imagery = fb.get("imagery") if isinstance(fb.get("imagery"), dict) else {}
+    out["imagery_bans"] = [str(b).strip() for b in imagery.get("bans") or [] if str(b).strip()]
+    kit = fb.get("kit") if isinstance(fb.get("kit"), dict) else {}
+    if isinstance(kit.get("version"), int):
+        out["kit"] = {"document_id": document_id or fb.get("_document_id"), "version": kit["version"]}
+    # The logo FILES travel with the Brand Clan (owner 2026-11-24, "Yes it reaches deck"): inputs.from_deck_document reads them from
+    # human/assets/brand/<id>/ into ``_logo_files``. An SVG is placed as its text, a PNG or JPEG as bytes. A Brand Clan is the client's own
+    # by construction (only the client's Brand Clans can be attached), so its logo is placed for the deck's client.
+    files = fb.get("_logo_files") if isinstance(fb.get("_logo_files"), dict) else {}
+    for variant in ("dark", "light"):
+        # dark: its own, else the mark, else the "other" an upload in the Brand Clan editor is (as Production's end card, LOGO_ORDER)
+        f = files.get(variant) or (files.get("mark") or files.get("other") if variant == "dark" else None)
+        if isinstance(f, dict) and isinstance(f.get("bytes"), (bytes, bytearray)):
+            data = bytes(f["bytes"])
+            if str(f.get("name", "")).lower().endswith(".svg"):
+                out["logos"][variant] = data.decode("utf-8", "replace")
+            elif data.startswith(b"\x89PNG"):
+                out["logos"][variant] = data
+            else:   # a JPEG or WebP logo becomes a PNG, the one raster the deck's logo asset takes
+                try:
+                    from io import BytesIO   # noqa: PLC0415
+                    from PIL import Image   # noqa: PLC0415
+                    buf = BytesIO()
+                    Image.open(BytesIO(data)).convert("RGBA").save(buf, "PNG")
+                    out["logos"][variant] = buf.getvalue()
+                except Exception:   # noqa: BLE001 - an unreadable picture is held and said, never placed broken
+                    out["held"].append(f"{out['name'] or 'The Brand Clan'}'s {variant} logo could not be read, so it is not placed.")
+    if out["logos"]:
+        out["logo_placement"] = "cover_only"
+        out["for_client"] = True
+    elif any(isinstance(lg, dict) and lg.get("asset") for lg in visual.get("logos") or []):
+        out["held"].append(f"{out['name'] or 'The Brand Clan'}'s logo is not placed: its file did not reach this deck. Update the Brand Clan "
+                           "on the deck to bring it.")
+    return out
+
+
+#: The ground a primary must carry text on to be the deck's ink (dark slides, dark text); the ink a background must carry.
+_WHITE, _DEFAULT_INK = "FFFFFF", "1B2430"
+
+
+def _by_order(hexes: list) -> list:
+    """The deck tokens a Brand Clan's colours fill when none has a role (owner 2026-11-26, "Both": the readers fall back by order; a role
+    picker in the editor is designed later). The first is the brand's primary: the deck's ``ink`` when it is dark enough to carry text and
+    dark slides (4.5:1 on white), else its ``accent``. The second is the ``accent`` (or, when a light primary took the accent, the ``ink`` if
+    it is dark enough). The third is the background, the deck's ``paper``, when the ink still reads on it. Anything else stays a chart colour.
+    The derived tokens (``accent_ink`` and the rest) come from ``theme.Theme.with_brand`` as for any brand."""
+    out: list = []
+    taken: dict = {}
+    dark = lambda h: themes.contrast(h, _WHITE) >= themes.AA   # noqa: E731
+    if len(hexes) > 0:
+        taken["ink" if dark(hexes[0]) else "accent"] = hexes[0]
+    if len(hexes) > 1:
+        if "accent" not in taken:
+            taken["accent"] = hexes[1]
+        elif dark(hexes[1]):
+            taken["ink"] = hexes[1]
+    if len(hexes) > 2 and themes.contrast(taken.get("ink", _DEFAULT_INK), hexes[2]) >= themes.AA:
+        taken["paper"] = hexes[2]
+    out.extend(taken.items())
+    return out
 
 
 @dataclass
@@ -218,10 +320,10 @@ def resolve(*, theme: str = themes.DEFAULT, wears: str = "agency", strict_brand:
 
     # The client's logo: placed only for a brand the information already names (ADR 0027), else held and said so.
     logos = dict((kit or {}).get("logos") or {})
-    logo, held = None, []
+    logo, held = None, list((kit or {}).get("held") or [])
     if logos.get("dark"):
         bname = str((kit or {}).get("name") or "")
-        if same_name(bname, client):
+        if (kit or {}).get("for_client") or same_name(bname, client):
             logo = {"data": logos["dark"], "name": bname, "placement": (kit or {}).get("logo_placement") or "cover_only"}
         else:
             held.append(f"The brand kit's logo is held: the kit is for \"{bname or 'an unnamed brand'}\" and the brief's client is "
@@ -398,3 +500,83 @@ def make_logo_asset(logo: dict, assets_dir) -> tuple[str, dict]:
     (d / f"{sha}.png").write_bytes(png)
     return "img_" + sha[:12], {"sha256": sha, "file": f"assets/{sha}.png", "mime": "image/png", "width": w, "height": h, "bytes": len(png),
                                "rights": "client_supplied"}
+
+
+# ---- the logo on the ground it sits on (deck-simple-plan, owner 2026-12-08) --------------------------------------------------------
+# A Brand Clan logo uploaded as 'other' is placed as the dark-ground logo, but it is often the dark logo: on the cover's dark panel its
+# dark shapes vanished (Marl and Maker's green wordmark on the green panel). Every slide that carries the logo on a dark ground now
+# takes the treatment that reads there: the logo as it is when its marks read, else another variant of the kit that reads, else the
+# logo on a plate of the deck's paper colour. Measured, never guessed: the share of the logo's visible pixels that reach 3:1 (WCAG's
+# floor for graphics) against the ground.
+
+#: The share of a logo's visible pixels that must reach 3:1 on the ground for it to be placed as it is.
+LOGO_READS = 0.9
+#: The plate's padding and corner, as shares of the logo's height.
+PLATE_PAD, PLATE_RADIUS = 0.22, 0.12
+
+
+def _png_of(data) -> bytes:
+    return rasterise_svg(sanitise_svg(data)) if isinstance(data, str) else bytes(data)
+
+
+def logo_reads(data, ground_hex: str) -> float:
+    """The share (0..1) of the logo's visible pixels (alpha at least half) whose colour reaches 3:1 against ``ground_hex``; 1.0 for a
+    logo with no visible pixel. ``data`` is PNG bytes or SVG text."""
+    from io import BytesIO   # noqa: PLC0415
+    from PIL import Image   # noqa: PLC0415
+    im = Image.open(BytesIO(_png_of(data))).convert("RGBA")
+    im.thumbnail((240, 240))
+    seen = ok = 0
+    cache: dict = {}
+    raw = im.tobytes()
+    for i in range(0, len(raw), 4):
+        r, g, b, a = raw[i], raw[i + 1], raw[i + 2], raw[i + 3]
+        if a < 128:
+            continue
+        seen += 1
+        key = (r >> 3, g >> 3, b >> 3)
+        if key not in cache:
+            cache[key] = themes.contrast(f"{r:02X}{g:02X}{b:02X}", ground_hex.lstrip("#")) >= 3.0
+        ok += cache[key]
+    return 1.0 if not seen else ok / seen
+
+
+def plated(data, plate_hex: str) -> bytes:
+    """The logo on a rounded plate of ``plate_hex`` (PNG bytes), padded by PLATE_PAD of its height."""
+    from io import BytesIO   # noqa: PLC0415
+    from PIL import Image, ImageDraw   # noqa: PLC0415
+    im = Image.open(BytesIO(_png_of(data))).convert("RGBA")
+    pad = max(4, round(im.height * PLATE_PAD))
+    w, h = im.width + 2 * pad, im.height + 2 * pad
+    plate = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    rgb = tuple(int(plate_hex.lstrip("#")[i:i + 2], 16) for i in (0, 2, 4))
+    ImageDraw.Draw(plate).rounded_rectangle((0, 0, w - 1, h - 1), radius=max(2, round(h * PLATE_RADIUS)), fill=(*rgb, 255))
+    plate.alpha_composite(im, (pad, pad))
+    buf = BytesIO()
+    plate.save(buf, "PNG")
+    return buf.getvalue()
+
+
+def logo_asset_ids(deck: dict) -> set:
+    """The deck assets the cleared logo uses (``meta.theme.logo.asset`` and its dark-ground treatment): kept like the pictures a slot holds."""
+    lg = (((deck or {}).get("meta") or {}).get("theme") or {}).get("logo") or {}
+    return {x for x in (lg.get("asset"), (lg.get("on_dark") or {}).get("asset")) if x}
+
+
+def logo_on_ground(placed, variants: dict, ground_hex: str, plate_hex: str) -> tuple[bytes, str, float]:
+    """``(png, treatment, share)``: what to draw on ``ground_hex``. ``placed`` is the logo the look cleared; ``variants`` the kit's other
+    logos ({variant: data}). Treatment ``as_is`` (it reads), ``variant:<name>`` (another of the kit's logos reads), or ``plate`` (on the
+    paper colour, which the theme already holds to contrast with the ink)."""
+    share = logo_reads(placed, ground_hex)
+    if share >= LOGO_READS:
+        return _png_of(placed), "as_is", round(share, 3)
+    for name, data in (variants or {}).items():
+        if data is None or data is placed:
+            continue
+        try:
+            s2 = logo_reads(data, ground_hex)
+        except Exception:   # noqa: BLE001 - an unreadable variant is simply not chosen
+            continue
+        if s2 >= LOGO_READS:
+            return _png_of(data), f"variant:{name}", round(s2, 3)
+    return plated(placed, plate_hex), "plate", round(logo_reads(placed, plate_hex), 3)

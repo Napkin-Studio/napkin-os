@@ -155,7 +155,7 @@ image: { kind, status, aspect, asset?, from?, subject?, prompt?, style?, referen
 | `guards` | `{no_text, no_logos, no_real_people, no_chart_as_image, banned_imagery[], safe_messaging{packs[], reviewed}}` | the rails in force. The four booleans are always `true` |
 | `alt` | up to 140 characters | written by code from `subject`. Never from a picture's metadata |
 | `attempts` | 0 to 2 | generations tried |
-| `reason` | up to 300 characters | why the slot is `empty`, `failed` or held back (a Confidential part, a safe-messaging gate) |
+| `reason` | up to 300 characters | why the slot is `empty`, `failed` or held back (a safe-messaging gate, a Style Pack that could not be read, two tries made) |
 | `approval` | `{asset, decision, by, at, note?}` or null | the runner's stamp of `review.images.<slide id>.<slot>`. `decision`: `approve` · `replace` · `remove`. `by` is `human:<id>`, `at` is not empty. The schema requires an approved slot to hold an approval with `decision: approve`, a `by`, an `at` and an `asset`; that `approval.asset` equals the slot's own `asset` is a rule JSON Schema cannot state, so it is checked in code (`approval_matches_asset` in `test_visual_contract.py`, and the validator that reads it, `deck-repair-loop`) |
 | `basis` | `creative` | constant: every picture is creative, never sourced. There is no stored label field: a renderer draws the picture label (`inputs.pictures.approval.label`, Illustrative by default) whenever `status != approved` |
 
@@ -181,7 +181,9 @@ the same asset in every slot and every run. Two different files with one id stop
   default until Laurence answers).
 - `made`: `{provider, model, task, at, credits, usd}`, for a generated asset.
 - `guard`: `{checked, by, flagged, found, reason}`, the shape `engine/territory/visuals/guard.py`
-  `check_image` returns. `by` is `ollama:<model>` or `not checked`.
+  `check_image` returns. `by` is `ollama:<model>`, `claude:<model>` (Claude Haiku looking at the picture, on Bedrock in the
+  cloud, when Ollama is not reachable; `NAPKIN_DECK_GUARD` = `auto` (default) · `local` · `claude`) or `not checked`. The Deck
+  Maker fails closed: a generated picture no checker could look at is `flagged` with `checked: false` and the reason, held for a person.
 
 ### 4.3 Status
 
@@ -208,8 +210,8 @@ empty ──▶ planned ──▶ made ──────▶ approved
 ### 4.4 Where a picture may go
 
 Slide types `title`, `appendix` (the divider), `territory`, `idea`, `execution`, `audience`, `real_question`,
-`close`, and the investor types `solution` and `product`. Every other type is an evidence slide and takes
-no picture. Within this list the user chooses (`look.pictures`, §6.3): none, the creative slides, the
+`close`, `proposition` (deck-more-pictures, 1 December 2026: a 4:3 slot, as the audience), and the investor types `solution` and
+`product`. Every other type is an evidence slide and takes no picture. Within this list the user chooses (`look.pictures`, §6.3): none, the creative slides, the
 creative slides and the cover, or slide by slide. The list itself is the rule and part of ADR 0027's
 decision: as ADR 0027 is worded (§4, "only where the slide already says illustrative") only `territory`
 and `execution` slides qualify, because only they carry `visual.kind: image_prompt` today (`assemble.py`
@@ -244,8 +246,25 @@ The stage file `--stages/frames.json`, written by `python3 -m deck.from_territor
 One frame per shot: a clean frame beats a flagged or refused one, then the best model beats the quick one. `meta.built_from.territory_run`
 records `{file, sha256_12, frames_version, same_brief}`. `meta.preferences.style_pack` may carry `hash` (the Style Pack the deck now
 uses: a picture whose style hash differs is stale, not mixed) and `hold` (the Style Pack could not be read; the build went on).
-The picture boxes: the cover and the divider 16:9, the idea and the audience 4:3, the territory's four frames in a strip of 16:9
-boxes, executions by `spec.frame_for` (phone 9:16, poster 4:5, none 16:9; search and audio take no slot).
+The picture boxes: the cover and the divider 16:9, the idea, the audience and the proposition 4:3, the territory's four frames in a
+strip of 16:9 boxes, executions by `spec.frame_for` (phone 9:16, poster 4:5, none 16:9; search and audio take no slot).
+
+**More pictures (deck-more-pictures, owner Sai, 1 December 2026).** The order a slot is filled in: a person's own picture (`upload`),
+then Production (`images.bind_production`), then the Brand Clan's example pictures (`images.place_brand_examples`, `from.kind: brand`),
+then territory frames' proposals give way, then generation. Within it:
+
+- With no key visual, the cover and the idea take the newest storyboard's stills (`images.hero_stills`: shot 1 on the cover, shot 2 on
+  the idea, a repeat rather than an empty slot).
+- Each shot shows its final where it has one, else its pick, else the still of a video made for it (a video asset's `poster`, the
+  Production contract's interface I-2); `from_production.finals_summary` counts what the strip shows.
+- The presented audience, proposition and real question take a spare Production picture (`images.fill_spare`): an unused one, then a
+  Brand Clan example, then a repeat. Backup slides take none.
+- Brand Clan examples (`imagery.examples[]` with `rights` own, licensed, client_supplied or generated; the files carried as
+  `brand_upstream.examples`) fill the presented cover, idea, audience, proposition and real question; a missing or `unknown` right is a
+  reference and never placed.
+- A Production picture flagged for a look is drawn in a review labelled `Production · Check this picture` and left out of a client render
+  and a clean export (`images.hold_flagged_for_export`: the slot is emptied with the reason).
+- The client's logo also signs the close (`spec.CLOSE_LOGO_TYPES`).
 
 ### 4.6 Making pictures for empty slots (deck-image-gen, 18 November 2026)
 
@@ -256,7 +275,7 @@ code (`engine/deck/imagegen.py`, `engine/visuals/`):
   card* (stage g: one Claude call, about $0.05, recorded as `g_image_subjects.json`) and the *picture card* (every prompt in full, the
   jobs, what is held back and why). A yes is `--yes-cost <card id>`; a missing, different or stale id is refused before any call. Nothing
   is retried automatically: a failure, a flag or a Style Pack change reaches a card and waits for a person.
-- **Cap.** $2.50 per deck over its life (`min(inputs.pictures.source.cap_usd, NAPKIN_DECK_IMAGES_MAX_USD)`, never above $2.50; the CLI refuses more), the subject call
+- **Cap.** $2.00 per deck over its life by default (deck-picture-controls, Sai 2026-12-01; `min(inputs.pictures.source.cap_usd, NAPKIN_DECK_IMAGES_MAX_USD)`, never above $2.50; the CLI refuses more; UAT's `deck_images_max_usd` is already 2.00), the subject call, the gap fill, every Review action
   and failures and unknowns included, Territory spend shown for information only. Spend is derived from jobs, never stored: the sum over
   the cache manifest and the cross-cache ledger (`$NAPKIN_DECK_LEDGER`, an append-only JSONL written under `flock`), every send of each job (a retried unknown job counts twice) at the
   largest of Runway's estimate, its reported cost and the table price. A cleared cache cannot lower it.
@@ -265,10 +284,10 @@ code (`engine/deck/imagegen.py`, `engine/visuals/`):
   (`--hero <slide>.<slot>`), on a card of its own with the draft's exact prompt. At most 3 hero jobs per deck and 1 retry per slot. The
   result is `slot.image.candidate {asset, job}` beside the approved draft; only an approval of the candidate's own asset promotes it.
   A Style Pack whose `models` differ from this map is refused at plan time.
-- **Confidential.** The engine gets the document's marks (`[{path, text, kind}]`; the key absent means refuse, an empty list is an answer).
-  Marked text never enters stage g; every subject, Replace note and the assembled style block passes a fail-closed allow-list lint
-  (no capital in mid-sentence, digit, spelled number, quotation mark or "in the style of") and a deny-list of the marked texts (their
-  words, 3-word runs and paraphrases). A hit holds the slot with "would draw on a Confidential part".
+- **Confidential (owner, 26 Nov 2026).** Confidential keeps a part out of Napkin's own RAG, layers, training, evals and goldens only;
+  Bedrock and Runway may take it. So stage g reads marked text like any other, no slot is held for a mark, and marks do not gate the
+  picture step. Every subject, Replace note and the assembled style block still passes the fail-closed allow-list lint (no capital in
+  mid-sentence, digit, spelled number, quotation mark or "in the style of"; banned imagery).
 - **Safe messaging.** On a deck a pack with `banned_imagery` applies to, nothing is made until `review.safe_messaging {by, at, packs,
   words_sha, banned_sha}` matches the deck's current words and banned list; one edited word holds every slot again. An unreachable guard
   flags the picture, and an unchecked picture there cannot be approved.
@@ -279,6 +298,51 @@ code (`engine/deck/imagegen.py`, `engine/visuals/`):
 - **Territory slides** with no frame get one mood picture slot (`picture`, 4:3); `frame_1` to `frame_4` are never generated. A planned slot
   counts as a picture source while layouts are chosen (`layouts.picture_source`); a slot still unmade after the image step is planned
   again without its picture (`layouts.unmade_planned`). No placeholder box is drawn.
+
+### 4.7 Enough pictures, the gap fill, versions and Review's controls (deck-picture-controls, 1 December 2026)
+
+Sai's decisions of 1 December 2026, in `engine/deck/picture_controls.py` (no network), `engine/deck/imagegen.py` (`auto_fill`,
+`run_picture_actions`) and `engine/deck/run_deck.py`. The Review panel mirrors the Production Tool's ShotBooth and Image editor (the same
+words, the same version shape, the same Runway models) and, as there, shows **no price on any button** (owner, 2026-10-13): what a picture
+cost is in its history and in one spend line against the cap.
+
+- **The check (no model).** After the person's own pictures, Production, the Brand Clan, territory frames and generated pictures are
+  bound, `picture_controls.check` counts the presented slots that want a picture (title with creative_cover, idea, audience, real
+  question, execution; the proposition stays optional and a territory keeps its frames) against the distinct pictures. A picture
+  appears at most once outside the execution slides and never on two presented slides in a row; a later appearance is a repeat.
+  `report.pictures` gains `{wanted, distinct, repeats, short: ['<slide>.<slot>'], made, spent_usd, cap_usd, auto, line, stopped?}`,
+  and `line` reads e.g. "Pictures: 6 places, 2 from Production, 4 made (drafts, $0.32 of $2.00)".
+- **The gap fill (the switch, on by default).** `look.make_pictures.on` (Start: "Make pictures when the deck is short"); the server
+  runs `--images auto` with it on, `plan` (the cards of 4.6) with it off. Auto plans only the short slots: stage g is the one model
+  call, batched over every short slot and kept per slot (`rows_sha`), so a slot is never asked about twice for the same words; the
+  pictures are made at once with Production's `generate` op (`gemini_image3_pro`, `gemini_image3.1_flash` when only Flash fits), up to
+  3 Production pictures sent as `referenceImages` (the key visual, then the storyboard's stills), the Brand Clan's imagery bans always and
+  its palette as accent words only on brand work (execution, product, solution). The guard runs; the result is `rights: generated`,
+  `from.kind generated`, labelled Illustrative. With the switch on and money under the cap a Production or Brand Clan picture does not
+  repeat before the deck makes one (the spare fill reuses only once generation is off or capped out); a repeat the fill could not
+  replace comes back. The fit check (a vision call) is not run on gap-fill pictures. Nothing is paid twice: the ledger and the request
+  key, as in 4.6.
+- **Versions.** Each slot keeps `versions: [{version, parent, kind: production|brand|generated|edited|original|upload, asset, job_id,
+  model, edits[], picked_at, proposal?}]` (Production's frame shape) in `<images cache>/versions.json` with the files under `versions/`
+  (the server keeps the cache per document, `--pictures-store`), and deck.json carries a compact copy on `slot.image.versions`. The current
+  one is the latest picked. The first action on a slot saves the picture it shows as v1 (`original` for a Production, Brand Clan or
+  uploaded picture). A version a person picked stays on the slot over any binding; one the engine picked (the gap fill) yields to a new
+  binding. Versions are never dropped, except by Delete of a generated or edited one; its job and cost stay in the ledger.
+- **Review's actions** (`review.pictures['<slide>.<slot>'] = {action, by, at, ...}`, applied once each by id): `try_again` (a new picture
+  from the same brief: the generate op), `change` {words, mode `parts` (the picture tagged `@current`, the words as given) or `redraw`
+  (Production's redraw: the place, light and style of `@current` kept)} on `gemini_image3_pro` (Production's `frame_edit`), both back as a
+  proposal for Apply / Keep both / Discard; `final` (Production's `upscale`, `magnific_precision_upscaler_v2` x2, 25 credits up to 4096 px:
+  it keeps the picture the person likes, chosen over a pro re-generation) on a picture made here, applied at once; `pick`, `apply`,
+  `keep_both`, `discard`, `delete` {version}; `replace` {source production|brand|upload|generated|version, key}; `remove` (the slot empties
+  with `removed {by, at}`, the slide takes its text layout, and nothing refills it until a version is picked). Paid actions stop at the cap
+  whatever the switch (a click is consent); a refusal or the cap is said in plain words on the slot. Under the picture plan, a guard-flagged picture under these
+  controls is drawn in Review as "Illustrative · Check this picture" and left out of a clean export.
+- **What Review reads.** `<out>/pictures.json` (served as a deck file): the line, the spend and cap, per presented picture slot its
+  versions with 240 px thumbnails, the proposal, the last word on an action and what it may do, the deck's other pictures for Replace, and
+  the model names for the send tray ("Gemini 3 Pro on Runway"). Present has no controls.
+- **Models.** `picture_controls.OPS` and `CREDITS` copy `production-tool/contracts/capabilities/runway.json` (the engine image copies
+  `engine/` only); `test_picture_controls` checks they agree whenever `production-tool/` is in the tree. Mask edits (Fill area, Remove
+  area) and a brand tray in the panel are follow-ups.
 
 ## 5. The layout library
 
@@ -362,6 +426,39 @@ last sourced point, is internal, is human, or sits on `criterion_answer`, `scori
 presented. `--no-notes` exports a pptx with no speaker notes at all. When `inputs.text_mode` is condense and repair is on, the
 free pass stops after switch and the slots still over their limits are listed in `pending` for slice 5's shorten.
 
+**One idea per slide, the rest in the notes (deck-less-text, 29 November 2026; `DECK_LESS_TEXT`, on by default, `=0` builds exactly as
+before; `engine/deck/less_text.py`).** The assembler marks support the presenter says rather than the room reads with a block's `aside`:
+`why` (the idea's how_it_answers, the insight's observation and implication, the proposition's objection), `background` (the real
+question's surfaced brief background), `evidence` (the insight's evidence lines) and `also` (the audience's two halves, also line and
+persona card). An execution's copy block carries `answer_aside: also` and the `legal_lines` taken off its copy (a brief mandatory's own
+words, or a line that waits for legal review). Only under `less_text.lean_applies` (the switch on, density lean, and neither format
+`full` nor A4: owner decision 7, the same condition as the lean checks; a full or A4 deck asked for at lean keeps its detailed text):
+
+- the insight's statement (which keeps `truth_lines`) is said as its tension alone, the observation and the implication following it as
+  a text block (`aside: why`, `truth_split: true`), the same words and refs (`less_text.split_insight`, run by `run_deck` before the
+  plan); `validate.insight_shape` reads the two together as the three-line truth;
+- the density step's target is the type's lean body cap (`spec.lean_budget`: `SLIDE_TYPES[t].lean`, under the type's
+  `recipe.density.lean`); a type with neither keeps today's target (`DENSITY_WORDS.lean`, raised to the role window's top under the look);
+- aside blocks move first and whole (a single-row kv too, a figure or the last sourced point included: the notes keep their refs), then
+  today's movable points; a statement, an internal, human or evidence-figure block never moves, and no aside moves if it would leave the
+  slide with no block of its own, or (under the look) if moving it is what opens a hole over the gate on the slide's layout
+  (`Renderer.hole_estimate` over `spec.HOLE_GATE` times `less_text.HOLE_MARGIN`, 0.75: the estimate reads about a third under the
+  rendered pixels). Such a slide stays over its lean budget and `lean_words` tells the person. The guard is a backstop: `reframe`
+  closes up when its notes row has moved (the question in the 7/12 column, the line in the 5/12, a full-height rule between; pptx
+  `_lay_reframe_open`, web `rf-open`), so the real question's Background row moves (Lumen gate: 0.128 rendered, gate 0.20);
+- an execution's answer leaves the work for the notes: the plan sets `layout.fit.answer_notes` (§3.1; a stale overlay sets nothing);
+- the recipe's `lean_layouts` apply over its `layouts` (agency pitch: insight `big_statement`, execution `execution_visual` then
+  `picture_column`; with no picture the execution is the typographic mock-up, never a "to come" frame).
+
+The notes of a slide that moved words read, in this order: `Why it works:`, `Background:`, `Evidence:`, `Also:` (each line
+`- <verbatim> [refs: a,b]`; the answer and the legal lines close `Also:`), then `Moved from the slide:` for every other moved point,
+then the slide's own notes, the slide id and the claims. A legal line is in the notes under `Also:` at every density. A clean export
+writes the words without refs and drops the agency-only lines, as before. The web deck shows "N words in the notes" on such a slide
+(never in a clean or client file); the insight's label reads "drawn from the evidence in the notes" once every evidence line has moved.
+Standard, detailed and `format: full` plan, draw and note exactly as before (a pitch switched to detailed keeps today's insight and
+execution layouts). Over budget after the free move, the person decides in Review (`lean_words`, minor for the first UAT round; no
+automatic split, no paid shorten by default).
+
 ## 6. Theme and look
 
 ### 6.1 `deck.meta.theme`: colour roles
@@ -409,6 +506,8 @@ The ten roles are `theme.COLOR_FIELDS`, each a 6-digit hex. `derived[]` names th
 From a Brand Clan the deck reads `visual.colours`, `typography`, `logos`, `imagery`, `layout`, and `rules`
 that are `checkable` with `area` `logo`, `colour` or `imagery` (a warning, never a block). It never reads
 `voice`, `strategy`, `claims` or `legal_lines`: a kit adds no word to a slide.
+*Changed 2026-12-10 (owner, deck-carry G4), for ad copy only:* the Brand Clan's `voice` (tone and rules) guides the
+wording of stage d's execution copy lines, as a style guide that is never evidence; no other slide or field reads it.
 
 ### 6.3 Deck preferences: what the user chooses
 
@@ -438,7 +537,21 @@ review: { pinned: {<slide id>: {by, at}},
 | Field | Values (default first) | The question, as worded | Feeds |
 |---|---|---|---|
 | `look.pictures.on` | `creative_cover` · `creative` · `none` · `custom` | "Which slides should carry pictures?" The cover, section breaks and the creative slides (each territory, the idea, each execution, the audience) · Creative slides only · None · I'll choose slide by slide | which slides get an image layout (§4.4). `creative_cover` adds `title` and the divider to `creative`. `custom` starts from the default; `slides: {<slide id>: true \| false}` is set at Review, once slides exist, and only for a slide type of §4.4 |
-| `look.density.level` | `lean` for a presented pitch, `detailed` for a leave-behind (`inputs.format: full`) · `standard` | "How much text should each slide carry?" Lean: about 30 words, the rest in the speaker notes · Standard: up to about 60 words · Detailed: the full text on the slide | the picker prefers layouts of that `density`, and the fit ladder moves whole points to the notes above the target: 30 words on a content slide, 60, or the slide type's budget (`spec.SLIDE_TYPES`). Nothing is reworded by it |
+| `look.density.level` | `lean` for a presented pitch, `detailed` for a leave-behind (`inputs.format: full`) · `standard` | "How much text should each slide carry?" Lean: per-type title/body/block caps below; the rest in speaker notes · Standard: up to about 60 words · Detailed: the full text on the slide | the picker prefers layouts of that `density`; the fit ladder uses each type's lean body cap, standard 60, or the slide type's budget (`spec.SLIDE_TYPES`). A profile may override lean `{title, body, block}` caps per type in `recipe.density.lean`. Types without a lean entry use `spec.DENSITY_WORDS.lean`. Nothing is reworded by it |
+
+Lean defaults (`spec.SLIDE_TYPES[type].lean`, words; `title` is the title cap, `body` excludes the title, `block` is the largest visible text block):
+
+| Type | Title | Body | Block |
+|---|---:|---:|---:|
+| `title` | 8 | 12 | 12 |
+| `real_question` | 16 | 18 | 18 |
+| `insight` | 16 | 25 | 22 |
+| `audience` | 14 | 25 | 20 |
+| `idea` | 10 | 20 | 20 |
+| `execution` | 6 | 12 | 12 |
+| `proposition` | 12 | 35 | 12 |
+| `objective` | 12 | 25 | 20 |
+| `territory` | 8 | 30 | 20 |
 | `look.size.canvas` | `16:9` · `4:3` · `a4` (the recipe's, with the recipes on: A4 for a tender and for a deck sent to be read) | "What size should the slides be?" 16:9 widescreen, for presenting on a screen · 4:3 standard, for older projectors and some client templates · A4 landscape, to print as a leave-behind | `run_deck --size` (the server forwards it). Precedence: `--size` > `look.size` > the intake answer > a `--master`'s own size > the recipe > 16:9; an explicit size that differs from a master's is refused. A4 with no person's density defaults to `detailed`. A size change re-plans layouts only: words byte-identical, pictures re-cropped never re-made, no paid shorten for an overflow only the size made |
 | `inputs.pictures.source.allow`, `.cap_usd` | `existing` · `generated`; `2.5` (0 to 10) | "Where may the pictures come from?" Only pictures we already have (territory frames and uploads) · Also make new ones, up to $2.50 for this deck (the amount can be changed) | `existing` never calls a provider. `generated` allows it, after the cost card, which shows the cap; the image step stops before the cap is passed |
 | `look.style_pack.use`, `.document_id` | `territory` · `other` | "Which Style Pack should the pictures follow?" The one the territory board uses · Another one (pick from the attached Style Packs) | the image prompt's style block and references. With no Style Pack attached the built-in default style is used |
@@ -469,8 +582,11 @@ Rules:
   every new deck with the library off, and a deck opts out (`look.agency_look.use: false`). It is colour only and adds no word
   or number. This replaces "library off means today's deck" for that one case; agencies with no look keep today's default
   theme, and §6.5 says how.
-- Two things stay rules, whatever the user chooses: a part marked Confidential with `model: false` is never
-  sent to a provider (os-layer §4), and a `reference_only` asset never fills a slot.
+- One thing stays a rule, whatever the user chooses: a `reference_only` asset never fills a slot. *Changed 2026-11-29 (the split
+  mark, os-layer §4 C4):* a part marked Confidential **is** sent to a provider like any other part (Bedrock for text, Runway and the
+  picture models for images); Confidential keeps it out of Napkin's own RAG, knowledge layers, training and evals only, and the deck
+  reads no exclusion flag. The rule that a `model: false` part is never sent is withdrawn; a legacy `model: false` reads as
+  Confidential.
 - `theme`: `napkin` · `brand` · `classic`. `strict_brand`: only the kit's layouts and given tokens, nothing
   derived. `inputs.text_mode`: `preserve` turns the repair loop's shorten rung and the plan's density moves to the notes off (the cover's unresolved lines still go to the notes: they are a to-do, not words for the room); `condense` is the app's default, passed by the runner (the engine given none behaves as in section 6.3).
 - **Deck types (features/deck-types.clan), with `DECK_RECIPES` and `DECK_LOOK_V3` on (both on by default; `=0` turns one off).** A deck type's recipe
@@ -721,9 +837,12 @@ An export says whether its checks are current. A finding still never fails a rev
 
 One list for the engine, the app and the bench, in `spec.py`:
 
-- **Today, unchanged**: the 33 names of `spec.CHECKS` (source `validate`), and stage h's `off_slide`,
+- **Validator checks**: the 48 names of `spec.CHECKS` (source `validate`), including the new lean-only `lean_words`, `paragraph` and `title_words`; stage h's `off_slide`,
   `margin`, `text_overlap`, `text_overflow`, `min_font`, `placeholder`, `contrast`, `mostly_empty`,
-  `one_corner`, `qa_internal`, `unreadable` (source `qa_render`).
+  `one_corner`, `qa_internal`, `unreadable` (source `qa_render`); since 19 Nov 2026 also `text_collision` (text running out of its
+  frame into other text) and `word_break` (a display word broken across lines), errors under `DECK_FINISH`. Since 20 Nov 2026 `code_leak`
+  (an internal reference code such as `prompt:43`, `brief:insight` or `ic_feeling` on a shown text; source `validate` and `qa_render`), an
+  error under `DECK_PITCH_READY`.
 - **Reserved here, built later**: `slot_limit`, `slot_missing`, `slot_unknown`, `slot_stale`, `block_unbound`,
   `layout_unknown` (`schema` and `validate`); `image_missing`, `image_unapproved`, `image_flagged`,
   `image_rights`, `golden_echo` (`validate`, `image_guard`); `picture_stretch`, `picture_lowres`,
@@ -731,7 +850,9 @@ One list for the engine, the app and the bench, in `spec.py`:
   (`qa_render`); `export_failed` (the runner).
 
 `empty_slot` is an existing validator check (a block with no text) and keeps its meaning; the new names
-start `slot_`. `placeholder` is raised by both `validate` and `qa_render`; `source` tells them apart.
+start `slot_`. `placeholder` is raised by both `validate` and `qa_render`; `source` tells them apart. For presented lean slides,
+`lean_words` reports body words over the per-type cap after the fit overlay, `paragraph` reports a visible text block over its block cap,
+and `title_words` reports a title over its title cap. All three are advisory minor findings in the first UAT round.
 
 ### 7.2 The repair loop (`deck-repair-loop`, 18 November 2026)
 

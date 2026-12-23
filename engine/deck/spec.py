@@ -9,24 +9,27 @@ import re
 #: on-screen text (title excluded). Budgets follow the agency rule of thumb that a presented
 #: slide carries one idea and is read in under ~20 seconds (see docs/deck-maker/PLAN.md §3).
 SLIDE_TYPES = {
-    "title":            {"words": 25,  "section": "Opening"},
-    "objective":        {"words": 50,  "section": "Objective"},
+    "title":            {"words": 25,  "section": "Opening", "lean": {"title": 8, "body": 12, "block": 12}},
+    "objective":        {"words": 50,  "section": "Objective", "lean": {"title": 12, "body": 25, "block": 20}},
     "brief_restated":   {"words": 90,  "section": "Your brief"},
     "scoring":          {"words": 90,  "section": "Your brief"},
     "criterion_answer": {"words": 150, "section": "Our answers"},
-    "real_question":    {"words": 40,  "section": "The real question"},
+    "real_question":    {"words": 40,  "section": "The real question", "lean": {"title": 16, "body": 18, "block": 18}},
     "chart":            {"words": 50,  "section": "The real question"},
-    "insight":          {"words": 70,  "section": "Insight"},
-    "audience":         {"words": 90,  "section": "Insight"},
-    "proposition":      {"words": 80,  "section": "Proposition"},
-    "territory":        {"words": 90,  "section": "Territories"},
+    "insight":          {"words": 70,  "section": "Insight", "lean": {"title": 16, "body": 25, "block": 22}},
+    "audience":         {"words": 90,  "section": "Insight", "lean": {"title": 14, "body": 25, "block": 20}},
+    "proposition":      {"words": 80,  "section": "Proposition", "lean": {"title": 12, "body": 35, "block": 12}},
+    "person_beat":      {"words": 60,  "section": "Our view"},   # deck-beat-editor: a beat the person added at gate 1 (UAT #69: not 'Proposition')
+    "territory":        {"words": 90,  "section": "Territories", "lean": {"title": 8, "body": 30, "block": 20}},
     "territory_choice": {"words": 90,  "section": "Territories"},
-    "idea":             {"words": 60,  "section": "The idea"},
-    "execution":        {"words": 80,  "section": "The work"},
+    "idea":             {"words": 60,  "section": "The idea", "lean": {"title": 10, "body": 20, "block": 20}},
+    "execution":        {"words": 80,  "section": "The work", "lean": {"title": 6, "body": 12, "block": 12}},
+    "concept":          {"words": 110, "section": "The idea"},
     "channel_roles":    {"words": 110, "section": "How it runs"},
     "innovation":       {"words": 100, "section": "How it runs"},
     "guardrails":       {"words": 120, "section": "How it runs"},
     "process":          {"words": 100, "section": "How it runs"},
+    "approach":         {"words": 100, "section": "How it runs"},   # deck-carry G1: a credentials deck's sent Ideation routes, in their own words
     "measurement":      {"words": 110, "section": "Measurement"},
     "measurement_plan": {"words": 110, "section": "Measurement"},
     "timeline":         {"words": 80,  "section": "Timeline and investment"},
@@ -81,7 +84,18 @@ THIN_EVIDENCE_SHARE = 0.5
 #: DECK-CRAFT-PLAN 5.1): at most SKETCH_MAX_SLIDES presented, and its cover says so. Data, not code: a prompt-only
 #: tier is always a sketch; ``prompt+documents`` is one when the documents hold under SKETCH_DOC_CHARS characters
 #: in all (about one page of text: a note, not a pack). Napkin defaults, not sourced figures.
-SKETCH_MAX_SLIDES = 10
+#: Owner decision 2026-12-05 (RESERVE), revised the same day: a pitch AIMS at PRESENT_MAX presented slides (the cover and each mandatory
+#: requirement's slide counted) and NEVER presents more than PRESENT_CEILING, whatever is asked. When the slides that cannot move (the
+#: cover, a mandatory requirement's or a mandated message's only slide, a scored criterion's only answer, the routes the brief asks for,
+#: the story's spine) need more than the target, the build goes past it up to the ceiling and says why (meta.present). A request's
+#: max_slides (at least PRESENT_ASK_MIN; above the ceiling it is held to the ceiling, with a note) or the person's own words ("a 12-slide
+#: deck") move the target; a limit the buyer, the brief or a document states, and a type whose length is a hard rule, stays a lower
+#: ceiling. What would have been backup slides is kept as data (deck["reserve"], reserve.json) and one is built on request. A sketch's
+#: cap is the same target.
+PRESENT_MAX = 10
+PRESENT_CEILING = 15
+PRESENT_ASK_MIN = 3
+SKETCH_MAX_SLIDES = PRESENT_MAX
 SKETCH_DOC_CHARS = 1500
 #: The fixed label a sketch's cover carries (a small fixed label like DRAFT: no input words, no invention).
 SKETCH_LABEL = "SKETCH · built from a short prompt: to check and extend before use"
@@ -98,6 +112,10 @@ LIMIT_BOUNDS = (3, 60)
 #: last three are a last resort; so are competition, measurement_plan and risks at the very end). Nothing is reworded.
 TRIM_ORDER = ("process", "guardrails", "timeline", "innovation", "chart", "execution", "channel_roles", "upside", "gtm", "product",
               "credentials", "audience", "competition", "measurement_plan", "measurement", "risks")
+#: finish fixes (FINISH): the same moves, but the audience, the alternatives and the work hold their places longest and the plan's
+#: measurement and risks go before them (the decks the blind review preferred showed a person and a scripted piece in their first ten).
+TRIM_ORDER_FINISH = ("process", "guardrails", "timeline", "innovation", "channel_roles", "upside", "gtm", "product", "credentials",
+                     "measurement_plan", "chart", "measurement", "risks", "competition", "execution", "audience")
 
 #: List prices in USD per million tokens, (input, output), read from the ONE price table every tool shares (engine/prices.json):
 #: Opus 5.5 4/20, Sonnet 5.5 2/10, Haiku 4.5 1/5 (it was priced as Opus before 19 Nov 2026), and the rest. An ESTIMATE from tokens
@@ -152,6 +170,16 @@ SLIDE_EVIDENCE = {
 HUMAN_ONLY_TYPES = ("team", "credentials", "investment", "next_step")
 
 PLACEHOLDER_PREFIX = "Proposed (not given by the client):"
+#: The ask a labelled placeholder ends with: the build writes "To confirm:", and the clean export (export_clean.unlabel) reads it to the room as
+#: "To settle:" (UAT golden run 2026-11-29: validate knew only the first, so every To supply card of a cloud build was an error).
+PLACEHOLDER_ASKS = ("To confirm:", "To settle:")
+
+
+def labelled_placeholder(text) -> bool:
+    """A person's card as the build labels it: the placeholder prefix and its ask, in the build's words or the clean export's."""
+    t = str(text or "")
+    return t.startswith(PLACEHOLDER_PREFIX) and any(a in t for a in PLACEHOLDER_ASKS)
+
 
 def unresolved_line(text) -> bool:
     """A cover line that is still a stand-in: the labelled placeholder (``PLACEHOLDER_PREFIX``) or any text holding a bracketed blank such as
@@ -182,6 +210,7 @@ ILLUSTRATIVE_QUOTE = "Illustrative line, not a verbatim."
 #: in three lines (people..., but..., so...), with the evidence beside it as supporting lines. Two fixed labels say what the
 #: truth rests on; they hold no input words (like ILLUSTRATIVE_QUOTE and the DRAFT mark).
 INSIGHT_LABEL = "Our insight, drawn from the evidence below."
+INSIGHT_LABEL_NOTES = "Our insight, drawn from the evidence in the notes."   # deck-less-text: the evidence lines moved to the notes (less_text.shown)
 INSIGHT_LABEL_UNSOURCED = "Our insight: a proposal, with no input behind it yet."
 #: The four yes/no tests the insight judge answers per candidate, and the answer that passes each. ``generic`` asks whether
 #: the line could be said about any client in the category (yes fails it); the others pass on yes. A paraphrase that holds
@@ -259,7 +288,7 @@ def _shown(s: dict, audience: str, moved: dict) -> list:
         if bi in moved and moved[bi] is None:
             continue
         if b.get("internal"):
-            if audience == "client":
+            if audience == "client" or FINISH:   # finish fixes: an agency note never sits on a slide; review_lines puts it in the notes
                 continue
             b = {**b, "text": "Internal note: " + str(b.get("text", ""))}
         if bi in moved and isinstance(b.get("items"), list):
@@ -277,6 +306,22 @@ def shown_blocks(s: dict, audience: str = "review") -> list:
     for a review; an unsourced (illustrative) quote followed by its label; the items the layout plan moved to the
     notes (``layout.fit.moved``) left out. Shared by renderers, validate and the plan itself."""
     return _shown(s, audience, moved_map(s, audience))
+
+
+def review_lines(s: dict, audience: str = "review", failed=None) -> list:
+    """finish fixes: what the agency needs to see about a slide that must never be printed ON it, as speaker-notes lines (pptx and html
+    alike): the checks that failed on it, its internal notes and its picture prompt. A client file carries none of them. Empty with
+    FINISH off (the old renders printed them on the slide) or with nothing to say."""
+    if not FINISH or audience == "client":
+        return []
+    out = []
+    if failed:
+        out.append("Check failed (review only, never on the slide): " + ", ".join(sorted(set(failed))))
+    out += ["Internal note: " + str(b.get("text", "")).strip() for b in s.get("blocks") or [] if b.get("internal") and str(b.get("text", "")).strip()]
+    vis = s.get("visual") or {}
+    if vis.get("kind") == "image_prompt" and str(vis.get("prompt") or "").strip():
+        out.append(f"Image prompt ({vis.get('status', 'illustrative')}): {vis['prompt']}")
+    return out
 
 
 def blocks_sha(s: dict, audience: str = "review") -> str:
@@ -371,7 +416,8 @@ def _env_count(name: str, default: int, lo: int = 3, hi: int = 60, warn: bool = 
 PITCH_TARGET = _env_count("DECK_PITCH_TARGET", 10)
 PITCH_CAP = _env_count("DECK_PITCH_CAP", 12)
 #: Slide types the length target never moves (design.length): the story's spine and the ask.
-TARGET_KEEPS = ("title", "objective", "real_question", "insight", "idea", "investment", "next_step", "ask", "close", "proposition", "audience")
+TARGET_KEEPS = ("title", "objective", "real_question", "insight", "idea", "investment", "next_step", "ask", "close", "proposition", "audience",
+                "person_beat")   # deck-beat-editor (owner 2026-11-25): a beat the person added is never moved, even past the cap
 #: deck-look (fix 2, said once): the notes line that keeps a sentence a presented slide would have said a second time (an idea titled
 #: with the line the proposition already said, a piece's copy that is that line). Engine words; the sentence itself is kept verbatim.
 SAID_ONCE_NOTE = "Said once, on slide {n}:"
@@ -382,7 +428,7 @@ TO_SUPPLY_TEXT = "Slides that wait for what only a person can give: fill them an
 #: thing (10-35 words), an argument slide makes its case (35-70). Never met by repeating a sentence or by words a layout asks for:
 #: a shortfall names the brief field that would fill it.
 ROLE_WINDOWS = {"statement": (10, 35), "argument": (35, 70)}
-ROLE_OF_TYPE = {"title": "statement", "real_question": "statement", "idea": "statement", "investment": "statement", "close": "statement",
+ROLE_OF_TYPE = {"title": "statement", "real_question": "statement", "person_beat": "statement", "idea": "statement", "investment": "statement", "close": "statement",
                 "objective": "argument", "insight": "argument", "audience": "argument", "proposition": "argument", "territory": "argument",
                 "channel_roles": "argument", "measurement": "argument"}
 
@@ -420,7 +466,8 @@ CHECKS = ("numbers_trace", "numbers_uncited", "unverified_fig", "rejected_used",
           "action_title", "repeated_line", "copy_number", "pitch_length", "rule_broken", "source_required", "internal_leak",
           "quote_source", "criteria_map", "imagery", "copy_spec", "budget_spread", "thin_evidence", "claim_fit", "objective_quant",
           "insight_shape", "idea_single", "chain_links", "weight_share", "image_missing", "image_unapproved", "image_flagged",
-          "image_rights", "style_pack_held", "pitch_cap", "role_words", "notes_unread")
+          "image_rights", "style_pack_held", "pitch_cap", "role_words", "notes_unread", "code_leak", "proposition_line",
+          "proposition_copied", "work_in_first_ten", "lean_words", "paragraph", "title_words")
 
 #: Deck types (profiles/<id>.yaml, deck.profiles): what a deck is for decides its spine, stages, strictness and guidance.
 #: ``DEFAULT_TYPE`` is what a skipped type question falls back to.
@@ -478,7 +525,7 @@ LAYOUT_IDS = ("cover", "emphasis_bar", "objective_panel", "risk_cards", "compari
               "timeline_rows", "execution_stack", "territory_wide", "people_cards")
 #: The tests a layout file's ``when.test`` may name; each is a function of the same name in layouts.py (and has a unit test).
 LAYOUT_TESTS = ("has_target_figure", "has_human_item", "compare_table", "role_rows", "image_ready", "points_2_3", "rows_aside", "bleed_ready",
-                "steps_3_6", "timed_3_8", "matrix_sourced", "journey_3_5", "points_3_6")
+                "steps_3_6", "timed_3_8", "matrix_sourced", "journey_3_5", "points_3_6", "points_2_8", "one_statement")
 #: deck-look steps 3-5: the layouts that exist only under ``LOOK_V3`` (``layouts/v3``; the same folder may also rework a layout
 #: of LAYOUT_IDS, such as ``close``). With the flag off the library is the 36 above, byte for byte. rows_aside (step 5) holds a
 #: merged slide: the kept slide's table as hairline rows, the absorbed slide's blocks in a column beside them.
@@ -487,6 +534,9 @@ LAYOUT_IDS_V3 = ("statement_points", "reframe", "shift_line", "picture_column", 
 #: deck-graphics (features/deck-graphics.clan): the diagram layouts and the grid of points, only under ``spec.GRAPHICS`` (``layouts/graphics``;
 #: the same folder reworks timeline_strip as an equally spaced strip). With the flag off the library is unchanged.
 LAYOUT_IDS_GRAPHICS = ("process_chevrons", "matrix_2x2", "journey_row", "grid_points")
+#: deck-looks (design 10 Dec 2026, step 4): the designed text layouts, laid over the library with the graphics (``layouts/graphics``) under
+#: ``spec.GRAPHICS`` only: numbered points under accent markers (an icon or a number) and one statement set large (deck/designed.py).
+LAYOUT_IDS_DESIGNED = ("numbered_points", "statement_quote")
 #: deck-look: a statement set in capitals only when it is at most this many characters (and two lines); sentence case beyond (Q10).
 CAPS_MAX_CHARS = 40
 #: deck-look q_no_hole (design.checklist): the largest empty rectangle of a presented content slide, as a share of the slide, on a
@@ -525,9 +575,80 @@ RECIPES = flag_on("DECK_RECIPES")
 #: LOOK_V3 (off with a warning when asked for by hand without it). ON by default; DECK_GRAPHICS=0 turns it off: nothing in graphics.py is
 #: read and the vendored icons are never loaded.
 GRAPHICS = flag_on("DECK_GRAPHICS") and LOOK_V3
+#: deck-looks (owner, 10 Dec 2026): stage v, Claude (Haiku) choosing each presented slide's graphic and animation, drawn by code
+#: (deck/designed.py). Read only with GRAPHICS on and a live build; ON by default; DECK_GRAPHICS_PICK=0 turns it off (the keyword rules).
+GRAPHICS_PICK = flag_on("DECK_GRAPHICS_PICK")
+
+
+def pptx_animate() -> str | None:
+    """deck-looks (owner, 10 Dec 2026): the PowerPoint's native entrance animations when a build names none (--animate): each point or block
+    fades in on a click, the title with the slide (render_pptx._animate: a fade per build step, one style per deck), so they play in
+    PowerPoint and Keynote and Google Slides ignores them. DECK_PPTX_ANIMATE=auto plays them on their own; 0 / off writes none."""
+    v = os.environ.get("DECK_PPTX_ANIMATE", "").strip().lower()
+    if v in _FLAG_OFF:
+        return None
+    return "auto" if v == "auto" else "click"
 if _flag_asked("DECK_GRAPHICS") and not LOOK_V3:
     import sys as _sys   # noqa: PLC0415
     print("deck: DECK_GRAPHICS=1 needs DECK_LOOK_V3 on (it is 0 for this run); graphics stay off for this run", file=_sys.stderr)
+#: deck finish fixes (features/deck-repair-loop.clan, the blind review of 19 Nov 2026): nothing for the agency is printed on a slide (check
+#: ids, internal notes, picture prompts and the sketch label go to the speaker notes), placeholder-only slides leave the presented story
+#: for the 'To supply' part, a thought is said once, the title and objective state only what the brief states, evidence is in metric
+#: units for a metric market, the fit ladder moves points to the notes before it overflows, and the proposition is checked against the
+#: alternative the deck argues against. ON by default; DECK_FINISH=0 builds exactly as before (the test suite sets it to 0, like the three above).
+FINISH = flag_on("DECK_FINISH")
+#: deck brief gaps (the blind test on three weak real client briefs, 19 Nov 2026: decks built straight from the raw brief beat the
+#: brief-research-deck pipeline 3 of 3, and no deck said what was wrong with the brief): the deck shows "What the brief doesn't tell us",
+#: the top issues of the brief's ``brief_issues`` (brief_issues.py; on a prompt-only run the intake runs the same detection) as questions
+#: for the client, in the presented story; a passage the brief tool suspects is another client's never becomes an objective on a slide;
+#: the appendix lists "What we need from you". ON by default; DECK_BRIEF_GAPS=0 builds exactly as before (the suite sets it to 0).
+BRIEF_GAPS = flag_on("DECK_BRIEF_GAPS")
+#: deck pitch-ready (blind judging of decks from three real client briefs, 20 Nov 2026: evidence 3-5/10, take-to-pitch 3-6/10;
+#: deck/pitch_ready.py): the evidence track's sourced figures on the insight, audience and proposition slides with a source tag, "to confirm"
+#: only on an unverified figure, uncited market claims softened; a real cover (client and project or campaign, agency when known, month and
+#: year, no placeholder); a small footer draft tag in place of the DRAFT banner (the list in the notes and an appendix slide); picture
+#: prompts from the chosen territory and no empty frame; internal codes scrubbed from every shown text (validate and QA: code_leak, an
+#: error). ON by default; DECK_PITCH_READY=0 builds exactly as before (the suite sets it to 0).
+PITCH_READY = flag_on("DECK_PITCH_READY")
+#: show the work (the European agency workflow report and round 3's adversarial review, 20 Nov 2026; deck/show_work.py): the presented
+#: story follows agency order (cover, what the brief doesn't tell us, objective, insight, proposition, one routes slide with the
+#: recommendation marked, the idea, the hero execution and one or two more, the ask); the idea and at least two executions are always in
+#: the first ten (the trim honours that keep set and cuts setup slides first); stage b writes the single-minded proposition and the slide
+#: never shows a fallback label (validate: proposition_line, an error). ON by default; DECK_SHOW_WORK=0 builds exactly as before (the
+#: suite sets it to 0).
+SHOW_WORK = flag_on("DECK_SHOW_WORK")
+#: the picture plan (Claude outputs/pipeline-test/picture-plan.md; deck/scene.py, visuals/fit.py): 3 to 7 pictures a deck (cover, idea, the
+#: hero execution, the audience and the insight when presented; 5 before deck-type-flows step 6); one scene brief per deck (market and its cue pack, the setting locked from the channels,
+#: the category, the audience, the key visual, the nearest wrong places) and one scene card per slot from stage g, assembled literal first;
+#: the scene lint's deny-lists replace the allow-list (brands, per-brief names and Confidential parts stay fail-closed, counts pass); a
+#: refused card is re-asked once, then the slot has no picture (never a template); after generation a fit check (local Ollama, else Haiku;
+#: never Gemini) asks whether the picture shows the idea in the setting, one retry, else drop; labels are Illustrative or Mock-up only,
+#: never Flagged, and a flagged picture is never drawn. ON by default; DECK_PICTURE_PLAN=0 builds exactly as before (the suite sets it to 0).
+PICTURE_PLAN = flag_on("DECK_PICTURE_PLAN")
+#: the ten-slide target and the reserve (owner decision 2026-12-05; PRESENT_MAX, PRESENT_CEILING): a pitch aims at PRESENT_MAX slides and
+#: never presents more than PRESENT_CEILING, the slides past the target and every backup slide are written as data (deck["reserve"]: id,
+#: type, title, refs, why) rather than built behind an Appendix divider, a slide is built from the reserve on request (run_deck
+#: --add-slide), and pitch_length is a warning past the target and an error past the ceiling. ON by default; DECK_RESERVE=0 builds exactly as before (the suite sets it to 0).
+RESERVE = flag_on("DECK_RESERVE")
+#: execution mock-ups in situ (round 4 blind judging: "the work is shown almost entirely as text"; deck/mockup.py): each presented
+#: execution is drawn as the work where it runs, picked by its channel (a poster in a street, a billboard, a phone with a social post, a
+#: shelf wobbler, a radio script card with a waveform, three or four storyboard frames), its headline and line typeset inside the ad, the
+#: client label as the brand (a neutral placeholder when the label is a job id), the picture (Production final, else the execution's
+#: generated scene card picture) filling the ad's visual area, else a typographic ad; labelled Mock-up; stage g gets a picture slot per
+#: presented execution (7 a deck at most). 16:9 only. ON by default; DECK_MOCKUPS=0 builds exactly as before (the suite sets it to 0).
+MOCKUPS = flag_on("DECK_MOCKUPS")
+#: the straight-through run (owner decision 2026-12-05; deck/autopick.py): the person stops at the storyline only; at gate 2 the engine takes
+#: the blind judge's first route and at gate 3 the idea stage d wrote, each recorded like an approval (by: engine, with the judge's own
+#: reason) so the History says who chose and why, and the person can change the route or the idea later and rebuild from that step. A judge
+#: with no clear pick (a tie, needs_human) or a gate the person has touched still stops. A request's ``stop_at_every_step: true`` holds all
+#: three gates as before. ON by default; DECK_AUTOPICK=0 runs exactly as before (the suite sets it to 0).
+AUTOPICK = flag_on("DECK_AUTOPICK")
+#: The presented slide's title and the most issues it asks about (each a question for the client; the rest are in the appendix list).
+BRIEF_GAPS_TITLE = "What the brief doesn't tell us"
+BRIEF_GAPS_MAX = 5
+#: The appendix list of what the client can give (the brief's questions, the decision date, the alternatives they weigh). Engine words.
+CLIENT_ASKS_TITLE = "What we need from you"
+CLIENT_ASKS_MAX = 8   # the list's cards layout holds eight; the rest are in its notes
 #: Whether the run set the pitch length by env: the per-run override ranks above a recipe (design.schema.readers: env > recipe > default).
 PITCH_LENGTH_FROM_ENV = {"target": _env_count("DECK_PITCH_TARGET", -1, warn=False) != -1, "cap": _env_count("DECK_PITCH_CAP", -1, warn=False) != -1}   # a bad value is not "from env"
 #: Layouts deck-look has named but not yet built (features/deck-look.clan step 3; cover_bleed landed in step 7). A recipe may name one: it is accepted by the
@@ -598,7 +719,7 @@ IMAGE_KINDS = ("photo", "illustration", "frame", "screenshot", "logo")
 IMAGE_STATUSES = ("empty", "planned", "made", "flagged", "approved", "rejected", "failed")
 IMAGE_ASPECTS = ("16:9", "3:2", "4:3", "1:1", "4:5", "9:16")
 IMAGE_FITS = ("cover", "contain")
-IMAGE_SOURCES = ("territory_frame", "upload", "brand", "generated", "production")
+IMAGE_SOURCES = ("territory_frame", "upload", "brand", "generated", "production", "panel")
 IMAGE_RIGHTS = ("generated", "own", "licensed", "client_supplied", "reference_only")
 IMAGE_MIMES = ("image/png", "image/jpeg", "image/webp", "image/svg+xml")
 IMAGE_DECISIONS = ("approve", "replace", "remove")
@@ -610,6 +731,11 @@ PICTURE_STRETCH_TOL = 0.01
 PICTURE_LABEL = "Illustrative"
 #: deck-prod-assets (Q2): the fixed label of a Production Tool picture on a review render until approved, in place of PICTURE_LABEL. No digit.
 PRODUCTION_LABEL = "Production"
+#: deck-more-pictures (owner 2026-12-01): a Production picture flagged for a look is shown in a review with this word on its label, and left out
+#: of a client render and a clean export (images.hold_flagged_for_export), never dropped silently.
+CHECK_PICTURE = "Check this picture"
+#: deck-more-pictures (decision 4): the slides the client's logo signs besides the cover (the pptx and the web close layouts).
+CLOSE_LOGO_TYPES = ("close", "next_step")
 #: deck-prod-assets (Q4, fix 8): what an unplaced Production picture with no stated licence says (image_rights, the held list, the picker).
 RIGHTS_TO_SUPPLY = "Rights to supply"
 #: deck-graphics slice 2 (Q6): the fixed label on every drawn execution frame, in every build (client builds too). No digit.
@@ -645,7 +771,10 @@ PRODUCTION_NOT_REACHABLE = "not reachable — re-save or export in Production"
 PRODUCTION_FETCH_POLICY = "policy/production_fetch.yaml"
 #: Slide types that may carry a picture. Every other type is an evidence slide and takes none.
 PICTURE_SLIDE_TYPES = ("title", "appendix", "territory", "idea", "execution", "audience", "real_question", "close",
-                       "solution", "product")
+                       "solution", "product", "proposition", "insight")
+#: deck-more-pictures: picture types that take a picture only when Production or the Brand Clan gives one (never asked for, never generated):
+#: drawn by their own text layouts otherwise, and not counted as a creative slide missing its picture.
+OPTIONAL_PICTURE_TYPES = ("proposition",)
 
 
 def picture_of(slide: dict) -> tuple:
@@ -675,10 +804,19 @@ DENSITY_LEVELS = ("lean", "standard", "detailed")
 #: Words on a content slide per density level; ``detailed`` is the slide type's own budget in SLIDE_TYPES. Napkin defaults,
 #: to be tuned on the visual checklist. The fit ladder in layouts.py applies them (a point over the target moves to the notes).
 DENSITY_WORDS = {"lean": 30, "standard": 60}
+
+
+def lean_budget(type_: str, profile: dict | None = None) -> dict:
+    """Return a slide type's lean title/body/block caps, with a profile recipe override."""
+    base = dict(SLIDE_TYPES.get(type_, {}).get("lean") or {"title": 16, "body": DENSITY_WORDS["lean"], "block": DENSITY_WORDS["lean"]})
+    override = (((profile or {}).get("recipe") or {}).get("density") or {}).get("lean") or {}
+    if isinstance(override, dict) and isinstance(override.get(type_), dict):
+        base.update({k: v for k, v in override[type_].items() if k in ("title", "body", "block")})
+    return base
 #: The default density by ``inputs.format``: a presented pitch is lean, a leave-behind keeps today's budgets.
 DENSITY_DEFAULTS = {"pitch": "lean", "full": "detailed"}
 PICTURE_SOURCES = ("existing", "generated")
-PICTURE_CAP_USD_DEFAULT = 2.5
+PICTURE_CAP_USD_DEFAULT = 2.0   # deck-picture-controls (Sai, 1 Dec 2026): $2.00 a deck, the engine default and UAT
 PICTURE_CAP_USD_MAX = 10
 BRAND_WEARS = ("agency", "client", "co_branded")
 STYLE_PACK_USES = ("territory", "other")
@@ -696,7 +834,8 @@ ISSUE_STATUSES = ("open", "fixed", "unfixed", "rolled_back", "left_for_person")
 ISSUE_FIXES = ("shrink", "switch_layout", "shorten", "split", "overflow_to_notes", "add_scrim", "crop_image", "regen_image",
                "drop_image", "needs_human")
 QA_RENDER_CHECKS = ("off_slide", "margin", "text_overlap", "text_overflow", "min_font", "placeholder", "contrast", "mostly_empty",
-                    "one_corner", "qa_internal", "unreadable", "picture_stretch", "picture_lowres", "text_on_image_contrast", "q_no_hole")
+                    "one_corner", "qa_internal", "unreadable", "picture_stretch", "picture_lowres", "text_on_image_contrast", "q_no_hole", "mock_text_overflow",
+                    "text_collision", "word_break")   # finish fixes: text running out of its frame into another's; a display word broken
 #: Raised by the layout plan (layouts.py) and the repair loop; once reserved, now live, so the checklist's l_slots_clean can answer.
 LAYOUT_CHECKS = ("slot_limit", "slot_missing", "slot_unknown", "slot_stale", "block_unbound", "layout_unknown", "text_on_image_fallback")
 RESERVED_CHECKS = ("golden_echo", "layout_repeat", "title_drift", "line_length", "image_style_mixed", "export_failed")
@@ -721,3 +860,22 @@ REPAIR_KEEP_ROUND_IF = "blockers_and_majors_not_up_and_no_new_validator_error"
 RUBRIC_FIXES = ("switch_layout", "regen_image", "crop_image", "add_scrim", "none")
 RUBRIC_PASS_IS = ("yes", "no")
 RUBRIC_SEVERITIES = ("major", "minor")
+
+
+def _name_words(s) -> list:
+    return re.findall(r"[\w']+", str(s or "").lower())
+
+
+def client_and(client, rest) -> str:
+    """deck-simple-plan (owner 2026-12-08): 'Client: rest' said once. When ``rest`` (a project name, a line) already starts with the client's
+    name, it is the whole title ('Marl and Maker Barista Launch', never 'Marl and Maker: Marl and Maker Barista Launch'); the same name
+    twice is said once; either one missing leaves the other. deck-looks: a ``rest`` that names the client anywhere, as whole words, is the
+    whole title too ('Zero Launch for Fizzwell', never 'Fizzwell: Zero Launch for Fizzwell')."""
+    c, r = str(client or "").strip(), str(rest or "").strip()
+    c, r = ("" if re.fullmatch(r"\[[^\]]*\]", x) else x for x in (c, r))   # RT2: a '[Project]' placeholder is no name (the PDF title read 'Client: [Project]')
+    if not c or not r:
+        return c or r
+    cw, rw = _name_words(c), _name_words(r)
+    if cw and any(rw[i:i + len(cw)] == cw for i in range(len(rw) - len(cw) + 1)):
+        return r
+    return f"{c}: {r}"

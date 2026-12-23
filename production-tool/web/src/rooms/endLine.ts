@@ -8,7 +8,7 @@ import type { Id, ProductionDocument } from '../contracts/types'
 import { briefForJob, endLineOf } from '../brief/model'
 import { shotsOf, storyboardOfVideo } from '../model/selectors'
 import { lineFacts, type LineFact } from '../stages/soundFacts'
-import { compileFor, MENTION_NOTE, PLACE, type Plan } from './timeline'
+import { compileFor, MENTION_NOTE, PLACE, type Plan } from './timelineModel'
 
 /** How long the super holds over the last shot, at most. */
 export const END_LINE_S = 2.5
@@ -40,7 +40,7 @@ export function withEndLineSuper(plan: Plan, end: EndLine | undefined): Plan {
 }
 
 /** The brief's end line for a video's film and where it is now; undefined when the brief names none. */
-export function endLineOfVideo(d: ProductionDocument, videoId: Id, plan: Pick<Plan, 'texts' | 'endCard'>): EndLine | undefined {
+function endLineOfVideo(d: ProductionDocument, videoId: Id, plan: Pick<Plan, 'texts' | 'endCard'>): EndLine | undefined {
   const line = endLineOf(briefForJob(d, { kind: 'video', id: videoId })?.brief.spine)
   if (!line) return undefined
   const sb = storyboardOfVideo(d, videoId)

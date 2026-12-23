@@ -19,10 +19,12 @@ for_types:
 - territory_choice
 - idea
 - execution
+- concept
 - channel_roles
 - innovation
 - guardrails
 - process
+- approach
 - measurement
 - measurement_plan
 - timeline
@@ -49,6 +51,7 @@ for_types:
 - close
 - conflicts
 - questions
+- person_beat
 - requirement_trace
 - appendix_sources
 priority: 0

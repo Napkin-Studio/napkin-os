@@ -4,7 +4,7 @@
 // a gap and the end card.
 import { describe, expect, it } from 'vitest'
 import { loadPreviewMuted, savePreviewMuted } from './media'
-import { soundAt, type Plan, type PlanClip } from './timeline'
+import { soundAt, type Plan, type PlanClip } from './timelineModel'
 
 const c = (item_id: string, startS: number, inS: number, outS: number, extra: Partial<PlanClip> = {}): PlanClip => {
   const speed = extra.speed ?? 1

@@ -29,7 +29,17 @@ P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 
 
 @pytest.fixture
-def v3(monkeypatch):
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF: these tests assert the pre-19 Nov look (the same as the default flags-off run)."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
+@pytest.fixture
+def v3(old_look, monkeypatch):
+    """The look v3 on its own: every other switch off, as the flags-off run has them."""
     monkeypatch.setattr(spec, "LOOK_V3", True)
 
 
@@ -63,7 +73,8 @@ def _icons_on(sl) -> list:
 # ================================================================================================ the flag
 def test_the_flag_needs_look_v3_and_is_on_by_default(monkeypatch, capsys):
     """Sai, 19 Nov 2026: on by default; DECK_GRAPHICS=0 turns it off, and so does DECK_LOOK_V3=0 (with a warning only when graphics were asked
-    for by hand). The suite runs with both set to 0 explicitly (tests/conftest.py)."""
+    for by hand). The suite runs with both set to 0 explicitly (tests/conftest.py); with DECK_FLAGS=prod it leaves them at their defaults."""
+    at_start = spec.GRAPHICS
     try:
         monkeypatch.delenv("DECK_GRAPHICS", raising=False)
         monkeypatch.delenv("DECK_LOOK_V3", raising=False)
@@ -83,7 +94,7 @@ def test_the_flag_needs_look_v3_and_is_on_by_default(monkeypatch, capsys):
     finally:
         monkeypatch.undo()
         importlib.reload(spec)
-    assert spec.GRAPHICS is False
+    assert spec.GRAPHICS is at_start   # the environment is put back as the run found it (off in the default run, on under DECK_FLAGS=prod)
 
 
 def test_flag_off_draws_no_icon_and_reads_no_vendor_file(v3, tmp_path):
@@ -94,6 +105,11 @@ def test_flag_off_draws_no_icon_and_reads_no_vendor_file(v3, tmp_path):
     assert not any(_icons_on(sl) for sl in prs.slides) and r.icons_drawn == {}
 
 
+#: deck-looks round 2 (owner, 10 Dec 2026): layouts the graphics flag now sets larger to fill the slide (test_deck_looks.py holds them).
+REDRAWN_BY_GRAPHICS = ("emphasis_bar", "close", "placeholder_card", "objective_panel", "execution", "native_table", "big_number",
+                       "statement_points", "territory")   # round 3: these set their few words larger too
+
+
 def test_flag_on_changes_only_the_icon_slides(v3, tmp_path, monkeypatch):
     d = _deck()
     r0, p0 = _render(copy.deepcopy(d), tmp_path, "off.pptx")
@@ -102,6 +118,8 @@ def test_flag_on_changes_only_the_icon_slides(v3, tmp_path, monkeypatch):
     assert r0.layouts == r1.layouts and r0.relaxed == r1.relaxed   # the plan and the fit ladder are untouched
     assert set(r1.icons_drawn) and r0.icons_drawn == {}
     for sid, a, b in zip(d["order"], p0.slides, p1.slides):
+        if r1.layouts[sid] in REDRAWN_BY_GRAPHICS:   # deck-looks round 2: these layouts fill the slide under the flag (own tests)
+            continue
         if sid in r1.icons_drawn:
             plain = lambda shs: [re.sub(r" \d+$", "", sh.name) for sh in shs if not sh.name.startswith("Icon: ")]   # auto names carry the shape id
             assert plain(b.shapes) == plain(a.shapes)
@@ -111,7 +129,7 @@ def test_flag_on_changes_only_the_icon_slides(v3, tmp_path, monkeypatch):
             sizes_b = sorted(run.font.size.pt for sh in b.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs for run in p.runs if run.font.size)
             assert sizes_a == sizes_b   # an icon never shrinks a word
         else:
-            assert etree.tostring(a._element) == etree.tostring(b._element), sid
+            assert etree.tostring(a._element) == etree.tostring(b._element), (sid, r1.layouts[sid])
 
 
 # ================================================================================================ the vendored allow-list

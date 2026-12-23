@@ -123,10 +123,6 @@ def asset_url(sha256: str) -> str:
         raise ProviderError("invalid_input", f"no URL for asset {sha256}") from None
 
 
-def set_asset_urls(mapping: dict[str, str]) -> contextvars.Token:
-    return _asset_urls.set(dict(mapping))
-
-
 def asset_mime(sha256: str) -> str | None:
     """The MIME type of an asset named in the current provider job, when known."""
     return _asset_mimes.get().get(sha256)

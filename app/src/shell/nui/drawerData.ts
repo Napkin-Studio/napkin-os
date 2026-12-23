@@ -17,6 +17,7 @@ const TITLE: Record<string, string> = {
   flagged_field: 'This rests on a point you turned down',
   bad_verdict: 'Marked wrong, and not answered yet',
   unmerged_branch: 'Some work is not in the document yet',
+  unfinished_draft: 'The draft is not finished',
   client_rejected: 'The client turned this part down',
   client_rejected_parts_unknown: 'The client turned it down. Which parts?',
 }
@@ -166,9 +167,11 @@ export function changeWords(delta: string, appName?: string | null): string {
 export function lineageOf(related: RelatedView | null, here: { title: string; noun: string; manifest?: LineManifest | null }, upstream?: UpstreamEntry[] | null): { sections: LineSection[]; tech: LineTech[] } {
   const m = here.manifest ?? null
   const how: Record<string, string> = { carried: 'further back', made_from: 'made from it', linked: 'linked into this', made_into: 'made from this', linked_in: 'this is linked into it' }
+  // `taken` counts this document's takes of it (1 when made, one more per Update), never its own version: said as
+  // "updated once", not "v2" (UAT 2026-12-21 R23: "v2" here, "v1" on the brief and on every copy of it).
   const row = (d: Pick<RelatedView['upstream'][number], 'title' | 'noun' | 'how' | 'path' | 'taken' | 'status'> | Pick<UpstreamEntry, 'title' | 'noun' | 'how' | 'path' | 'taken' | 'status'>): LineRow => ({
     title: d.title || 'Untitled',
-    sub: `${upper(d.noun ?? 'document')} · ${how[d.how ?? ''] ?? (d.how ?? '').replace(/_/g, ' ')}${d.taken ? ` · v${d.taken} kept` : ''}${d.status === 'changed' ? ' · changed since' : ''}`,
+    sub: `${upper(d.noun ?? 'document')} · ${how[d.how ?? ''] ?? (d.how ?? '').replace(/_/g, ' ')}${(d.taken ?? 1) > 1 ? ` · updated ${d.taken === 2 ? 'once' : `${(d.taken ?? 1) - 1} times`}` : ''}${d.status === 'changed' ? ' · changed since' : ''}`,
     ...(d.path ? { path: d.path } : {}),
   })
   const up = related?.upstream ?? []

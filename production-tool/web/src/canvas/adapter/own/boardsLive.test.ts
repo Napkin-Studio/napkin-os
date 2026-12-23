@@ -43,7 +43,7 @@ const frameOf = (a: OwnAdapter, doc: ProductionDocument, purpose: string) => {
   const id = Object.values(doc.boards).find((b) => b.purpose === purpose)!.id
   return a.elements().find((e) => boardIdOf(e) === id)!
 }
-const titles = (d: ProductionDocument) => boardRows(d, true).map((r) => r.title)
+const titles = (d: ProductionDocument) => boardRows(d).map((r) => r.title)
 
 describe('the rail is the live boards', () => {
   it('a deleted board leaves the rail and the ⌥ numbers at once; undo brings it back in its place', async () => {

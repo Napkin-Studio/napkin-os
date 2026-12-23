@@ -7,7 +7,7 @@ import type { DirectorCard } from '../contracts/types'
 import type { DocumentStore, WriteWhy } from '../doc/types'
 
 /** The named refs a job sent (its inputs rows of kind ref), so "why does @maya look like this" finds it. */
-export function refsUsed(store: DocumentStore, jobId: string): string[] {
+function refsUsed(store: DocumentStore, jobId: string): string[] {
   const d = store.get()
   const j = d.jobs[jobId]
   return [...new Set((j?.inputs ?? []).filter((r) => r.kind === 'ref' && r.ref && d.refs[r.ref]).map((r) => r.ref!))]

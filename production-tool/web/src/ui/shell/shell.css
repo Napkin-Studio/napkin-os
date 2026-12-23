@@ -28,7 +28,6 @@
 .ag-pill small::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .85; }
 .ag-pill.solo small { display: none; }
 .tb .tb-sep { width: 1px; height: 26px; background: var(--line); flex: none; }
-.tb .tba-btn:hover { background: color-mix(in srgb, var(--ag-act) 10%, transparent); }
 .tb-app { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; overflow: hidden; }
 .tb .tba-name { display: inline-flex; align-items: center; gap: 8px; min-width: 96px; border-radius: 7px; padding: 2px 6px 2px 4px; flex-shrink: 1; }
 .tb .tba-name:hover, .tb .tba-name[aria-expanded='true'] { background: color-mix(in srgb, var(--ink) 6%, transparent); }
@@ -53,9 +52,6 @@
 .tb .tba-crumb .tba-clink:hover { color: var(--ink); text-decoration-color: currentColor; background: color-mix(in srgb, var(--ink) 6%, transparent); }
 .tb .tba-crumb .tba-clink:focus-visible { outline: 2px solid var(--ag-act); outline-offset: 1px; }
 .tba-crumb .here { color: var(--ink); padding: 3px 0 3px 2px; }
-.tb .tba-btn, .band .tba-btn { height: 30px; padding: 0 11px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); font: 600 12.5px var(--font-ui); color: var(--ink-soft); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
-.tba-btn svg { width: 14px; height: 14px; }
-.tba-btn[aria-pressed='true'] { background: color-mix(in srgb, var(--ag-act) 12%, var(--card)); color: var(--ink); border-color: color-mix(in srgb, var(--ag-act) 45%, var(--line)); }
 .tb-spacer { flex: 1 1 0; min-width: 8px; }
 .tb-right { display: flex; align-items: center; gap: 10px; flex: none; }
 .tb-me { display: inline-flex; flex: none; }
@@ -97,7 +93,12 @@
 .band .band-back:focus-visible, .ov-head .band-back:focus-visible { outline: 2px solid var(--ag-act); outline-offset: 1px; }
 /* The page's primary (Plan shots, Make clips, Render ad, Apply as new version), at the band's right. */
 .band-primary { display: inline-flex; align-items: center; gap: 8px; }
-.band .btn.primary, .band .pt-primary { height: 32px; min-height: 32px; border-radius: 8px; padding: 0 14px; font: 600 13px var(--font-ui);
+/* The band's right end (the primary, Undo/Redo) is never scrolled off (final live test 2026-12-12): it holds its place at
+   the right edge, over what scrolls under it. The pages also drop their lower-priority words so nothing has to. */
+.band .band-end { display: inline-flex; align-items: center; gap: 10px; position: sticky; right: 0; z-index: 1; background: var(--desk);
+  box-shadow: -14px 0 10px -6px var(--desk); }
+@media (max-width: 1279px) { .band .band-end { gap: 8px; } }
+.band .btn.primary { height: 32px; min-height: 32px; border-radius: 8px; padding: 0 14px; font: 600 13px var(--font-ui);
   background: var(--ag-act); color: var(--ag-act-ink); border: 1px solid var(--ag-act-line, var(--ag-act)); }
 
 /* ── menus opened from the bar (the shell's .pop) ───────────────────────── */
@@ -139,7 +140,7 @@
 /* ── phone and narrow ───────────────────────────────────────────────────────
    Laptops (1024-1440) keep every word: only the film's name gives way (Shrey 2026-11-19, at 1116). */
 @media (max-width: 1279px) {
-  .band { gap: 8px; padding: 6px 16px; }
+  .band { gap: 6px; padding: 6px 16px; }
 }
 @media (max-width: 1023px) {
   .tb { gap: 8px; padding: 0 12px; }
@@ -194,8 +195,6 @@
 .field { width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--card); padding: 10px 12px; font-size: 14px; color: var(--ink); resize: none; }
 .field:focus { outline: 2px solid color-mix(in srgb, var(--ag-act) 60%, transparent); outline-offset: 0; }
 .hint { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin: 0; }
-.badge-pill { font: 700 10.5px/1.2 var(--font-mono); text-transform: uppercase; letter-spacing: .06em; padding: 4px 10px; border-radius: 999px; flex-shrink: 0;
-  display: inline-flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink-soft); }
 .bsec { display: flex; flex-direction: column; gap: 10px; }
 .bsec + .bsec, .bsec.sep { border-top: 1px solid var(--line); padding-top: 16px; }
 .bsec h4 { margin: 0; font: 600 10.5px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
@@ -212,15 +211,22 @@
 .drop { border: 1.5px dashed var(--line); border-radius: 8px; padding: 18px; text-align: center; color: var(--muted); font-size: 13px; }
 /* A paid next step and its "What the X agent will send" (mock .split-act, .disc). */
 .split-act { display: inline-flex; align-items: stretch; }
-.split-act > .btn.primary, .split-act > .pt-primary { border-radius: 8px 0 0 8px !important; }
+.split-act > .btn.primary { border-radius: 8px 0 0 8px !important; }
 .split-act > .disc { border-radius: 0 8px 8px 0; padding: 0 8px; border: 1px solid var(--ag-act); border-left: 0; background: var(--ag-act); color: var(--ag-act-ink); filter: brightness(.92); font-size: 11px; cursor: pointer; }
 .send-disc { width: 340px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
 .send-disc ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .send-disc li { display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.4; }
 .send-disc li b { font-weight: 600; }
 .send-disc li small { color: var(--muted); font-size: 12px; }
+.send-disc .send-choices { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.send-disc .send-choices label { display: flex; align-items: baseline; gap: 6px; font-size: 12px; cursor: pointer; overflow-wrap: anywhere; }
+.send-disc .send-choices label.off span { color: var(--muted); }
+.send-disc .send-choices em { font-style: normal; font-size: 11px; }
 .send-disc li.promise { color: var(--muted); border-top: 1px solid var(--line); padding-top: 6px; }
 .send-disc li.promise b { font-weight: 500; }
+/* How a media file goes (features/pt-media-inputs.clan): as its words, or (part 2) as itself. */
+.send-tag { align-self: flex-start; margin: 2px 0 1px; height: 18px; padding: 0 7px; border-radius: 999px; display: inline-flex; align-items: center; font-family: var(--f-mono); font-size: 10.5px; border: 1px solid var(--line); background: var(--soft); color: var(--ink2); }
+.send-tag.itself { border-color: color-mix(in srgb, var(--ok) 40%, transparent); background: color-mix(in srgb, var(--ok) 10%, var(--card)); color: var(--ok); }
 /* A long document or node name never runs the crumb into Continue in. */
 .tba-crumb .here { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
 /* The crumb keeps its words; the film's name gives way first, down to its own minimum (re-test N10: at
@@ -245,9 +251,6 @@
 .nui-pop .dm-subitem .fmi-text { display: flex; align-items: center; }
 .nui-pop .dm-chev { margin-left: auto; padding-left: 12px; color: var(--muted); font-weight: 500; }
 .nui-pop .dm-back .fmi-text { font-weight: 700; }
-.nui-pop .dm-theme { display: flex; align-items: center; gap: 10px; padding: 7px 10px; }
-.nui-pop .dm-theme .fmi-ico { width: 16px; display: grid; place-items: center; color: var(--ink2, var(--muted)); }
-.nui-pop .dm-theme-l { font-weight: 600; }
 /* Signed out: light or dark beside the place (PlaceBar), as no account menu is there to hold it. */
 .tb .tb-theme { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--line); background: var(--paper); display: grid; place-items: center; flex: none; }
 .tb-theme svg { width: 16px; height: 16px; }
@@ -265,3 +268,18 @@
 .access-card p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-soft); }
 .access-card .btn-rect { align-self: flex-start; margin-top: 4px; text-decoration: none; }
 .make-tray-row { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+.make-tray li.tagged { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: start; }
+.make-tray li.tagged .send-tag { grid-column: 2; grid-row: 1; margin: 0; }
+.make-tray li.tagged small { grid-column: 1 / -1; }
+/* Auto's switch and a picked model's limits (features/pt-media-inputs.clan; mock 07, 07b). */
+.mt-note { margin: 6px 0 2px; padding: 9px 11px; border-radius: 10px; font-size: 12.5px; line-height: 1.45; color: var(--ink); display: flex; flex-direction: column; gap: 8px; }
+.mt-note.auto { background: var(--tool-soft); display: block; }
+.mt-note.warn { background: color-mix(in srgb, var(--warn) 14%, var(--card)); border: 1px solid color-mix(in srgb, var(--warn) 35%, transparent); }
+.mt-note .mt-hist { color: var(--tool-ink); font-weight: 600; }
+.mt-note .mt-act { display: flex; gap: 6px; }
+.jc-mrow .mt-take { font-style: normal; font-family: var(--f-mono); font-size: 10px; margin-left: 6px; padding: 0 6px; border-radius: 4px; background: var(--soft-2); color: var(--ink3); }
+.jc-mrow .mt-take.on { background: color-mix(in srgb, var(--ok) 14%, var(--card)); color: var(--ok); }
+
+/* A save that did not land (UAT acceptance A24): Retry beside the name, the reason at the top of its menu. */
+.tba-retry { margin-left: 6px; align-self: center; }
+.tba-why { padding: 6px 12px 8px; font-size: 12px; line-height: 1.4; color: var(--alert); max-width: 320px; }

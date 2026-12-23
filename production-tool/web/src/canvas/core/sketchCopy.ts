@@ -8,7 +8,7 @@ import type { CanvasElement } from './canvasAdapter'
 import { boxOf, intersects, membersOf, type Rect } from './sketch'
 
 /** Space between the original and its copy, and the step when nudging clear of others. */
-export const COPY_GAP = 40
+const COPY_GAP = 40
 
 /** The ratio ("16:9") as width over height, or null. */
 export function ratioOf(ratio: string): number | null {

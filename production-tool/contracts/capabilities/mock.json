@@ -67,11 +67,12 @@
     "upscale": {"model": "mock", "endpoint": "mock://image", "defaults": {"outputs": 1}, "label": "Mock"},
     "resize": {"model": "mock", "endpoint": "mock://image", "method": "extend", "defaults": {"outputs": 1}, "label": "Mock",
       "alternates": [{"model": "mock-hq", "endpoint": "mock://image", "method": "regenerate", "defaults": {"outputs": 1}, "label": "Mock HQ", "note": "Remakes the master at the new shape"}]},
-    "cutdown": {"model": "mock", "endpoint": "mock://video", "method": "reframe", "defaults": {"durationS": 3}, "label": "Mock"}
+    "cutdown": {"model": "mock", "endpoint": "mock://video", "method": "reframe", "defaults": {"durationS": 3}, "label": "Mock"},
+    "delayer": {"model": "mock", "endpoint": "mock://image", "defaults": {"outputs": 13, "resolution": "2k"}, "refs": {"max": 1, "maxCharacter": 0}, "outputsPerCall": 25, "label": "Mock layers", "note": "Answers every split with the probe's poster split (features/delayering.clan)"}
   },
   "models": {
     "mock": {"maker": "napkin", "label": "Mock", "pricing": {"unit": "image", "credits": 0, "source": []}},
-    "mock-hq": {"maker": "napkin", "label": "Mock HQ", "pricing": {"unit": "image", "credits": 0, "source": []}}
+    "mock-hq": {"maker": "napkin", "label": "Mock HQ", "pricing": {"unit": "image", "credits": 0, "source": []}, "media": {"video": {"max": 5, "totalS": 15, "withFrame": true, "withoutFrame": true}, "audio": {"max": 5, "totalS": 15, "withFrame": true, "withoutFrame": true}}}
   },
   "tagSyntax": "at_tag",
   "refs": {"max": 14, "maxCharacter": 5},

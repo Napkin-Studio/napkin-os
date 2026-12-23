@@ -61,6 +61,22 @@ KINDS = ("auth", "not_found", "invalid_request", "rate_limited", "overloaded", "
          "truncated", "refusal", "invalid_output", "unsupported")
 
 
+def is_truncated(e) -> bool:
+    """A model answer cut off at max_tokens (thinking counts against the cap)."""
+    return getattr(e, "kind", None) == "truncated"
+
+
+def _first_json(text):
+    """The answer's JSON. A complete JSON value followed by more text (a second object, a closing remark) is read
+    as its first value; the schema check that follows still decides whether it is usable."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as e:
+        if e.msg != "Extra data":
+            raise
+        return json.JSONDecoder().raw_decode(text.lstrip())[0]
+
+
 class ModelError(Exception):
     """A model failure, by kind (peripherals.md §1.7). Handlers see only the kind."""
 
@@ -511,7 +527,7 @@ class ModelPort:
                 problem = reply.detail or "no text in the response"
             else:
                 try:
-                    obj = json.loads(text)
+                    obj = _first_json(text)
                 except json.JSONDecodeError as e:
                     problem = f"the response is not JSON ({e.msg})"
                 else:

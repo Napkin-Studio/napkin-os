@@ -220,6 +220,28 @@
       },
       "maxProperties": 64
     },
+    "media": {
+      "type": "object",
+      "description": "Video file and Audio file nodes (features/pt-media-inputs.clan): files the person brought as inputs, each read once. Optional: a document made before it has none.",
+      "propertyNames": {
+        "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/media"
+      },
+      "maxProperties": 64
+    },
+    "brand_clans": {
+      "type": "object",
+      "description": "Brand Clan nodes (Brand Clan phase 2, DESIGN 4a, owner 2026-11-23): each a frozen, read-only copy of one of the client's Brand Clans at the version taken. Placed for the client's default (not linked), or picked by a person; a second beside it compares two looks. Linked into a Script, Storyboard, Video or Format set (role brand), it carries downstream and the nearest link up the canvas wins for each step. Optional: a document made before it has none. Until Production is a CLAN app (Stage 2/3) the copy lives here, as a Brief node's does.",
+      "propertyNames": {
+        "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/brand_clan"
+      },
+      "maxProperties": 8
+    },
     "briefs": {
       "type": "object",
       "description": "Brief nodes (features/brief-node.clan, owner 2026-11-17): each a frozen, read-only copy of a Brief Maker brief's spine, made only by linking a brief or spinning one off into Production, never typed here. Several per canvas (a main film and a cut-down for another market). Optional: a document made before it has none.",
@@ -241,6 +263,18 @@
         "$ref": "#/$defs/final"
       },
       "maxProperties": 500
+    },
+    "layer_stacks": {
+      "$ref": "layer-stack.schema.json#/properties/layer_stacks",
+      "description": "Picture layer stacks (features/delayering.clan): one per split picture, read by its owners (Frame.stack_id, format_set.master.stack_id, Size.placed). Optional: a document made before it has none. Added 2026-12-06 (additive)."
+    },
+    "sets": {
+      "$ref": "set.schema.json#/properties/sets",
+      "description": "Sets (features/set-contracts.clan): one per Set node, a 3D set blocked out with the Set agent; items keyed by id and ordered by rank (set-plan.schema.json). Optional: a document made before it has none. Added 2026-12-19 (additive)."
+    },
+    "stack_layers": {
+      "$ref": "layer-stack.schema.json#/properties/stack_layers",
+      "description": "The layers of the stacks, one entity each (a reorder is one rank write). Optional. Added 2026-12-06 (additive)."
     },
     "texts": {
       "type": "object",
@@ -388,6 +422,13 @@
   ],
   "additionalProperties": false,
   "$defs": {
+    "researchLine": {
+      "type": "object",
+      "description": "One line of a Research node's report (a summary line or a section's claim) and what it rests on, as the report tags it ('F3 · 2 pins').",
+      "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 400 }, "tag": { "type": "string", "maxLength": 60 } },
+      "required": ["text"],
+      "additionalProperties": false
+    },
     "v": {
       "type": "integer",
       "minimum": 1,
@@ -607,6 +648,14 @@
           "type": "number",
           "minimum": 0
         },
+        "poster": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "Optional JPEG still asset for a video."
+        },
+        "poster_of": {
+          "$ref": "common.schema.json#/$defs/sha256",
+          "description": "Video hash this poster image was extracted from."
+        },
         "pages": {
           "type": "integer",
           "minimum": 1
@@ -654,6 +703,16 @@
         "kind",
         "mime",
         "origin"
+      ],
+      "allOf": [
+        {
+          "if": { "properties": { "poster": {} }, "required": ["poster"] },
+          "then": { "properties": { "kind": { "const": "video" } } }
+        },
+        {
+          "if": { "properties": { "poster_of": {} }, "required": ["poster_of"] },
+          "then": { "properties": { "kind": { "const": "image" }, "mime": { "enum": ["image/jpeg", "image/png"] } } }
+        }
       ],
       "additionalProperties": false
     },
@@ -729,6 +788,10 @@
       "type": "object",
       "description": "A ratio-locked sketch area (ui-behaviour 3.7). Its strokes stay on the canvas.",
       "properties": {
+        "claude_decides": {
+          "const": false,
+          "description": "The sketch area's Claude decides switch (features/pt-step-controls.clan): stored only as false (off); absent is on. Off, a Generate from it sends only what the person named, linked or said, plus the existing views of a key the words name; on, Claude may add a picture it is offered. Added 2026-12-11 (additive)."
+        },
         "id": {
           "type": "string",
           "pattern": "^sketch_[0-9A-HJKMNP-TV-Z]{26}$"
@@ -876,6 +939,16 @@
           "minimum": 1,
           "maximum": 600
         },
+        "shot_count": {
+          "type": "integer",
+          "minimum": 2,
+          "maximum": 24,
+          "description": "The exact number of drawn shots (the end card not counted) a plan makes (features/pt-step-controls.clan, the Shots picker). Absent: Auto, as many as the script's moments. Sent as JobInput.shotCount only while claude_decides is false; a count that does not fit target_s (common shotFit) is refused before the plan is sent. Added 2026-12-11 (additive)."
+        },
+        "claude_decides": {
+          "const": false,
+          "description": "The storyboard step's 'Claude decides' switch (features/pt-step-controls.clan), kept on the node so a collaborator sees the same value. Stored only as false (off); absent is on, the default (owner 2026-12-11). On, Claude decides the number of shots (shot_count is not sent) and may plan coverage shots the script does not write; off, the plan keeps to the script's own moments (JobInput.addShots false) and honours shot_count. Added 2026-12-11 (additive)."
+        },
         "implicit": {
           "type": "boolean",
           "description": "Planned straight from a script for a Video (ui-behaviour 3.5): owned by the Video, with no canvas node until it is shown. Its shots are that Video's timeline, shown and edited in the Video editor. Make a storyboard from these shots clears it and puts the node on the canvas."
@@ -884,6 +957,15 @@
           "type": "string",
           "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$",
           "description": "The Video whose own shot list this is (decided 2026-10-15): set when the shots were planned straight from the script into that Video. With implicit it needs no renders link; shown as a node, deleting the node puts the shots back in the Video (implicit again) instead of deleting them."
+        },
+        "continuity": {
+          "$ref": "common.schema.json#/$defs/continuity",
+          "description": "The continuity sheet from the shot list that planned these shots (features/claude-layer.clan): frames and clips read it as Look lines. Added 2026-12-06 (additive)."
+        },
+        "continuity_job": {
+          "type": "string",
+          "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$",
+          "description": "The shot_list job the sheet came from."
         }
       },
       "required": [
@@ -1201,6 +1283,10 @@
             "to"
           ],
           "additionalProperties": false
+        },
+        "stack_id": {
+          "$ref": "layer-stack.schema.json#/$defs/stackId",
+          "description": "This version's layers (features/delayering.clan): its picture split into a stack; asset stays the composite, so every reader of the flat picture is unchanged. Never changed after Apply: the next version copies the stack. Added 2026-12-06 (additive)."
         }
       },
       "required": [
@@ -1666,6 +1752,10 @@
       "type": "object",
       "description": "A video: its timeline (the cut, the Edit room), its boxes (runs, the Make room) and its ad renders (features/make-and-edit.clan).",
       "properties": {
+        "claude_decides": {
+          "const": false,
+          "description": "The video step's Claude decides switch (features/pt-step-controls.clan), on the Film: stored only as false (off); absent is on (owner 2026-12-11). On, Make clips makes what each clip needs (a missing reference, view or frame) and Claude picks each clip's model, never one the person picked; off, clips from what is there and linked. Added 2026-12-11 (additive)."
+        },
         "id": {
           "type": "string",
           "pattern": "^video_[0-9A-HJKMNP-TV-Z]{26}$"
@@ -1980,6 +2070,25 @@
         "label": {
           "type": "string",
           "maxLength": 80
+        },
+        "window": {
+          "type": "object",
+          "description": "A media file's link only (features/pt-media-inputs.clan, part 2): the part of the file that goes with jobs from the target, from in_s to out_s seconds, set in the Shot Booth. Absent: the whole file.",
+          "properties": { "in_s": { "type": "number", "minimum": 0 }, "out_s": { "type": "number", "exclusiveMinimum": 0 } },
+          "required": ["in_s", "out_s"],
+          "additionalProperties": false
+        },
+        "start_s": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 600,
+          "description": "A track link into a Film only (features/pt-media-inputs.clan, part 3): where the audio file starts under the film, in ad time. Absent: 0. It plays from its own start until the film ends."
+        },
+        "gain_db": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 12,
+          "description": "A track link into a Film only: the one level of the whole track, mixed with the clips' own sound at it (no ducking; audio-mix adds that). Absent: 0 dB."
         }
       },
       "required": [
@@ -1990,6 +2099,15 @@
         "to",
         "role"
       ],
+      "if": {
+        "not": {
+          "properties": { "role": { "const": "track" }, "to": { "properties": { "kind": { "const": "video" } } } },
+          "required": ["role", "to"]
+        }
+      },
+      "then": {
+        "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["gain_db"] }] }
+      },
       "additionalProperties": false
     },
     "key": {
@@ -2148,6 +2266,59 @@
       ],
       "additionalProperties": false
     },
+    "media": {
+      "type": "object",
+      "description": "A Video file or Audio file node (features/pt-media-inputs.clan): an .mp4 (H.264), .mp3, .wav or .m4a the person brought, at most 32 MB. Nell reads it once (op read with input.media): a video gets up to 6 stills (stitch cut mode) and a card of what Claude sees in them; an audio file is heard by no model, so its words are only the ones the person types (words) and has_speech is the person's answer (or implied by a voice link). Linked, it goes to jobs as its card and words, and its stills as pictures Claude may add.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "v": { "$ref": "#/$defs/v" },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "kind": { "enum": ["video", "audio"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "file_name": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "asset": { "$ref": "common.schema.json#/$defs/sha256" },
+        "duration_s": { "type": "number", "minimum": 0, "description": "Its length, measured in the browser as it was added." },
+        "has_speech": { "type": "boolean", "description": "Whether it has words that matter: the person's answer, or true once it is linked as a voice. Absent: not said." },
+        "asked": { "type": "boolean", "description": "An audio file asked once whether it has words that matter, and the person answered or chose Later: it is not asked again. A job never waits on it." },
+        "levels": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 100 }, "maxItems": 96, "description": "An audio file's loudness in even steps over its length (its waveform), measured in the browser." },
+        "stills": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "A video's stills from its read, in time order: each a PNG asset and its time.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset": { "$ref": "common.schema.json#/$defs/sha256" },
+              "at_s": { "type": "number", "minimum": 0 }
+            },
+            "required": ["asset", "at_s"],
+            "additionalProperties": false
+          }
+        },
+        "card": {
+          "type": "object",
+          "description": "A video's card from its read: what happens, camera, pace, look, words on screen, and whether anyone is seen speaking.",
+          "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 600 } },
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "words": {
+          "type": "object",
+          "description": "The words in it that matter, typed by the person (nothing transcribes): a voice's line, a song's lyrics. They win over anything else said about the file.",
+          "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 4000 } },
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "read": {
+          "type": "object",
+          "properties": { "state": { "enum": ["unread", "reading", "read", "failed"] } },
+          "required": ["state"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "v", "field_v", "kind", "title", "file_name", "asset", "duration_s", "read"],
+      "additionalProperties": false
+    },
     "document": {
       "type": "object",
       "description": "A Document node: a file Nell reads, used as context once linked (ui-behaviour 3.18).",
@@ -2218,6 +2389,54 @@
       ],
       "additionalProperties": false
     },
+    "brand_clan": {
+      "type": "object",
+      "description": "A Brand Clan node: one of the client's Brand Clans (ie.napkin.brand), its published Brand Bible frozen at the version taken (docs/contracts/brand-clan.md section 8 shapes). Read-only here: the client window edits it. A newer published version shows 'Brand Clan updated · Update'; taking it is the person's decision, never automatic.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^bclan_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "v": { "$ref": "#/$defs/v" },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The Brand Clan's name as the client window shows it (\"Zero\")." },
+        "client": { "type": "object", "properties": { "id": { "type": "string", "maxLength": 128 }, "name": { "type": "string", "maxLength": 200 } }, "required": ["id"], "additionalProperties": false },
+        "source": {
+          "type": "object",
+          "properties": {
+            "document_id": { "type": "string", "minLength": 1, "maxLength": 128, "description": "The Brand Clan's OS document id." },
+            "path": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Its library path: what GET /api/t/{tenant}/brand-clans/{path} reads." },
+            "app_id": { "const": "ie.napkin.brand" },
+            "version": { "type": "integer", "minimum": 1, "description": "kit.version as taken." },
+            "at": { "type": "string", "format": "date-time" },
+            "how": { "enum": ["default", "pick"], "description": "Placed for the client's default, or picked by a person." },
+            "kept": { "type": "integer", "minimum": 1, "description": "A newer version the person chose not to take." }
+          },
+          "required": ["document_id", "path", "app_id", "version", "at", "how"],
+          "additionalProperties": false
+        },
+        "bible": {
+          "type": "object",
+          "description": "The published Brand Bible as taken: visual (logos, colours, typography), voice (tone, rules), imagery (style, bans). Asset names point into the Brand Clan document.",
+          "properties": {
+            "visual": { "type": "object" },
+            "voice": { "type": "object" },
+            "imagery": { "type": "object" }
+          },
+          "additionalProperties": false
+        },
+        "logo": {
+          "type": "object",
+          "description": "The Brand Clan's logo as a project picture (assets[sha256]), copied from the Brand Clan when the node is placed, swapped or updated (owner 2026-11-24). The end card and the sizes use it when the node is linked and the project has no Brand board logo; a Brand board logo still wins.",
+          "properties": {
+            "sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+            "w": { "type": "integer", "minimum": 1 },
+            "h": { "type": "integer", "minimum": 1 }
+          },
+          "required": ["sha256", "w", "h"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["id", "v", "field_v", "title", "source", "bible"],
+      "additionalProperties": false
+    },
     "brief": {
       "type": "object",
       "description": "A Brief node (features/brief-node.clan): a Brief Maker brief's spine, frozen at the version taken. Read-only here: Open in Brief Maker to change it. When the brief changes there, the node says 'Brief changed: update?'; taking the newer version is the person's decision (one decision entry), never automatic. Linked into a Script, Storyboard, Video or Format set (role brief), the spine is in that node's scope and goes with its jobs; a brief linked into a Script carries on to the Storyboard and Video it drives unless they have one linked of their own.",
@@ -2249,7 +2468,7 @@
               "description": "The brief's OS document id (its library path, doc-…): what GET /api/t/{tenant}/d/{doc}/data reads and the shell opens (/?open=<id>)."
             },
             "app_id": {
-              "const": "ie.napkin.brief-maker"
+              "enum": ["ie.napkin.brief-maker", "ie.napkin.territories", "ie.napkin.ideation", "ie.napkin.campaign-research"]
             },
             "data_sha256": {
               "$ref": "common.schema.json#/$defs/sha256",
@@ -2296,6 +2515,111 @@
         "spine": {
           "$ref": "common.schema.json#/$defs/briefSpine"
         },
+        "route": {
+          "type": "object",
+          "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node; an Ideation board's campaign, ie.napkin.ideation, is one too): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.",
+          "properties": {
+            "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+            "version": { "type": "integer", "minimum": 1, "description": "The Territories document's version when the route was sent: its approvals at the Greenlight gate, at least 1." },
+            "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "thought": { "type": "string", "maxLength": 600 },
+            "why": { "type": "string", "maxLength": 600 },
+            "words": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } },
+            "palette": { "type": "array", "maxItems": 8, "items": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$" } },
+            "not": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } },
+            "pictures": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+                  "caption": { "type": "string", "maxLength": 120 },
+                  "rights": { "enum": ["generated", "own", "licensed"], "description": "As the document stated; absent reads 'Rights to supply'." },
+                  "final": { "type": "boolean" }
+                },
+                "required": ["sha256"],
+                "additionalProperties": false
+              }
+            },
+            "mockups": { "type": "integer", "minimum": 0 },
+            "gaps": { "type": "integer", "minimum": 0 }
+          },
+          "required": ["id", "name", "thought"],
+          "additionalProperties": false
+        },
+        "research": {
+          "type": "object",
+          "description": "A Research node (features/pt-upstream-node-open.clan; owner 2026-12-11): a Research Tool document (source.app_id ie.napkin.campaign-research), frozen at the version taken, as the Research Tool's report says it: its headline and summary, what the client asked, the findings kept (verified and proposed; rejected ones are counted, never copied) and the report's sections. Words only: never the facts, their sources or pins. Its spine is empty: it is not the node's brief and never displaces one; linked into a node, jobs read its headline and kept findings as a background document (relay-api input.context, kind document).",
+          "properties": {
+            "client": { "type": "string", "maxLength": 120 },
+            "headline": { "type": "string", "maxLength": 400 },
+            "headline_tag": { "type": "string", "maxLength": 60, "description": "What the headline rests on, as the report tags it ('F2 · F3')." },
+            "summary": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/researchLine" } },
+            "ask": {
+              "type": "array",
+              "maxItems": 10,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+                  "value": { "type": "string", "maxLength": 400 },
+                  "said": { "type": "string", "maxLength": 40, "description": "Where the Research Tool says it came from: You said, We inferred, Confirmed." },
+                  "wide": { "type": "boolean" }
+                },
+                "required": ["label", "value"],
+                "additionalProperties": false
+              }
+            },
+            "findings": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": { "type": "integer", "minimum": 1, "description": "Its number in the report (Finding 3)." },
+                  "statement": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "status": { "enum": ["verified", "proposed"] },
+                  "confidence": { "enum": ["high", "medium", "low"] }
+                },
+                "required": ["n", "statement", "status"],
+                "additionalProperties": false
+              }
+            },
+            "rejected": { "type": "integer", "minimum": 0, "description": "Findings the research rejected: counted, never copied, never sent." },
+            "sections": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "eyebrow": { "type": "string", "maxLength": 120, "description": "'01 — Market structure · IE · GB'." },
+                  "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "claims": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/researchLine" } },
+                  "gaps": {
+                    "type": "array",
+                    "maxItems": 4,
+                    "items": { "type": "object", "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 300 }, "note": { "type": "string", "maxLength": 300 } }, "required": ["text"], "additionalProperties": false }
+                  }
+                },
+                "required": ["title"],
+                "additionalProperties": false
+              }
+            },
+            "not_researched": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } },
+            "pins": { "type": "integer", "minimum": 0, "description": "Facts pinned behind the report." }
+          },
+          "additionalProperties": false
+        },
+        "carries": {
+          "type": "object",
+          "description": "What a Territories node carries from before it: the brief (title and version) and the research it was made from. The brief's spine is the node's spine.",
+          "properties": {
+            "brief": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 }, "v": { "type": "integer", "minimum": 1 } }, "required": ["title", "v"], "additionalProperties": false },
+            "research": { "type": "object", "properties": { "title": { "type": "string", "maxLength": 200 } }, "required": ["title"], "additionalProperties": false }
+          },
+          "additionalProperties": false
+        },
         "confidential": {
           "type": "array",
           "items": {
@@ -2307,7 +2631,10 @@
               "feel",
               "mandatories",
               "donts",
-              "format"
+              "format",
+              "scope",
+              "open_questions",
+              "pictures"
             ]
           },
           "uniqueItems": true,
@@ -2509,6 +2836,10 @@
             "h": {
               "type": "integer",
               "minimum": 1
+            },
+            "stack_id": {
+              "$ref": "layer-stack.schema.json#/$defs/stackId",
+              "description": "The master split into layers (features/delayering.clan): the stack every relaid size (Size.placed) reads. Added 2026-12-06 (additive)."
             }
           },
           "required": [
@@ -2624,6 +2955,10 @@
             }
           },
           "additionalProperties": false
+        },
+        "planner": {
+          "enum": ["opus", "fable"],
+          "description": "The size planner the person chose for this set (features/art-director.clan, owner 2026-12-06, decision A): opus, Claude Opus 5.5 on the EU route; fable, Claude Fable 5.2 on the global route, chosen only after its warning (the master, the brief and the linked context may be processed outside the EU). Absent: the agency's default (config director.sizePlanner, else opus). Added 2026-12-06 (additive)."
         },
         "reframes": {
           "type": "object",
@@ -2774,6 +3109,55 @@
         "plate": {
           "$ref": "common.schema.json#/$defs/sha256",
           "description": "The size's picture before its type layers (the relay's resize result plate): Edit type draws on it again for free, without making the picture again, and Export at full size upscales it. Added 2026-10-16 (phase 4, additive)."
+        },
+        "method_by": {
+          "enum": ["plan", "person"],
+          "description": "person: the person chose this size's method over the plan's in the Booth (features/delayering.clan, owner Q3: the method is overridable per size), so a new plan (Update sizes) keeps it. Absent or plan: the plan's method. Added 2026-12-06 (additive)."
+        },
+        "placed": {
+          "$ref": "layer-stack.schema.json#/$defs/placement",
+          "description": "method relayout (features/delayering.clan): how this size shows its master's layer stack, per layer, a person's placements kept over the plan's. Added 2026-12-06 (additive)."
+        },
+        "plan": {
+          "type": "object",
+          "description": "The size planner's plan for this size (features/art-director.clan, slice C): the plan in words shown in the Booth, the method and model it chose, the scene words the image model gets (wrapped by the relay's fixed rules), where the line, the logo and the product go. by: claude, or rules when the agency has Claude off or the planner could not answer. notes: the person's words from Redo with words, which reached the planner only. Added 2026-12-05 (additive).",
+          "properties": {
+            "words": { "type": "string", "maxLength": 600 },
+            "method": { "$ref": "common.schema.json#/$defs/sizeMethod" },
+            "model": { "type": "string", "maxLength": 120 },
+            "scene": { "type": "string", "maxLength": 600 },
+            "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
+            "legalOff": { "type": "boolean", "description": "The plan left the set's legal off this size (Job.sizePlan.sizes[].legalOff): the type engine does not lay it unless a person writes it on this size. Added 2026-12-07 (additive)." },
+            "product": { "$ref": "common.schema.json#/$defs/productPlace" },
+            "relayout": { "$ref": "layer-stack.schema.json#/$defs/relayoutPlan", "description": "method relayout (features/delayering.clan, phase 2c): the plan's own placement of the master's layers on this size, its background method and the lettering too small here. Kept beside Size.placed so Reset to plan brings back the plan's box after a person moved a layer. Added 2026-12-06 (additive)." },
+            "notes": { "type": "string", "maxLength": 600 },
+            "by": { "enum": ["claude", "rules"] },
+            "at": { "type": "string", "format": "date-time" }
+          },
+          "required": ["words", "method", "by", "at"],
+          "additionalProperties": false
+        },
+        "edited": {
+          "type": "object",
+          "description": "Edited by hand in the image editor (features/art-director.clan, slice B): frame is the size's version (a frame with size_id) whose picture is the plate now. Update sizes, Change method and What must stay leave an edited size alone unless the person says so; Edit type draws on the edited plate. Cleared when the size is made again from the master. Added 2026-12-05 (additive).",
+          "properties": {
+            "frame": {
+              "type": "string",
+              "pattern": "^frame_[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "by": {
+              "$ref": "common.schema.json#/$defs/personRef"
+            },
+            "at": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "frame",
+            "at"
+          ],
+          "additionalProperties": false
         },
         "render": {
           "type": "object",
@@ -3465,7 +3849,8 @@
                   "render",
                   "board",
                   "group",
-                  "brief"
+                  "brief",
+                  "media"
                 ]
               },
               "ref": {

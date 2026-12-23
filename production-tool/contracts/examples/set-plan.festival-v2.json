@@ -1,0 +1,626 @@
+{
+  "name": "Festival v2 (plan language)",
+  "version": 0,
+  "site": {
+    "w": 300,
+    "d": 220
+  },
+  "items": {
+    "main_path": {
+      "rank": "a0",
+      "kind": "path",
+      "points": [
+        [
+          0,
+          110
+        ],
+        [
+          0,
+          70
+        ],
+        [
+          0,
+          30
+        ],
+        [
+          0,
+          -12
+        ]
+      ],
+      "width": 12
+    },
+    "street": {
+      "rank": "a1",
+      "kind": "path",
+      "points": [
+        [
+          -6,
+          70
+        ],
+        [
+          -50,
+          62
+        ],
+        [
+          -95,
+          50
+        ],
+        [
+          -128,
+          28
+        ]
+      ],
+      "width": 10,
+      "curve": true
+    },
+    "food_path": {
+      "rank": "a2",
+      "kind": "path",
+      "points": [
+        [
+          6,
+          40
+        ],
+        [
+          50,
+          32
+        ],
+        [
+          95,
+          18
+        ],
+        [
+          128,
+          10
+        ]
+      ],
+      "width": 8,
+      "curve": true
+    },
+    "west_path": {
+      "rank": "a3",
+      "kind": "path",
+      "points": [
+        [
+          -6,
+          12
+        ],
+        [
+          -45,
+          8
+        ],
+        [
+          -70,
+          6
+        ]
+      ],
+      "width": 8,
+      "curve": true
+    },
+    "main": {
+      "rank": "a4",
+      "kind": "stage",
+      "at": [
+        0,
+        -90
+      ],
+      "w": 26,
+      "d": 15,
+      "h": 14,
+      "face": "south",
+      "pinned": true,
+      "art": {
+        "led": {
+          "text": "BRAND",
+          "sub": "SUMMER SOUND · MAIN STAGE",
+          "bg": "#E41E2B"
+        },
+        "tower": {
+          "text": "SUMMER SOUND",
+          "sub": "BRAND",
+          "bg": "#E41E2B"
+        }
+      }
+    },
+    "second": {
+      "rank": "a5",
+      "kind": "stage",
+      "at": [
+        -120,
+        -22
+      ],
+      "w": 16,
+      "d": 10,
+      "h": 9,
+      "face": {
+        "toward": [
+          -80,
+          -10
+        ]
+      },
+      "art": {
+        "led": {
+          "text": "ZERO",
+          "sub": "SECOND STAGE",
+          "bg": "#111111"
+        },
+        "tower": {
+          "text": "ZERO SUGAR",
+          "bg": "#111111"
+        }
+      }
+    },
+    "gate": {
+      "rank": "a6",
+      "kind": "arch",
+      "at": [
+        0,
+        106
+      ],
+      "span": 18,
+      "h": 9,
+      "face": "south",
+      "entrance": true,
+      "art": {
+        "banner": {
+          "text": "WELCOME TO SUMMER SOUND",
+          "bg": "#E41E2B"
+        }
+      }
+    },
+    "wheel": {
+      "rank": "a7",
+      "kind": "wheel",
+      "at": [
+        122,
+        74
+      ],
+      "r": 14,
+      "gondolas": 12
+    },
+    "bar": {
+      "rank": "a8",
+      "kind": "tent",
+      "at": [
+        55,
+        82
+      ],
+      "w": 18,
+      "d": 10,
+      "h": 6,
+      "face": {
+        "path": "main_path"
+      }
+    },
+    "toilets": {
+      "rank": "a9",
+      "kind": "toilet_block",
+      "at": [
+        -118,
+        94
+      ],
+      "n": 10,
+      "face": "north"
+    },
+    "shops": {
+      "rank": "aA",
+      "kind": "shop_row",
+      "along": "street",
+      "from": 12,
+      "to": -4,
+      "n": 20,
+      "size": [
+        7,
+        6
+      ],
+      "storeys": 2,
+      "setback": 1.5,
+      "flags": true,
+      "names": [
+        "Vinyl",
+        "Merch",
+        "Sunnies",
+        "Hats",
+        "Glitter",
+        "Tees",
+        "Records",
+        "Posters",
+        "Bands",
+        "Badges",
+        "Totes",
+        "Prints",
+        "Phone charge",
+        "Lockers",
+        "Info",
+        "First aid",
+        "Water",
+        "Ponchos",
+        "Snacks",
+        "Lost & found"
+      ],
+      "sign": {
+        "sub": "SUMMER SOUND",
+        "bg": "#E41E2B"
+      },
+      "colors": [
+        14275787,
+        13222582,
+        14998992,
+        12568012
+      ]
+    },
+    "food": {
+      "rank": "aB",
+      "kind": "stall_grid",
+      "at": [
+        92,
+        -24
+      ],
+      "rows": 4,
+      "cols": 6,
+      "stall": [
+        4,
+        3
+      ],
+      "pitch": 6,
+      "aisle": 7,
+      "flags": true,
+      "names": [
+        "Tacos",
+        "Burgers",
+        "Noodles",
+        "Pizza",
+        "Falafel",
+        "Bao",
+        "Fries",
+        "Curry",
+        "Waffles",
+        "Ice cream",
+        "Gyros",
+        "Sushi",
+        "Hot dogs",
+        "Dumplings",
+        "Arepas",
+        "Ramen",
+        "BBQ",
+        "Crêpes",
+        "Poke",
+        "Churros",
+        "Kebab",
+        "Donuts",
+        "Salads",
+        "Coffee"
+      ],
+      "sign": {
+        "sub": "with BRAND",
+        "bg": "#E41E2B"
+      }
+    },
+    "fence": {
+      "rank": "aC",
+      "kind": "fence",
+      "points": [
+        [
+          -150,
+          -110
+        ],
+        [
+          150,
+          -110
+        ],
+        [
+          150,
+          110
+        ],
+        [
+          -150,
+          110
+        ]
+      ],
+      "loop": true,
+      "gaps": [
+        {
+          "item": "gate"
+        }
+      ],
+      "wrap": {
+        "text": "SUMMER SOUND",
+        "bg": "#E41E2B"
+      }
+    },
+    "lights_main": {
+      "rank": "aD",
+      "kind": "pole_row",
+      "along": "main_path",
+      "every": 12,
+      "offset": 1.5,
+      "side": "both",
+      "flag": {
+        "w": 1.3,
+        "h": 0.8,
+        "colors": [
+          14949931,
+          16777215
+        ]
+      }
+    },
+    "bunting_street": {
+      "rank": "aE",
+      "kind": "bunting",
+      "along": "street",
+      "from_row": "shops",
+      "every": 7,
+      "h": 6,
+      "sag": 0.7
+    },
+    "bunting_food0": {
+      "rank": "aF",
+      "kind": "bunting",
+      "along": "food:aisle0",
+      "every": 6,
+      "h": 4.9,
+      "sag": 0.4
+    },
+    "bunting_food1": {
+      "rank": "aG",
+      "kind": "bunting",
+      "along": "food:aisle1",
+      "every": 6,
+      "h": 4.9,
+      "sag": 0.4
+    },
+    "can": {
+      "rank": "aH",
+      "kind": "giant_can",
+      "at": [
+        24,
+        94
+      ],
+      "r": 1.8,
+      "h": 7,
+      "face": {
+        "toward": [
+          9,
+          79
+        ]
+      },
+      "art": {
+        "label": {
+          "text": "BRAND",
+          "sub": "SUMMER SOUND",
+          "bg": "#E41E2B"
+        }
+      }
+    },
+    "lights_street": {
+      "rank": "aI",
+      "kind": "pole_row",
+      "along": "street",
+      "every": 14,
+      "offset": 0.6,
+      "side": "both"
+    },
+    "tables": {
+      "rank": "aJ",
+      "kind": "table_rule",
+      "zone": {
+        "at": [
+          92,
+          2
+        ],
+        "w": 40,
+        "d": 12
+      },
+      "per_m2": 15,
+      "max": 40,
+      "keep_clear": 1.5,
+      "seats": 4
+    },
+    "trees_out": {
+      "rank": "aK",
+      "kind": "tree_scatter",
+      "n": 170,
+      "ring": [
+        0,
+        0,
+        175,
+        270
+      ],
+      "squash": 0.75
+    },
+    "trees_in": {
+      "rank": "aL",
+      "kind": "tree_scatter",
+      "n": 30,
+      "zone": {
+        "poly": [
+          [
+            -145,
+            60
+          ],
+          [
+            -60,
+            100
+          ],
+          [
+            -145,
+            105
+          ]
+        ]
+      }
+    },
+    "crowd_main": {
+      "rank": "aM",
+      "kind": "crowd_zone",
+      "zone": {
+        "at": [
+          0,
+          -50
+        ],
+        "w": 80,
+        "d": 54
+      },
+      "n": 7000,
+      "face": "main",
+      "mood": "fan"
+    },
+    "crowd_second": {
+      "rank": "aN",
+      "kind": "crowd_zone",
+      "zone": {
+        "at": [
+          -86,
+          -16
+        ],
+        "w": 34,
+        "d": 30
+      },
+      "n": 2000,
+      "face": "second",
+      "mood": "fan"
+    },
+    "queues": {
+      "rank": "aO",
+      "kind": "queue",
+      "for": "food",
+      "len": [
+        3,
+        9
+      ]
+    },
+    "diners": {
+      "rank": "aP",
+      "kind": "seated"
+    },
+    "walk_main": {
+      "rank": "aQ",
+      "kind": "walk",
+      "along": "main_path",
+      "n": 600
+    },
+    "walk_street": {
+      "rank": "aR",
+      "kind": "walk",
+      "along": "street",
+      "n": 700
+    },
+    "walk_food": {
+      "rank": "aS",
+      "kind": "walk",
+      "along": "food_path",
+      "n": 300
+    }
+  },
+  "cameras": {
+    "aerial": {
+      "rank": "a0",
+      "name": "aerial",
+      "pos": [
+        -210,
+        150,
+        230
+      ],
+      "look": [
+        0,
+        0,
+        -5
+      ],
+      "fov": 34
+    },
+    "gate": {
+      "rank": "a1",
+      "name": "gate",
+      "pos": [
+        0,
+        1.7,
+        135
+      ],
+      "look": [
+        0,
+        5,
+        60
+      ],
+      "fov": 48
+    },
+    "street": {
+      "rank": "a2",
+      "name": "street",
+      "pos": [
+        -34,
+        1.7,
+        66
+      ],
+      "look": [
+        -110,
+        3,
+        40
+      ],
+      "fov": 50
+    },
+    "food": {
+      "rank": "a3",
+      "name": "food",
+      "pos": [
+        70,
+        2.2,
+        14
+      ],
+      "look": [
+        95,
+        1.5,
+        -20
+      ],
+      "fov": 52
+    },
+    "main": {
+      "rank": "a4",
+      "name": "main",
+      "pos": [
+        -18,
+        4,
+        -12
+      ],
+      "look": [
+        0,
+        8,
+        -90
+      ],
+      "fov": 44
+    },
+    "wheel": {
+      "rank": "a5",
+      "name": "wheel",
+      "pos": [
+        86,
+        10,
+        104
+      ],
+      "look": [
+        122,
+        14,
+        74
+      ],
+      "fov": 46
+    },
+    "can": {
+      "rank": "a6",
+      "name": "can",
+      "pos": [
+        9,
+        2.2,
+        79
+      ],
+      "look": [
+        24,
+        4.2,
+        94
+      ],
+      "fov": 50
+    },
+    "plan": {
+      "rank": "a7",
+      "name": "plan",
+      "plan": true
+    }
+  }
+}

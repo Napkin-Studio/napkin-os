@@ -4,11 +4,11 @@
 // before anyone is signed in, or for an agency an admin has not coloured, Napkin's own look.
 // A dev build (and the paired screenshots) may pick a look with ?look=<agency id>.
 
-import { AGENCY_COLOURS, canonicalAgencyId, coloursOf, NAPKIN_COLOURS, pillLogoOf, surfaceCss, type AgencyColours } from '@napkin/app/shell/agency/palette'
-import { clientBrand, setClientAgency } from '@napkin/app/shell/agency/clients'
+import { canonicalAgencyId, coloursOf, NAPKIN_COLOURS, pillLogoOf, surfaceCss, type AgencyColours } from '@napkin/app/shell/agency/palette'
+import { setClientAgency } from '@napkin/app/shell/agency/clients'
 import type { Me } from '../../contracts/types'
 
-export const AGENCY_STYLE_ID = 'pt-agency'
+const AGENCY_STYLE_ID = 'pt-agency'
 
 export interface AgencyLook {
   /** The registry id ('tbwa', 'napkin'…); null for the neutral look. */
@@ -52,12 +52,3 @@ export function applyLook(look: AgencyLook, doc: Document = document): void {
 export function pillMark(look: AgencyLook): string | null {
   return look.solo ? null : pillLogoOf(look.colours).wordmark
 }
-
-/** A client's disc: the admin-set colours, or one hashed from its id (clients.ts). */
-export function clientDisc(client: { id: string; name: string }): { bg: string; ink: string; initials: string } {
-  const b = clientBrand(client)
-  const initials = client.name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('') || '·'
-  return { bg: b?.base ?? '#4A453E', ink: b?.accent ?? '#FFFFFF', initials }
-}
-
-export const AGENCY_IDS: readonly string[] = Object.keys(AGENCY_COLOURS)

@@ -1,3 +1,4 @@
+import contextvars
 import json
 
 import pytest
@@ -6,7 +7,7 @@ from contracts import Contracts
 from contracts_dir import contracts_dir
 from director import PassthroughDirector, new_id
 from providers import load_registry
-from providers.base import ProviderError, asset_url, set_asset_urls
+from providers.base import ProviderError, asset_url, set_job_context
 from runtime import CachedConfig
 
 
@@ -49,10 +50,12 @@ def test_passthrough_director_matches_its_schema_for_every_op():
 
 
 def test_asset_url_resolution():
-    set_asset_urls({"sha256:x": "https://cdn/in/sha256:x"})
-    assert asset_url("sha256:x") == "https://cdn/in/sha256:x"
-    with pytest.raises(ProviderError):
-        asset_url("sha256:y")
+    def check():
+        set_job_context("generate", [{"sha256": "sha256:x", "url": "https://cdn/in/sha256:x"}])
+        assert asset_url("sha256:x") == "https://cdn/in/sha256:x"
+        with pytest.raises(ProviderError):
+            asset_url("sha256:y")
+    contextvars.copy_context().run(check)  # the job's context stays in this test
 
 
 def test_registry_loads_the_sheets_without_adapters():

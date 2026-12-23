@@ -7,17 +7,19 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { boxMedia, mediaNote, mediaTrayRows, type BoxMedia } from './boxMedia'
+import { takes as takes_ } from '../jobs/mediaSend'
 import { MakeTray, type TrayRow } from '../ui/MakeTray'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
-import { clipRefCapacity, controlsFor, modelChoicesFor } from '../capabilities'
+import { autoOffered, clipRefCapacity, controlsFor, modelChoicesFor } from '../capabilities'
 import { CAMERA_ANGLES, CAMERA_MOVEMENTS, type Camera, type CameraMovement, type ModelChoice, type Shot } from '../contracts/types'
 import { updateDoc } from '../doc/store'
 import { selectedFrame } from '../jobs/frames'
 import { separateSelection, setGap, splitBoxAt, takeShotOut } from '../jobs/runView'
 import { isRunning, jobAt, shotRefSet } from '../jobs/select'
 import { beatsOf, refName, refsList, shotNumber } from '../model/selectors'
-import { boxModel, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxSound, entryOf, takeLimits } from './boxModel'
-import { boxHow, boxLimit, boxPictures, boxWords, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, savedPicks, savePicks, stripGaps, withPick, type BoxLimit, type Gap } from './joinCut'
+import { boxDefault, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxOwnModel, boxSound, entryOf, takeLimits } from './boxModel'
+import { boxHow, boxLimit, boxPictures, boxWords, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withoutPick, withPick, withPickAll, type BoxLimit, type Gap } from './joinCut'
 import { CutIcon, GapButton, GapTip, JoinIcon, LimitPanel, StripShot, TakeStills } from './Strip'
 import { StripPlayer } from './StripPlayer'
 import { Mentions } from './Mentions'
@@ -39,7 +41,7 @@ import { scriptMentionHooks } from '../script/mentionHooks'
 import { planOrJoin } from '../jobs/plan'
 import { addBox, addShotRef, addShotToBox, removeShotRef, setStartFrame, shotRefLinks, startPicture } from './newBox'
 import { IMG_DRAG } from './Bin'
-import { readCut } from './timeline'
+import { readCut } from './timelineModel'
 import { makeBox, shotHasCharacter } from './makeBox'
 
 type Tab = 'shot' | 'box' | 'change'
@@ -85,9 +87,16 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
   const [notice, setNotice] = useState<string | null>(null)
   const [making, send] = useSending()
   // The model picked for a box, kept by shot: a joined box keeps the earlier box's model (joinCut pickedFor).
-  // Kept for the film while the page is open (joinCut savedPicks; UAT 2026-11-21, F3).
-  const [models, setModelsState] = useState<Record<string, ModelChoice>>(() => savedPicks(data.videoId))
-  const setModels = (m: Record<string, ModelChoice>) => { savePicks(data.videoId, m); setModelsState(m) }
+  // Kept with the project in this browser (joinCut savedPicks; UAT 2026-11-21, F3; #546).
+  const models = savedPicks(ui, data.videoId, config)
+  const setModels = (m: Record<string, ModelChoice>) => uiStore.update((u) => { u.boxModels = { ...u.boxModels, [data.videoId]: m } }, 'box models')
+  /** The box's model on every box it can make; the ones it cannot are named, with why. */
+  const useForAll = (m: ModelChoice) => {
+    const all = withPickAll(doc, data.boxes, models, m)
+    setModels(all.models)
+    const label = entryOf(m)?.label ?? m.model
+    setNotice(all.left.length ? `${label} is set for every box except ${all.left.map((x) => `${boxName(x.box)} (${x.why.charAt(0).toLowerCase()}${x.why.slice(1)})`).join(', ')}.` : `${label} is set for every box.`)
+  }
   // The gap whose tip shows, and the gap to focus again after a keyboard flip (its button is drawn anew).
   const [tip, setTip] = useState<{ gap: Gap; el: HTMLElement } | null>(null)
   const refocus = useRef<string | null>(null)
@@ -116,7 +125,7 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
   const facts = new Map(data.boxes.map((b) => {
     const pics = boxPictures(doc, b, declined)
     const model = roomBoxModel(doc, b, config, models)
-    return [b.key, { pics, model, limit: boxLimit(doc, b, model, config, pics), words: boxWords(doc, b, pics), switched: boxModelSwitch(doc, b, config, pickedFor(models, b)), sound: boxSound(doc, b, model), frameFirst: frameFirst(doc, b) }] as const
+    return [b.key, { pics, model, limit: boxLimit(doc, b, model, config, pics), words: boxWords(doc, b, pics), switched: boxModelSwitch(doc, b, config, pickedFor(models, b)), sound: boxSound(doc, b, model), frameFirst: frameFirst(doc, b), media: boxMedia(doc, b, model, pickedFor(models, b), config) }] as const
   }))
   const tipWords = tip ? flipWords(doc, ui, data.videoId, config, tip.gap, models) : undefined
   // The boxes a flip would touch, drawn dashed while its tip shows.
@@ -261,6 +270,7 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
                 {b.endCard ? <EndCardTile b={b} shot={doc.shots[b.shotIds[0]]} onEdit={() => onRoom('edit')} /> : (
                   <BoxCard b={b} switched={f.switched} sound={f.sound} frameFirst={f.frameFirst} sel={tab === 'shot' ? sel : { ...sel, shotId: undefined }} since={openedAt} selected={!!(sel.boxKey || sel.shotId) && b.key === box?.key} making={making || b.shotIds.some(busy)} words={f.words} limit={f.limit}
                     model={f.model} gaps={gapAt} preview={preview?.get(b.key)} takes={data.gens.filter((g) => inBox(g, b.key))}
+                    media={f.media} onPick={(m) => setModels(withPick(models, b, m))}
                     inCut={(() => { const top = boxTop(data.gens, b); return !!top && cutGens.has(top.id) })()}
                     onShot={(id) => pickShot(b, id)} onBox={() => pickBox(b)} onMake={() => void make(b)} onTake={(g) => pickTake(g, b)}
                     onFlip={(g, k) => void flip(g, k)} onTip={(g, el) => setTip({ gap: g, el })} onTipEnd={tipEnd}
@@ -290,7 +300,9 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
             onOut={() => void reshape(shot.id, 'out')} onSplit={() => void reshape(shot.id, 'split')} busy={making}
             onAddShot={() => void send(async () => { const id = await addShotToBox(docStore, data.videoId, box.shotIds); onSel({ shotId: id }) })} />}
           {tab === 'box' && box && !box.endCard && <BoxTab key={box.key} box={box} data={data} sel={sel} facts={facts.get(box.key)!}
-            onModel={(m) => setModels(withPick(models, box, m))} onMake={() => void make(box)} making={making || box.shotIds.some(busy)}
+            onModel={(m) => setModels(withPick(models, box, m))} picked={pickedFor(models, box)} onAuto={() => setModels(withoutPick(models, box))}
+            others={otherModels(doc, data.boxes, box, config, models)} onAll={useForAll}
+            onMake={() => void make(box)} making={making || box.shotIds.some(busy)}
             ticked={ticked} onTick={tick} onTake={(g) => pickTake(g, box)}
             onChange={(g) => onChange({ parentId: g.id, ...(sel.shotId && g.shotIds.includes(sel.shotId) ? { shotId: sel.shotId } : {}) })}
             onAddToEdit={(g) => void appendTake(docStore, doc, data, g, box)}
@@ -319,10 +331,10 @@ function frameFirst(doc: ReturnType<typeof useDoc>, b: Box): boolean {
 }
 
 /** What the tray says before Make on a box: what, which model, how many, and the frame-first chain (no prices). */
-function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice | undefined, first: boolean, has: boolean): TrayRow[] {
+function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice | undefined, first: boolean, has: boolean, media?: BoxMedia): TrayRow[] {
   const n = b.shotIds.length
   const len = Math.round(b.lengthS * 10) / 10
-  const label = model ? entryOf(model)?.label : undefined
+  const label = media?.auto && media.taker ? `Auto · ${(media.takers?.length ?? 1) > 1 ? 'one that takes the media' : media.taker.label}` : model ? entryOf(model)?.label : undefined
   const rows: TrayRow[] = [
     { key: 'what', label: `${boxName(b)}: ${n} ${n === 1 ? 'shot' : 'shots'}`, detail: n > 1 ? `made as one video, ${len} s` : `${len} s` },
     { key: 'model', label: `Model: ${label ?? 'the one the box shows'}` },
@@ -333,12 +345,36 @@ function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice
   return rows
 }
 
-type BoxFacts = { pics: ReturnType<typeof boxPictures>; model: ModelChoice | undefined; limit: BoxLimit | undefined; words: { title: string; sub: string }; switched?: ReturnType<typeof boxModelSwitch>; sound?: ReturnType<typeof boxSound>; frameFirst?: boolean }
+type BoxFacts = { pics: ReturnType<typeof boxPictures>; model: ModelChoice | undefined; limit: BoxLimit | undefined; words: { title: string; sub: string }; switched?: ReturnType<typeof boxModelSwitch>; sound?: ReturnType<typeof boxSound>; frameFirst?: boolean; media?: BoxMedia }
+
+/** Under the tray's rows (features/pt-media-inputs.clan, mock 07 and 07b): Auto's switch to the model that takes the media,
+ *  with its reason in History; or, on a picked model that cannot take it, the one-click switch and Keep. A pick is never
+ *  changed without the person's click. */
+function MediaNote({ media, onUse }: { media: BoxMedia | undefined; onUse?: (m: ModelChoice) => void }) {
+  const [kept, setKept] = useState(false)
+  const [switching, setSwitching] = useState(false)
+  const n = media ? mediaNote(media) : undefined
+  if (!n || !media?.taker) return null
+  if (n.kind === 'auto') return <div className="mt-note auto" role="note"><b>{n.head}</b>{n.text} <span className="mt-hist">In History</span></div>
+  if (kept) return null
+  const taker = media.taker
+  return (
+    <div className="mt-note warn" role="note">
+      <span><b>{n.head}</b>{n.text}</span>
+      <span className="mt-act">
+        <button type="button" className="btn xs" disabled={!onUse || switching} aria-busy={switching} title={onUse ? undefined : 'Pick it on the Box tab'}
+          onClick={() => { if (!onUse) return; setSwitching(true); onUse({ provider: taker.provider, model: taker.model }) }}>{switching ? 'Switching…' : `Use ${taker.label}`}</button>
+        <button type="button" className="btn xs ghost" onClick={() => setKept(true)}>Keep {media.label}</button>
+      </span>
+    </div>
+  )
+}
 
 /** A box of the strip (mock join-or-cut-v1): what Make will do (no prices), its shots with the joined gaps
  *  between them, its limits on its model, the stills of its newest take (one per shot window), and Make. */
-function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, making, takes, words, limit, model, gaps, preview, inCut, onShot, onBox, onMake, onTake, onFlip, onTip, onTipEnd, onUse, onCut }: {
+function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, making, takes, words, limit, model, gaps, preview, inCut, media, onPick, onShot, onBox, onMake, onTake, onFlip, onTip, onTipEnd, onUse, onCut }: {
   b: Box; switched?: BoxFacts['switched']; sound?: BoxFacts['sound']; frameFirst?: boolean; selected: boolean; inCut?: boolean; sel: Selection; since: string; making: boolean; takes: Gen[]
+  media?: BoxMedia; onPick?: (m: ModelChoice) => void
   words: { title: string; sub: string }; limit?: BoxLimit; model?: ModelChoice; gaps: Map<string, Gap>; preview?: 'join' | 'cut'
   onShot: (id: string) => void; onBox: () => void; onMake: () => void; onTake: (g: Gen) => void
   onFlip: (g: Gap, keyboard: boolean) => void; onTip: (g: Gap, el: HTMLElement) => void; onTipEnd: () => void
@@ -348,7 +384,9 @@ function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, 
   const differs = useMemo(() => nextDiffers(doc, b, takes), [doc, b, takes])
   const top = boxTop(takes, b)
   const has = !!top
-  const over = !!limit?.hard
+  // What stops the clip on its model (features/pt-media-inputs.clan): never sent, and Make says why.
+  const mediaWhy = media && !(media.auto && media.taker) ? media.problems[0] : undefined
+  const over = !!limit?.hard || !!mediaWhy
   // A Make the relay refused or that failed (no take for it): said on the box, never silent.
   const ui = useUi()
   const lastJob = jobAt(doc, ui, (c) => (c.for === 'clip' && b.shotIds.includes(c.shotId)) || (c.for === 'run' && !!doc.videos[c.videoId]?.runs?.[c.runId]?.shot_ids.some((id) => b.shotIds.includes(id))))
@@ -380,15 +418,17 @@ function BoxCard({ b, switched, sound, frameFirst: first, selected, sel, since, 
       </div>
       {limit && <LimitPanel limit={limit} onUse={onUse} onCut={onCut} cutN={limit.cutBefore ? shotNumber(doc, limit.cutBefore) : undefined} />}
       {sound && <div className={`jc-sound ${sound.on ? '' : 'off'} rm-clamp2`} title={sound.words}>{sound.words}</div>}
+      {mediaWhy && <div className="rm-error" role="alert">{mediaWhy}</div>}
       {first && !has && <div className="rm-differs rm-clamp2" title={FRAME_FIRST}>{FRAME_FIRST}</div>}
       {switched && !limit?.hard && <div className="rm-differs rm-clamp2" title={`Made on ${switched.to}: ${switched.from} ${switched.why}.`}>Made on {switched.to}: {switched.from} {switched.why}.</div>}
       {differs && <div className="rm-differs rm-clamp2" title={`Next take differs: ${differs}`}>Next take differs: {differs}</div>}
       {failedLine && <div className="rm-error" role="alert">The last Make did not work: {failedLine}<FrontButtons text={failedLine} /></div>}
       {top && b.together && fresh && <TakeStills take={top} box={b} fresh={fresh} />}
       <footer className="jc-bft">
-        <MakeTray className="btn primary sm" busy={making} disabled={over} onYes={onMake} rows={makeTrayRows(doc, b, model, !!first, has)}
+        <MakeTray className="btn primary sm" busy={making} disabled={over} onYes={onMake} rows={[...makeTrayRows(doc, b, model, !!first, has, media), ...(media ? mediaTrayRows(media) : [])]}
+          note={<MediaNote media={media} onUse={onPick} />}
           label={differs || has ? 'Make new take' : 'Make'} yes={differs || has ? 'Make new take' : 'Make'}
-          title={over ? limit!.why : differs ? `The next take differs: ${differs}` : has ? 'Make another take of this box' : 'Make this box'} />
+          title={mediaWhy ?? (limit?.hard ? limit.why : differs ? `The next take differs: ${differs}` : has ? 'Make another take of this box' : 'Make this box')} />
         {makingNow && <span className="jc-tk making" title={makingNow.label}>v{makingNow.version}</span>}
         {top && !(b.together && fresh) && (
           // The box's newest take as a row (mock make .take): its picture, version and length, and In the cut.
@@ -484,6 +524,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
   const { doc: docStore, clan } = useServices()
   const mentions = useMemo(() => (clan ? scriptMentionHooks(clan, undefined) : undefined), [clan])
   const [over, setOver] = useState(false)
+  const [frameWhy, setFrameWhy] = useState<string | null>(null)
   const doc = useDoc()
   const { config } = useConfig()
   const set = (patch: Partial<Camera>, why: string) => void updateDoc(docStore, (d) => {
@@ -507,7 +548,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
   // The shot's own size first when the planner chose one the chips do not offer ("Two shot"): it shows as picked.
   const sizes = shot.camera.size && !(SIZES as readonly string[]).includes(shot.camera.size) ? [shot.camera.size, ...SIZES] : [...SIZES]
   return (
-    <div className="rm-tab">
+    <div className="rm-tab" data-tour="prod.shot-panel">
       <div className="rm-tabhead">
         <span className="rm-kicker pt-mono">Shot {n} · {boxName(box)}</span>
         <b className="rm-clamp2" title={shotTitle(shot, n)}>{shotTitle(shot, n)}</b>
@@ -564,7 +605,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
           <div className={`rm-well ${over ? 'over' : ''}`} aria-label="Start frame: drop a Bin picture here"
             onDragOver={(e) => { if (e.dataTransfer.types.includes(IMG_DRAG)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setOver(true) } }}
             onDragLeave={() => setOver(false)}
-            onDrop={(e) => { const refId = e.dataTransfer.getData(IMG_DRAG); setOver(false); if (refId) { e.preventDefault(); void setStartFrame(docStore, shot.id, refId) } }}>
+            onDrop={(e) => { const refId = e.dataTransfer.getData(IMG_DRAG); setOver(false); if (refId) { e.preventDefault(); void setStartFrame(docStore, shot.id, refId).then(() => setFrameWhy(null), (err) => setFrameWhy(err instanceof Error ? err.message : 'That did not work.')) } }}>
             <span className="rm-rowname">{box.together ? 'Guide' : 'Starts on'}</span><Poster sha={frame?.asset ?? start?.sha} words="Optional: drop a Bin picture" />
             {start?.refId && <button type="button" className="btn link" onClick={() => void setStartFrame(docStore, shot.id, null)}>Clear</button>}
           </div>
@@ -572,6 +613,7 @@ function ShotTab({ shot, n, box, data, onBox, onAddShot, onOut, onSplit, busy }:
             {box.together ? <div className="rm-poster empty"><span className="rm-clamp2">Not when shots are made together</span></div> : <Poster sha={nextFrame?.asset} words="Nothing set" />}
           </div>
         </div>
+        {frameWhy && <p className="rm-note" role="alert">{frameWhy}</p>}
         {box.together && (frame || start)
           ? <p className="rm-note">Image {box.shotIds.filter((id, k) => k <= i && (!!selectedFrame(doc, id) || !!startPicture(doc, id))).length} of {boxName(box)}’s guides. Shot {n} follows it; it is not pinned, and no shot made together ends on a set frame.</p>
           : box.together ? <p className="rm-note">No frame: shot {n} is made from its words, with the others as one video.</p>
@@ -656,8 +698,10 @@ function RefPicker({ shot, max }: { shot: Shot; max: number }) {
 /** The Box tab (mock join-or-cut-v1): what the box is, One video / Separate videos, what Fin sends (each frame
  *  as Image k → shot n, then the characters' pictures), the models (those that cannot make it greyed with why;
  *  the one it is on marked when it is past its limits), Make, and the box's takes, ticked two for Compare. */
-function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate }: {
-  box: Box; data: RoomData; sel: Selection; facts: BoxFacts; onModel: (m: ModelChoice) => void; onMake: () => void; making: boolean
+function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate }: {
+  box: Box; data: RoomData; sel: Selection; facts: BoxFacts; onModel: (m: ModelChoice) => void; picked?: ModelChoice; onAuto: () => void; onMake: () => void; making: boolean
+  /** The other boxes' models, when any differs from this box's; `onAll`: this box's model for all of them. */
+  others?: string; onAll: (m: ModelChoice) => void
   ticked: string[]; onTick: (id: string) => void; onTake: (g: Gen) => void; onChange: (g: Gen) => void; onAddToEdit: (g: Gen) => void; onSeparate: () => void
 }) {
   const doc = useDoc()
@@ -665,8 +709,10 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
   const [all, setAll] = useState(false)
   const options = modelChoicesFor('clip', config)
   const current = facts.model
-  // The model the box is made on when none is picked for it: the one marked default.
-  const fallback = boxModel(doc, box, config)
+  // "default" is what a new box like this one starts on, whatever this box was made on before: a box keeps its last model,
+  // and calling that one the default read as the film's (#546).
+  const fallback = boxDefault(doc, box, config)
+  const last = boxOwnModel(doc, box, config)
   const takes = data.gens.filter((g) => inBox(g, box.key))
   // A box's first take goes into a cut that exists (rooms/editOps placeJoinedTake; UAT round 3, R3-F4).
   const hasCut = readCut(doc, data.videoId).v1.length > 0
@@ -675,6 +721,14 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
   const guides = facts.pics.filter((p) => p.kind === 'frame')
   const cast = facts.pics.filter((p) => p.kind !== 'frame')
   const left = new Set(facts.limit?.leftOut ?? [])
+  const tabMediaWhy = facts.media && !(facts.media.auto && facts.media.taker) ? facts.media.problems[0] : undefined
+  // The kinds of media this box sends, for each model's tags (mock 07e): video and voice, green where it takes them itself.
+  const mediaKinds = [...new Set((facts.media?.lines ?? []).map((x) => x.m.media.kind))]
+  const hasFrameHere = box.shotIds.length === 1 && (!!selectedFrame(doc, box.shotIds[0]) || !!startPicture(doc, box.shotIds[0]))
+  // Auto, as the tray says it (final live test 2026-12-12: the tray said "Auto · WAN 3", the list had no Auto and marked
+  // Veo 3.1): first in the list where media goes and Auto is offered, on until a model is picked.
+  const autoRow = !!facts.media && autoOffered('clip', config)
+  const autoNote = facts.media ? mediaNote(facts.media) : undefined
   return (
     <div className="rm-tab jc-boxtab">
       <div className="rm-tabhead">
@@ -713,6 +767,12 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
       <fieldset className="rm-field">
         <legend className="rm-label">Model</legend>
         <div className="jc-models" role="radiogroup" aria-label="Model">
+          {autoRow && (
+            <button type="button" role="radio" aria-checked={!picked} className={`jc-mrow ${!picked ? 'on' : ''}`} onClick={onAuto}>
+              <span className="rm-clamp1">Auto</span>
+              <small className="rm-clamp2">{autoNote?.kind === 'auto' ? autoNote.head.replace(/^Auto: /, '') : `${facts.model ? entryOf(facts.model)?.label ?? facts.model.model : 'The default model'} for this shot: it takes the media itself`}</small>
+            </button>
+          )}
           {options.map((o) => {
             const cant = boxModelCant(doc, box, o)
             const lim = cant ? undefined : boxLimit(doc, box, o, config, facts.pics)
@@ -721,20 +781,28 @@ function BoxTab({ box, data, sel, facts, onModel, onMake, making, ticked, onTick
             const pics = clipRefCapacity(o, false, config).max
             const cap = box.together && !cant && t ? `Up to ${t.maxS} s · ${t.maxShots} shots · ${pics} pictures${lim && !lim.hard && lim.leftOut.length ? ' · leaves a frame out' : ''}` : undefined
             const note = why ? undefined : cap ?? boxModelNote(doc, box, o)
-            const on = current?.provider === o.provider && current.model === o.model
+            const on = autoRow ? picked?.provider === o.provider && picked.model === o.model : current?.provider === o.provider && current.model === o.model
             const isDefault = !!fallback && fallback.provider === o.provider && fallback.model === o.model
             return (
               <button key={`${o.provider}:${o.model}`} type="button" role="radio" aria-checked={on} disabled={!!why && !on}
                 className={`jc-mrow ${on ? 'on' : ''} ${why ? 'no' : ''} ${on && why ? 'bad' : ''}`} onClick={() => onModel({ provider: o.provider, model: o.model })}>
-                <span className="rm-clamp1" title={o.label}>{o.label}{isDefault && <i>default</i>}</span>
+                <span className="rm-clamp1" title={o.label}>{o.label}{isDefault ? <i>default</i> : last?.provider === o.provider && last.model === o.model ? <i>last used here</i> : null}
+                  {mediaKinds.map((k) => <em key={k} className={`mt-take ${takes_(o, k, hasFrameHere) ? 'on' : ''}`} title={takes_(o, k, hasFrameHere) ? `Takes the ${k === 'video' ? 'video' : 'voice'} itself` : `Gets the ${k === 'video' ? 'video' : 'voice'} as words`}>{k === 'video' ? 'video' : 'voice'}</em>)}</span>
                 {(why ?? note) && <small className="rm-clamp2">{why ?? note}</small>}
               </button>
             )
           })}
         </div>
+        {current && others && (
+          <div className="jc-all">
+            <p className="rm-note">This choice is for {boxName(box)} only. Other boxes: {others}.</p>
+            <button type="button" className="btn rm-wide" disabled={making} onClick={() => onAll({ provider: current.provider, model: current.model })}>Use {entryOf(current)?.label ?? current.model} for all boxes</button>
+          </div>
+        )}
       </fieldset>
-      <MakeTray className="btn primary rm-wide" busy={making} disabled={over} onYes={onMake} title={over ? facts.limit!.why : undefined}
-        rows={makeTrayRows(doc, box, current, !!facts.frameFirst, takes.some((g) => g.state === 'ready'))}
+      <MakeTray className="btn primary rm-wide" busy={making} disabled={over || !!tabMediaWhy} onYes={onMake} title={tabMediaWhy ?? (over ? facts.limit!.why : undefined)}
+        rows={[...makeTrayRows(doc, box, current, !!facts.frameFirst, takes.some((g) => g.state === 'ready'), facts.media), ...(facts.media ? mediaTrayRows(facts.media) : [])]}
+        note={<MediaNote media={facts.media} onUse={onModel} />}
         label={takes.some((g) => g.state === 'ready') ? 'Make new take' : 'Make'} yes={takes.some((g) => g.state === 'ready') ? 'Make new take' : 'Make'} />
       <p className="rm-note">{facts.frameFirst ? `${FRAME_FIRST} ` : ''}{!takes.length && hasCut
         ? 'Its first take goes into the cut at its place, said with Undo; the rest of the cut stays as it is.'

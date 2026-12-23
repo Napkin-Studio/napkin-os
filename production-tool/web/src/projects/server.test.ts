@@ -3,12 +3,12 @@
 // someone else got in before is never an overwrite, and the person chooses.
 // On the real .clan engine (napkin-wasm), against a fake relay that keeps the relay's rules.
 
-import { unzipSync } from 'fflate'
+import { readFileSync } from 'node:fs'
+import { unzipSync, zipSync } from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
-import type { DocAsset, ProductionDocument, SavedProject } from '../contracts/types'
+import type { DocAsset, ProductionDocument, SavedProject, Size } from '../contracts/types'
 import { SnapshotStore, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { initialAppUi, type AppUi } from '../doc/ui'
@@ -18,10 +18,9 @@ import { forgetMedia, setMediaBase } from '../lib/media'
 import { mainScript, mainStoryboard } from '../model/selectors'
 import { ModelStore } from '../model/store'
 import { MockRelay, type MockRenderer } from '../relay/mock'
-import type { Relay } from '../relay'
-import { homeItems } from './homeList'
-import { emptySummary, ProjectIndex, type ProjectEntry } from './projectIndex'
-import { ProjectServer, SaveConflict } from './server'
+import { RelayError, type Relay } from '../relay'
+import { ProjectIndex } from './projectIndex'
+import { ProjectServer, SaveConflict, UPLOAD_MAX_BYTES } from './server'
 import { describeAsset, forgetSent, MissingPictures } from './serverAssets'
 import type { MakeClan } from './session'
 import { Shell } from './shell'
@@ -42,8 +41,13 @@ const CDN = 'https://cdn.test'
  *  the document moved. The pictures sit on the relay's in/ (the media base); `uploads` is what it holds. */
 class FakeRelay {
   t = Date.parse('2026-10-10T10:00:00Z')
-  projects = new Map<string, { row: SavedProject; bytes: Uint8Array; trashed?: string }>()
+  projects = new Map<string, { row: SavedProject; bytes: Uint8Array; trashed?: string; client?: string }>()
+  refusedSaves = 0
   uploads = new Map<string, Uint8Array>()
+  /** What the relay made itself, at out/<sha256> (a provider's picture, a size's file at full size). */
+  made = new Map<string, Uint8Array>()
+  /** Every POST /uploads asked: the sha256 and the bytes it named. */
+  asks: { sha256: string; bytes: number }[] = []
   saves: { id: string; ifMatch: string | null; reason: string | null }[] = []
   failUploads = false
   /** The client each new document was made for (the body's client_id). */
@@ -76,19 +80,20 @@ class FakeRelay {
     const h = new Headers(init.headers)
     if (url.startsWith(`${CDN}/`)) {
       this.asked.push(url)
-      const got = url.startsWith(`${CDN}/in/`) ? this.uploads.get(url.slice(`${CDN}/in/`.length)) : undefined
-      return got ? new Response(got.slice()) : new Response('', { status: 404 })
+      const got = url.startsWith(`${CDN}/in/`) ? this.uploads.get(url.slice(`${CDN}/in/`.length))
+        : url.startsWith(`${CDN}/out/`) ? this.made.get(url.slice(`${CDN}/out/`.length)) : undefined
+      return got ? new Response(method === 'HEAD' ? null : got.slice()) : new Response(null, { status: 404 })
     }
     if (this.offline) throw new TypeError('Failed to fetch')
     if (!this.identity) return this.json(401, { error: 'Sign in again.' })
-    if (url === '/relay/uploads') {
+    if (/^\/api\/t\/t1\/d\/[^/]+\/production\/uploads$/.test(url)) {
       const req = JSON.parse(String(init.body)) as { sha256: string }
       return this.json(200, this.uploads.has(req.sha256) ? { exists: true, url: `${CDN}/in/${req.sha256}` } : { exists: false, putUrl: 'x', url: `${CDN}/in/${req.sha256}` })
     }
     const path = url.replace(/^\/api/, '')
     if (path === '/session') return this.json(200, { tenant: 't1', media_base: CDN })
     if (method === 'GET' && path === '/t/t1/library') {
-      const items = [...this.projects.values()].filter((p) => !p.trashed).map((p) => ({ path: p.row.id, title: p.row.name ?? p.row.id, app_id: 'ie.napkin.production', updated_at: p.row.savedAt, client: null }))
+      const items = [...this.projects.values()].filter((p) => !p.trashed).map((p) => ({ path: p.row.id, title: p.row.name ?? p.row.id, app_id: 'ie.napkin.production', updated_at: p.row.savedAt, client: p.client ? { id: p.client, name: p.client } : null }))
       return this.json(200, { items, clients_unassigned: 0 })
     }
     if (method === 'POST' && path === '/t/t1/documents') {
@@ -96,6 +101,7 @@ class FakeRelay {
       const { title, client_id: clientId } = JSON.parse(String(init.body)) as { title: string; client_id?: string }
       this.createdFor.push(clientId)
       await this.make(await blankProject(title), id, title)
+      if (clientId) this.projects.get(id)!.client = clientId // the host files it under the client (its manifest)
       return this.json(200, { path: id })
     }
     if (method === 'POST' && path === '/t/t1/documents/upload') {
@@ -133,6 +139,9 @@ class FakeRelay {
     }
     if (m[2] === '/save' && method === 'PUT') {
       const bytes = new Uint8Array(init.body as Uint8Array)
+      // As napkin-web's check_instance (save.rs): only a Production instance is saved this way.
+      const appId = (() => { try { return /^\s+app_id:\s*['"]?([^\s'"]+)/m.exec(new TextDecoder().decode(unzipSync(bytes)['manifest.yaml']))?.[1] } catch { return undefined } })()
+      if (appId !== undefined && appId !== 'ie.napkin.production') { this.refusedSaves++; return this.json(422, { error: 'Only a Production project can be saved this way.' }) }
       const ifMatch = h.get('If-Match')?.replace(/"/g, '').replace(/^sha256:/, '') ?? null
       this.saves.push({ id: m[1], ifMatch, reason: h.get('X-Clan-Reason') })
       if (!ifMatch) return this.json(428, { error: 'If-Match is required' })
@@ -146,11 +155,17 @@ class FakeRelay {
     return this.json(404, { error: 'not found' })
   }
 
-  /** What the browser's relay.upload does: POST /uploads, then PUT the bytes. */
+  /** What the browser's relay.upload does: POST /uploads, then PUT the bytes. The relay checks the request against
+   *  relay-api.schema.json first (UploadRequest.bytes at most 32 MiB), before it looks for the bytes (service.py). */
   upload = async (blob: Blob) => {
     if (this.failUploads) throw new Error('upload failed')
     const bytes = new Uint8Array(await blob.arrayBuffer())
-    this.uploads.set(`sha256:${await sha256Hex(bytes)}`, bytes)
+    const sha = `sha256:${await sha256Hex(bytes)}`
+    this.asks.push({ sha256: sha, bytes: blob.size })
+    if (blob.size > 33_554_432) {
+      throw new RelayError({ code: 'invalid_input', message: `Invalid UploadRequest: bytes: ${blob.size} is greater than the maximum of 33554432`, retryable: false }, 400)
+    }
+    if (!this.made.has(sha)) this.uploads.set(sha, bytes)
     return {}
   }
 
@@ -174,12 +189,12 @@ function browser(fake: FakeRelay, clientId?: string) {
   const storage = memoryStorage()
   let t = Date.parse('2026-10-10T09:00:00Z')
   const index = new ProjectIndex(storage, () => new Date((t += 1000)))
-  const app = new SnapshotStore<AppUi>({ ...initialAppUi(), me: { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null, projects: 0 } }, null)
+  const app = new SnapshotStore<AppUi>({ ...initialAppUi(), me: { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null } }, null)
   const renderer: MockRenderer = { async render() { return [] } }
   const mock = new MockRelay({ renderer, now: () => 0, delayMs: 10, persistKey: null })
   // The real relay over HTTP, as far as saving is concerned.
   const relay = Object.assign(Object.create(mock) as Relay, { kind: 'http' as const, upload: fake.upload })
-  const server = new ProjectServer({ base: '/relay', host: '/api', signedIn: () => !!app.get().me, fetchFn: fake.fetch as typeof fetch })
+  const server = new ProjectServer({ host: '/api', signedIn: () => !!app.get().me, fetchFn: fake.fetch as typeof fetch })
   const shell = new Shell({ relay, app, index, storage, remoteConfig: null, makeClan, summaryDelayMs: 1, server, clientId })
   return { storage, index, shell, app }
 }
@@ -227,37 +242,103 @@ describe('a project started from a client\'s dial belongs to that client (Tidewe
   })
 })
 
-describe('Home lists the relay\'s projects with this browser\'s', () => {
-  const entry = (id: string, updated: string, server?: ProjectEntry['server']): ProjectEntry =>
-    ({ id, name: id, naming: 'person', created: updated, updated, summary: emptySummary(), ...(server ? { server } : {}) })
-  const row = (id: string, savedAt: string, etag = 'e'): SavedProject => ({ id, savedAt, bytes: 1, etag, name: `${id} there` })
-
-  it('one card per project, newest first, saying which are only on the server', () => {
-    const local = [entry('prj_a', '2026-10-10T09:00:00.000Z', { etag: 'e', savedAt: '2026-10-10T09:00:00Z' }), entry('prj_b', '2026-10-10T08:00:00.000Z')]
-    const server = [row('prj_a', '2026-10-10T09:00:00Z'), row('prj_c', '2026-10-10T10:00:00Z'), row('prj_b', '2026-10-10T11:00:00Z', 'newer')]
-    const items = homeItems(local, server)
-    expect(items.map((i) => [i.kind, i.kind === 'local' ? i.p.id : i.row.id])).toEqual([['local', 'prj_b'], ['server', 'prj_c'], ['local', 'prj_a']])
-    const b = items[0]
-    expect(b.kind === 'local' && b.newerThere).toBe(true) // saved elsewhere since: Home says so
-    const a = items[2]
-    expect(a.kind === 'local' && !a.newerThere && a.server?.id).toBe('prj_a')
-    expect(homeItems(local, server, 'name').map((i) => (i.kind === 'local' ? i.p.name : i.name))).toEqual(['prj_a', 'prj_b', 'prj_c there'])
-    expect(homeItems(local, server, 'recent', 'there').map((i) => i.kind)).toEqual(['server'])
+describe('All projects finds the client a film is filed under (features/prod-gallery.clan)', () => {
+  it('the library says the client, though the film\'s own record has none; a film for no client has none', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const dial = browser(fake, 'cli_0a1b2c3d')
+    const film = await dial.shell.newProject()
+    expect(services(dial.shell).doc.get().project.client_id).toBeUndefined() // why the record is not enough
+    expect(await dial.shell.clientOfOpen()).toBe('cli_0a1b2c3d')
+    // Opened by its link in another browser, with no ?client=: still the client's.
+    const other = browser(fake)
+    await other.shell.openFromServer({ id: film.id, name: 'Untitled project' })
+    expect(await other.shell.clientOfOpen()).toBe('cli_0a1b2c3d')
+    const loose = browser(fake)
+    await loose.shell.newProject()
+    expect(await loose.shell.clientOfOpen()).toBeUndefined()
+    await loose.shell.goHome()
+    expect(await loose.shell.clientOfOpen()).toBeUndefined()
   })
 })
 
-describe('Move to Trash and its Undo (UAT round 4 F13)', () => {
-  it('the film leaves the library at once; Undo brings it back to the library', async () => {
+describe('a blank film\'s files, as the studio counts them (features/prod-gallery.clan)', () => {
+  it('a new film nothing was added to has the 10 files app/src/shell/nui/productionBlank.ts PRODUCTION_BLANK_FILES says', async () => {
     forgetSent()
     const fake = new FakeRelay()
-    const { laptop, p } = await made(fake)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).toContain(p.id)
-    await laptop.shell.remove(p.id)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).not.toContain(p.id)
-    expect(await laptop.shell.restore(p.id)).toBe(true)
-    expect((await laptop.shell.serverProjects()).map((r) => r.id)).toContain(p.id)
-    // A second Undo has nothing to bring back: the host says so.
-    await expect(laptop.shell.restore(p.id)).rejects.toThrow()
+    const film = await browser(fake, 'cli_0a1b2c3d').shell.newProject()
+    const files = Object.keys(unzipSync(fake.projects.get(film.id)!.bytes))
+    expect(files.some((f) => f.startsWith('human/assets/'))).toBe(false)
+    expect(files.length).toBe(10)
+  })
+})
+
+describe('the tidy-up of blank films (UAT acceptance A43: an untouched "Untitled project" left the library)', () => {
+  it('an untouched new film goes to the Trash; one filled in from another browser meanwhile is kept', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const laptop = browser(fake)
+    const blank = await laptop.shell.newProject()
+    await laptop.shell.goHome()
+    expect(fake.projects.get(blank.id)!.trashed).toBeTruthy() // intended (owner 2026-11-18), and restorable
+    expect(laptop.index.get(blank.id)).toBeUndefined()
+
+    // Open and untouched here, while the desktop fills it in and saves.
+    const filled = await laptop.shell.newProject()
+    const desktop = browser(fake)
+    const row = (await desktop.shell.serverProjects()).find((r) => r.id === filled.id)!
+    await desktop.shell.openFromServer(row)
+    const s = services(desktop.shell)
+    await seedStages(s.doc)
+    await s.clan!.flush()
+    await s.clan!.clan.mirrorNow('manual')
+    // Blank here only: leaving it keeps it, in the library and on this browser's list.
+    await laptop.shell.goHome()
+    await laptop.shell.pruneDrafts()
+    expect(fake.projects.get(filled.id)!.trashed).toBeUndefined()
+    expect(laptop.index.get(filled.id)).toBeDefined()
+  })
+})
+
+/** The project napkin-web's spin-off writes from a brief that carried an uploaded file: clan-store's fixture (made by
+ *  `make_production`, app ie.napkin.production) with that file held as a link, its bytes in the workspace. */
+function spunOffWithFile(): Uint8Array {
+  const z = unzipSync(new Uint8Array(readFileSync(new URL('../../../clan-store/test/fixtures/brief-spun-off.clan', import.meta.url))))
+  const manifest = new TextDecoder().decode(z['manifest.yaml'])
+  const entry = '- id: human-assets-document-1-0.txt\n  path: human/assets/document-1-0.txt\n  role: human-asset\n  type: application/octet-stream\n  sha256: sha256:' + 'a'.repeat(64) + '\n  linked: true\n'
+  z['manifest.yaml'] = new TextEncoder().encode(manifest.replace(/^files:\n/m, `files:\n${entry}`))
+  return zipSync(z)
+}
+
+describe('a project made by Continue in > Production saves (UAT acceptance A24: every save was refused, 422)', () => {
+  it('opens, saves as a Production project with its link kept, and still does when this browser kept nothing', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const id = 'doc-ie-napkin-production-a24'
+    await fake.make(spunOffWithFile(), id, 'Copperell Refill')
+    const laptop = browser(fake)
+    await laptop.shell.openFromServer({ id, name: 'Copperell Refill' })
+    const s = services(laptop.shell)
+    expect(await s.clan!.clan.spunOffFrom()).toBeTruthy()
+    await updateDoc(s.doc, (d) => { d.project.title = 'Copperell Refill' }, 'rename')
+    await s.clan!.flush()
+    await s.clan!.clan.mirrorNow('manual')
+    expect(fake.refusedSaves).toBe(0)
+    expect(fake.saves.filter((x) => x.id === id).length).toBeGreaterThan(0)
+    const there = new TextDecoder().decode(unzipSync(fake.projects.get(id)!.bytes)['manifest.yaml'])
+    expect(there).toMatch(/app_id: ie\.napkin\.production/)
+    expect(there).toMatch(/path: human\/assets\/document-1-0\.txt[\s\S]*?linked: true/)
+    // This browser loses its copy (what A15 left: nothing kept). The project opens from the workspace, not as a new
+    // blank document, and its next save is taken.
+    await laptop.shell.goHome()
+    await laptop.storage.dropClan(clanDbFor(id))
+    await laptop.shell.open(id)
+    const again = services(laptop.shell)
+    expect(await again.clan!.clan.spunOffFrom()).toBeTruthy()
+    await updateDoc(again.doc, (d) => { d.project.title = 'Copperell Refill again' }, 'rename')
+    await again.clan!.flush()
+    await again.clan!.clan.mirrorNow('manual')
+    expect(fake.refusedSaves).toBe(0)
   })
 })
 
@@ -328,7 +409,7 @@ describe('a project saved in one browser opens in another', () => {
     const a: DocAsset = { sha256: `sha256:${'0'.repeat(64)}`, kind: 'video', mime: 'video/mp4', origin: 'generated' }
     expect(describeAsset(doc, a)).toBe('a clip (00000000)')
     const { fetchAssets } = await import('./serverAssets')
-    const err = await fetchAssets({ ...doc, assets: { [a.sha256]: a } }, { where: async () => null, download: async () => new TextEncoder().encode('not it') }).catch((x: unknown) => x)
+    const err = await fetchAssets({ ...doc, assets: { [a.sha256]: a } }, { where: async () => null, download: async () => new TextEncoder().encode('not it') }, 'doc-1').catch((x: unknown) => x)
     expect(err).toBeInstanceOf(MissingPictures)
   })
 })
@@ -356,7 +437,7 @@ describe('a fresh browser brings the pictures down', () => {
       },
     }
     const doc = { refs: {}, shots: {}, frames: {}, takes: {}, renders: {}, exports: {}, assets: Object.fromEntries(pics.map((p) => [p.a.sha256, p.a])) } as unknown as ProductionDocument
-    expect(await fetchAssets(doc, server)).toBe(14)
+    expect(await fetchAssets(doc, server, 'doc-1')).toBe(14)
     expect(most).toBeGreaterThan(1)
     expect(most).toBeLessThanOrEqual(FETCH_AT_ONCE)
     for (const p of pics) expect(await getBlob(p.a.sha256)).toBeDefined()
@@ -426,6 +507,26 @@ describe('a save from somewhere else is never overwritten', () => {
     const first = fake.projects.get(p.id)!.row.etag
     await nameKey(services(laptop.shell).doc, 'kite')
     await services(laptop.shell).clan!.flush()
+    await services(laptop.shell).clan!.clan.mirrorNow('manual')
+    expect(fake.saves.at(-1)).toMatchObject({ ifMatch: first })
+    expect(fake.projects.get(p.id)!.row.etag).not.toBe(first)
+  })
+
+  it('the session ending mid-edit: the save is refused 401, the copy stays, sign-in is asked, and the next save carries the right If-Match (S2-6)', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop, p } = await made(fake)
+    const first = fake.projects.get(p.id)!.row.etag
+    await nameKey(services(laptop.shell).doc, 'kite')
+    await services(laptop.shell).clan!.flush()
+    fake.identity = false // the cookie ended
+    const err = await services(laptop.shell).clan!.clan.mirrorNow('manual').catch((x: unknown) => x)
+    expect(err).toMatchObject({ status: 401 })
+    expect(fake.projects.get(p.id)!.row.etag).toBe(first) // nothing was saved
+    // the working copy is still here, with the edit in it
+    expect(Object.values((services(laptop.shell).doc.get() as ProductionDocument).keys).some((k) => k.key === 'kite')).toBe(true)
+    // signed in again: the next save goes through on the version the copy started from
+    fake.identity = true
     await services(laptop.shell).clan!.clan.mirrorNow('manual')
     expect(fake.saves.at(-1)).toMatchObject({ ifMatch: first })
     expect(fake.projects.get(p.id)!.row.etag).not.toBe(first)
@@ -621,7 +722,7 @@ describe('the host client', () => {
       seen.push(new Headers(i?.headers))
       return fake.fetch(u, i)
     }) as typeof fetch
-    const server = new ProjectServer({ base: '/relay', host: '/api/', signedIn: () => true, fetchFn })
+    const server = new ProjectServer({ host: '/api/', signedIn: () => true, fetchFn })
     const id = await server.create('Ad')
     const first = await server.open(id)
     const saved = await server.save(id, new Uint8Array([80, 75, 3, 4]), { reason: 'manual', ifMatch: first.etag })
@@ -636,16 +737,192 @@ describe('the host client', () => {
     expect((stale as SaveConflict).latest).toBe(saved.etag)
     expect((await server.version(id))?.etag).toBe(saved.etag)
     await expect(server.save(id, new Uint8Array([1]), { reason: 'interval' })).rejects.toThrow('based on')
-    await expect(new ProjectServer({ base: '/relay', signedIn: () => false, fetchFn }).list()).rejects.toThrow('Sign in through Napkin Studio.')
+    await expect(new ProjectServer({ signedIn: () => false, fetchFn }).list()).rejects.toThrow('Sign in through Napkin Studio.')
     fake.identity = false
     await expect(server.list()).rejects.toMatchObject({ status: 401 })
   })
 
   it('lists only the library\'s Production documents, newest first', async () => {
     const fake = new FakeRelay()
-    const server = new ProjectServer({ base: '/relay', host: '/api', signedIn: () => true, fetchFn: fake.fetch as typeof fetch })
+    const server = new ProjectServer({ host: '/api', signedIn: () => true, fetchFn: fake.fetch as typeof fetch })
     const a = await server.create('A')
     const b = await server.create('B')
     expect((await server.list()).map((r) => r.id)).toEqual([b, a])
   })
+})
+
+// UAT 2026-11-30 (develop c4de2f41): "One Week. Your Company · Territories", a Campaign · Key visual area with a 48-sheet,
+// a 96-sheet, 6-sheets, print and display, could not be saved again: "Not saved: Invalid UploadRequest: bytes: 42815609
+// is greater than the maximum of 33554432". The .clan was never the problem: each save first asks POST /uploads about
+// every picture this browser holds, and the 48-sheet's file at full size (made by the relay, kept at out/<sha256>) is over
+// the 32 MiB an UploadRequest may name, so the relay refused the question and the save stopped before the .clan went.
+describe('a project with sizes at full size saves (UAT 2026-11-30: "Invalid UploadRequest: bytes: 42815609")', () => {
+  /** The bytes the 48-sheet's file at full size had on UAT. */
+  const FULL_48 = 42_815_609
+  const FORMATS: [string, string, number, number][] = [
+    ['ooh-uk-ie', 'uk-48-sheet', 7200, 3600], ['ooh-uk-ie', 'uk-96-sheet', 14400, 3600], ['ooh-uk-ie', 'uk-6-sheet', 3543, 5315],
+    ['ooh-uk-ie', 'uk-d6', 1080, 1920], ['ooh-uk-ie', 'ie-48-sheet-hd', 7122, 3614], ['print', 'iso-a4', 2480, 3508],
+    ['print', 'mag-a4-dps', 4961, 3508], ['display', 'iab-300x250', 300, 250], ['display', 'iab-728x90', 728, 90], ['display', 'iab-300x600', 300, 600],
+  ]
+
+  /** A picture the relay made: in this browser (it came down when the job landed) and at out/<sha256> on the relay. */
+  async function madeByRelay(fake: FakeRelay, bytes: Uint8Array): Promise<DocAsset> {
+    const sha = await putBlob(new Blob([bytes.slice().buffer as ArrayBuffer], { type: 'image/png' }))
+    fake.made.set(sha, bytes)
+    return { sha256: sha, kind: 'image', mime: 'image/png', origin: 'generated', rights: 'generated', bytes: bytes.length, job_id: id('job') }
+  }
+  const noise = (n: number, seed: string) => {
+    const b = new Uint8Array(n)
+    const tag = new TextEncoder().encode(seed)
+    b.set(tag.subarray(0, Math.min(tag.length, n)))
+    for (let i = tag.length; i < n; i += 997) b[i] = (i * 31) & 0xff
+    return b
+  }
+
+  /** The Key visual area: a set of the formats above, each made (preview and plate), the OOH and print ones also at full
+   *  size; the 48-sheet's full file is FULL_48 bytes, as on UAT. */
+  async function keyVisual(fake: FakeRelay, doc: DocumentStore) {
+    const master = await madeByRelay(fake, noise(300_000, `master ${Math.random()}`))
+    const setId = id('fset')
+    const assets: DocAsset[] = [master]
+    const sizes: Size[] = []
+    for (const [i, [pack, format, w, h]] of FORMATS.entries()) {
+      const preview = await madeByRelay(fake, noise(200_000, `preview ${format} ${Math.random()}`))
+      const plate = await madeByRelay(fake, noise(200_000, `plate ${format} ${Math.random()}`))
+      assets.push(preview, plate)
+      const size: Size = { id: id('size'), v: 1, field_v: {}, set_id: setId, rank: `a${i}`, format: { pack_id: pack, pack_version: '2026-10-13', format_id: format },
+        aspect: { w, h }, delivery: { width: w, height: h }, method: 'regenerate', media: 'image', asset: preview.sha256, plate: plate.sha256, status: 'ready' }
+      if (pack !== 'display') {
+        const full = await madeByRelay(fake, noise(format === 'uk-48-sheet' ? FULL_48 : 400_000, `full ${format} ${Math.random()}`))
+        assets.push(full)
+        size.full = { asset: full.sha256, job_id: full.job_id, from: preview.sha256, scale: 8 }
+      }
+      sizes.push(size)
+    }
+    await updateDoc(doc, (d) => {
+      for (const a of assets) d.assets[a.sha256] = a
+      d.format_sets[setId] = { id: setId, v: 1, field_v: {}, master: { kind: 'picture', id: id('pic'), asset: master.sha256, w: 1536, h: 864 }, pack: { pack_id: 'ooh-uk-ie', pack_version: '2026-10-13' } }
+      for (const s of sizes) d.sizes[s.id] = s
+    }, 'make all sizes')
+    const full48 = sizes[0].full!.asset!
+    return { assets, sizes, full48, pictureBytes: assets.reduce((n, a) => n + (a.bytes ?? 0), 0) }
+  }
+
+  it('the save lands; the .clan carries the pictures by hash only and stays small; nothing over 32 MiB is asked about', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop, p } = await made(fake)
+    const s = services(laptop.shell)
+    const kv = await keyVisual(fake, s.doc)
+    const before = fake.saves.length
+    await s.clan!.flush()
+    await s.clan!.clan.mirrorNow('manual')
+    expect(fake.saves.length).toBe(before + 1)
+    const clan = fake.projects.get(p.id)!.bytes
+    console.info(`[save size] ${FORMATS.length} sizes, ${Object.keys(s.doc.get().assets).length} pictures (${(kv.pictureBytes / 2 ** 20).toFixed(1)} MiB): the .clan saved is ${(clan.length / 1024).toFixed(1)} KiB`)
+    expect(clan.length).toBeLessThan(256 * 1024)
+    // No picture's bytes are in it: each is named by its hash.
+    const files = unzipSync(clan)
+    expect(Object.keys(files).filter((f) => /\.(png|jpe?g|webp|mp4|zip)$/.test(f))).toEqual([])
+    const data = new TextDecoder().decode(files['shared/data.yaml'])
+    expect(data).not.toMatch(/data:image|base64,/)
+    expect(data.length).toBeLessThan(64 * 1024)
+    const sizes = Object.values(s.doc.get().sizes)
+    expect(sizes.find((x) => x.full?.asset === kv.full48)).toBeTruthy()
+    // The relay's own files were never sent back, and no question named more than POST /uploads takes.
+    expect(fake.asks.every((a) => a.bytes <= UPLOAD_MAX_BYTES)).toBe(true)
+    expect(fake.uploads.has(kv.full48)).toBe(false)
+    expect(s.serverCopy!.refused()).toBeNull()
+  })
+
+  it('a project already stuck saves again on its next save from the same browser, with no new project', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop, p } = await made(fake)
+    // The earlier page: the sizes landed and were kept in this browser, and no save reached the library after that
+    // (every one was refused; held here, so none goes from this page).
+    const s = services(laptop.shell)
+    s.serverCopy!.hold('every save from this page was refused')
+    const v1 = fake.projects.get(p.id)!.row.etag
+    const savesBefore = fake.saves.length
+    const kv = await keyVisual(fake, s.doc)
+    await s.clan!.flush()
+    await laptop.shell.goHome()
+    // The next page in the same browser: it remembers no picture as sent, holds the 42.8 MB file, and opens its own copy.
+    forgetSent()
+    await laptop.shell.open(p.id)
+    const again = services(laptop.shell)
+    expect(again.doc.get().sizes[kv.sizes[0].id]?.full?.asset).toBe(kv.full48)
+    await again.clan!.flush()
+    await again.clan!.clan.mirrorNow('manual')
+    // The saves from the new page went on the version the library had, and landed (none refused); the last is Save.
+    const after = fake.saves.slice(savesBefore)
+    expect(after[0]?.ifMatch).toBe(v1)
+    expect(after.at(-1)?.reason).toBe('manual')
+    const there = fake.projects.get(p.id)!
+    expect(there.row.etag).toBe(await sha256Hex(there.bytes))
+    expect(there.row.etag).not.toBe(v1)
+    expect(new TextDecoder().decode(unzipSync(there.bytes)['shared/data.yaml'])).toContain(hexOf(kv.full48))
+    expect(there.bytes.length).toBeLessThan(256 * 1024)
+    expect(again.serverCopy!.refused()).toBeNull()
+    // Another browser opens it whole: the full-size file comes down from the relay's out/, by its hash.
+    await laptop.shell.goHome()
+    await deleteBlob(kv.full48)
+    const desktop = browser(fake)
+    await desktop.shell.openFromServer({ id: p.id })
+    expect((await getBlob(kv.full48))?.size).toBe(FULL_48)
+  })
+
+  it('a file over 32 MiB the relay does not have is left out with a warning, and the rest still go', async () => {
+    forgetSent()
+    const { sendAssets } = await import('./serverAssets')
+    const big = new Uint8Array(UPLOAD_MAX_BYTES + 1)
+    big.set(new TextEncoder().encode(`big ${Math.random()}`))
+    const bigSha = await putBlob(new Blob([big], { type: 'video/mp4' }))
+    const small = await picture(`small ${Math.random()}`)
+    const doc = { assets: { [bigSha]: { sha256: bigSha, kind: 'video', mime: 'video/mp4', origin: 'generated' }, [small.sha256]: small }, refs: {}, shots: {}, renders: {}, exports: {} } as unknown as ProductionDocument
+    const sent: string[] = []
+    const asked: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const n = await sendAssets(doc, async (blob) => { sent.push(`sha256:${await sha256Hex(new Uint8Array(await blob.arrayBuffer()))}`) }, async (a) => { asked.push(a.sha256); return false })
+    expect(n).toBe(1)
+    expect(sent).toEqual([small.sha256])
+    expect(asked).toEqual([bigSha])
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('over what the server takes'))).toBe(true)
+    warn.mockRestore()
+    await deleteBlob(bigSha)
+  })
+
+  it('UPLOAD_MAX_BYTES is the contract\'s UploadRequest.bytes maximum', () => {
+    const schema = JSON.parse(readFileSync(new URL('../../../contracts/relay-api.schema.json', import.meta.url), 'utf8')) as { $defs?: Record<string, unknown> } & Record<string, unknown>
+    const defs = (schema.$defs ?? schema.definitions ?? schema) as Record<string, { properties?: { bytes?: { maximum?: number } } }>
+    expect(defs.UploadRequest.properties!.bytes!.maximum).toBe(UPLOAD_MAX_BYTES)
+  })
+})
+
+describe('an edit reaches the server in seconds, and the bar never says Saved before it has (issue #582)', () => {
+  it('posts the project a few seconds after an edit, with no Save now and no minute tick; Saving… until it lands', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop } = await made(fake)
+    const s = services(laptop.shell)
+    const copy = s.serverCopy!
+    const { merged } = await import('../ui/useSave')
+    const { EDIT_SAVE_MS, MIRROR_EVERY_MS } = await import('./session')
+    expect(EDIT_SAVE_MS).toBeLessThanOrEqual(5_000)
+    expect(EDIT_SAVE_MS).toBeLessThan(MIRROR_EVERY_MS)
+    await new Promise((r) => setTimeout(r, 50))
+    copy.caughtUp(copy.editCount())
+    const before = fake.saves.length
+    expect(copy.unsent()).toBe(false)
+    await updateDoc(s.doc, (d) => { d.project.title = 'Maya waves again' }, 'rename')
+    expect(copy.unsent()).toBe(true)
+    expect(merged({ kind: 'idle' }, '2026-12-22T10:00:00Z', copy.refused(), copy.unsent())).toEqual({ kind: 'saving', background: true })
+    expect(fake.saves.length).toBe(before)
+    for (let waited = 0; copy.unsent() && waited < EDIT_SAVE_MS + 6_000; waited += 100) await new Promise((r) => setTimeout(r, 100))
+    expect(copy.unsent()).toBe(false)
+    expect(fake.saves.length).toBeGreaterThan(before)
+    expect(merged({ kind: 'idle' }, '2026-12-22T10:00:00Z', copy.refused(), copy.unsent()).kind).toBe('saved')
+    await laptop.shell.goHome()
+  }, 20_000)
 })

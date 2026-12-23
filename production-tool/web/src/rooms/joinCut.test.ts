@@ -13,7 +13,7 @@ import { joinHere, setGap, splitHere } from '../jobs/runView'
 import { mainScript, mainVideo } from '../model/selectors'
 import { MAYA, addRef, snapshotDoc } from '../test/jobFixtures'
 import { SHA, addFrame, addShots } from '../test/model'
-import { boxLimit, boxPictures, boxWords, flipWords, pickedFor, roomBoxModel, stripGaps, withPick } from './joinCut'
+import { boxLimit, boxPictures, boxWords, flipWords, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withPick, withPickAll } from './joinCut'
 import { boxWindow, inBox, roomBoxes, roomGens, type Box } from './model'
 
 vi.mock('../jobs/assets', () => ({ assetRef: async (_relay: unknown, sha: string) => ({ sha256: sha, url: `https://cdn.test/${sha}`, mime: 'image/png' }) }))
@@ -138,32 +138,25 @@ describe('a joined run is one generation with every frame as a guide', () => {
     expect(input.mode).toBe('take_refs')
     expect(input.image).toBeUndefined()
     expect(input.shots).toHaveLength(3)
+    // A bare @mira asks for her front; her other views ride as candidates (features/pt-claude-picks.clan).
     expect(input.refs!.map((r) => r.role === 'composition' ? r.label : `@${a.store.get().refs[r.id].variant}`)).toEqual(
-      ['@three-quarter', '@side', '@back', '@front', 'Shot 1 frame', 'Shot 2 frame', 'Shot 3 frame'])
+      ['@front', 'Shot 1 frame', 'Shot 2 frame', 'Shot 3 frame'])
+    expect(input.offered!.map((r) => a.store.get().refs[r.id]?.variant).sort()).toEqual(['back', 'side', 'three-quarter'])
     expect(input.refs!.filter((r) => r.role === 'composition').map((r) => r.asset.sha256)).toEqual([SHA('0'), SHA('1'), SHA('2')])
   })
 
-  it('on Omni Flash (5 pictures): the characters stay, the frames past the cap go, and the box names the one left out', async () => {
+  it('on Omni Flash (5 pictures): the front and every frame fit, since the views are candidates and never count', async () => {
     const a = film([3, 3, 3])
     await joinHere(a.store, a.videoId, a.shots[1].id)
     await joinHere(a.store, a.videoId, a.shots[2].id)
     await makeRuns(a.deps, { videoId: a.videoId, shotIds: [a.shots[0].id], config: on, again: true, modelChoice: omni })
     const refs = a.sent[0].input.refs!
-    expect(refs).toHaveLength(5)
-    expect(refs.filter((r) => r.role === 'character')).toHaveLength(4)
-    expect(refs.filter((r) => r.role === 'composition').map((r) => r.label)).toEqual(['Shot 1 frame'])
+    expect(refs).toHaveLength(4)
+    expect(refs.filter((r) => r.role === 'character')).toHaveLength(1)
+    expect(refs.filter((r) => r.role === 'composition').map((r) => r.label)).toEqual(['Shot 1 frame', 'Shot 2 frame', 'Shot 3 frame'])
     const [box] = a.boxes()
-    const lim = boxLimit(a.store.get(), box, omni, on)!
-    expect(lim.hard).toBe(false)
-    expect(lim.leftOut).toEqual([a.shots[1].id, a.shots[2].id])
-    expect(lim.why).toBe('Gemini Omni Flash 1.1 takes 5 pictures. This box has 7: the characters’ first, then the frames in order, so the frames of shots 2 and 3 are left out.')
-    expect(lim.alt?.label).toBe('WAN 3')
-    // With three views, one frame is left out and named.
-    const b = film([3, 3, 3], { views: 3 })
-    await joinHere(b.store, b.videoId, b.shots[1].id)
-    await joinHere(b.store, b.videoId, b.shots[2].id)
-    expect(boxLimit(b.store.get(), b.boxes()[0], omni, on)!.why).toContain('so shot 3’s frame is left out.')
-    expect(boxLimit(b.store.get(), b.boxes()[0], wan3, on)).toBeUndefined()
+    expect(boxLimit(a.store.get(), box, omni, on)).toBeUndefined()
+    expect(boxLimit(a.store.get(), box, wan3, on)).toBeUndefined()
   })
 
   it('a text-only joined run is one take_refs generation from the words and the characters', async () => {
@@ -199,7 +192,7 @@ describe('limits before Make', () => {
     expect(roomBoxModel(a.store.get(), box, on, models)).toEqual(omni)
     const lim = boxLimit(a.store.get(), box, omni, on)!
     expect(lim.hard).toBe(true)
-    expect(lim.why).toBe('15 s is longer than Gemini Omni Flash 1.1 makes in one go (10 s). It also takes 5 pictures, so shot 4’s frame would be left out.')
+    expect(lim.why).toBe('15 s is longer than Gemini Omni Flash 1.1 makes in one go (10 s).') // the views are candidates now, never counted (pt-claude-picks)
     expect(lim.alt).toEqual({ choice: wan3, label: 'WAN 3', maxS: 15 })
     expect(lim.cutBefore).toBe(a.shots[2].id)
     // Use WAN 3: the box is on it and fits.
@@ -227,10 +220,10 @@ describe('limits before Make', () => {
     expect(failed).toEqual(['Shots 1–7: 7 shots is more than WAN 3 makes in one go (6). Cut it into two videos first.'])
   })
 
-  it('what the Camera agent sends lists the characters (clean views first), then Image k for each shot', async () => {
+  it('what the Camera agent sends lists the character asked for (its front: its views are candidates), then Image k for each shot', async () => {
     const a = film([3, 3], { views: 2 })
     await joinHere(a.store, a.videoId, a.shots[1].id)
-    expect(boxPictures(a.store.get(), a.boxes()[0]).map((p) => p.label)).toEqual(['@mira · three-quarter', '@mira · front', 'Image 1', 'Image 2'])
+    expect(boxPictures(a.store.get(), a.boxes()[0]).map((p) => p.label)).toEqual(['@mira · front', 'Image 1', 'Image 2'])
   })
 })
 
@@ -249,5 +242,29 @@ describe('takes stay filed when the joins change', () => {
     const [b12, b3] = a.boxes()
     expect([inBox(g(), b12.key), inBox(g(), b3.key)]).toEqual([true, true])
     expect(boxWindow(g(), b3)).toEqual({ inS: 6, outS: 9 })
+  })
+})
+
+describe('one model for all boxes (#546)', () => {
+  it('sets every box the model can make, keeps the rest, and says why', () => {
+    const f = film([3, 3, 3], { views: 0 })
+    const veo = roomBoxModel(f.store.get(), f.boxes()[1], on, {})!
+    const one = withPick({}, f.boxes()[0], wan3)
+    expect(otherModels(f.store.get(), f.boxes(), f.boxes()[0], on, one)).toBeTruthy()
+    const all = withPickAll(f.store.get(), f.boxes(), one, wan3)
+    expect(all.left).toEqual([])
+    expect(f.boxes().map((b) => roomBoxModel(f.store.get(), b, on, all.models))).toEqual([wan3, wan3, wan3])
+    expect(otherModels(f.store.get(), f.boxes(), f.boxes()[0], on, all.models)).toBeUndefined()
+    // A joined box on a model that makes no several shots as one video keeps its own.
+    const joined: Box = { ...f.boxes()[0], shotIds: f.boxes().slice(0, 2).flatMap((b) => b.shotIds), together: true, lengthS: 6 }
+    const some = withPickAll(f.store.get(), [joined, f.boxes()[2]], {}, veo)
+    expect(some.left.map((x) => x.why)).toEqual(["Can't make several shots as one video"])
+    expect(Object.values(some.models)).toEqual([veo])
+  })
+
+  it('kept picks come back, less a model the agency no longer offers', () => {
+    const kept = { boxModels: { v1: { s1: wan3, s2: { provider: 'runway', model: 'gone_9' } as ModelChoice } } }
+    expect(savedPicks(kept, 'v1', on)).toEqual({ s1: wan3 })
+    expect(savedPicks({}, 'v1', on)).toEqual({})
   })
 })

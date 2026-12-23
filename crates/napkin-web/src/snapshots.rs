@@ -157,7 +157,7 @@ impl Ring {
 
 fn write_file(dir: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
-    let tmp = dir.join(format!(".snap-{}.tmp", std::process::id()));
+    let tmp = dir.join(crate::store::temp_name("snap"));
     let mut f = std::fs::File::create(&tmp)?;
     f.write_all(bytes)?;
     f.sync_all()?;

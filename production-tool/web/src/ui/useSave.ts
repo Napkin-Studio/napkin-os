@@ -11,7 +11,8 @@ import { useCallback, useContext, useSyncExternalStore } from 'react'
 import { ShellContext, useServices } from '../app/context'
 import { errorShown, record } from '../dogfood/recorder'
 
-export type SaveState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved'; at: Date } | { kind: 'failed'; why: string }
+/** `background`: the project's own save of an edit is on its way (issue #582), not a Save now: Save now stays there. */
+export type SaveState = { kind: 'idle' } | { kind: 'saving'; background?: true } | { kind: 'saved'; at: Date } | { kind: 'failed'; why: string }
 
 const IDLE: SaveState = { kind: 'idle' }
 
@@ -68,7 +69,12 @@ export function useSave(): { can: boolean; state: SaveState; save: () => Promise
   const manual = useSyncExternalStore(store.subscribe, () => store.get(clan))
   const serverAt = useSyncExternalStore(index ? index.subscribe : noSubscribe, () => index?.get(project.id)?.server?.savedAt ?? null)
   const conflict = useSyncExternalStore(serverCopy ? serverCopy.subscribe : noSubscribe, () => serverCopy?.get()?.message ?? null)
-  const state = merged(manual, serverAt, conflict)
+  // A background save that did not land says so, with its reason (UAT acceptance A24), until a save lands: the server
+  // refused it, or this browser could not make it.
+  const refused = useSyncExternalStore(serverCopy ? serverCopy.subscribe : noSubscribe, () => serverCopy?.refused?.() ?? null)
+  // An edit the server's copy does not hold yet: the bar says Saving… until a save with it lands (issue #582).
+  const unsent = useSyncExternalStore(serverCopy ? serverCopy.subscribe : noSubscribe, () => serverCopy?.unsent?.() ?? false)
+  const state = merged(manual, serverAt, conflict ?? refused, unsent)
   const can = !!clan && relay.kind === 'http'
   const save = useCallback(async () => {
     if (!clan || relay.kind !== 'http') return false
@@ -89,9 +95,11 @@ const noSubscribe = () => () => {}
 
 /** A Save now that is running or failed says so; a choice waiting (SaveConflict, also as a project opens: re-test
  *  R2) is not saved; otherwise the latest of a Save now and the server copy's time. */
-export function merged(manual: SaveState, serverAt: string | null, conflict: string | null = null): SaveState {
+export function merged(manual: SaveState, serverAt: string | null, conflict: string | null = null, unsent = false): SaveState {
   if (manual.kind === 'saving' || manual.kind === 'failed') return manual
   if (conflict) return { kind: 'failed', why: conflict }
+  // an edit the server does not hold yet is never "Saved": it is on its way (the edit save, then the minute tick)
+  if (unsent) return { kind: 'saving', background: true }
   const there = serverAt ? new Date(serverAt) : null
   const at = there && !Number.isNaN(there.getTime()) && (manual.kind !== 'saved' || there > manual.at) ? there : manual.kind === 'saved' ? manual.at : null
   return at ? { kind: 'saved', at } : IDLE

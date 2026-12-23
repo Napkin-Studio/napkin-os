@@ -80,3 +80,13 @@ describe('Ctrl+S is bound once', () => {
     expect(readFileSync(join(SRC, 'App.tsx'), 'utf8')).toContain('<SaveKeys />')
   })
 })
+
+describe('an edit the server does not hold yet (issue #582)', () => {
+  it('is Saving…, never an older Saved; a Save now and a failure still say their own', () => {
+    expect(merged({ kind: 'idle' }, '2026-12-22T06:22:58Z', null, true)).toEqual({ kind: 'saving', background: true })
+    expect(merged({ kind: 'saved', at: new Date('2026-12-22T06:00:00Z') }, null, null, true)).toEqual({ kind: 'saving', background: true })
+    expect(merged({ kind: 'saving' }, null, null, true)).toEqual({ kind: 'saving' })
+    expect(merged({ kind: 'idle' }, '2026-12-22T06:22:58Z', 'The server did not take the last save: no', true).kind).toBe('failed')
+    expect(merged({ kind: 'idle' }, '2026-12-22T06:22:58Z', null, false).kind).toBe('saved')
+  })
+})

@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
-import { choiceToSend, modelChoicesFor, modelLabel } from '../capabilities'
+import { autoOffered, choiceToSend, modelChoicesFor, modelLabel } from '../capabilities'
 import type { DocJob } from '../contracts/types'
 import { askOf, isActive, jobCtx } from '../jobs/runner'
 import { shotNumber } from '../model/selectors'
@@ -17,7 +17,7 @@ import { AgentFigure } from './agents/AgentFigure'
 import { whoIsWorking } from './agents/cast'
 import { Float } from './Float'
 import { otherModels } from './modelChoice'
-import { ModelItems } from './ModelPick'
+import { AutoItem, ModelItems } from './ModelPick'
 import { InlineConfirm } from './Undo'
 import { fmtElapsed, useElapsed } from './hooks'
 import { Thumbs } from '../dogfood/Dogfood'
@@ -145,7 +145,9 @@ export function JobNode({ jobId, compact: small = false, row = false, onRetried,
 
   const q = live?.queuePosition
   const step = stepWords(live?.progress)
-  const model = job.model ? modelLabel(job.provider, job.model) : undefined
+  // A job Dex picked the model for says so: "Auto · Gemini 3 Pro" (features/claude-layer.clan item 13).
+  const label = job.model ? modelLabel(job.provider, job.model) : undefined
+  const model = label && ctx?.autoModel ? `Auto · ${label}` : label
   const cancel = state !== 'fetching' && (confirming
     ? <InlineConfirm text={cancelText(job, config)} yes="Stop it" onYes={() => { setConfirming(false); void runner.cancel(jobId) }} onNo={() => setConfirming(false)} />
     : <button className="btn xs ghost" onClick={() => (mayStillCharge(job, config) ? setConfirming(true) : void runner.cancel(jobId))}>Cancel</button>)
@@ -196,6 +198,12 @@ function OtherModel({ job, compact, onRetried }: { job: DocJob; compact: boolean
       </button>
       <Float anchor={ref} open={open} onClose={close} align="center" label="Another model to try" className="modelmenu">
         <div className="fhead">Make it again with</div>
+        {/* Auto first where it is offered: no pick, so Dex picks the model again (features/claude-layer.clan item 13). */}
+        {autoOffered(job.op, config) && <AutoItem on={false} onPick={async () => {
+          close()
+          const id = await runner.retry(job.id, null)
+          if (id) onRetried?.(id)
+        }} />}
         <ModelItems options={options} tagOther={job.provider} onPick={async (o) => {
           close()
           const id = await runner.retry(job.id, choiceToSend(job.op, config, o) ?? null)

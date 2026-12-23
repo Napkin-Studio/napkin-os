@@ -531,3 +531,18 @@ def test_a_loopback_model_url_is_fine_locally(monkeypatch):
         monkeypatch.delenv(m, raising=False)
     assert build_wire(Settings(model_api="anthropic", model_base_url="http://127.0.0.1:8797"),
                       client=FakeSDK([])).api == "anthropic"
+
+
+def test_json_followed_by_more_text_is_read_as_its_first_value():
+    from napkin.model import _first_json
+    import json as _json
+    assert _first_json('{"a": 1}\n\nThat is the plan.') == {"a": 1}
+    assert _first_json('{"a": 1}{"a": 2}') == {"a": 1}
+    assert _first_json(' {"a": [1, 2]} ') == {"a": [1, 2]}
+    for bad in ('not json', '{"a": ', 'Here it is: {"a": 1}'):
+        try:
+            _first_json(bad)
+        except _json.JSONDecodeError:
+            pass
+        else:
+            raise AssertionError(bad)

@@ -49,6 +49,40 @@
     return root;
   }
 
+  // RFC 7386 JSON merge patch, as napkin-host's json_merge applies it: objects merge key by key, null deletes, anything else replaces.
+  function mergePatch(target, patch) {
+    Object.keys(patch).forEach(function(k) {
+      var v = patch[k];
+      if (v === null) { delete target[k]; return; }
+      if (v && typeof v === 'object' && !Array.isArray(v)) {
+        if (!target[k] || typeof target[k] !== 'object' || Array.isArray(target[k])) target[k] = {};
+        mergePatch(target[k], v);
+      } else {
+        target[k] = v;
+      }
+    });
+    return target;
+  }
+  // The same, with the arrays at appendKeys ('review.edits') added to rather than replaced, as the host does.
+  function mergeAppending(target, patch, appendKeys) {
+    if (!appendKeys.length) return mergePatch(target, patch);
+    var rest = JSON.parse(JSON.stringify(patch)), adds = [];
+    appendKeys.forEach(function(k) {
+      var parts = k.split('.'), cur = rest;
+      for (var i = 0; i < parts.length - 1; i++) { cur = cur && typeof cur === 'object' ? cur[parts[i]] : undefined; }
+      var last = parts[parts.length - 1];
+      if (!cur || typeof cur !== 'object' || !(last in cur)) return;
+      adds.push([k, cur[last]]);
+      delete cur[last];
+    });
+    mergePatch(target, rest);
+    adds.forEach(function(a) {
+      var have = getByPath(target, a[0]);
+      setByPath(target, a[0], (Array.isArray(have) ? have : have == null ? [] : [have]).concat(a[1]));
+    });
+    return target;
+  }
+
   // patchData('dot.path', value, opts)  OR  patchData({k:v, ...}, opts) for a
   // multi-field write recorded as ONE attributed decision.
   function patchData(path, value, opts) {
@@ -63,16 +97,41 @@
     };
     // A person's structured reasoning, in the spec's shape; the host checks it.
     if (opts.reasoning) body.reasoning = opts.reasoning;
+    // What the write changed, as addresses on this document (`<doc>#board.ideas.<id>.theme`), and what it rests on: the host takes
+    // both (/patch-data), so a person's decision names the leaf it set and an agent step can tell which paths that person holds.
+    if (Array.isArray(opts.targets) && opts.targets.length) body.targets = opts.targets;
+    if (Array.isArray(opts.cites) && opts.cites.length) body.cites = opts.cites;
+    // Arrays the write adds to rather than replaces ('review.edits'): the host lays the document's array in front of the patch's
+    // items, so a write that sends only its new entry never drops one another tab wrote meanwhile.
+    var appendKeys = Array.isArray(opts.append_keys) ? opts.append_keys.filter(function(k) { return typeof k === 'string' && k; }) : [];
+    if (appendKeys.length) body.append_keys = appendKeys;
     return fetch(clanScheme + '/patch-data', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); })
       .then(function(res) {
         if (res && res.ok) {
-          if (isObj) { Object.keys(patchObj).forEach(function(k){ window.__CLAN__.data[k] = patchObj[k]; }); }
+          // The page's copy takes the patch as the host did: a JSON merge patch (nested objects merged, null removes a key). Replacing
+          // each top-level key dropped its other fields: an 'Edit beats' write of run.decisions wiped run.gate on the page until a reload.
+          if (isObj) { mergeAppending(window.__CLAN__.data, patchObj, appendKeys); }
           else { setByPath(window.__CLAN__.data, path, value); }
           window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: {} }));
         }
         return res;
       });
+  }
+
+  // The document as the host now holds it (GET /data, the shape an apiProxy
+  // reply's `clan` has), into the page's copy. Resolves to the version read,
+  // or undefined when the read failed and the copy was left as it was.
+  function refreshFromHost() {
+    return fetch(clanScheme + '/data')
+      .then(function(r) { return r && r.ok ? r.json() : null; })
+      .then(function(c) {
+        if (c && c.data && typeof c.data === 'object') {
+          window.__CLAN__ = window.__CLAN__ || {};
+          window.__CLAN__.data = c.data;
+          return c.version;
+        }
+      }, function() { return undefined; });
   }
 
   function apiProxy(kind, payload) {
@@ -119,8 +178,14 @@
 
   // Export a standalone document. kind is 'html' | 'pdf'; the host stashes the
   // HTML and the shell runs a native save dialog to pick the destination.
-  function exportDoc(kind, filename, html) {
-    return fetch(clanScheme + '/export', { method: 'POST', body: JSON.stringify({ kind: kind, filename: filename, html: html }) })
+  // opts.file: `html` carries a finished file in base64 (a PDF the app already holds), saved as it is, never printed again.
+  function exportDoc(kind, filename, html, opts) {
+    var body = { kind: kind, filename: filename, html: html };
+    if (opts && opts.file === true) body.file = true;
+    // RT3: tell this tab's shell its frame asked. Two tabs of one person on one document share a frame name, so the
+    // export event names both; only the tab whose frame asked claims it (the other tab took the tender's PowerPoint).
+    try { if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'clan:export-asked' }, '*'); } catch (_) {}
+    return fetch(clanScheme + '/export', { method: 'POST', body: JSON.stringify(body) })
       .then(function(r) { return r.json(); });
   }
 
@@ -204,10 +269,17 @@
     if (e.source !== window.parent) return;
     var m = e.data;
     if (m && m.type === 'clan:colorscheme') applyColorScheme(m.scheme);
-    // The shell changed the document outside the app (a client's answer, a
-    // suggestion settled): the app reads it again as after its own write.
+    // The shell changed the document outside the app (a link, a client's
+    // answer, a suggestion settled): the page's copy is read again from the
+    // host first, as after a middleware change, then the app redraws from
+    // what the document now holds. Without the read, an app that reads its own
+    // copy (Brief Maker's linked-research notice) saw nothing until a reload
+    // (features/shell-change-refreshes-page.clan). A failed read still
+    // announces the change, as before.
     if (m && m.type === 'clan:dataupdated') {
-      window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: { source: 'shell' } }));
+      refreshFromHost().then(function(version) {
+        window.dispatchEvent(new CustomEvent('clan:dataupdated', { detail: { source: 'shell', version: version } }));
+      });
     }
     // The shell is about to compose an export from this document's markup,
     // which for a client-rendered app is the empty shell it started as. Offer

@@ -54,11 +54,15 @@ SCHEMA = {
     "id": (str, True), "label": (str, True), "one_line": (str, True), "kind": (str, True), "arrange": (str, True),
     "spine": (list, True), "appendix": (list, False), "buyer_order": (list, False), "stages": (list, True),
     "length": (dict, True), "rubric_weights": (dict, True), "strict": (dict, True), "prompt_guidance": (dict, True),
-    "questions": (list, True), "sources": (list, False), "recipe": (dict, False),
+    "questions": (list, True), "sources": (list, False), "recipe": (dict, False), "close": (dict, False), "core": (list, False),
+    "lineup": (list, False), "alternatives": (list, False), "fill_on_screen": (list, False),
 }
+#: type-flows: a type's own close (the last presented slide): its title, the statement ({line}: the campaign line, {route}: the chosen
+#: route; ``statement_bare`` when the deck has neither) and the one next step it names when nothing is open and no date is given.
+CLOSE_KEYS = {"title": True, "statement": True, "statement_bare": True, "next": True}
 #: deck-types: the keys of a profile's optional ``recipe`` block (design.schema.recipe). ``full`` repeats them for format full.
 #: ``graphics`` (deck-graphics): {icons, mockups: bool}, read by graphics.part_on only under spec.GRAPHICS.
-RECIPE_KEYS = ("layouts", "density", "pictures", "brand", "titles", "size", "format", "full", "graphics")
+RECIPE_KEYS = ("layouts", "density", "pictures", "brand", "titles", "size", "format", "full", "graphics", "lean_layouts")
 #: deck-graphics: the parts a recipe (or a deck's meta.preferences.look.graphics) may turn on or off. Charts and diagrams have no switch:
 #: they follow the deck's own data and the fit.
 GRAPHICS_PARTS = ("icons", "mockups")
@@ -118,6 +122,14 @@ def validate_profile(p) -> list:
     errs += _length_target_errors(L)
     if "recipe" in p:
         errs += recipe_errors(p["recipe"], p["spine"])
+    for k in ("core", "lineup"):   # type-flows: core never held back; the line-up presented; the alternatives written beside it
+        errs += [f"{k}: {t!r} is not in the spine" for t in p.get(k) or [] if t not in p["spine"]]
+    errs += [f"fill_on_screen: {t!r} is not in core" for t in p.get("fill_on_screen") or [] if t not in (p.get("core") or [])]
+    errs += [f"alternatives: {t!r} is in neither the spine nor the appendix" for t in p.get("alternatives") or []
+             if t not in p["spine"] and t not in (p.get("appendix") or [])]
+    if "close" in p:
+        errs += [f"close: unknown key {k!r}" for k in p["close"] if k not in CLOSE_KEYS]
+        errs += [f"close.{k} must be text" for k, req in CLOSE_KEYS.items() if req and not (isinstance(p["close"].get(k), str) and p["close"][k].strip())]
     w = p["rubric_weights"]
     ws = w.get("weights")
     if not isinstance(ws, dict) or set(ws) != set(RUBRIC_IDS):
@@ -176,6 +188,44 @@ def _length_target_errors(L: dict) -> list:
     return errs
 
 
+def _layout_prefs_errors(lay, key: str, spine: list, known: set) -> list:
+    """Errors in ``recipe.layouts`` or ``recipe.lean_layouts`` (deck-less-text: the preferences that apply only at density lean)."""
+    errs = []
+    if lay is None:
+        return errs
+    if not isinstance(lay, dict):
+        return [f"recipe.{key} must be an object of slide type -> layout ids"]
+    for t, ids_ in lay.items():
+        if t not in spec.SLIDE_TYPES:
+            errs.append(f"recipe.{key}: unknown slide type {t!r}")
+        elif t not in spine:
+            errs.append(f"recipe.{key}: {t} is not in the spine")
+        if not (isinstance(ids_, list) and ids_ and all(isinstance(x, str) for x in ids_)):
+            errs.append(f"recipe.{key}.{t} must be a list of layout ids")
+            continue
+        if len(ids_) > spec.RECIPE_MAX_PREFS:
+            errs.append(f"recipe.{key}.{t}: at most {spec.RECIPE_MAX_PREFS} layouts")
+        if len(set(ids_)) != len(ids_):
+            errs.append(f"recipe.{key}.{t}: a layout is listed twice")
+        errs += [f"recipe.{key}.{t}: unknown layout {x!r}" for x in ids_ if x not in known]
+    return errs
+
+
+def _lean_errors(lean, spine: list) -> list:
+    """Errors in ``recipe.density.lean`` (deck-less-text: per-type lean caps over spec.SLIDE_TYPES[t]['lean'], read by spec.lean_budget)."""
+    if lean is None:
+        return []
+    if not isinstance(lean, dict):
+        return ["recipe.density.lean must be an object of slide type -> {title, body, block}"]
+    errs = []
+    for t, caps in lean.items():
+        if t not in spec.SLIDE_TYPES:
+            errs.append(f"recipe.density.lean: unknown slide type {t!r}")
+        if not (isinstance(caps, dict) and caps and set(caps) <= {"title", "body", "block"} and all(_is_int(v) and v >= 1 for v in caps.values())):
+            errs.append(f"recipe.density.lean.{t} must be {{title, body, block}} whole numbers of at least 1")
+    return errs
+
+
 def recipe_errors(r, spine: list, _nested: bool = False) -> list:
     """Errors in a ``recipe`` block against the engine's closed sets (design.schema.recipe); an empty list means valid.
 
@@ -187,36 +237,23 @@ def recipe_errors(r, spine: list, _nested: bool = False) -> list:
     * ``pictures``: ``on`` in spec.PICTURES_ON except custom, ``generate`` in spec.RECIPE_GENERATE, ``types`` within spec.PICTURE_SLIDE_TYPES.
     * ``brand`` {strict: bool}, ``titles`` {form: spec.RECIPE_TITLE_FORMS}, ``size`` in spec.RECIPE_SIZES, ``format`` in spec.FORMATS,
       ``full``: the same keys again (no ``full`` or ``format`` inside).
+    * ``lean_layouts`` (deck-less-text): preferences like ``layouts`` that apply only at density lean, over ``layouts`` per slide type;
+      ``density.lean``: per-type lean caps {title, body, block} over spec.SLIDE_TYPES[t]['lean'] (spec.lean_budget).
     * ``graphics`` (deck-graphics): {icons, mockups: true | false}; only graphics.part_on reads it, under spec.GRAPHICS."""
     if not isinstance(r, dict):
         return ["recipe must be an object"]
     errs = []
-    allowed = [k for k in RECIPE_KEYS if not (_nested and k in ("full", "format"))]
+    allowed = [k for k in RECIPE_KEYS if not (_nested and k in ("full", "format", "lean_layouts"))]
     errs += [f"recipe: unknown key {k!r}" for k in r if k not in allowed]
     known = set(spec.LAYOUT_IDS) | set(spec.LAYOUT_IDS_V3) | set(spec.LAYOUT_IDS_PLANNED)
-    lay = r.get("layouts")
-    if lay is not None:
-        if not isinstance(lay, dict):
-            errs.append("recipe.layouts must be an object of slide type -> layout ids")
-        else:
-            for t, ids_ in lay.items():
-                if t not in spec.SLIDE_TYPES:
-                    errs.append(f"recipe.layouts: unknown slide type {t!r}")
-                elif t not in spine:
-                    errs.append(f"recipe.layouts: {t} is not in the spine")
-                if not (isinstance(ids_, list) and ids_ and all(isinstance(x, str) for x in ids_)):
-                    errs.append(f"recipe.layouts.{t} must be a list of layout ids")
-                    continue
-                if len(ids_) > spec.RECIPE_MAX_PREFS:
-                    errs.append(f"recipe.layouts.{t}: at most {spec.RECIPE_MAX_PREFS} layouts")
-                if len(set(ids_)) != len(ids_):
-                    errs.append(f"recipe.layouts.{t}: a layout is listed twice")
-                errs += [f"recipe.layouts.{t}: unknown layout {x!r}" for x in ids_ if x not in known]
+    for key in ("layouts", "lean_layouts"):
+        errs += _layout_prefs_errors(r.get(key), key, spine, known)
     d = r.get("density")
     if d is not None:
-        if not isinstance(d, dict) or set(d) - {"level", "roles", "windows"}:
-            errs.append("recipe.density must be an object of level, roles and windows")
+        if not isinstance(d, dict) or set(d) - {"level", "roles", "windows", "lean"}:
+            errs.append("recipe.density must be an object of level, roles, windows and lean")
         else:
+            errs += _lean_errors(d.get("lean"), spine)
             if "level" in d and d["level"] not in spec.DENSITY_LEVELS:
                 errs.append(f"recipe.density.level must be one of {', '.join(spec.DENSITY_LEVELS)}")
             roles = d.get("roles") or {}
@@ -289,9 +326,10 @@ def recipe_defaults(fmt: str = "pitch") -> dict:
     }
 
 
-def recipe(profile: dict | None, fmt: str = "pitch") -> dict:
+def recipe(profile: dict | None, fmt: str = "pitch", level: str | None = None) -> dict:
     """The resolved recipe of a deck type for a format (pitch | full): a fresh dict with every key present (``recipe_defaults`` for any
-    key the profile leaves out; ``full`` overrides apply for format full). ``length``: the profile's ``length.target / cap`` (null: none),
+    key the profile leaves out; ``full`` overrides apply for format full; ``lean_layouts`` apply over ``layouts`` only at ``level`` lean in
+    a pitch, so a deck switched to standard or detailed keeps the type's other preferences). ``length``: the profile's ``length.target / cap`` (null: none),
     except that an env DECK_PITCH_TARGET / CAP set for the run wins (spec.PITCH_LENGTH_FROM_ENV). ``layouts``: the preferences the
     catalogue can draw today (the layout exists and takes the slide type), in the profile's order; ``not_built``: the ones it cannot
     yet (a layout deck-look has not built, or one that does not take that slide type), which the general rules stand in for.
@@ -309,6 +347,10 @@ def recipe(profile: dict | None, fmt: str = "pitch") -> dict:
     for part in parts:
         if "layouts" in part:
             out["layouts"] = {t: list(v) for t, v in part["layouts"].items()}
+    from . import less_text   # noqa: PLC0415
+    if level == "lean" and fmt != "full" and less_text.on() and isinstance(r.get("lean_layouts"), dict):   # deck-less-text: lean's own preferences
+        out["layouts"].update({t: list(v) for t, v in r["lean_layouts"].items()})
+    for part in parts:
         d = part.get("density") or {}
         if "level" in d:
             out["density"]["level"] = d["level"]
@@ -431,11 +473,17 @@ def card_spine(profile: dict) -> tuple:
 
 def _purpose(t: str, rec: dict, info: dict) -> str:
     """The layout purpose a thumbnail draws for a slide type: the first drawable preferred layout's, else the highest-priority rule layout that
-    takes the type, else ``statement``."""
+    takes the type, else ``statement``. A slide type that takes a picture only when one is given (layouts.TEXT_FIRST_TYPES: the proposition,
+    deck-more-pictures) is drawn by its text layouts: its picture layouts are not what the slide is; so is a slide whose picture is only ever
+    made (picture_controls.MADE_ONLY_TYPES: the insight) on a type that makes no pictures past the cover."""
+    from .layouts import TEXT_FIRST_TYPES   # noqa: PLC0415
+    from .picture_controls import MADE_ONLY_TYPES   # noqa: PLC0415
+    text_first = t in TEXT_FIRST_TYPES or (t in MADE_ONLY_TYPES and (rec.get("pictures") or {}).get("generate") != "all")
     for lid in rec["layouts"].get(t) or []:
-        if info.get(lid, {}).get("purpose") in spec.LAYOUT_PURPOSES:
+        if info.get(lid, {}).get("purpose") in spec.LAYOUT_PURPOSES and not (text_first and info[lid]["purpose"] == "image"):
             return info[lid]["purpose"]
-    rule = sorted((v["priority"], k) for k, v in info.items() if t in v["for_types"] and v["pick"] == "rule" and v["priority"])
+    rule = sorted((v["priority"], k) for k, v in info.items() if t in v["for_types"] and v["pick"] == "rule" and v["priority"]
+                  and not (text_first and v["purpose"] == "image"))
     got = info[rule[-1][1]]["purpose"] if rule else None
     return got if got in spec.LAYOUT_PURPOSES else "statement"
 
@@ -499,6 +547,102 @@ def cards_in_template(template: Path | None = None) -> str:
     t = Path(template or TEMPLATE).read_text(encoding="utf-8")
     i = t.index(CARDS_OPEN) + len(CARDS_OPEN)
     return t[i:t.index(CARDS_CLOSE, i)]
+
+
+def wanted_types(profile: dict | None) -> set | None:
+    """type-flows: the slide types a deck type writes: its line-up, its alternatives and its core slides. None (no profile, or one with no
+    line-up) writes everything, as before."""
+    if not profile or not profile.get("lineup"):
+        return None
+    return set(profile["lineup"]) | set(profile.get("alternatives") or []) | set(profile.get("core") or []) | set(profile.get("set_aside") or [])
+
+
+# ---------------------------------------------------------------- the line-up the person approves (deck-lineup-ui, design step 3)
+#: A slide type in the words the storyline sign-off and the Deck page show (plain, short: the page's people are not technical).
+SLIDE_WORDS = {
+    "title": "Cover", "objective": "The objective", "brief_restated": "Your brief", "scoring": "How you will score it",
+    "criterion_answer": "Our answers to your criteria", "real_question": "The real question", "chart": "A chart of the market",
+    "insight": "The insight", "audience": "The audience", "proposition": "The proposition", "territory": "A route",
+    "territory_choice": "Our pick and why", "idea": "The idea", "execution": "A piece of the work", "concept": "The concept",
+    "channel_roles": "What each channel does", "innovation": "What is new", "guardrails": "Guardrails", "process": "How we would work", "approach": "How we would approach it",
+    "measurement": "How we measure it", "measurement_plan": "The measurement plan", "timeline": "Timeline", "investment": "Investment",
+    "team": "The team", "credentials": "Our work", "next_step": "Next step", "problem": "The problem", "why_now": "Why now",
+    "solution": "The solution", "product": "The product", "market": "The market", "business_model": "Business model",
+    "traction": "Traction", "what_we_know": "What we know", "competition": "Competition", "gtm": "Go to market",
+    "financials": "Financials", "upside": "Upside", "founders": "The founders", "ask": "The ask", "risks": "Risks",
+    "close": "Close", "questions": "Questions for you", "conflicts": "Open points",
+}
+
+
+def slide_words(t: str) -> str:
+    """A slide type in plain words (SLIDE_WORDS), else its name read out."""
+    return SLIDE_WORDS.get(t) or str(t).replace("_", " ").capitalize()
+
+
+class LineupError(ValueError):
+    """A line-up the person sent that this deck type cannot present: the message says why, in plain words."""
+
+
+def check_lineup(profile: dict, chosen) -> list:
+    """The person's line-up from the storyline sign-off, checked against the type's own: a list of slide types, each from the type's line-up
+    or its alternatives (a type named twice there may be named twice here), with every core slide of the line-up kept. Returns the list;
+    raises LineupError. A type without a line-up (the agency pitch keeps its designed show-the-work order) takes none."""
+    if not profile.get("lineup"):
+        raise LineupError(f"the {profile['label'].lower()} keeps its own order: it has no line-up to change")
+    if not isinstance(chosen, list) or not chosen or not all(isinstance(t, str) for t in chosen):
+        raise LineupError("the line-up must list the slide types to present")
+    room: dict = {}
+    for t in list(profile["lineup"]) + list(profile.get("alternatives") or []):
+        room[t] = room.get(t, 0) + 1
+    for t in chosen:
+        if room.get(t, 0) <= 0:
+            raise LineupError(f"“{slide_words(t)}” is not one of this deck type's slides" if t not in room
+                              else f"“{slide_words(t)}” is named more often than this deck type has it")
+        room[t] -= 1
+    gone = [t for t in profile.get("core") or [] if t in profile["lineup"] and t not in chosen]
+    if gone:
+        raise LineupError(f"“{slide_words(gone[0])}” is always shown in this deck type, so it cannot be left out")
+    return list(chosen)
+
+
+def with_lineup(profile: dict, chosen: list | None = None, extra: list | None = None) -> dict:
+    """The type as this run presents it (a copy; the type on disk never changes). ``chosen`` (check_lineup's list): the person's line-up;
+    what they left out of the type's own line-up is ``set_aside`` (still written, waiting in More slides you can add, but never brought
+    back to fill spare room as an alternative is), so the slides written are the same. ``extra``: slide types written on request (Add a slide), presented after the line-up's own. A type with
+    no line-up is returned as it is: its slides written on request are built into its arranged story as any slide of its menu."""
+    if not profile.get("lineup") or not (chosen or extra):
+        return profile
+    p = copy.deepcopy(profile)
+    pool = list(p["lineup"]) + list(p.get("alternatives") or [])
+    for t in chosen or []:
+        pool.remove(t)
+    lineup = list(chosen) if chosen else list(p["lineup"])
+    p["lineup"] = lineup + [t for t in extra or [] if t not in lineup]
+    alts = list(p.get("alternatives") or [])
+    p["alternatives"] = [t for t in dict.fromkeys(alts) if t not in p["lineup"] and t in pool]
+    p["set_aside"] = [t for t in dict.fromkeys(pool) if t not in p["lineup"] and t not in p["alternatives"]] if chosen else []
+    return p
+
+
+def lineup_view(profile: dict, request_types=(), have=()) -> dict | None:
+    """What the storyline sign-off shows (run.lineup): the type's line-up in order, its alternatives and its core slides, each in plain words,
+    and ``more``: the slide types a person may have written on request (Add a slide): in the type's menu (spine and appendix), of a kind
+    stage d writes one at a time (``request_types``), and not written for this type already.
+
+    A type with no line-up (the agency pitch keeps its own order; G3 29) has no line-up to tick, but Add a slide all the same: its ``more``
+    is the menu's request types the built deck does not hold (``have``: the slide types on the deck and in its reserve). None when it
+    offers none (or stage d does not run for it)."""
+    menu = list(dict.fromkeys(list(profile["spine"]) + list(profile.get("appendix") or [])))
+    item = lambda t: {"type": t, "label": slide_words(t)}   # noqa: E731
+    if not profile.get("lineup"):
+        held = set(have or ())
+        more = [t for t in menu if t in set(request_types) and t not in held] if "d" in profile["stages"] else []
+        return {"type": profile["id"], "label": profile["label"], "lineup": [], "alternatives": [], "core": [], "more": [item(t) for t in more]} if more else None
+    wanted = wanted_types(profile) or set()
+    more = [t for t in menu if t in set(request_types) and t not in wanted] if "d" in profile["stages"] else []
+    return {"type": profile["id"], "label": profile["label"], "lineup": [item(t) for t in profile["lineup"]],
+            "alternatives": [item(t) for t in profile.get("alternatives") or []], "core": list(profile.get("core") or []),
+            "more": [item(t) for t in more]}
 
 
 _CACHE: dict = {}

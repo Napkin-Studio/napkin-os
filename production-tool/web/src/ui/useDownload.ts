@@ -6,8 +6,8 @@ import { useDoc, useServices, useShell } from '../app/context'
 import { downloadItem } from '../media/download'
 import type { MediaItem } from '../media/names'
 
-/** The open project's name, as typed (Home's list). */
-/** The open project's name as Home and the server have it (the index), kept current: one naming source
+/** The open project's name, as typed (the index). */
+/** The open project's name as the index and the server have it (the index), kept current: one naming source
  *  (re-test N9: the bar said "Untitled project" while the index had named the film after its brief). */
 export function useProjectName(): string | undefined {
   const { project } = useServices()

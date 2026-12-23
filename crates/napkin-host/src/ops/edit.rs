@@ -118,12 +118,7 @@ pub fn snapshot(_ctx: &Ctx, doc: &Document, rendered_html: &str) -> HostResult<O
     log(&format!("snapshot: stripped len={}", clean.len()));
     let clan = doc.clan();
     let mut builder = ClanBuilder::new(clan.manifest().clone());
-    for (path, bytes) in clan.read_all_entries()? {
-        if path == "manifest.yaml" || path == "human/index.html" {
-            continue;
-        }
-        builder.add_entry(path, bytes);
-    }
+    builder.carry(clan, |path| path != "human/index.html")?;
     builder.add_entry("human/index.html", clean.into_bytes());
     Ok(Outcome::changed(Value::Null, doc.change(builder.build()?)?))
 }
@@ -173,8 +168,9 @@ pub struct PatchData {
     /// recorded on the decision as given. Optional; checked against the open
     /// document in [`patch_data`].
     targets: Vec<String>,
-    /// What the decision rests on: addresses on any document, or decision
-    /// ids (`d_…`). Optional.
+    /// What the decision rests on: addresses on any document, decision ids
+    /// (`d_…`), or the ids of what this document holds as evidence
+    /// ([`is_evidence_id`]). Optional.
     cites: Vec<String>,
 }
 
@@ -219,6 +215,36 @@ fn addresses(json: &Value, key: &str, max: usize) -> HostResult<Vec<String>> {
 fn is_decision_id(s: &str) -> bool {
     s.strip_prefix(clan_sdk::decision::DECISION_ID_PREFIX)
         .is_some_and(|rest| !rest.is_empty() && rest.chars().all(|c| c.is_ascii_alphanumeric()))
+}
+
+/// The id of something a document holds as evidence, as the middleware cites it:
+/// a fact, a finding, a source, a material, a captured line of one, a passage.
+/// A person who edits part of a text keeps what the rest of it rests on
+/// (UAT 2026-12-21), and those cites are ids.
+fn is_evidence_id(s: &str) -> bool {
+    ["f_", "fi_", "src_", "mat_", "cap_", "psg_"]
+        .iter()
+        .filter_map(|p| s.strip_prefix(p))
+        .any(|rest| {
+            !rest.is_empty()
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-'))
+        })
+}
+
+/// The `cites` of a body: addresses, decision ids and evidence ids.
+pub(super) fn cites_of(json: &Value) -> HostResult<Vec<String>> {
+    let cites = addresses(json, "cites", MAX_CITES)?;
+    if let Some(bad) = cites
+        .iter()
+        .find(|c| !is_address(c) && !is_decision_id(c) && !is_evidence_id(c))
+    {
+        return Err(HostError::bad_request(format!(
+            "cite {bad:?} is neither an address, a decision id nor the id of a fact, finding, source, material, capture or passage"
+        )));
+    }
+    Ok(cites)
 }
 
 /// `<doc-id>#<path>` that `normalise_target` can read, on whatever document it
@@ -293,12 +319,7 @@ impl PatchData {
                 "target {bad:?} is not an address (<doc-id>#<entity-keyed path>)"
             )));
         }
-        let cites = addresses(&json, "cites", MAX_CITES)?;
-        if let Some(bad) = cites.iter().find(|c| !is_address(c) && !is_decision_id(c)) {
-            return Err(HostError::bad_request(format!(
-                "cite {bad:?} is neither an address nor a decision id"
-            )));
-        }
+        let cites = cites_of(&json)?;
         if claim.is_none() && !(targets.is_empty() && cites.is_empty()) {
             return Err(HostError::bad_request(
                 "targets and cites are recorded on the decision; name an agent",
@@ -316,10 +337,61 @@ impl PatchData {
     }
 }
 
+/// The document's `shared/data.yaml` as JSON (an empty object when it has none).
+fn data_of(doc: &Document) -> Value {
+    doc.clan()
+        .read_entry("shared/data.yaml")
+        .ok()
+        .and_then(|b| serde_yaml::from_slice::<serde_yaml::Value>(&b).ok())
+        .and_then(|y| serde_json::to_value(y).ok())
+        .unwrap_or(Value::Object(Default::default()))
+}
+
+/// Resolve the dotted keys of `append_keys` (`review.edits`) against `existing`:
+/// the patch's value at that path becomes the array the document holds there
+/// with the patch's items after it (one item, or each of an array's). Returns
+/// the top-level keys, which the SDK appends itself. A dotted key the patch
+/// does not reach is dropped; one that crosses a non-object is dropped too.
+pub(crate) fn nested_appends(
+    existing: &Value,
+    patch: &mut Value,
+    keys: Vec<String>,
+) -> Vec<String> {
+    let mut top = Vec::new();
+    for key in keys {
+        if !key.contains('.') {
+            top.push(key);
+            continue;
+        }
+        let path: Vec<&str> = key.split('.').collect();
+        if path.iter().any(|seg| seg.is_empty()) {
+            continue;
+        }
+        let Some(slot) = path
+            .iter()
+            .try_fold(&mut *patch, |v, seg| v.as_object_mut()?.get_mut(*seg))
+        else {
+            continue;
+        };
+        let mut have: Vec<Value> = path
+            .iter()
+            .try_fold(existing, |v, seg| v.get(*seg))
+            .and_then(|v| v.as_array())
+            .cloned()
+            .unwrap_or_default();
+        match std::mem::take(slot) {
+            Value::Array(items) => have.extend(items),
+            other => have.push(other),
+        }
+        *slot = Value::Array(have);
+    }
+    top
+}
+
 /// `POST /patch-data` — structured write to `shared/data.yaml`, recorded in the
 /// decision chain when the body names an agent (the provenance-native human/AI
 /// co-author write path).
-pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Outcome> {
+pub fn patch_data(ctx: &Ctx, doc: &Document, mut input: PatchData) -> HostResult<Outcome> {
     // A document with facts or findings members has a host-owned projection
     // of them in its data (Contract 3 §5). No agent or human patch writes it —
     // it is rebuilt from the members, never edited.
@@ -332,6 +404,14 @@ pub fn patch_data(ctx: &Ctx, doc: &Document, input: PatchData) -> HostResult<Out
     // (Contract 4 §5.2): what it was spun off from, never edited in the child.
     if input.keys.iter().any(|k| k == UPSTREAM_KEY) {
         return Err(upstream_read_only(doc.clan(), upstream_named(&input.patch)));
+    }
+    // A dotted append key (`review.edits`) names an array inside an object.
+    // The SDK appends only at the top level, so the host lays the document's
+    // array there now in front of the patch's items: a write that sends only
+    // its new entry never replaces an entry another tab wrote meanwhile.
+    if input.append_keys.iter().any(|k| k.contains('.')) {
+        let existing = data_of(doc);
+        input.append_keys = nested_appends(&existing, &mut input.patch, input.append_keys);
     }
     // No-op guard: if applying the patch changes nothing, skip entirely — no
     // rewrite, no decision-chain entry. Stops redundant "edits" (e.g. opening
@@ -469,29 +549,59 @@ pub fn appearance_keys(doc: &Document) -> std::collections::BTreeSet<String> {
 /// [`appearance_keys`], from one archive's own schema.
 pub fn clan_appearance_keys(clan: &ClanFile) -> std::collections::BTreeSet<String> {
     let mut out = std::collections::BTreeSet::new();
-    let mut read = |clan: &ClanFile| {
-        let path = clan
-            .manifest()
-            .app
-            .as_ref()
-            .and_then(|a| a.schema.clone())
-            .unwrap_or_else(|| "agent/output-schema.json".into());
-        let Ok(bytes) = clan.read_entry(&path) else {
-            return;
-        };
-        let Ok(schema) = serde_json::from_slice::<Value>(&bytes) else {
-            return;
-        };
-        if let Some(props) = schema.get("properties").and_then(Value::as_object) {
-            for (k, v) in props {
-                if v.get("x-clan-appearance").and_then(Value::as_bool) == Some(true) {
-                    out.insert(k.clone());
-                }
+    if let Some(props) = app_schema(clan)
+        .as_ref()
+        .and_then(|s| s.get("properties"))
+        .and_then(Value::as_object)
+    {
+        for (k, v) in props {
+            if v.get("x-clan-appearance").and_then(Value::as_bool) == Some(true) {
+                out.insert(k.clone());
             }
         }
-    };
-    read(clan);
+    }
     out
+}
+
+/// An archive's own schema, where its app says it is.
+fn app_schema(clan: &ClanFile) -> Option<Value> {
+    let path = clan
+        .manifest()
+        .app
+        .as_ref()
+        .and_then(|a| a.schema.clone())
+        .unwrap_or_else(|| "agent/output-schema.json".into());
+    serde_json::from_slice(&clan.read_entry(&path).ok()?).ok()
+}
+
+/// The parts one task of an app writes, as its schema declares them:
+/// `"x-clan-drafted": {"task": "draft_brief", "parts": ["insight", …]}`.
+pub struct Drafted {
+    pub task: String,
+    /// Dotted data paths. Every one is written by a run that finishes.
+    pub parts: Vec<String>,
+}
+
+/// What the app's drafting task writes: from the installed app's schema, so a
+/// document made before the app declared it is held to it too, else from the
+/// document's own copy. None for an app that declares none.
+pub fn drafted_parts(doc: &Document) -> Option<Drafted> {
+    let of = |clan: &ClanFile| {
+        let schema = app_schema(clan)?;
+        let d = schema.get("x-clan-drafted")?;
+        Some(Drafted {
+            task: d.get("task")?.as_str()?.to_string(),
+            parts: d
+                .get("parts")?
+                .as_array()?
+                .iter()
+                .filter_map(|p| p.as_str().map(String::from))
+                .collect(),
+        })
+    };
+    doc.library_view()
+        .and_then(|v| of(v.template()))
+        .or_else(|| of(doc.clan()))
 }
 
 /// Write a look change, and record it in the rolling entry: the newest
@@ -612,11 +722,7 @@ fn set_looks(bytes: Vec<u8>, edit: impl FnOnce(&mut Vec<(String, String)>)) -> H
     d.extra
         .insert("looks".into(), serde_yaml::Value::Mapping(map));
     let mut b = ClanBuilder::new(clan.manifest().clone());
-    for (path, data) in clan.read_all_entries()? {
-        if path != "manifest.yaml" && path != CHAIN_PATH {
-            b.add_entry(path, data);
-        }
-    }
+    b.carry(&clan, |path| path != CHAIN_PATH)?;
     b.add_entry(CHAIN_PATH, chain.to_yaml()?);
     Ok(b.build()?)
 }
@@ -737,13 +843,12 @@ pub fn set_title(_ctx: &Ctx, doc: &Document, title: &str) -> HostResult<Outcome>
     let clan = doc.clan();
     let mut manifest = clan.manifest().clone();
     manifest.title = title.to_string();
+    // A rename is a change like any other: `updated_at` moves with it. It did not, and the library's cache
+    // (keyed by updated_at and archive length) kept the old title whenever the renamed archive came out the
+    // same length (features/phase-0b-gens.clan; UAT round 4's rename that the library did not show).
+    manifest.updated_at = chrono::Utc::now().to_rfc3339();
     let mut builder = ClanBuilder::new(manifest);
-    for (p, b) in clan.read_all_entries()? {
-        if p == "manifest.yaml" {
-            continue;
-        }
-        builder.add_entry(p, b);
-    }
+    builder.carry(clan, |_| true)?;
     let change = doc
         .change(builder.build()?)?
         .with_event(HostEvent::TitleChanged(title.to_string()));

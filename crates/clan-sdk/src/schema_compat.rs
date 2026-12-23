@@ -86,6 +86,23 @@ fn annotation(k: &str) -> bool {
     ) || k.starts_with("x-")
 }
 
+/// A subschema that every value passes: `true`, annotations only, or `properties` whose own
+/// subschemas all accept anything (they constrain nothing, whatever the instance holds). A new
+/// field written so under an open object names its parts without narrowing what was accepted.
+fn accepts_anything(v: &Value) -> bool {
+    match v {
+        Value::Bool(b) => *b,
+        Value::Object(m) => m.iter().all(|(k, v)| {
+            annotation(k)
+                || (k == "properties"
+                    && v.as_object()
+                        .is_some_and(|p| p.values().all(accepts_anything)))
+                || (k == "additionalProperties" && v == &Value::Bool(true))
+        }),
+        _ => false,
+    }
+}
+
 fn at(path: &str) -> &str {
     if path.is_empty() {
         "/"
@@ -306,10 +323,7 @@ impl Walk {
                 // The older schema let any value through under this key; the newer constrains it.
                 match o.get("additionalProperties") {
                     Some(extra) if extra.is_object() => self.schema(&p, extra, nv),
-                    _ if nv == &Value::Bool(true)
-                        || nv
-                            .as_object()
-                            .is_some_and(|m| m.keys().all(|k| annotation(k))) => {}
+                    _ if accepts_anything(nv) => {}
                     _ => self.brk(
                         &p,
                         "a field the old schema left open is now constrained".into(),
@@ -471,6 +485,23 @@ mod tests {
             &json!({"format":"date"}),
             &json!({"format":"email"})
         )));
+    }
+
+    /// Deck Maker, 2026-12-10: a field added under an object the old schema left open widens
+    /// only when it constrains nothing; naming its parts (`properties` that accept anything) is
+    /// fine, a type or pattern is not.
+    #[test]
+    fn a_new_field_under_an_open_object_widens_only_when_it_accepts_anything() {
+        let o = json!({"type":"object","properties":{"a":{"type":"string"}}});
+        let named = json!({"type":"object","properties":{"a":{"type":"string"},
+            "p":{"description":"host-written","properties":{"pins":{"description":"x"},"sources":true}}}});
+        assert!(!breaks(&compare(&o, &named)));
+        let typed = json!({"type":"object","properties":{"a":{"type":"string"},
+            "p":{"properties":{"pins":{"type":"object"}}}}});
+        assert!(breaks(&compare(&o, &typed)));
+        let object = json!({"type":"object","properties":{"a":{"type":"string"},
+            "p":{"type":"object"}}});
+        assert!(breaks(&compare(&o, &object)));
     }
 
     #[test]

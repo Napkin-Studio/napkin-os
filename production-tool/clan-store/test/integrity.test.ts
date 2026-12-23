@@ -1,6 +1,7 @@
 // integrity.ts over the examples, and over broken copies of the overhaul scenario.
 import { describe, expect, it } from 'vitest'
-import { canLink, integrity, makesLoop, type Doc, type Entity } from '../src/index'
+import { integrity, linkRuleFor, type Doc, type Entity } from '../src/index'
+import { makesLoop } from '../src/integrity'
 import { example, id } from './fixtures'
 
 const ad = () => structuredClone(example<Doc>('document.ad.json'))
@@ -17,7 +18,7 @@ describe('integrity', () => {
   })
 
   const broken: [string, (d: Doc) => void, RegExp][] = [
-    ['a link not in linkRule', (d) => { const l = first(d, 'links'); l.from = { kind: 'video', id: first(d, 'videos').id }; l.to = { kind: 'script', id: first(d, 'scripts').id }; l.role = 'renders' }, /video is an output/],
+    ['a link not in linkRule', (d) => { const l = first(d, 'links'); l.from = { kind: 'video', id: first(d, 'videos').id }; l.to = { kind: 'script', id: first(d, 'scripts').id }; l.role = 'renders' }, /A video does not feed a script as renders/],
     ['two drives links into one storyboard', (d) => {
       const sb = first(d, 'storyboards').id
       add(d, 'scripts', { id: id('script', 9), title: 'Other', target_s: 15 })
@@ -80,6 +81,36 @@ describe('integrity', () => {
     expect(integrity(d)).toEqual([])
   })
 
+  // features/pt-link-anything.clan: a Film feeds a script, a storyboard, a film or a sketch area; a note, text or document one
+  // shot; a brief a sketch area. A Film into the storyboard that renders it is a loop.
+  it('passes a Film as an input, a text and a document into one shot, and a brief into a sketch area', () => {
+    const d = ad()
+    const film = first(d, 'videos')
+    add(d, 'videos', { ...structuredClone(film), id: id('video', 77) })
+    ;(d as Record<string, unknown>).texts = {}
+    add(d, 'texts', { id: id('text', 2), node: 'own_text_2', words: 'Low sun.' })
+    const shot = first(d, 'shots').id
+    const sketch = first(d, 'sketches').id
+    add(d, 'links', { id: id('link', 81), from: { kind: 'video', id: film.id }, to: { kind: 'sketch', id: sketch }, role: 'input' })
+    add(d, 'links', { id: id('link', 82), from: { kind: 'video', id: film.id }, to: { kind: 'video', id: id('video', 77) }, role: 'input' })
+    add(d, 'links', { id: id('link', 83), from: { kind: 'text', id: id('text', 2) }, to: { kind: 'shot', id: shot }, role: 'note' })
+    add(d, 'links', { id: id('link', 84), from: { kind: 'document', id: first(d, 'documents').id }, to: { kind: 'shot', id: shot }, role: 'context' })
+    const brief = Object.values(d.briefs ?? {})[0] as Entity | undefined
+    if (brief) add(d, 'links', { id: id('link', 85), from: { kind: 'brief', id: brief.id }, to: { kind: 'sketch', id: sketch }, role: 'brief' })
+    expect(integrity(d)).toEqual([])
+  })
+
+  it('refuses a Film into a shot, and a Film into the storyboard that renders it (a loop)', () => {
+    const d = ad()
+    const film = first(d, 'videos').id
+    add(d, 'links', { id: id('link', 86), from: { kind: 'video', id: film }, to: { kind: 'shot', id: first(d, 'shots').id }, role: 'input' })
+    expect(integrity(d).join('\n')).toMatch(/A video feeds only a script, a storyboard, a video or a sketch area/)
+    const e = ad()
+    const renders = find(e, 'links', (l) => l.role === 'renders') as unknown as { from: { id: string }; to: { id: string } }
+    add(e, 'links', { id: id('link', 87), from: { kind: 'video', id: renders.to.id }, to: { kind: 'storyboard', id: renders.from.id }, role: 'input' })
+    expect(integrity(e).join('\n')).toMatch(/makes a loop/)
+  })
+
   it('passes a key link: the whole character into a script', () => {
     const d = ad()
     const k = find(d, 'keys', (x) => x.key === 'maya').id
@@ -87,8 +118,8 @@ describe('integrity', () => {
     expect(integrity(d)).toEqual([])
   })
 
-  // linkRule's kinds make no cycle today (nothing leaves a shot, a video feeds only a format
-  // set); the loop check stands behind it for the rules to come.
+  // A Film may feed a script, a storyboard, a film or a sketch area (features/pt-link-anything.clan): the loop check
+  // refuses one into the storyboard that renders it, or the script that drives that storyboard.
   it('finds a loop', () => {
     const links = [
       { from: { kind: 'script', id: 'a' }, to: { kind: 'storyboard', id: 'b' } },
@@ -98,8 +129,64 @@ describe('integrity', () => {
     expect(makesLoop(links, { kind: 'script', id: 'a' }, { kind: 'video', id: 'd' })).toBe(false)
   })
 
-  it('canLink agrees with examples/links.json', () => {
-    const { cases } = example<{ cases: { from: string; to: string; role: string; ok: boolean; board_purpose?: string }[] }>('links.json')
-    for (const c of cases) expect([c.from, c.to, c.role, canLink(c.from, c.to, c.role, c.board_purpose)]).toEqual([c.from, c.to, c.role, c.ok])
+  it('linkRuleFor agrees with examples/links.json', () => {
+    const { cases } = example<{ cases: { from: string; to: string; role: string; ok: boolean; board_purpose?: string; media_kind?: string }[] }>('links.json')
+    for (const c of cases) expect([c.from, c.to, c.role, 'rule' in linkRuleFor(c.from, c.to, c.role, c.board_purpose, c.media_kind)]).toEqual([c.from, c.to, c.role, c.ok])
   })
+
+  // Video and audio files (features/pt-media-inputs.clan): the media example passes; an audio file as motion, a link to a
+  // media file that is not there, and a link into a media file are refused.
+  it('checks media links by the file kind', () => {
+    const d = structuredClone(example<Doc>('document.media.json'))
+    expect(integrity(d)).toEqual([])
+    const links = d.links as Record<string, Entity & { role: string; from: { kind: string; id: string }; to: { kind: string; id: string } }>
+    const track = Object.values(links).find((l) => l.role === 'track')!
+    track.role = 'motion'
+    expect(integrity(d).join(' ')).toMatch(/audio file does not feed a script as motion/)
+    track.role = 'track'
+    track.from.id = 'media_01K7A0000000000000000000ZZ'
+    expect(integrity(d).join(' ')).toMatch(/is not in the document/)
+    expect(linkRuleFor('script', 'media', 'input')).toEqual({ refused: 'Nothing feeds a media file: it is an input only.' })
+  })
+})
+
+// Layer stacks (features/delayering.clan): every layer in a stack that is there, every stack an owner names there,
+// ranks valid and keys their ids, like every map.
+describe('integrity of layer stacks', () => {
+  const layered = () => structuredClone(example<Doc>('document.layers.json'))
+  const d0 = layered() as unknown as Record<string, Record<string, Entity>>
+  it('passes the layered example', () => {
+    expect(integrity(layered())).toEqual([])
+  })
+  const cases: [string, (d: Record<string, Record<string, Entity>>) => void, RegExp][] = [
+    ['a layer whose stack is gone', (d) => { Object.values(d.stack_layers)[0].stack_id = 'lstack_01JF8Z6Q000000000000000ZZZ' }, /stack_layers\[.*its stack .* is not in the document/],
+    ['a frame whose stack is gone', (d) => { delete d.layer_stacks[Object.values(d.frames).find((f) => f.stack_id)!.stack_id as string] }, /frames\[.*its stack/],
+    ['a master whose stack is gone', (d) => { (Object.values(d.format_sets)[0].master as Record<string, unknown>).stack_id = 'lstack_01JF8Z6Q000000000000000ZZZ' }, /master: its stack/],
+    ['a relaid size whose stack is gone', (d) => { (Object.values(d.sizes).find((z) => z.placed)!.placed as Record<string, unknown>).stack_id = 'lstack_01JF8Z6Q000000000000000ZZZ' }, /placed: its stack/],
+    ['a layer with a bad rank', (d) => { Object.values(d.stack_layers)[0].rank = 'a00' }, /stack_layers\[.*not an order key/],
+    ['a layer whose key is not its id', (d) => { Object.values(d.stack_layers)[0].id = 'layer_01JF8Z6Q000000000000000ZZZ' }, /stack_layers\[.*not its key/],
+  ]
+  for (const [name, mutate, want] of cases) {
+    it(`refuses ${name}`, () => {
+      const d = structuredClone(d0)
+      mutate(d)
+      expect(integrity(d as unknown as Doc).join('\n')).toMatch(want)
+    })
+  }
+})
+
+// A set's references (features/set-contracts.clan): check.py set_rules refuses the same three examples.
+describe('integrity: sets', () => {
+  it('passes the set example', () => {
+    expect(integrity(example<Doc>('document.set.json'))).toEqual([])
+  })
+  for (const [name, want] of [
+    ['document.set-missing-art-ref', /sets\[set_\w+\]\.items\[\w+\]: its picture ref_\w+ is not in refs/],
+    ['document.set-camera-attach-missing', /sets\[set_\w+\]\.cameras\[\w+\]: it rides \w+/],
+    ['document.set-view-missing-ref', /sets\[set_\w+\]\.views\[\w+\]: its still ref_\w+ is not in refs/],
+  ] as const) {
+    it(`refuses ${name}`, () => {
+      expect(integrity(example<Doc>(`invalid/${name}.json`)).join('\n')).toMatch(want)
+    })
+  }
 })

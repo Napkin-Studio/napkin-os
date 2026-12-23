@@ -12,7 +12,7 @@ import { useWhy } from '../ui/booth/hooks'
 import type { HistoryFocus } from '../ui/History'
 import type { ComposedScript } from './compose'
 import { discardDraft, keep, linesOf, sceneLines } from './skye'
-import { askedWords, cardLines, draftLines, draftSeconds, landsWhere, lineDiff, secondsNow } from './skyeBooth'
+import { askedWords, cardLines, draftLines, draftSeconds, landsWhere, lineDiff, secondsNow } from './skyeBoothModel'
 
 const SCREENPLAY_KINDS = new Set(['character', 'dialogue', 'parenthetical', 'transition'])
 

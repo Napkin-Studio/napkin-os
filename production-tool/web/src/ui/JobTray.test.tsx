@@ -62,12 +62,6 @@ describe('the job tray keeps its words off the bar', () => {
     expect(src).toMatch(/<div className="tray-lead">\{line\}<\/div>/)
     expect(src).not.toContain('pt-status-line')
   })
-  it('the phone bar has the same dot, without the ask dock or Show', () => {
-    // The phone wears the shell bar's phone cut (mock phone), whose dot is the phone one.
-    expect(readFileSync(new URL('../stages/PhoneReview.tsx', import.meta.url), 'utf8')).toContain('<CanvasBar phone />')
-    expect(readFileSync(new URL('./chrome/TopBars.tsx', import.meta.url), 'utf8')).toContain('<JobTray phone />')
-    expect(src).toContain('{!phone && <AskDock />}')
-  })
 })
 
 describe('the job chip says what is running (features/production-new-ui.clan)', () => {

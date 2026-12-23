@@ -14,11 +14,25 @@ import pytest
 from PIL import Image
 from pptx import Presentation
 
-from deck import images
+from deck import images, spec
 
 HERE = Path(__file__).resolve().parent
 DEMO = HERE / "fixtures" / "frames_demo"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+@pytest.fixture(scope="module", autouse=True)
+def old_look():
+    """Pin every deck feature switch OFF for this file: the picture renders below assert the pre-19 Nov look (slide types, slots and
+    layouts the shipped look merges or moves). Module scope because the demo runs are built once per module; the same as the default
+    flags-off run."""
+    from deck import less_text
+    mp = pytest.MonkeyPatch()
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        mp.setattr(spec, flag, False)
+    mp.setattr(less_text, "ON", False)
+    yield
+    mp.undo()
 
 
 def jdeck(run: Path) -> dict:
@@ -87,14 +101,13 @@ def test_crop_values_in_the_xml_match_images_crop_box(review_run):
     assert any(sh._element.find(f".//{A}srcRect") is not None for sh in pics(prs, 1) + pics(prs, 11))   # a cover and an idea box are cropped
 
 
-def test_every_unapproved_picture_carries_the_label_on_a_pill_and_the_flagged_one_says_so(review_run):
+def test_every_unapproved_picture_carries_the_label_on_a_pill_and_the_flagged_one_is_not_drawn(review_run):
+    """Owner 2026-12-10: a flagged picture is never drawn, in a review either (it was drawn with a red outline and 'Flagged' before)."""
     prs = Presentation(str(review_run / "deck.pptx"))
     d = jdeck(review_run)
     assert [words(c) for c in caps(prs, 8)] == ["Illustrative"] * 4
-    assert [words(c) for c in caps(prs, 9)] == ["Illustrative", "Illustrative", "Illustrative · Flagged", "Illustrative"] or \
-        sorted(words(c) for c in caps(prs, 9)) == sorted(["Illustrative"] * 3 + ["Illustrative · Flagged"])
-    flagged = [sh for sh in pics(prs, 9) if sh.line.fill.type == 1]
-    assert len(flagged) == 1   # the red outline: exactly the flagged picture
+    assert [words(c) for c in caps(prs, 9)] == ["Illustrative"] * 3 and len(pics(prs, 9)) == 3   # t2's flagged frame is left out
+    assert not [sh for sh in pics(prs, 9) if sh.line.fill.type == 1]   # no red outline: nothing flagged is drawn
     for sid in ("s01", "s11"):
         assert any(words(c) == "Illustrative" for c in caps(prs, d["order"].index(sid) + 1))
 
@@ -103,7 +116,7 @@ def test_approved_pictures_carry_no_label_in_a_review_render(demo_stages, build_
     run = build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover", "--review", str(review_json), "--approver", "human:demo-approver")
     prs = Presentation(str(run / "deck.pptx"))
     assert len(pics(prs, 8)) == 4 and caps(prs, 8) == []                     # t1: approved, drawn, unmarked
-    assert len(caps(prs, 9)) == 4                                            # t2: still Illustrative (one also Flagged)
+    assert len(caps(prs, 9)) == 3                                            # t2: still Illustrative (its flagged frame not drawn)
 
 
 def test_the_picture_label_flag_changes_the_word(demo_stages, build_demo, tmp_path):
@@ -116,7 +129,7 @@ def test_the_pictured_execution_drops_the_image_prompt_note_and_the_layout_is_un
     run = build_demo(demo_stages, tmp_path / "o", "--pictures", "creative", "--image", f"s12.picture={pic}", "--image-rights", "s12.picture=own")
     base = build_demo(demo_stages, tmp_path / "b")
     t = lambda r, n: " ".join(sh.text_frame.text for sh in Presentation(str(r / "deck.pptx")).slides[n - 1].shapes if sh.has_text_frame)
-    assert "Image prompt" in t(base, 12) and "Image prompt" not in t(run, 12)
+    assert "Image prompt" not in t(base, 12) and "Image prompt" not in t(run, 12)   # UAT round 4: a picture prompt is never drawn, pictured or not
     assert "Illustrative" in t(run, 12)
     lr, lb = (json.loads((r / "layouts.json").read_text())["slides"]["s12"] for r in (run, base))
     assert (lr["id"], lb["id"]) == ("execution_visual", "execution") and not lr["fallback"] and lr["relaxed"] == lb["relaxed"]   # the picture layout, drawn as the carve was
@@ -166,10 +179,10 @@ def test_a_narrowed_layout_that_does_not_fit_draws_no_picture_and_raises_a_findi
 def test_the_web_deck_has_img_with_alt_cover_crop_the_label_and_data_uris(review_run):
     html = (review_run / "deck.html").read_text()
     figs = re.findall(r"<figure class=\"pic[^>]*>.*?</figure>", html, re.S)
-    assert len(figs) == 13
+    assert len(figs) == 11   # 13 frames less t2's flagged one and t3's the guard never checked (images.may_draw)
     for f in figs:
         assert re.search(r'<img src="data:image/jpeg;base64,[A-Za-z0-9+/=]+" alt="[^"]+"', f)
-    assert "object-fit:cover" in html and html.count("Illustrative") >= 13 and "Illustrative · Flagged" in html
+    assert "object-fit:cover" in html and html.count("Illustrative") >= 11 and "Illustrative · Flagged" not in html
     assert "https://" not in re.sub(r"<script.*?</script>", "", html, flags=re.S).split("<body>")[1].replace("http://www.w3.org", "")   # still self-contained
 
 
@@ -186,7 +199,7 @@ def test_hyperframes_writes_assets_and_references_them_as_files(review_run):
 def test_the_web_markup_is_one_source_for_both_outputs(review_run):
     for f in (review_run / "deck.html", review_run / "hyperframes" / "index.html"):
         t = f.read_text()
-        assert "pic-strip" in t and "pic-side" in t and ".plabel" in t and 'class="plabel flagged"' in t
+        assert "pic-strip" in t and "pic-side" in t and ".plabel" in t and 'class="plabel flagged"' not in t
 
 
 # ---------------------------------------------------------------- the client refusal
@@ -262,6 +275,7 @@ def test_a_missing_picture_file_stops_the_build_with_a_plain_message(demo_stages
     import shutil
     st = tmp_path / "st"
     shutil.copytree(demo_stages, st)
-    next((st / "assets").iterdir()).unlink()
+    for f in (st / "assets").iterdir():   # every picture file gone: which one the cover uses never depends on the folder's listing order
+        f.unlink()
     with pytest.raises(SystemExit, match="is not on disk"):
         build_demo(st, tmp_path / "o", "--pictures", "creative_cover")

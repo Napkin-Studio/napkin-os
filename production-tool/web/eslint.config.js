@@ -5,9 +5,11 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import tseslint from 'typescript-eslint'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
+// Excalidraw was removed (features/pt-cleanup.clan): the own engine is the only one, and old scenes convert
+// through canvas-engine/src/import/excalidraw.ts. Refused everywhere, the adapter folder included.
 const ENGINE = {
   group: ['@excalidraw/*', '@excalidraw/excalidraw'],
-  message: 'Engine code lives in src/canvas/adapter (features/canvas-core.clan)',
+  message: 'Excalidraw is gone (features/pt-cleanup.clan): old scenes convert through canvas-engine/src/import/excalidraw.ts',
   allowTypeImports: false,
 }
 
@@ -37,7 +39,7 @@ export default defineConfig([
       ],
     },
   },
-  // The canvas engine lives behind src/canvas/adapter (features/canvas-core.clan).
+  // The canvas engine lives behind src/canvas/adapter (features/canvas-core.clan), and Excalidraw nowhere.
   // allowTypeImports is false, so `import type` and `export … from` are caught too;
   // src/canvas/boundary.test.ts catches the strings lint cannot see.
   // Nor does anything outside it import one engine's adapter: callers reach the engines only
@@ -49,6 +51,12 @@ export default defineConfig([
       '@typescript-eslint/no-restricted-imports': ['error', {
         patterns: [ENGINE, ONE_ADAPTER],
       }],
+    },
+  },
+  {
+    files: ['src/canvas/adapter/**/*.{ts,tsx}'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', { patterns: [ENGINE] }],
     },
   },
   // One .clan writer per browser (features/engine-store.clan): napkin-wasm and ClanDocumentStore

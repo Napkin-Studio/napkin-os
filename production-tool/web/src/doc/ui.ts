@@ -11,7 +11,7 @@
 // script's words into the document (features/contract-v3.clan).
 
 import type { SerializedUndo } from '../../../clan-store/src'
-import type { ClipQuality, DirectorCard, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
+import type { ClipQuality, DelayerResult, DirectorCard, EditPlan, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
 import type { ConfigChoice, ProviderChoice } from '../capabilities'
 import type { JobPurpose } from '../model/purpose'
 import type { EditSession } from '../stages/imageEditor/edits'
@@ -48,6 +48,13 @@ export interface JobLocal {
   fixModelChoice?: ModelChoice
   /** …and the quality picked for it (features/clip-quality.clan). */
   fixQuality?: ClipQuality
+  /** The relay ran it on Auto (Job.autoModel; features/claude-layer.clan): its model is the one Dex picked. */
+  autoModel?: boolean
+  /** An Image editor plan job's answer (Job.editPlan; features/claude-layer.clan item 11): the editor runs its steps. */
+  editPlan?: EditPlan
+  /** A delayer job's layers (Job.layers; features/delayering.clan): a split's, then its read's names. The editor
+   *  ingests them as the picture's working layers. */
+  layers?: DelayerResult
 }
 
 /** A job's purpose (from the document) with what this browser keeps about it: what handlers get. */
@@ -59,21 +66,19 @@ export interface AppUi {
   providerChoice: ProviderChoice
   /** Who is signed in (GET /me), asked again on every load; absent when signed out. */
   me?: Me
-  /** Home, or the project `project` (features/project-home.clan). */
+  /** A project open (`project`), or none (features/project-home.clan); with none, Root starts a blank one. */
   view: 'home' | 'project'
   project?: string
-  /** How Home orders the projects. */
-  homeSort: 'recent' | 'name'
-  /** When the server last took a project (POST /clan), for Home's footer. */
-  savedAt?: string
   /** Reduce motion, from the account menu (ui-behaviour 6.6): 'still' stops every loader and animation. */
   motion?: 'still'
   /** The Booth hidden or shown, per person in this tool (ui/booth/state.ts boothKey; features/script-freeform.clan). */
   booth?: Record<string, 'hidden' | 'shown'>
+  /** The Set room's auto-pin turned off, per person in this tool (features/set-node.clan, owner O7: on by default). */
+  setAutoPin?: Record<string, 'off'>
 }
 
 /** The UiState fields that are the app's, not the project's. */
-export const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'homeSort', 'savedAt', 'motion', 'booth'] as const satisfies readonly (keyof AppUi)[]
+const APP_UI_KEYS = ['configChoice', 'providerChoice', 'me', 'view', 'project', 'motion', 'booth', 'setAutoPin'] as const satisfies readonly (keyof AppUi)[]
 
 /** Kept per project. */
 export interface ProjectUi {
@@ -94,8 +99,19 @@ export interface ProjectUi {
   /** Per shot, the references the person unticked from "Added by Dex" (features/canvas-nodes.clan): they are
    *  not offered to Dex on that shot's frames and clips, so Dex cannot add them again (jobs/select.ts). */
   declinedAdds?: Record<string, string[]>
+  /** Per film, the model picked for each box in the Make room, by shot (rooms/joinCut.ts savedPicks). */
+  boxModels?: Record<string, Record<string, ModelChoice>>
   /** "Update what follows" is under way (jobs/follow.ts). */
   following?: FollowRun
+  /** What the last update made, said in the update bar until the person says OK or starts another (#544). */
+  updated?: string
+  /** "Make it for me" on a Film (Pro mode; jobs/producer.ts): the Producer's run, from Go to its report. */
+  producer?: ProducerRun
+  /** The last run, closed (Done, Close, Continue to clips): its report and flags stay until a new run starts, and the Film
+   *  card reopens it ("See the last run"). */
+  producerLast?: ProducerRun
+  /** What the Producer made that the person has not touched yet (node and board ids): tagged "Made for you". */
+  madeForYou?: string[]
   /** The person's undo and redo steps (clan-store LocalUndo), kept here so they survive a reload. */
   undo?: SerializedUndo
   /** The Script editor's choices, per script: its view, and which storyboard's shots it shows. */
@@ -164,12 +180,120 @@ export interface FollowRun {
   replaced?: string[]
   /** How many items the run started with, for "2 of 5". */
   total?: number
+  /** A shot with no frame is filmed from its words (Make clips with the Film's Claude decides off;
+   *  features/pt-step-controls.clan, owner 2026-12-12). */
+  fromWords?: true
 }
 
 export interface FollowItem { kind: 'frame' | 'clip'; shotId: string }
 
+/** Where a Producer run is (jobs/producer.ts): its stages in order, then done. */
+export type ProducerStage = 'script' | 'plan' | 'cast' | 'replan' | 'views' | 'frames' | 'clips' | 'done'
+/** Which step a run makes (features/pt-step-controls.clan): the Film's Make it for me (the steps chained), the storyboard
+ *  step (Make the storyboard) or the video step (Make clips). */
+export type ProducerStep = 'film' | 'storyboard' | 'video'
+
+/**
+ * One picture the Producer makes and checks (jobs/producer.ts): a reference (a person's front or view, a place's wide)
+ * or a shot's frame. Each try's job id is written here before it is sent, so a reload never makes it twice.
+ */
+export interface ProducerItem {
+  /** 'ref:<key>:<variant>' or 'frame:<shotId>'. */
+  id: string
+  kind: 'reference' | 'frame'
+  /** A reference: its name and role, the board it goes on (the frame's element id), the view when it is one. */
+  key?: string
+  variant?: string
+  role?: 'character' | 'location'
+  frameId?: string
+  view?: 'three-quarter' | 'side' | 'back'
+  /** The person or place on the continuity sheet it is of ("Maeve"). */
+  of?: string
+  /** A frame: its shot. */
+  shotId?: string
+  /** What the picture should show: the check's `expect`, and the words it was made with. */
+  expect: string
+  words?: string
+  /** Each try: the job that made it, then its check. A try that failed does not count as made again. */
+  tries: ProducerTry[]
+  /** Passed it by: the person drew this frame themselves, or the picture was taken off the canvas. */
+  skipped?: 'yours' | 'gone'
+  /** A place that shows a landmark an earlier place has (the lighthouse): that place's key. Its wide goes with this
+   *  one's job as a reference, so the landmark matches (live round 4: a white tower, then a grey stone one). */
+  withPlace?: string
+}
+
+/** One try at a picture and Claude's check of it (jobs/check.ts). */
+export interface ProducerTry {
+  job: string
+  /** The words it was made with beyond the item's own (the check's words, on the try made again). */
+  fixWords?: string
+  /** The job failed or was stopped: why. Carry on makes it again. */
+  failed?: string
+  /** The reference is named (@key_variant) on the document. */
+  named?: boolean
+  check?: string
+  verdict?: 'pass' | 'fix' | 'unverifiable'
+  problems?: string[]
+  /** The check's words to make it again with. */
+  checkWords?: string
+}
+
+export interface ProducerRun {
+  id: string
+  /** The Film it makes. */
+  videoId: string
+  startedAt: string
+  stage: ProducerStage
+  /** The step it makes (absent: the Film's Make it for me, as before features/pt-step-controls.clan). A storyboard step on a
+   *  storyboard with no Film has videoId ''. */
+  step?: ProducerStep
+  /** Where Make it for me stops (features/pt-step-controls.clan): 'film' makes the clips and the ad after the frames (the
+   *  default at Go, owner 2026-12-11), 'frames' stops after them. Absent: the frames, as before. */
+  stopAt?: 'frames' | 'film'
+  /** The clips stage waits in the update box for each clip (Ask me at each clip); absent: Claude picks each clip's model. */
+  askEachClip?: boolean
+  /** The update (jobs/follow.ts) the clips stage started, by id: the stage ends when it does. */
+  followId?: string
+  /** The panel shows the steps; nothing is made until Go. */
+  reviewing?: boolean
+  /** Stop pressed: it ends after the jobs running now. */
+  cancel?: boolean
+  /** Why it is stopping by itself, said once the jobs running now are done (Claude unavailable: live round 5). */
+  cancelWhy?: string
+  /** Stopped (Stop, or a job the relay refused): what was made stays; Carry on goes on from here. */
+  stopped?: { reason?: string }
+  storyboardId?: string
+  scriptId?: string
+  /** The Script agent's draft, the plan and the plan again: each job id, written before it is sent where it can be. */
+  scriptJob?: string
+  planJob?: string
+  replanJob?: string
+  /** Stage jobs that failed and were said (the run stopped for them once; Carry on starts them again). */
+  noted?: string[]
+  /** What the run made (not the pictures: those are `items`): a script, a storyboard, boards by purpose. */
+  made: { script?: boolean; storyboard?: boolean; boards: Partial<Record<'character' | 'location', { boardId: string; frameId: string; made: boolean }>> }
+  /** The people and places of the continuity sheet a linked picture already covered: by name, the @name used. */
+  reused: { of: string; name: string }[]
+  /** The views were listed (after the plan again), from the people's shots in it. */
+  viewsListed?: boolean
+  /** How many people and places the sheet has that the run makes pictures of. */
+  cast?: { people: number; places: number }
+  /** How many lines the script had when the run kept it: the one count the box says (planning moves a scene's words into
+   *  the shots, so the script's own lines shrink after; live test 2026-12-11 said 9 lines, then 5). */
+  lines?: number
+  /** The film's length the linked line or brief states, when the person set none (final click-through 2026-12-12: "A
+   *  20-second film" made a 15 s one): read when the run opens (jobs/producer.ts readLength), what the box says, and
+   *  written on the script, its storyboard and the Film before the script is drafted (`applied`). `read`: looked for. */
+  length?: { read: boolean; s?: number; from?: 'line' | 'brief'; applied?: boolean }
+  /** What was linked into the Film when Go was pressed (jobs/producer.ts filmInputs): what the report's "Used yours" says,
+   *  never the links as they are later (final click-through 2026-12-12). */
+  used?: { brief?: { id: string; title: string }; scriptId?: string; line?: string; pictures: string[]; brandClan?: string; more: number }
+  items: ProducerItem[]
+}
+
 export function initialAppUi(): AppUi {
-  return { configChoice: 'live', providerChoice: 'mock', view: 'home', homeSort: 'recent' }
+  return { configChoice: 'live', providerChoice: 'mock', view: 'home' }
 }
 
 export function initialProjectUi(): ProjectUi {

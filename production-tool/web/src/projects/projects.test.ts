@@ -1,22 +1,17 @@
 // Home and the projects (features/project-home.clan): the index, switching
-// between projects without anything leaking, the first load (a project of
-// before is contract 2: left where it is), Open a file (another contract is
+// between projects without anything leaking, Open a file (another contract is
 // refused in words), and naming. On the real .clan engine (napkin-wasm), with
 // storage in memory (contract 3).
 
 import { strToU8, unzipSync, zipSync } from 'fflate'
 import { describe, expect, it, vi } from 'vitest'
-
-// Excalidraw does not load in node; the adapter's serializeScene is all export.ts takes from it.
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({
-  serializeScene: (elements: unknown[], files: unknown) => JSON.stringify({ type: 'excalidraw', version: 2, source: 'test', elements, appState: {}, files }),
-}))
 import { ClanDocumentStore } from '../../../clan-store/src'
-import type { CanvasSnapshot } from '../canvas/controller'
 import type { ProductionDocument } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
 import { emptyDocument, SnapshotStore, systemUpdate, updateDoc } from '../doc/store'
-import { initialAppUi, type AppUi, type UiState } from '../doc/ui'
+import { exportBundle } from '../export'
+import type { CanvasSnapshot } from '../canvas/controller'
+import { initialAppUi, type AppUi } from '../doc/ui'
 import { undo, undoLabels } from '../doc/undo'
 import { getBlob, putBlob } from '../lib/blobs'
 import { purposeOf } from '../model/purpose'
@@ -25,12 +20,11 @@ import { ModelStore } from '../model/store'
 import { MockRelay, type MockRenderer } from '../relay/mock'
 import { RelayError } from '../relay/types'
 import { addShots, id, job, MAYA, SHA, T, v2Clan, wasm } from '../test/model'
-import { LEGACY, migrateSingleProject } from './migrate'
 import { NotAProject } from './openFile'
-import { copyName, ordered, ProjectIndex, unusedName, type ProjectEntry } from './projectIndex'
+import { copyName, ordered, ProjectIndex, unusedName } from './projectIndex'
 import { ProjectRefused, type MakeClan } from './session'
 import { Shell } from './shell'
-import { canvasKeyFor, clanDbFor, docKeyFor, INDEX_KEY, memoryStorage, uiKeyFor } from './storage'
+import { canvasKeyFor, clanDbFor, docKeyFor, memoryStorage, uiKeyFor } from './storage'
 import { autoName, summarise, UNTITLED } from './summary'
 
 const makeClan: MakeClan = (persistence, opts = {}) =>
@@ -40,7 +34,7 @@ const settle = async () => {
   for (let i = 0; i < 40; i++) await new Promise<void>((r) => setImmediate(r))
 }
 
-const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null, projects: 0 }
+const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null }
 
 function setup(opts: { clock?: () => number } = {}) {
   const storage = memoryStorage()
@@ -451,88 +445,6 @@ describe('what a card shows', () => {
   })
 })
 
-describe('the first load: a project of before', () => {
-  async function legacyV3(storage: ReturnType<typeof memoryStorage>) {
-    const store = makeClan(storage.clan(LEGACY.clanDb), { person: MAYA })
-    await store.create(MAYA, 'Shop')
-    await nameKey(store, 'maya')
-    await writeScript(store, 'Maya opens the shop.')
-    await store.close()
-    await storage.put(LEGACY.canvas, { elements: [{ id: 'old-canvas' }], files: {} } as unknown as CanvasSnapshot)
-    const ui: Partial<UiState> = { configChoice: 'remote', providerChoice: 'config', me: ME, stage: 'storyboard', jobs: {}, frameRegions: {} }
-    await storage.put(LEGACY.ui, ui)
-  }
-
-  it('one made under contract 2 is left where it is, exactly as it was, and not listed', async () => {
-    const { storage, index } = setup()
-    const bytes = await v2Clan()
-    await storage.clan(LEGACY.clanDb).write({ bytes, handle: 'maya', savedAt: T })
-    const canvas = { elements: [{ id: 'old-canvas' }], files: {} }
-    await storage.put(LEGACY.canvas, canvas)
-    const ui = { configChoice: 'remote', scriptDraft: 'Maya opens the shop.', jobCtx: {} }
-    await storage.put(LEGACY.ui, ui)
-    const doc = { contract_version: '2', participant: { id: 'p_maya01', handle: 'maya' } }
-    await storage.put(LEGACY.doc, doc)
-
-    expect(await migrateSingleProject(storage, index, makeClan)).toEqual({ id: null, left: true })
-    expect(index.all()).toEqual([])
-    expect(await storage.get(INDEX_KEY)).toEqual({ version: 1, projects: [] })
-    expect(Buffer.from((await storage.clan(LEGACY.clanDb).read())!.bytes).equals(Buffer.from(bytes))).toBe(true)
-    expect(await storage.get(LEGACY.canvas)).toEqual(canvas)
-    expect(await storage.get(LEGACY.ui)).toEqual(ui)
-    expect(await storage.get(LEGACY.doc)).toEqual(doc)
-    expect([...storage.clans.keys()]).toEqual([LEGACY.clanDb])
-    // With the index written, the next load reads it and migrates nothing.
-    expect(await new ProjectIndex(storage).load()).toBe(true)
-  })
-
-  it('one this build reads moves into the first project, and loses nothing', async () => {
-    const { storage, index, shell } = setup()
-    await legacyV3(storage)
-    const before = (await storage.clan(LEGACY.clanDb).read())!.bytes
-    expect(await index.load()).toBe(false)
-    const { id: pid, left } = await migrateSingleProject(storage, index, makeClan)
-    expect(left).toBe(false)
-    expect(pid).toMatch(/^prj_/)
-    // Named by the document's own title (autoName: the title before the script's first line).
-    expect(index.get(pid!) as ProjectEntry).toMatchObject({ name: 'Shop', naming: 'auto' })
-    // Moved: the .clan's bytes as they were, the canvas, the project's UI; the old places cleared.
-    expect((await storage.clan(clanDbFor(pid!)).read())!.bytes).toEqual(before)
-    expect(await storage.clan(LEGACY.clanDb).read()).toBeNull()
-    expect(await storage.get(canvasKeyFor(pid!))).toEqual({ elements: [{ id: 'old-canvas' }], files: {} })
-    expect(await storage.get(LEGACY.canvas)).toBeUndefined()
-    expect(await storage.get(uiKeyFor(pid!))).toMatchObject({ stage: 'storyboard' })
-    // The app's part stays under 'ui', without the project's.
-    const appUi = await storage.get<Record<string, unknown>>(LEGACY.ui)
-    expect(appUi).toMatchObject({ configChoice: 'remote', providerChoice: 'config', view: 'home' })
-    expect(appUi).not.toHaveProperty('stage')
-
-    // And it opens as it was.
-    await shell.open(pid!)
-    const s = open(shell)
-    expect(keys(s.doc.get())).toEqual(['maya'])
-    expect(s.ui.get().stage).toBe('storyboard')
-    expect(shell.get().session!.initialCanvas).toEqual({ elements: [{ id: 'old-canvas' }], files: {} })
-  })
-
-  it('carries nothing over from a first visit that never did anything, unless it has a canvas', async () => {
-    const empty = async (canvas?: CanvasSnapshot) => {
-      const { storage, index } = setup()
-      const store = makeClan(storage.clan(LEGACY.clanDb), { person: MAYA })
-      await store.create(MAYA)
-      await store.close()
-      if (canvas) await storage.put(LEGACY.canvas, canvas)
-      return { index, ...(await migrateSingleProject(storage, index, makeClan)) }
-    }
-    const none = await empty()
-    expect(none.id).toBeNull()
-    expect(none.index.all()).toEqual([])
-    const drawn = await empty({ elements: [{ id: 'a drawing' }], files: {} } as unknown as CanvasSnapshot)
-    expect(drawn.id).not.toBeNull()
-    expect(drawn.index.get(drawn.id!)!.name).toBe(UNTITLED)
-  })
-})
-
 describe('Open a file', () => {
   async function projectWithWork(shell: Shell, storage: ReturnType<typeof memoryStorage>) {
     const p = await shell.newProject()
@@ -555,10 +467,14 @@ describe('Open a file', () => {
   it('an Export zip becomes a new project with its pictures and canvas', async () => {
     const { shell, storage, index } = setup()
     const { p, pic } = await projectWithWork(shell, storage)
-    const { blob, name } = await shell.exportProject(p.id)
+    // As the film's menu exports it (Import/Export › Project as .clan + assets).
+    await shell.open(p.id)
+    const { blob, name } = await exportBundle(open(shell).doc, open(shell).project.canvasKey, index.get(p.id)!.name, (k) => storage.get<CanvasSnapshot>(k))
+    await shell.goHome()
     expect(name).toBe('napkin-maya-and-the-lamp-production.zip')
     const files = Object.keys(unzipSync(new Uint8Array(await blob.arrayBuffer())))
-    expect(files).toEqual(expect.arrayContaining(['canvas.excalidraw']))
+    expect(files).toEqual(expect.arrayContaining(['canvas.napkin.json']))
+    expect(files).not.toContain('canvas.excalidraw')
     expect(files.filter((f) => f.endsWith('.clan'))).toHaveLength(1)
 
     await shell.open(p.id)
@@ -611,6 +527,26 @@ describe('Open a file', () => {
     await expect(shell.openFile(new Blob(['not a zip']), 'notes.txt')).rejects.toThrow(/not an Export zip or a \.clan/)
     await expect(shell.openFile(new Blob([zipSync({ 'readme.txt': strToU8('hi') }) as BlobPart]), 'other.zip')).rejects.toThrow(/no \.clan/)
     expect(index.all()).toHaveLength(2)
+  })
+
+  it('an older Export zip\'s canvas.excalidraw opens marked as an Excalidraw scene, which the own engine converts', async () => {
+    const { shell, storage } = setup()
+    const { p } = await projectWithWork(shell, storage)
+    await shell.open(p.id)
+    const clan = await open(shell).doc.exportClan()
+    await shell.goHome()
+    const scene = { type: 'excalidraw', version: 2, elements: [{ id: 'old-1', type: 'rectangle', x: 4, y: 8, width: 20, height: 10 }], files: {} }
+    const zip = zipSync({ 'maya.clan': clan, 'canvas.excalidraw': strToU8(JSON.stringify(scene)) })
+    await shell.openFile(new Blob([zip as BlobPart]), 'napkin-maya-production.zip')
+    const initial = shell.get().session!.initialCanvas!
+    expect(initial.engine).toBe('excalidraw')
+    expect(initial.elements.map((e) => e.id)).toEqual(['old-1'])
+    // Exported again, it is the own engine's file, converted.
+    const out = await exportBundle(open(shell).doc, open(shell).project.canvasKey, 'maya', (k) => storage.get<CanvasSnapshot>(k))
+    const files = unzipSync(new Uint8Array(await out.blob.arrayBuffer()))
+    expect(Object.keys(files)).not.toContain('canvas.excalidraw')
+    const body = JSON.parse(new TextDecoder().decode(files['canvas.napkin.json'])) as { elements: { id: string; x: number; y: number }[] }
+    expect(body.elements.map((e) => [e.id, e.x, e.y])).toEqual([['old-1', 4, 8]])
   })
 })
 

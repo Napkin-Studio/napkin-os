@@ -27,7 +27,7 @@ from pathlib import Path
 
 import yaml
 
-from . import images, spec
+from . import designed, images, less_text, spec
 from . import theme as themes
 
 DIR = Path(__file__).with_name("layouts")
@@ -78,7 +78,7 @@ def load(directory: Path | None = None, force: bool = False) -> dict:
         if lay["id"] != f.stem:
             raise LibraryError(f"{f.name}: id {lay['id']!r} is not the file name")
         if lay["id"] not in spec.LAYOUT_IDS and not (f.parent == V3_DIR and lay["id"] in spec.LAYOUT_IDS_V3) \
-                and not (f.parent == GRAPHICS_DIR and lay["id"] in spec.LAYOUT_IDS_GRAPHICS):
+                and not (f.parent == GRAPHICS_DIR and lay["id"] in spec.LAYOUT_IDS_GRAPHICS + spec.LAYOUT_IDS_DESIGNED):
             raise LibraryError(f"{f.name}: {lay['id']} is not in spec.LAYOUT_IDS")
         for t in lay["for_types"]:
             if t not in spec.SLIDE_TYPES:
@@ -159,6 +159,16 @@ def has_human_item(s: dict, bl: list) -> bool:
     """A bullets item flagged for a person, or a type only a person can fill that still needs one."""
     human = any(isinstance(i, dict) and i.get("human") for b in bl if b["kind"] == "bullets" for i in b.get("items", []))
     return human or (s["type"] in spec.HUMAN_ONLY_TYPES and s.get("status") == "needs_human")
+
+
+def keeps_reading_order(lid: str, bl: list) -> bool:
+    """False when layout ``lid`` would draw the blocks out of their order: placeholder_split sets the bullets a person must supply on the
+    left and every other block on the right, so a given block before them reads after them (the token ledger reads claims in order and
+    refuses that). Other layouts draw the blocks in order."""
+    if lid != "placeholder_split":
+        return True
+    side = [b["kind"] == "bullets" and any(isinstance(i, dict) and i.get("human") for i in b.get("items", [])) for b in bl]
+    return side == sorted(side, reverse=True)
 
 
 def compare_table(s: dict, bl: list) -> bool:
@@ -296,7 +306,8 @@ def points_3_6(s: dict, bl: list) -> bool:
 
 TESTS = {"has_target_figure": has_target_figure, "has_human_item": has_human_item, "compare_table": compare_table, "role_rows": role_rows,
          "points_2_3": points_2_3, "rows_aside": rows_aside, "steps_3_6": steps_3_6, "timed_3_8": timed_3_8, "matrix_sourced": matrix_sourced,
-         "journey_3_5": journey_3_5, "points_3_6": points_3_6}
+         "journey_3_5": journey_3_5, "points_3_6": points_3_6,
+         "points_2_8": lambda s, bl: designed.points_2_8(s, bl), "one_statement": lambda s, bl: designed.one_statement(s, bl)}
 
 
 def has_text_zone(s: dict) -> bool:
@@ -379,9 +390,16 @@ def caps_ok(text: str) -> bool:
     return len(str(text).strip()) <= spec.CAPS_MAX_CHARS
 
 
+#: Slide types whose own layout draws a slide with no body (the cover, the close, a section break, the work, a person's placeholder).
+TITLE_ONLY_NEVER = ("title", "close", "next_step", "appendix", "section", "execution", "appendix_sources", "requirement_trace")
+
+
 def _matches(lay: dict, s: dict, bl: list, ready) -> bool:
-    """Whether the layout's ``for_types`` and ``when`` accept the slide (the rule, not the fit)."""
+    """Whether the layout's ``for_types`` and ``when`` accept the slide (the rule, not the fit). A list layout never takes a slide with
+    nothing on it but small print (deck-carry, owner 2026-12-10: never empty cards)."""
     if s["type"] not in lay["for_types"]:
+        return False
+    if spec.LOOK_V3 and lay.get("purpose") == "list" and not any(b["kind"] != "small" for b in bl):
         return False
     w = lay.get("when") or {}
     kinds = [b["kind"] for b in bl]
@@ -468,6 +486,8 @@ def pick(s: dict, audience: str = "review", library: dict | None = None, ready=f
     ``prefer`` (deck-types, a recipe's layout map): its layouts for the slide's type are tried first (``preferred``); None is today."""
     lib = library or load()
     bl = spec.shown_blocks(s, audience)
+    if spec.LOOK_V3 and not bl and "big_statement" in lib and s.get("type") not in TITLE_ONLY_NEVER:   # deck-carry: a title alone is set large, never as cards
+        return "big_statement"
     if prefer:
         got = preferred(s, bl, lib, ready, prefer)
         if got:
@@ -899,6 +919,8 @@ def moved_texts(s: dict) -> list:
 def item_verbatim(b: dict, item) -> str:
     """The verbatim text of an item of a block (a kv item reads ``key: value``), or of a whole block when ``item`` is None."""
     if item is None:
+        if not str(b.get("text") or "").strip() and isinstance(b.get("items"), list) and b["items"]:   # deck-less-text: a whole list block (an aside kv row)
+            return " / ".join(item_verbatim(b, k) for k in range(len(b["items"])))
         return str(b.get("text", "")).strip()
     i = b["items"][item]
     if isinstance(i, list):
@@ -922,24 +944,97 @@ def _has_figure(t: str) -> bool:
     return bool(numbers_in(t)) or bool(_FIGURE_WORDS.search(t))
 
 
-def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool) -> list:
+def _aside_moves(s: dict, audience: str) -> list:
+    """deck-less-text: the slide's ``aside`` blocks as whole-block moves, last first: ``[(block, None, text, refs)]``. Whole (a single-row kv
+    too), whatever the 'first item stays' and 'first lead' rules say, a figure or the last sourced point included: the notes keep every
+    word with its refs (less_text.notes_sections). Never an internal, human or pitch-ready evidence block, a statement or a title; and none
+    when the slide would keep no block of its own (a slide never empties: the said-once pass may have left only the aside)."""
+    keeps = any(not less_text.is_aside(b) and not b.get("internal") and (str(b.get("text") or "").strip() or b.get("items") or b.get("lines")
+                                                                           or b.get("rows") or b.get("from")) for b in s["blocks"])
+    if not keeps:
+        return []
+    out = []
+    for bi, b in enumerate(s["blocks"]):
+        if not less_text.is_aside(b) or b.get("internal") or b.get("human") or b.get("evidence") or b.get("person") or b["kind"] in ("statement", "copy", "table", "chart"):
+            continue
+        lines = less_text._block_lines(b)
+        if not lines:
+            continue
+        if _route_lines(s, b):   # deck-looks round 3: a route card's line moves row by row, the last-ranked first and the recommended
+            # route's last, so the cards keep as many lines as the budget holds (the renderer sets those cards larger, the rest by name)
+            keep = _recommended_row(s, b)   # round 4: the recommended route's card always says its line
+            out += [(bi, ii, item_verbatim(b, ii), list(b.get("refs") or [])) for ii in range(len(b.get("items") or [])) if ii != keep]
+            continue
+        refs = list(dict.fromkeys(r for _t, rs in lines for r in rs)) or list(b.get("refs") or [])
+        text = item_verbatim(b, None)
+        if audience == "client" and any(re.search(p[0] if isinstance(p, (tuple, list)) else p, text, re.I) for p in spec.INTERNAL_PATTERNS):
+            continue
+        out.append((bi, None, text, refs))
+    return list(reversed(out))
+
+
+#: deck-looks round 4 (owner, 10 Dec 2026): a lean proposition shows at most two reasons to believe; the rest are said in the notes, whole,
+#: with their refs (the brief's reasons are kept word for word, so three of them took the slide over its budget and repair off shift_line).
+RTB_SHOWN = 2
+RTB_TITLE = "Why they will believe it"
+
+
+def _rtb_moves(s: dict) -> list:
+    """The proposition's reasons to believe past RTB_SHOWN, last first, as ``(block, item, text, refs)`` moves (a person's words stay)."""
+    out = []
+    for bi, b in enumerate(s["blocks"]):
+        if b["kind"] != "bullets" or str(b.get("title") or "").strip() != RTB_TITLE:
+            continue
+        for ii, it in enumerate(b.get("items") or []):
+            if ii < RTB_SHOWN or (isinstance(it, dict) and (it.get("person") or it.get("human"))):
+                continue
+            out.append((bi, ii, item_verbatim(b, ii), (it.get("refs") if isinstance(it, dict) else None) or b.get("refs") or []))
+    return list(reversed(out))
+
+
+def _route_lines(s: dict, b: dict) -> bool:
+    """deck-looks round 3: ``b`` is the routes slide's line aside (less_text.split_routes: a kv row per route) on a slide drawn as route
+    cards (the look's graphics on)."""
+    if not (spec.GRAPHICS and spec.LOOK_V3 and s.get("type") in ("territory_choice", "approach") and b.get("kind") == "kv"):
+        return False
+    from . import designed   # noqa: PLC0415
+    got = designed.routes(s["blocks"])
+    return bool(got) and any(ref is not None and ref[0] is b for _n, _r, _l, ref in got[1])
+
+
+def _recommended_row(s: dict, b: dict) -> int | None:
+    """deck-looks round 4: the row of the route-line kv ``b`` that is the recommended route's line (the route the table names as
+    recommended, else the first route), which stays on its card whatever the budget; None when no route takes a row of ``b``."""
+    from . import designed   # noqa: PLC0415
+    got = designed.routes(s["blocks"])
+    rows = [(rec, ref[1]) for _n, rec, _l, ref in (got[1] if got else []) if ref is not None and ref[0] is b]
+    return next((i for rec, i in rows if rec), rows[0][1] if rows else None)
+
+
+def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool, aside_first: bool = False) -> list:
     """The points of a slide that may move to the notes, in the order they move (last first): ``[(block, item, text, refs)]``.
-    Never: the title; statements, quotes, table rows, steps, stats, fromto, copy and charts; a human item; an internal block; a
-    point holding a figure; the slide's last sourced point; anything on an exempt type or a slide that is not presented; for a
-    client, a text matching ``spec.INTERNAL_PATTERNS``."""
+    Never: the title; statements, quotes, table rows, steps, stats, fromto, copy and charts; a human item; a person's own words (``person``,
+    slide_edit: they stay as written, and a slide they overfill ends at the no_fit rung); an internal block; a point holding a figure; the slide's last sourced point; anything on an exempt type or a slide that is not presented; for a
+    client, a text matching ``spec.INTERNAL_PATTERNS``. ``aside_first`` (density lean, deck-less-text on): the slide's aside blocks
+    move first, whole (``_aside_moves``), then today's points of the other blocks."""
     if cat_exempt or s["type"] in NEVER_MOVE_TYPES or s.get("pinned"):
         return []
+    if aside_first:   # the caller's less_text.lean_applies
+        first = _aside_moves(s, audience)
+        if first:
+            taken = {c[0] for c in first}
+            return first + [c for c in _movable(deck, sid, s, audience, cat_exempt) if c[0] not in taken]
     cands = []
     first_lead = next((i for i, b in enumerate(s["blocks"]) if b["kind"] in ("text", "statement", "quote", "callout")), None)
     for bi, b in enumerate(s["blocks"]):
-        if b.get("internal") or b.get("human"):
+        if b.get("internal") or b.get("human") or b.get("evidence") or b.get("person"):   # pitch-ready: a sourced figure the slide carries stays on it; a person's words too (slide_edit)
             continue
         k = b["kind"]
         if k in ("bullets", "kv"):
             for ii, it in enumerate(b.get("items") or []):
                 if ii == 0:
                     continue   # the first point of a list stays: a list never empties
-                if isinstance(it, dict) and it.get("human"):
+                if isinstance(it, dict) and (it.get("human") or it.get("person")):
                     continue
                 cands.append((bi, ii, item_verbatim(b, ii), (it.get("refs") if isinstance(it, dict) else None) or b.get("refs") or []))
         elif (k == "card" and not b.get("title") and not b.get("heading")) or (k in ("text", "small") and first_lead is not None and bi > first_lead):
@@ -972,6 +1067,39 @@ def _movable(deck: dict, sid: str, s: dict, audience: str, cat_exempt: bool) -> 
     return list(reversed(out))
 
 
+def _lean_target(slide_type: str, lean_caps: dict | None = None) -> int | None:
+    """The lean body budget of a slide type when deck-less-text is on (``less_text.lean_body``: spec.lean_budget, with the type's
+    ``recipe.density.lean`` caps from the plan's prefs), else None: the plan keeps today's lean target (spec.DENSITY_WORDS['lean'], raised
+    to the role window's top under the look)."""
+    if not less_text.on():
+        return None
+    return less_text.lean_body(slide_type, {"recipe": {"density": {"lean": lean_caps}}} if lean_caps else None)
+
+
+def _last_resort(deck: dict, sid: str, s: dict, audience: str) -> list:
+    """finish fixes: the points the last rung may move, in order: the usual movable points (``_movable``, an appendix slide's too), then
+    the richer ones, last first: a later list item or key-value row even with a figure, a later text, small or card block, a sketch.
+    Never the title, the slide's first block, a person's placeholder, an internal note, copy, a table, a chart or a statement."""
+    if s.get("pinned"):
+        return []
+    first = _movable(deck, sid, s, audience, False) if s["type"] not in NEVER_MOVE_TYPES else []
+    seen = {(c[0], c[1]) for c in first}
+    rich = []
+    lead = next((i for i, b in enumerate(s["blocks"]) if str(b.get("text") or "").strip() or b.get("items") or b.get("lines") or b.get("rows")), 0)
+    for bi, b in enumerate(s["blocks"]):
+        if b.get("internal") or b.get("human") or b.get("evidence") or b.get("person") or bi == lead:
+            continue
+        k = b["kind"]
+        if k in ("bullets", "kv"):
+            for ii, it in enumerate(b.get("items") or []):
+                if ii == 0 or (isinstance(it, dict) and (it.get("human") or it.get("person"))):
+                    continue
+                rich.append((bi, ii, item_verbatim(b, ii), (it.get("refs") if isinstance(it, dict) else None) or b.get("refs") or []))
+        elif k in ("text", "small", "card", "sketch", "callout") and str(b.get("text") or "").strip() and not (k == "card" and (b.get("title") or b.get("heading"))):
+            rich.append((bi, None, str(b["text"]).strip(), b.get("refs") or []))
+    return first + [c for c in reversed(rich) if (c[0], c[1]) not in seen]
+
+
 def _cover_held(s: dict, audience: str, prefs: dict) -> list:
     """The cover's unresolved lines (``spec.unresolved_line``: the labelled placeholder, ``[Agency]``, ``[presenter and date]``) as whole-block moves to the
     speaker notes. A review only: a client render keeps them on the slide, where the leak check refuses the build, and no note of a client file may carry
@@ -979,7 +1107,7 @@ def _cover_held(s: dict, audience: str, prefs: dict) -> list:
     if audience == "client" or prefs.get("notes") is False or s.get("pinned"):
         return []
     return [_moved_rec((bi, None, str(b["text"]).strip(), b.get("refs") or [])) for bi, b in enumerate(s["blocks"])
-            if b["kind"] in ("text", "small") and not b.get("internal") and spec.unresolved_line(b.get("text"))]
+            if b["kind"] in ("text", "small") and not b.get("internal") and not b.get("person") and spec.unresolved_line(b.get("text"))]
 
 
 def _with_moved(s: dict, moved: list) -> dict:
@@ -1020,6 +1148,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     ``moved``, blocks_sha), ``slide.slots`` and ``meta.layout_title_pt``. It never edits a block, a note, a claim or the order.
 
     ``prefs``: ``density`` (lean, standard, detailed; None is detailed), ``text_mode`` (condense or preserve), ``repair`` (bool),
+    ``lean_caps`` (deck-less-text: the type's ``recipe.density.lean``, read by spec.lean_budget for the lean target),
     ``prefer`` (deck-types: a recipe's ``{slide type: [layout id, ...]}``, profiles.recipe; None is today), ``prefer_type`` (the type's
     id, for the why line) and ``roles`` / ``windows`` (deck-types: the recipe's density roles and word windows; None is spec.ROLE_OF_TYPE /
     ROLE_WINDOWS). A preferred layout (``preferred``) replaces the rule pick only when it fits the slide, as density leaves it,
@@ -1039,6 +1168,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     size = themes.size_of(base_deck)   # deck-slide-size: the plan probes at the deck's size (the probe Renderer reads the same stamp)
     deck = strip_plan(base_deck, keep_density=True)   # a planned deck is stripped first: the plan always starts from the base, so planning again changes nothing
     aud = deck["meta"].get("audience", "review")
+    lt_on = less_text.lean_applies(deck, density)   # deck-less-text: lean, not full, not A4 (owner decision 7), the switch on
     stop = prefs.get("text_mode") == "condense" and bool(prefs.get("repair"))
     story = set(validate.presented(deck))
     ready_all = images.drawn(deck, aud)
@@ -1076,18 +1206,35 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
         moved_: list = _cover_held(s_, aud, prefs) if s_["type"] == "title" else []   # unresolved cover lines go to the notes, labelled, never dropped
         content_ = lid_ != "flow" and lib[lid_]["group"] == "content" and s_["type"] not in ("title", "close", "next_step")
         # 0. density: movable points past the target go to the notes
-        if density in spec.DENSITY_WORDS and content_ and not exempt_ and s_["type"] not in ("appendix",) and prefs.get("text_mode") != "preserve":
+        if density in spec.DENSITY_WORDS and content_ and not exempt_ and s_["type"] not in ("appendix",) and prefs.get("text_mode") != "preserve" \
+                and s_.get("role") != "brief_gaps":   # brief gaps: each question is the point; none moves to the notes for density
             target = spec.DENSITY_WORDS[density]
             roles_ = prefs.get("roles") or spec.ROLE_OF_TYPE   # deck-types slice 4: the type's roles and windows (profiles.recipe density); today's without
             wins_ = prefs.get("windows") or spec.ROLE_WINDOWS
-            if spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
+            lean_ = _lean_target(s_["type"], prefs.get("lean_caps")) if lt_on else None
+            if lean_ is not None:   # deck-less-text: the type's own lean body budget replaces max(DENSITY_WORDS, role window top)
+                target = lean_
+            elif spec.LOOK_V3 and density == "lean" and s_["type"] in roles_:   # deck-look (Q13): a pitch's lean density is the role
                 target = max(target, wins_[roles_[s_["type"]]][1])   # window's top: 35 a statement, 70 an argument
-            cands = _movable(deck, sid_, base_, aud, exempt_)
+            if density == "lean" and s_["type"] == "proposition" and spec.GRAPHICS:   # deck-looks round 4: at most RTB_SHOWN reasons to believe on the slide
+                moved_ += [_moved_rec(c) for c in _rtb_moves(base_)]
+            cands = [c for c in _movable(deck, sid_, base_, aud, exempt_, aside_first=lt_on) if _moved_rec(c) not in moved_]
             words = lambda sl_: sum(len(str(t).split()) for b in spec.shown_blocks(sl_, aud) if b["kind"] != "copy" for t in _block_texts(b))
-            cur = _with_moved(base_, [])
+            cur = _with_moved(base_, moved_)
             for c in cands:
                 if words(cur) <= target:
                     break
+                if c[1] is None and less_text.is_aside(base_["blocks"][c[0]]) and lt_on and spec.LOOK_V3:
+                    # deck-less-text: an aside stays when moving it is what opens a hole over the gate on this layout (q_no_hole): the
+                    # slide is then over its lean budget and lean_words tells the person, who decides in Review. A slide already over the
+                    # gate with the aside on it (a long rationale on a statement layout) is no better for keeping it: the aside moves.
+                    trial = _with_moved(base_, moved_ + [_moved_rec(c)])
+                    gate_ = spec.HOLE_GATE * less_text.HOLE_MARGIN
+                    after = R.hole_estimate({**trial, "blocks": spec.shown_blocks(trial, aud)}, lid_)
+                    if after is not None and after > gate_:
+                        before = R.hole_estimate({**cur, "blocks": spec.shown_blocks(cur, aud)}, lid_)
+                        if before is not None and before <= gate_:
+                            continue
                 moved_.append(_moved_rec(c))
                 cur = _with_moved(base_, moved_)
         return exempt_, base_, moved_
@@ -1138,12 +1285,12 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
     # pinned slide are never moved; a run with no other-family alternative that fits stays (and is listed by ``variety``)
     var_swaps = 0
 
-    def alt_for(sid_, avoid_fams):
+    def alt_for(sid_, avoid_fams, avoid_ids=()):
         s_ = deck["slides"][sid_]
         base_ = {k: v for k, v in s_.items() if k != "layout"}
         shown_ = {**base_, "blocks": spec.shown_blocks(base_, aud)}
         for a in _alternatives(lib, ids[sid_], base_, aud, ready.get(sid_, frozenset()), (fx.get(sid_) or {}).get("avoid", [])):
-            if lib[a]["family"] in avoid_fams or lib[a]["group"] != "content":
+            if lib[a]["family"] in avoid_fams or a in avoid_ids or lib[a]["group"] != "content" or not keeps_reading_order(a, shown_["blocks"]):
                 continue
             if ready.get(sid_) and not any(sl.get("kind") == "image" for sl in (lib[a].get("slots") or {}).values()):
                 continue   # a slide whose picture is made keeps a layout that draws it: variety never drops a picture
@@ -1166,14 +1313,33 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                 a = alt_for(seq[i], {fam(seq[i])})
                 if a:
                     ids[seq[i]], why[seq[i]], var_swaps = a, "variety: three of one family in a row", var_swaps + 1
+        # the checklist's own rule (l_repeat_max2): no three content slides in a row on one layout id, a next step included (the family pass
+        # above leaves it out); a run of one slide type is exempt. The middle slide of the run moves first (it parts the run from both sides), to another family when one fits.
+        run_seq = [sid for sid in validate.presented(deck) if deck["slides"][sid]["type"] not in ("title", "appendix", "close")]
+        for i in range(2, len(run_seq)):
+            trio = run_seq[i - 2:i + 1]
+            if len({ids[x] for x in trio}) > 1 or len({deck["slides"][x]["type"] for x in trio}) == 1:
+                continue
+            for x in (trio[1], trio[2], trio[0]):
+                if not movable(x):
+                    continue
+                k = run_seq.index(x)
+                near = {ids[y] for y in run_seq[max(0, k - 2):k + 3] if y != x}
+                a = alt_for(x, {fam(x)}, near) or alt_for(x, set(), near)
+                if a:
+                    ids[x], why[x], var_swaps = a, "variety: three of one layout in a row", var_swaps + 1
+                    break
         for start in range(0, max(1, len(seq) - 9)):
             win = seq[start:start + 10]
             need = min(6, -(-len(win) * 6 // 10))
             fams = [fam(x) for x in win]
             if len(win) >= 5 and len(set(fams)) < need:
                 top = max(sorted(set(fams)), key=fams.count)   # sorted: a tie must not depend on the hash seed
+                from .designed import HAS   # noqa: PLC0415
                 for sid_ in reversed([x for x in win if fam(x) == top]):
-                    if movable(sid_):
+                    # deck-graphics: this advisory pass never takes a figure, a chart or a diagram away (investor 10 Dec 2026: the
+                    # pilot's '12 farms' fell from a big number to a card)
+                    if movable(sid_) and HAS.get(ids[sid_]) not in ("figure", "chart", "diagram"):
                         a = alt_for(sid_, set(fams))
                         if a:
                             ids[sid_], why[sid_], var_swaps = a, "variety: too few families in ten slides", var_swaps + 1
@@ -1206,6 +1372,8 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             shown = spec.shown_blocks(sl_, aud)
             res = probe({**sl_, "blocks": shown}, lid, cap=sc_cap, stamped=pt.get(lid)) if lid != "flow" else None
         alts_fit: list = []
+        paid = bool(ready.get(sid)) and _paid_picture(s)   # package 49: a picture made (or about to be made) for money is drawn, or never made
+        moved0 = list(moved)
         # deck-slide-size (review 4): a slide that holds its layout at 16:9 overflows here only because of the size: every finding on it is
         # the free ladder's, never a paid shorten (no hook call, no pending entry), and repair reads fit.by_size
         size_only = size != themes.SIZE_DEFAULT and fits_169({**sl_, "blocks": shown}, lid, sc_cap, pt.get(lid))
@@ -1215,11 +1383,17 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             switched = None
             if lid != "flow" and look and not (sid in swaps and by[sid] == "person"):
                 rule_text = pick(base, aud, lib, frozenset())   # a picture layout that does not fit gives way to what the rules choose without the picture
-                made = any(isinstance(v, dict) and (v.get("image") or {}).get("status") in ("made", "flagged") and ((v.get("image") or {}).get("from") or {}).get("kind") == "production"
-                           for v in (s.get("slots") or {}).values())   # a finished picture from Production is never given up for the rules' pick without one
-                cands = ([rule_text] if rule_text != lid and rule_text in lib and image_slots(lib[lid]) and not made else []) + _alternatives(lib, lid, base, aud, ready.get(sid, frozenset()), f.get("avoid", []))
+                made = any(isinstance(v, dict) and (v.get("image") or {}).get("status") in ("made", "flagged") and ((v.get("image") or {}).get("from") or {}).get("kind") in ("production", "brand")
+                           for v in (s.get("slots") or {}).values())   # a finished picture from Production (or the Brand Clan's own) is never given up for the rules' pick without one
+                # package 49: a made picture is not given up for the rule pick while a picture layout or the notes rung can hold it (the
+                # rule pick comes back at no_fit, below, said plainly)
+                cands = ([rule_text] if rule_text != lid and rule_text in lib and image_slots(lib[lid]) and not made and not paid else []) + _alternatives(lib, lid, base, aud, ready.get(sid, frozenset()), f.get("avoid", []))
                 if made:   # UAT round 4 F27: a cover holding the Final key visual switched to 'cards' (no picture slot) when its title ran long
                     cands = [a for a in cands if a in lib and image_slots(lib[a])]
+                    if s["type"] in TEXT_FIRST_TYPES and rule_text != lid and rule_text in lib and image_slots(lib[lid]):
+                        # deck-more-pictures: a proposition the picture does not fit beside takes what it would take without one (its own
+                        # layout, then that layout's alternatives), never the flow
+                        cands += [a for a in [rule_text] + _alternatives(lib, rule_text, base, aud, frozenset(), f.get("avoid", [])) if a not in cands]
                 for a in cands:
                     ra = probe({**sl_, "blocks": shown}, a, cap=sc_cap, stamped=pt.get(a))
                     if ra["ok"] and not ra["relaxed"] and (pt.get(a) is None or R.title_fits(s["title"], pt.get(a))):
@@ -1228,7 +1402,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             if switched:
                 lid, res = switched[0], switched[1]
                 rung, scale, chosen_by, why_ = "switched", res["scale"], "fit_ladder", f"fit ladder: {ids[sid]} too full"
-            elif stop and not exempt and not size_only:
+            elif stop and not exempt and not size_only and not paid:   # package 49: a paid picture's slide takes the free rungs first
                 rung = "no_fit"   # slice 5 shortens first; the rungs not yet run are listed in pending (never for an overflow only the size made)
             else:
                 # notes rung: movable points, last first, until it fits (density detailed, preserve, a pinned slide and notes deny skip it).
@@ -1241,7 +1415,7 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
 
                 def to_notes(relax=False):
                     nonlocal sl_, shown
-                    cands = [c for c in _movable(deck, sid, base, aud, exempt) if _moved_rec(c) not in moved]
+                    cands = [c for c in _movable(deck, sid, base, aud, exempt, aside_first=lt_on) if _moved_rec(c) not in moved]
                     for c in cands:
                         moved.append(_moved_rec(c))
                         sl_ = _with_moved(base, moved)
@@ -1274,8 +1448,59 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
                     r5 = probe({**sl_, "blocks": shown}, lid, relaxed=True, cap=sc_cap, stamped=TITLE_SIZES[-1], cpl=60)   # title at the floor, 60-character lines
                     if r5["ok"]:
                         rung, scale, relaxed, res, done, cpl_, tpt_ = "shrunk", r5["scale"], True, r5, True, 60, TITLE_SIZES[-1]
+                if not done and lid in lib and (lib[lid].get("when") or {}).get("test") == "bleed_ready" and ready.get(sid):
+                    # deck-more-pictures (B3): a bleed the words do not fit is never kept to be forced at render (the pptx then fell to the
+                    # flow with no picture, and the web drew the bleed with none): the picture goes beside the words instead, relaxed if need be
+                    for a in beside_picture(lib, lid, base, aud, ready.get(sid, frozenset())):
+                        ra = probe({**sl_, "blocks": shown}, a, relaxed=True, cap=sc_cap, stamped=pt.get(a))
+                        if ra["ok"]:
+                            lid, res = a, ra
+                            rung, scale, relaxed, done = "switched", ra["scale"], bool(ra["relaxed"]), True
+                            chosen_by, why_ = "fit_ladder", f"fit ladder: the words do not fit on the picture ({ids[sid]}); set beside it"
+                            break
+                if not done and spec.FINISH and lid != "flow" and prefs.get("text_mode") != "preserve" and f.get("notes") != "deny" \
+                        and not s.get("pinned") and not (sid in swaps and by[sid] == "person"):
+                    # finish fixes: the last rung before an overflow. Points move to the notes, last first, verbatim and labelled (an appendix
+                    # slide's too, then richer ones: a later card, a figure line, a sketch), each move tried on this layout and on the rule
+                    # pick's alternatives; the slide never runs off the page while a point can move
+                    trial = list(moved)
+                    for c in _last_resort(deck, sid, base, aud):
+                        rec = _moved_rec(c)
+                        if rec in trial:
+                            continue
+                        trial.append(rec)
+                        sl_t = _with_moved(base, trial)
+                        shown_t = spec.shown_blocks(sl_t, aud)
+                        for a in [lid] + _alternatives(lib, lid, base, aud, ready.get(sid, frozenset()), f.get("avoid", [])):
+                            ra = probe({**sl_t, "blocks": shown_t}, a, relaxed=True, cap=sc_cap, stamped=pt.get(a))
+                            if ra["ok"]:
+                                lid, sl_, shown, moved = a, sl_t, shown_t, trial
+                                rung, scale, relaxed, res, done = "overflow_to_notes", ra["scale"], bool(ra["relaxed"]), ra, True
+                                if a != ids[sid]:
+                                    chosen_by, why_ = "fit_ladder", f"fit ladder: {ids[sid]} too full; points to the notes"
+                                break
+                        if done:
+                            break
                 if not done:
                     rung = "no_fit"
+        if rung == "no_fit" and paid and not made and lid in lib and image_slots(lib[lid]) and not (sid in swaps and by[sid] == "person"):
+            # package 49: no picture layout holds the words, even with points in the notes: the rule pick without the picture takes the slide
+            # (as before), and it is said (the image step asks the plan before it pays, so this is a picture made in an earlier build)
+            rt = pick(base, aud, lib, frozenset())
+            if rt in lib and rt != lid:
+                moved = list(moved0)
+                sl_ = _with_moved(base, moved) if moved else base
+                shown = spec.shown_blocks(sl_, aud)
+                rr = probe({**sl_, "blocks": shown}, rt, cap=sc_cap, stamped=pt.get(rt))
+                if rr["ok"]:
+                    rung, scale, relaxed, chosen_by = "switched", rr["scale"], bool(rr["relaxed"]), "fit_ladder"
+                why_ = f"fit ladder: the words do not fit beside the picture ({ids[sid]}), {NO_ROOM_WHY}; set without it"
+                issues.append(_issue(sid, "picture", "image_missing", NO_ROOM_WORDS.format(lid=rt)))
+                lid = rt
+        if rung == "no_fit" and s["type"] in TEXT_FIRST_TYPES and lid in lib and image_slots(lib[lid]) and not (sid in swaps and by[sid] == "person"):
+            rt = pick(base, aud, lib, frozenset())   # deck-more-pictures: a proposition nothing holds with its picture keeps its own layout (as before)
+            if rt in lib and rt != lid:
+                lid, why_ = rt, f"fit ladder: the picture does not fit beside the words ({ids[sid]}); its own layout, without it"
         lay = lib.get(lid)
         slots, unbound = _bind(lib, lid, sl_, aud) if lay else ({}, [])
         fit = {"rung": rung, "scale": round(min(1.6, max(0.6, scale)), 3), "relaxed": relaxed, "moved": moved}
@@ -1285,6 +1510,9 @@ def plan(base_deck: dict, library: dict | None = None, prefs: dict | None = None
             fit["title_pt"] = tpt_
         if size_only and (rung != "as_is" or moved):
             fit["by_size"] = True
+        if lt_on and not exempt and prefs.get("notes", True) is not False and prefs.get("text_mode") != "preserve" \
+                and less_text.answer_moves(s):   # deck-less-text: at lean an execution's answer is the presenter's line: in the notes, under Also
+            fit["answer_notes"] = True
         def fits(a, _s={**sl_, "blocks": shown}, _cap=sc_cap):
             r = probe(_s, a, cap=_cap, stamped=pt.get(a))
             if not (r["ok"] and not r["relaxed"]):
@@ -1435,6 +1663,57 @@ def _bind(lib, lid, sl_, aud):
 def _draws_image(lay: dict) -> bool:
     """True when the layout has a picture slot."""
     return any(sl.get("kind") == "image" for sl in (lay.get("slots") or {}).values())
+
+
+#: Package 49: what a person reads when a slide cannot show the picture made for it.
+NO_ROOM_WORDS = "the picture is not drawn: the words do not fit beside it on any picture layout, even with points in the notes, so the slide is set as {lid}"
+NO_ROOM_WHY = "even with points in the notes"   # the layout's why line names it, so undrawn() can say the same
+
+
+def undrawn(deck: dict, audience: str = "review") -> dict:
+    """Package 49: the pictures a render would draw (images.drawn) whose slide's planned layout has no box for them, ``{'<slide>.<slot>': why}``,
+    so pictures.json and the picture line never call such a picture made and leave it there. Empty for an unplanned deck."""
+    lib = load()
+    out = {}
+    for (sid, slot) in images.drawn(deck, audience):
+        lay = (deck["slides"][sid].get("layout") or {})
+        if not lay.get("id"):
+            continue
+        if lay["id"] in lib and slot in dict(image_slots(lib[lay["id"]])):
+            continue
+        why = (NO_ROOM_WORDS.format(lid=lay["id"]) if NO_ROOM_WHY in str(lay.get("why") or "")
+               else f"the picture is not drawn: the slide is set as {lay['id']}, which has no place for it ({lay.get('why') or 'the plan'})")
+        out[f"{sid}.{slot}"] = why[0].upper() + why[1:]
+    return out
+
+
+def _paid_picture(s: dict) -> bool:
+    """Package 49: the slide holds a picture made for money on this deck (from generated: made or approved), or one the image step is about to
+    pay for (planned). The fit ladder keeps it like a Production picture: it tries the picture layouts and the notes rung before it gives the
+    picture up for the rule pick without one. (Before, a switch to the rule pick came first: a paid execution picture was never drawn.)"""
+    return any(isinstance(v, dict) and v.get("kind") == "image" and (v.get("image") or {}).get("status") in ("made", "approved", "planned")
+               and ((v.get("image") or {}).get("from") or {}).get("kind") == "generated" for v in (s.get("slots") or {}).values())
+
+
+#: deck-more-pictures: slide types whose own text layout comes before a picture that does not fit beside the words (a proposition's
+#: shift line), rather than the flow.
+TEXT_FIRST_TYPES = spec.OPTIONAL_PICTURE_TYPES
+#: The layouts that set a picture beside the words (never on it), tried when a bleed does not hold the slide (deck-more-pictures, B3).
+BESIDE_PICTURE = ("picture_column", "image_text", "image_left", "cover_image")
+
+
+def beside_picture(lib: dict, lid: str, s: dict, aud: str, ready) -> list:
+    """The layouts that draw the slide's picture beside its words, for a slide a bleed (``lid``) cannot hold: the bleed's own alternatives
+    first, then BESIDE_PICTURE; each takes the slide's type and blocks and has its picture ready. Never another bleed."""
+    bl = spec.shown_blocks(s, aud)
+    out = []
+    for a in list((lib.get(lid) or {}).get("alternatives") or []) + list(BESIDE_PICTURE):
+        la = lib.get(a)
+        if not la or a == lid or a in out or not image_slots(la) or (la.get("when") or {}).get("test") == "bleed_ready":
+            continue
+        if accepts(la, s, bl, ready):
+            out.append(a)
+    return out
 
 
 def _alternatives(lib, lid, s, aud, ready, avoid, probe=None) -> list:

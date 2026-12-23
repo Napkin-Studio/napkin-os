@@ -15,7 +15,7 @@ import { memoryLiveLog, type LiveLog } from '../../../store/liveLog'
 import type { Endpoint } from '../../../store/protocol'
 import { StoreServer } from '../../../store/server'
 import type { CanvasSnapshot } from '../../core/canvasAdapter'
-import { converting, engineChoice, engineOf, mountPlan } from '../index'
+import { converting, savedByExcalidraw } from '../index'
 import { OwnAdapter } from './adapter'
 
 /** One browser profile: its .clan databases and live stores, empty when fresh. */
@@ -67,21 +67,16 @@ describe('a fresh browser opens an own-engine project from its .clan', () => {
     here.dispose()
     // What an old save left in the relay's canvas.json: elements only, Excalidraw-shaped, no engine marker.
     const canvasJson: CanvasSnapshot = { elements: [{ id: 'x1', type: 'rectangle', x: 500, y: 500, width: 40, height: 40 }], files: {} } as never
-    expect(engineOf(canvasJson)).toBe('excalidraw')
-
-    // A fresh profile: nothing remembered, no live store, no flag: the default engine.
-    const choice = engineChoice('', null, null)
-    const plan = mountPlan(choice, canvasJson)
-    expect(plan.id).toBe('own')
-    // CanvasMount keeps the canvas.json scene aside as the fallback's original; nothing is written to the relay.
-    expect(converting(plan.id, plan.initial)).toBe(true)
+    expect(savedByExcalidraw(canvasJson)).toBe(true)
+    // CanvasMount keeps the canvas.json scene aside as the original; nothing is written to the relay.
+    expect(converting(canvasJson)).toBe(true)
 
     const there = storeIn(profile(), 'napkin-production-tool-clan:elsewhere')
     await there.open(clan)
     const sceneDoc = new Y.Doc()
     const opened = await there.openScene(sceneDoc)
     expect(opened.from).toBe('checkpoint')
-    const adapter = new OwnAdapter(plan.initial, { doc: sceneDoc })
+    const adapter = new OwnAdapter(canvasJson, { doc: sceneDoc })
     const els = adapter.elements()
     expect(els.map((e) => e.id)).toEqual(['k'])
     expect(els[0].y).toBe(3)
@@ -93,11 +88,9 @@ describe('a fresh browser opens an own-engine project from its .clan', () => {
     const s = storeIn(profile(), 'napkin-production-tool-clan:old')
     await s.create({ person: MAYA, title: 'Drawn on Excalidraw' })
     const canvasJson: CanvasSnapshot = { elements: [{ id: 'x1', type: 'rectangle', x: 10, y: 20, width: 40, height: 40 }], files: {} } as never
-    const plan = mountPlan(engineChoice('', null, null), canvasJson)
-    expect(plan.id).toBe('own')
     const sceneDoc = new Y.Doc()
     expect((await s.openScene(sceneDoc)).from).toBe('none')
-    const els = new OwnAdapter(plan.initial, { doc: sceneDoc }).elements()
+    const els = new OwnAdapter(canvasJson, { doc: sceneDoc }).elements()
     expect(els.map((e) => [e.id, e.x, e.y])).toEqual([['x1', 10, 20]])
     s.dispose()
   })

@@ -273,6 +273,38 @@ def test_a_timeline_render_sends_the_plan_and_the_words_drawn_as_pictures():
     assert render(h, plan(a, b), ratio="9:16") and Image.open(io.BytesIO(h.blobs.get(h.stitched[-1]["texts"][0]["key"]))).size == (720, 1280)
 
 
+def test_the_films_size_goes_to_stitch_with_its_ratio():
+    """UAT 2026-12-11 (#61): a 1:1 film came back 16:9 because stitch sized it from the first clip."""
+    h = harness()
+    a, b = footage(h, "a"), footage(h, "b")
+    render(h, plan(a, b), ratio="1:1")
+    assert h.stitched[-1]["size"] == [1280, 1280]
+    render(h, plan(a, b), ratio="9:16")
+    assert h.stitched[-1]["size"] == [720, 1280]
+    req = {**envelope("stitch", new_id("job")), "input": {"timeline": plan(a, b)}}
+    h.call("POST", "/jobs", req, h.token, expect=200)
+    assert "size" not in h.stitched[-1]  # no ratio: stitch keeps the first clip's size, as before
+
+
+def test_a_render_with_no_result_fails_soon_after_the_stitch_functions_limit():
+    """UAT 2026-12-11 (#105/#106): the relay gives up a minute after the stitch Lambda's limit, and says so."""
+    h = harness()
+    job = render(h, plan(footage(h, "a"), footage(h, "b")))
+    assert h.relay.stitch_timeout_s == 600
+    h.clock.tick(600 + 30)
+    assert h.poll(h.token, job["jobId"])["state"] == "submitted"  # stitch may still be writing its result
+    h.clock.tick(31)
+    failed = h.poll(h.token, job["jobId"])
+    assert failed["state"] == "failed" and failed["error"]["code"] == "timeout" and failed["error"]["retryable"]
+    assert failed["error"]["message"] == "Stitching ran past its 10 minutes and was stopped. Try again."
+    h.relay.stitch_timeout_s = 900  # the Lambda at 900 s (infra/envs/hackathon/lambda.tf STITCH_TIMEOUT_S)
+    job = render(h, plan(footage(h, "a"), footage(h, "b")))
+    h.clock.tick(900)
+    assert h.poll(h.token, job["jobId"])["state"] == "submitted"
+    h.clock.tick(61)
+    assert "15 minutes" in h.poll(h.token, job["jobId"])["error"]["message"]
+
+
 @pytest.mark.parametrize("change,why", [
     (lambda p: p["clips"][1].update(startS=1.5), "overlap"),
     (lambda p: p.update(lengthS=9), "not the 9 s"),
@@ -307,7 +339,12 @@ def test_the_relays_event_renders_on_the_real_stitch(tmp_path):
         return out.read_bytes()
 
     h = harness()
-    job = render(h, plan(footage(h, "a", solid("red")), footage(h, "b", solid("blue"))))
+    bed = tmp_path / "bed.wav"
+    subprocess.run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=1000:sample_rate=48000:duration=6",
+                    str(bed)], check=True)
+    p = plan(footage(h, "a", solid("red")), footage(h, "b", solid("blue")))
+    p["tracks"] = [{"asset": upload_audio(h, "c", bed.read_bytes(), "audio/wav"), "startS": 0.5, "inS": 0, "outS": 3.7, "gainDb": -6}]
+    job = render(h, p)
     event = h.stitched[-1]
     results: dict = {}
 
@@ -318,7 +355,51 @@ def test_the_relays_event_renders_on_the_real_stitch(tmp_path):
                      put_json=lambda k, d: results.update(d), ffmpeg="ffmpeg", ffprobe="ffprobe")
     assert res["ok"], res
     assert res["lengthS"] == 4.2 and abs(res["durationS"] - 4.2) <= 0.05
-    assert h.blobs.get(f"ads/{job['jobId']}.mp4")
+    ad = tmp_path / "ad.mp4"
+    ad.write_bytes(h.blobs.get(f"ads/{job['jobId']}.mp4"))
+    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=codec_name", "-of", "csv=p=0", str(ad)],
+                           capture_output=True, text=True, check=True).stdout.split()
+    assert probe == ["aac"]
+    vol = subprocess.run(["ffmpeg", "-hide_banner", "-ss", "1", "-t", "2", "-i", str(ad), "-af", "volumedetect", "-f", "null", "-"],
+                         capture_output=True, text=True).stderr
+    assert float(vol.split("mean_volume:")[1].split("dB")[0]) > -40  # the clips are silent: what is heard is the track
+
+
+def upload_audio(h, name: str, data: bytes = b"ID3", mime: str = "audio/mpeg") -> dict:
+    key = f"in/sha256:{name * 64}"
+    h.blobs.put(key, data, mime)
+    return {"sha256": f"sha256:{name * 64}", "url": f"{CDN}/{key}", "mime": mime}
+
+
+def test_a_track_under_the_film_goes_to_stitch_by_its_key_at_its_start_and_level():
+    """features/pt-media-inputs.clan part 3: an Audio file linked into the Film as a track rides the plan to stitch."""
+    h = harness()
+    p = plan(footage(h, "a"), footage(h, "b"))
+    vo = upload_audio(h, "c")
+    p["tracks"] = [{"asset": vo, "startS": 0.5, "inS": 0, "outS": 3.7, "gainDb": -6}]
+    job = render(h, p)
+    assert job["state"] != "failed", job
+    assert h.stitched[-1]["tracks"] == [{"key": vo["url"][len(CDN) + 1:], "startS": 0.5, "inS": 0, "outS": 3.7, "gainDb": -6}]
+    render(h, plan(footage(h, "a"), footage(h, "b")))
+    assert "tracks" not in h.stitched[-1]  # no track: the event is as before
+
+
+@pytest.mark.parametrize("track,why", [
+    ({"startS": 4.2, "inS": 0, "outS": 1, "gainDb": 0}, "runs past the end"),
+    ({"startS": 1, "inS": 0, "outS": 4, "gainDb": 0}, "runs past the end"),
+    ({"startS": 0, "inS": 2, "outS": 1, "gainDb": 0}, "ends before it starts"),
+    ({"startS": 0, "inS": 0, "outS": 1, "gainDb": 0, "mime": "video/mp4"}, "not an audio file"),
+    ({"startS": 0, "inS": 0, "outS": 1, "gainDb": 0, "url": "https://elsewhere.test/a.mp3"}, "not one of ours"),
+])
+def test_a_track_that_cannot_play_under_the_film_fails_free_before_stitch(track, why):
+    h = harness()
+    p = plan(footage(h, "a"), footage(h, "b"))
+    asset = upload_audio(h, "c")
+    asset = {**asset, **{k: track.pop(k) for k in ("mime", "url") if k in track}}
+    p["tracks"] = [{"asset": asset, **track}]
+    job = render(h, p)
+    assert job["state"] == "failed" and job["error"]["code"] == "invalid_input" and why in job["error"]["message"], job
+    assert h.stitched == []
 
 
 def test_an_end_card_whose_line_is_its_headline_says_it_once(monkeypatch):

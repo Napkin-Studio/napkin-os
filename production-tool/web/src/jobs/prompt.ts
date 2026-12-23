@@ -14,21 +14,21 @@
 
 import { ratioInWords } from './ratioInWords'
 import { canLink, type LinkKind } from '../canvas/core/links'
-import type { Id, JobInput, JobInputRef, Link, LinkEndpoint, LinkRole, NamedRef, ProductionDocument, Ratio, RefRole, Storyboard } from '../contracts/types'
+import type { Id, JobInput, JobInputRef, JobOfferRef, Link, LinkEndpoint, LinkRole, ProductionDocument, Ratio, RefRole, Storyboard } from '../contracts/types'
 import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
-import { mentions, nameOf, nameProblem } from '../lib/names'
+import { mentions, nameOf, nameProblem, putNamedRef, suggestName } from '../lib/names'
 import { newId } from '../lib/ulid'
-import { scopeOf, scopeRefs } from '../model/scope'
-import { keyNamed, mainScript, mainStoryboard, ownShotsOf, refsList, scenesOf, scriptOfStoryboard, scriptText, shotsOf } from '../model/selectors'
+import { mainScript, mainStoryboard, ownShotsOf, refsList, scenesOf, scriptOfStoryboard, scriptText, shotsOf } from '../model/selectors'
 import type { ModelStore } from '../model/store'
 import { addScene, importFountain } from '../script/edits'
 import { parseFountain } from '../script/fountain'
 import { draftFromBrief } from '../script/skye'
 import { drawFrame, type FrameDeps } from './frames'
-import { checkFronts, filmTarget, runningPlan } from './plan'
+import { checkFronts, filmTarget, followStatedLength, runningPlan } from './plan'
 import { isActive } from './runner'
-import { assetInput, jobShot, namedInput, subjectPictures } from './select'
+import { jobShot } from './select'
+import { candidateInputs, inputFields, jobCandidates, REQUIRED_MAX, type CandidateOpts } from './candidates'
 import { liveGet } from '../model/live'
 
 type Doc = ProductionDocument
@@ -36,9 +36,9 @@ type Doc = ProductionDocument
 export type PromptKind = 'script' | 'storyboard' | 'video' | 'image'
 
 /** The idea in a line is enough; the plan's own limit on the words it reads. */
-export const IDEA_MAX = 1500
+const IDEA_MAX = 1500
 
-export const NO_WORDS: Record<PromptKind, string> = {
+const NO_WORDS: Record<PromptKind, string> = {
   script: 'Write the idea in a line, or paste a script.',
   storyboard: 'Describe the ad in a line first.',
   video: 'Describe it in a line or two first.',
@@ -46,33 +46,17 @@ export const NO_WORDS: Record<PromptKind, string> = {
 }
 
 /** "No reference called @jogger." for the first @name in the words that names no picture. */
-export function unknownName(d: Doc, words: string): string | null {
+function unknownName(d: Doc, words: string): string | null {
   const said = mentions(d, words)
   return said.unknown.length ? `No reference called @${said.unknown[0]}. Name a picture first, or check the spelling.` : null
 }
 
-/** The node's scope as job refs: its linked references (a linked key's pictures) and its linked frames
- *  and rendered ads, then those the words name. A storyboard frame linked in is a composition picture:
- *  a generation can build on it alongside the character refs (it showed as a linked input but never
- *  reached the job before — references dropping, owner 2026-11-04). */
-export async function promptRefs(relay: FrameDeps['relay'], d: Doc, nodeId: Id, words = ''): Promise<JobInputRef[]> {
-  const items = scopeOf(d, nodeId)
-  const picked: NamedRef[] = []
-  const add = (r: NamedRef | undefined) => { if (r?.asset && !picked.includes(r)) picked.push(r) }
-  for (const it of scopeRefs(items)) {
-    // A linked key's views come as their own items, past its 4 held back (lib/names keyViews).
-    if (it.kind === 'ref') { if (!it.held) add(d.refs[it.id]) }
-    else if (it.kind === 'key' && it.name && !it.sends) { try { subjectPictures(d, it.name).forEach(add) } catch { /* a key with no front sends none */ } }
-  }
-  mentions(d, words).found.forEach(add)
-  const out: JobInputRef[] = []
-  for (const r of picked) out.push(await namedInput(relay, d, r))
-  // Linked frames (a storyboard's or shot's) and rendered ads are pictures too: send them as
-  // composition references so a generation can build on a storyboard, not only character refs.
-  for (const it of items) {
-    if (it.asset && (it.kind === 'frame' || it.kind === 'render')) out.push(await assetInput(relay, d, it, 'composition'))
-  }
-  return out.slice(0, 14)
+/** The node's job pictures (JobInput.refs and JobInput.offered) from jobs/candidates.ts jobCandidates: what is linked
+ *  straight into it and what the words name, required (a linked key and a bare @key are their front); then, while the
+ *  switch is on (`ui`), the key's other views, what reaches the node through a board or from upstream, and a linked
+ *  Film's chosen frames (never a render's mp4), offered for Claude to pick from (features/pt-claude-picks.clan). */
+export async function promptRefs(relay: FrameDeps['relay'], d: Doc, nodeId: Id, words = '', opts: CandidateOpts = {}): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
+  return candidateInputs(relay, d, jobCandidates(d, { kind: 'node', id: nodeId }, 'generate', words, opts))
 }
 
 // ── script ──────────────────────────────────────────────────────────────────
@@ -139,14 +123,17 @@ export function scriptHasWords(d: Doc, storyboardId: Id): boolean {
 
 
 /** The plan request from a line: the line is the script when the script has no words; the refs are the node's scope. */
-export async function ideaPlanInput(deps: FrameDeps, storyboardId: Id, idea: string, scopeNode: Id = storyboardId): Promise<JobInput> {
+async function ideaPlanInput(deps: FrameDeps, storyboardId: Id, idea: string, scopeNode: Id = storyboardId): Promise<JobInput> {
   const d = liveGet(deps.doc)
   const sb = d.storyboards[storyboardId]
   if (!sb) throw new Error('This storyboard is gone.')
   const own = scriptOf(d, storyboardId)
   const script = scriptHasWords(d, storyboardId) ? scriptText(d, own).slice(0, IDEA_MAX) : idea.trim().slice(0, IDEA_MAX)
   checkFronts(d, deps.doc.get(), `${script}\n${idea}`)
-  const refs = await promptRefs(deps.relay, d, scopeNode, idea)
+  // A plan draws nothing: it reads the names it may write into shots, the asked-for first, then the rest in reach, within
+  // the request's 14 (a shot list takes no candidates: relay picks.OFFER_OPS).
+  const pics = await promptRefs(deps.relay, d, scopeNode, idea, { ui: deps.ui.get() })
+  const refs = [...pics.refs, ...pics.offered.map(({ from: _from, ...r }) => r)].slice(0, REQUIRED_MAX)
   const shots = shotsOf(d, storyboardId)
   return {
     script,
@@ -169,13 +156,17 @@ export async function storyboardFromLine(deps: FrameDeps, storyboardId: Id, line
   // The plan lands on the node it started from (planOrJoin's targeting): joined when one runs there.
   const running = runningPlan(d, storyboardId)
   if (running) return { jobId: running, joined: true }
+  // A length the words state ("45-second walkthrough") is the film's, unless the person set one (R49).
+  const own = scriptOf(d, storyboardId)
+  const told = await followStatedLength(deps, storyboardId, own && scriptText(d, own).trim() ? scriptText(d, own) : words)
   const input = await ideaPlanInput(deps, storyboardId, words, scopeNode)
+  if (told) input.text = [input.text, told].filter(Boolean).join('\n').slice(0, 1000)
   const ctx = storyboardId !== mainStoryboard(d)?.id ? { for: 'shot_list' as const, storyboardId } : { for: 'shot_list' as const }
   return { jobId: await deps.runner.submit('shot_list', input, [], ctx), joined: false }
 }
 
 /** The role a link from `from` into `to` takes, by the linking rules; null with the reason when it may not. */
-export function linkRoleFor(from: LinkEndpoint['kind'], to: LinkEndpoint['kind']): { role: LinkRole } | { reason: string } {
+function linkRoleFor(from: LinkEndpoint['kind'], to: LinkEndpoint['kind']): { role: LinkRole } | { reason: string } {
   const can = canLink(from as LinkKind, to as LinkKind)
   return can.ok ? { role: can.roles[0] as unknown as LinkRole } : { reason: can.reason }
 }
@@ -277,8 +268,8 @@ export async function pictureFromWords(deps: FrameDeps, nodeId: Id, words: strin
   if (unknown) throw new Error(unknown)
   const running = pictureJob(d, nodeId)
   if (running && isActive(running.state)) return running.id
-  const refs = await promptRefs(deps.relay, d, nodeId, words)
-  const input: JobInput = { text: words.trim().slice(0, 1000), ratio: ratioInWords(words) ?? ratio ?? mainStoryboard(d)?.ratio ?? '16:9', ...(refs.length ? { refs } : {}) }
+  const pics = inputFields(await promptRefs(deps.relay, d, nodeId, words, { ui: deps.ui.get() }))
+  const input: JobInput = { text: words.trim().slice(0, 1000), ratio: ratioInWords(words) ?? ratio ?? mainStoryboard(d)?.ratio ?? '16:9', ...pics }
   return deps.runner.submit('generate', input, [], { for: 'canvas' }, undefined, undefined, { node: { kind: 'group', id: nodeId } })
 }
 
@@ -286,18 +277,8 @@ export async function pictureFromWords(deps: FrameDeps, nodeId: Id, words: strin
 export const ROLE_PILLS: RefRole[] = ['character', 'location', 'lighting', 'composition', 'product', 'style', 'wardrobe', 'pose', 'prop', 'other']
 export const ROLE_MORE: RefRole[] = ['texture', 'colour', 'layout', 'logo', 'palette', 'typography', 'brand_rule', 'document']
 
-const STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'with', 'and', 'for', 'to', 'by', 'from', 'our', 'my', 'some', 'two', 'one'])
-
-/** A free name for a picture made from words: the first telling word as the key, the role's view, numbered on a clash. */
-export function suggestName(d: Doc, words: string, role: RefRole): { key: string; variant: string } {
-  const word = (words.toLowerCase().match(/[a-z][a-z0-9]*/g) ?? []).find((w) => w.length > 1 && !STOP.has(w) && !w.startsWith('@')) ?? 'pic'
-  const key = word.slice(0, 16).replace(/^[^a-z]+/, '') || 'pic'
-  const base = role === 'character' ? 'front' : role === 'location' ? 'wide' : 'main'
-  const taken = new Set(refsList(d).map(nameOf))
-  let variant = base
-  for (let n = 2; taken.has(`${key}_${variant}`); n++) variant = `${base}${n}`
-  return { key: key.length >= 2 ? key : `${key}x`, variant }
-}
+/** A free name for a picture made from words (lib/names suggestName). */
+export { suggestName }
 
 /**
  * Name the picture a prompt start made (3.6's role picker): a reference with the person's role and
@@ -322,18 +303,8 @@ export async function nameAsset(store: DocumentStore, asset: string, name: { key
   const dead = refsList(store.get()).find((r) => nameOf(r) === full)
   const id = newId('ref')
   await updateDoc(store, (x) => {
-    const now = new Date().toISOString()
     if (dead) delete x.refs[dead.id]
-    let k = keyNamed(x, name.key)
-    if (!k) {
-      const kid = newId('key')
-      k = x.keys[kid] = { id: kid, v: 1, field_v: {}, key: name.key, role: name.role }
-    }
-    x.refs[id] = {
-      id, v: 1, field_v: {}, key: name.key, variant: name.variant, role: k.role, asset, named_at: now,
-      ...(name.label?.trim() ? { label: name.label.trim().slice(0, 120) } : {}),
-      ...(nodeId ? { node: nodeId } : {}),
-    }
+    putNamedRef(x, id, asset, name, nodeId)
   }, `name refs[${id}]`)
   return id
 }

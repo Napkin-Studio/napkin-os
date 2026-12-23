@@ -102,6 +102,17 @@ jobs:
           cp production-tool/contracts/pricing.py "$build/pkg/contracts/"
           # each agency's defaults (cap, daily quotas, allowlist) and the makers' names (features/tenant-limits.clan)
           cp production-tool/contracts/spend-policy.json production-tool/contracts/subprocessors.json "$build/pkg/contracts/"
+          # what each size needs, for the size planner (features/art-director.clan, 2026-12-06)
+          cp production-tool/contracts/format-guide.json "$build/pkg/contracts/"
+          # one card per image model, for the size planner (features/art-director.clan, decision C)
+          cp production-tool/contracts/image-model-guide.json "$build/pkg/contracts/"
+          # one card per video model, for Dex (features/claude-layer.clan)
+          cp production-tool/contracts/video-model-guide.json "$build/pkg/contracts/"
+          # the Set kit Claude's system prompt is built from, and the example festival the planner falls back to
+          # (features/set-plan-relay.clan); tests/test_deploy_package.py fails when a runtime read is not copied here
+          cp production-tool/contracts/set-kit.json "$build/pkg/contracts/"
+          mkdir -p "$build/pkg/contracts/examples"
+          cp production-tool/contracts/examples/set-plan.festival-v2.json production-tool/contracts/examples/set-proposal.festival-v2.json "$build/pkg/contracts/examples/"
           (cd "$build/pkg" && zip -qr9 "$build/relay.zip" .)
           ls -lh "$build/relay.zip"
           prev=$(aws lambda get-alias --function-name "$RELAY_FN" --name live --query FunctionVersion --output text)
@@ -117,7 +128,7 @@ jobs:
         run: |
           set -euo pipefail
           build=$(mktemp -d)
-          (cd production-tool/stitch && zip -q9 "$build/stitch.zip" stitch.py splice.py cutdown.py timeline.py endcard/*/*.png)
+          (cd production-tool/stitch && zip -q9 "$build/stitch.zip" stitch.py splice.py cutdown.py timeline.py)
           layers=$(aws lambda get-function-configuration --function-name "$STITCH_FN" --query 'length(Layers || `[]`)' --output text)
           if [ "$layers" = "0" ] || [ "${{ inputs.rebuild_ffmpeg_layer }}" = "true" ]; then
             # The pinned ffmpeg (licences/binaries.toml): upstream first, then our mirror.

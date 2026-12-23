@@ -82,11 +82,15 @@ def runs(tmp_path_factory, demo_stages, bundle, build_demo):
     return review, clean
 
 
-def test_the_review_deck_still_shows_flagged_and_the_clean_export_shows_none(runs):
+def test_a_flagged_production_picture_is_drawn_in_neither_deck_and_the_clean_export_says_why(runs):
+    """Owner 2026-12-10 (UAT: a flagged picture was drawn in a phone mock-up): a flagged picture is never drawn anywhere, a review render
+    included (images.may_draw); the review keeps its status for the app's controls, and the clean export's slots say why it is out."""
     review, clean = runs
-    assert any("Flagged" in t for t in _texts(Presentation(str(review / "deck.pptx")))), "the review render keeps the status"
+    words = lambda prs: [t.replace("\xa0", " ") for t in _texts(prs)]   # noqa: E731  (the renderer glues a label's last two words with a no-break space)
+    assert not any(spec.CHECK_PICTURE in t for t in words(Presentation(str(review / "deck.pptx")))), "the review render draws no flagged picture"
+    assert spec.CHECK_PICTURE not in (review / "deck.html").read_text()
     prs = Presentation(str(clean / "deck.pptx"))
-    assert not any("Flagged" in t for t in _texts(prs))
+    assert not any("Flagged" in t or spec.CHECK_PICTURE in t for t in words(prs))
     for sl in prs.slides:
         for sh in sl.shapes:
             if sh.shape_type == 13:   # no red outline on any picture
@@ -94,14 +98,19 @@ def test_the_review_deck_still_shows_flagged_and_the_clean_export_shows_none(run
             if sh.name == "PictureLabel":
                 assert str(sh.fill.fore_color.rgb) != "B03225"
     html = (clean / "deck.html").read_text()
-    assert "Flagged" not in html and 'class="pic flagged"' not in html and "plabel flagged" not in html
-    assert "Flagged" in (review / "deck.html").read_text()
-    deck = json.loads((clean / "deck.json").read_text())   # the status itself is the document's, kept for the app's review
-    assert any(im.get("status") == "flagged" for _, _, im in images.image_slots(deck))
+    assert "Flagged" not in html and 'class="pic flagged"' not in html and "plabel flagged" not in html and spec.CHECK_PICTURE not in html
+    deck = json.loads((clean / "deck.json").read_text())   # the export's slots say why the picture is not there, never dropped silently
+    held = [im for _, _, im in images.image_slots(deck) if (im.get("from") or {}).get("kind") == "production" and im.get("status") == "empty"]
+    assert held and all(im["reason"].startswith(spec.CHECK_PICTURE) for im in held if "flagged for a look" in im["reason"])
+    assert any("flagged for a look" in im["reason"] for im in held)
+    rdeck = json.loads((review / "deck.json").read_text())   # the review keeps the status for the app's review
+    assert any(im.get("status") == "flagged" for _, _, im in images.image_slots(rdeck))
 
 
 def test_a_picture_label_never_overlaps_text_or_clips(runs):
-    prs = Presentation(str(runs[1] / "deck.pptx"))
+    # the review deck: its every picture is flagged, so the clean export carries none (deck-more-pictures, decision 5); the review's labels
+    # are the longer 'Production · Check this picture', the harder case
+    prs = Presentation(str(runs[0] / "deck.pptx"))
     seen = 0
     for sl in prs.slides:
         labels = [sh for sh in sl.shapes if sh.name in ("PictureLabel", "MockupPill")]
@@ -111,7 +120,8 @@ def test_a_picture_label_never_overlaps_text_or_clips(runs):
             assert not any(_hit(_rect(lab), _rect(w)) for w in words), (lab.name, [w.text_frame.text[:30] for w in words if _hit(_rect(lab), _rect(w))])
             assert lab.top + lab.height <= prs.slide_height and lab.left + lab.width <= prs.slide_width
         for sh in sl.shapes:
-            if sh.name in ("Caption", "MockupLabel") and sh.has_text_frame and sh.text_frame.text in (spec.MOCKUP_LABEL, spec.PRODUCTION_LABEL):
+            if sh.name in ("Caption", "MockupLabel") and sh.has_text_frame and sh.text_frame.text.replace("\xa0", " ") in (spec.MOCKUP_LABEL, spec.PRODUCTION_LABEL,
+                                                                                              f"{spec.PRODUCTION_LABEL} · {spec.CHECK_PICTURE}"):
                 for r in sh.text_frame.paragraphs[0].runs:
                     assert r.font.size.pt == 10, "the label is set at the size its pill is measured at"
     assert seen
@@ -196,3 +206,48 @@ def test_built_from_names_production_when_the_deck_came_from_a_production_projec
     rows = rs.checks_list({"tier": "brief+research", "production": True}, tmp_path)
     assert rows[0]["text"] == "Built from: brief+research+production"
     assert rs.checks_list({"tier": "brief+research"}, tmp_path)[0]["text"] == "Built from: brief+research"
+
+
+# -- the storyboard slide names the film, never a frame index (pc live walk 2026-11-25: 'Storyboard frames (frame 1)') --------
+@pytest.mark.parametrize("title", ["Storyboard frames (frame 1)", "Storyboard frames (frame 1 of 3)", "Storyboard frames, frame 1 of 3", "Storyboard frames: frame 1 of 3", "Storyboard frames"])
+def test_the_storyboard_slide_names_its_film_not_a_frame_index(prod, title):
+    d = {"meta": {"client": "Lumen Water"}, "order": ["s3"], "slides": {"s3": {
+        "type": "execution", "title": title, "label": f"Execution {title}", "notes": "", "blocks": [{"kind": "copy", "lines": ["In their own words."]}]}}}
+    images.bind_production(d, prod)
+    s = d["slides"]["s3"]
+    assert s["title"] == "Storyboard frames: The Tap Tells film"   # the storyboard's own title (Production's route or film), not 'frame 1'
+    assert s["label"] == "Execution Storyboard frames: The Tap Tells film"
+
+
+def test_a_storyboard_heading_that_says_what_it_shows_keeps_its_words(prod):
+    d = {"meta": {}, "order": ["s3"], "slides": {"s3": {"type": "execution", "title": "Storyboard frames: six stills as a carousel (frame 2 of 6)",
+                                                     "notes": "", "blocks": []}}}
+    images.bind_production(d, prod)
+    if spec.GRAPHICS:   # deck-graphics draws the demo's three shots as a strip and fits the count word to them; the heading keeps its words otherwise
+        assert d["slides"]["s3"]["title"] == "Storyboard frames: three stills as a carousel"
+    else:
+        assert d["slides"]["s3"]["title"] == "Storyboard frames: six stills as a carousel"
+
+
+def test_a_storyboard_with_only_the_default_title_takes_the_name_the_film_goes_by(prod):
+    p = copy.deepcopy(prod)
+    for it in p["items"].values():
+        it.pop("storyboard_title", None)
+    p["project"]["title"] = "Warm sunlight spills across a quiet kitchen counter."
+    d = {"meta": {}, "order": ["s3"], "slides": {"s3": {"type": "execution", "title": "Storyboard frames (frame 1)", "notes": "", "blocks": []}}}
+    images.bind_production(d, p)
+    assert d["slides"]["s3"]["title"] == "Storyboard frames: Warm sunlight spills across a quiet…"
+    p["project"]["title"] = "Untitled project"   # nothing it goes by: only the frame index leaves
+    d["slides"]["s3"]["title"] = "Storyboard frames (frame 1)"
+    images.bind_production(d, p)
+    assert d["slides"]["s3"]["title"] == "Storyboard frames"
+
+
+def test_a_film_that_names_itself_goes_by_that_name_in_the_deck():
+    doc = {"project": {"id": "proj_x", "title": "Untitled project"}, "briefs": {},
+           "scenes": {"scene_1": {"id": "scene_1", "rank": "a0", "text": ""}},
+           "shots": {"shot_1": {"id": "shot_1", "scene_id": "scene_1", "rank": "a0", "action": "  Warm sunlight   spills across a quiet kitchen counter.\nA hand."}}}
+    assert fp.film_name(doc) == "Warm sunlight spills across a quiet kitchen counter."
+    assert fp.film_name({**doc, "briefs": {"brief_1": {"title": "Copperell refill oil"}}}) == "Copperell refill oil"
+    assert fp.film_name({**doc, "project": {"id": "proj_x", "title": "Kitchen light"}}) == "Kitchen light"
+    assert fp.film_name({"project": {"id": "proj_x", "title": "Untitled project"}}) == ""

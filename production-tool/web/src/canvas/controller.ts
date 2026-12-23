@@ -7,8 +7,8 @@
 
 import type { CanvasAdapter, CanvasAsset } from './core/canvasAdapter'
 import {
-  AGENCY_SHELF, type Ask, type Aspect, type CustomData, type Job, type JobInput, type JobInputRef, type Key, type LibraryEntry, type Mime, type NamedRef,
-  type BoardPurpose, type ProductionDocument, type Ratio, type RefRole, type Variant, type View, type ModelChoice,
+  AGENCY_SHELF, type Ask, type Aspect, type CustomData, type Job, type JobInput, type JobInputRef, type JobOfferRef, type Key, type LibraryEntry, type Mime, type NamedRef,
+  type BoardPurpose, type LinkEndpoint, type ProductionDocument, type Ratio, type RefRole, type Variant, type View, type ModelChoice,
 } from '../contracts/types'
 import type { Services } from '../app/context'
 import { getBlob, putBlob, putBlobAs } from '../lib/blobs'
@@ -16,22 +16,32 @@ import { idbPut } from '../lib/idb'
 import { mentions, nameOf, nameProblem, refByName } from '../lib/names'
 import { newId } from '../lib/ulid'
 import { systemUpdate } from '../doc/store'
-import { markStale } from '../doc/remove'
+import { deleteFrom, markStale, removeRef } from '../doc/remove'
+import { moveLink, rekindLinks, setKeyRole } from './naming'
 import { assetRef } from '../jobs/assets'
 import { namedInput, unnamedInput } from '../jobs/select'
+import { candidateInputs, inputFields, jobCandidates, OFFER_MAX, type Candidate } from '../jobs/candidates'
+import { viewInput, viewInputs } from '../jobs/views'
 import { linkedTexts } from '../jobs/linkedText'
+import { briefTrayRow } from '../stages/trayScope'
 import { brandRows, type BrandChoice, type BrandRow } from '../jobs/context'
 import type { BrandPayload } from './swatches'
 import { countRefs, kindOfRole, type RefKind, type RefLimits } from './refBudget'
 import { landingWhy } from '../jobs/landing'
 import { ratioInWords } from '../jobs/ratioInWords'
-import { boardFrame, fitInto, holdFields, tellFull, withFields } from './boards/fitting'
-import { bringIntoView } from './boards/boards'
+import { blockersOf, boardFrame, contentsOfUnit, fitInto, holdFields, reserveFields, tellFull, withFields } from './boards/fitting'
+import { BOARD_CLEAR, BOARD_PAD, growToHold, nearestFree } from '../../../canvas-engine/src'
+import { REF_SIZE } from '../jobs/producerCanvas'
+import { boxColumn } from './chrome/boxColumn'
+import { keepFull } from '../set/needs/fullSize'
+import { bringIntoView, newBoard } from './boards/boards'
 import { boardForRole, placeOnBoard, roleOfElement } from './boards/arrange'
+import { elementOfEnd } from './nodes/nodes'
+import { shownBox, shownHeight } from './nodes/shown'
 import { applySketchFrame } from '../jobs/handlers'
 import { LOCAL_PERSON } from '../jobs/runner'
 import { purposeOf } from '../model/purpose'
-import { currentPictureFrame, keyNamed, mainStoryboard, refsList } from '../model/selectors'
+import { currentPictureFrame, keyNamed, lineScriptsOf, mainStoryboard, refsList } from '../model/selectors'
 import { cropLoss } from '../lib/runwaySizes'
 import { BIG_CROP, BIG_CROP_LINE, aspectLabel, aspectOfRatio, boxOf, exactRatio, exportPlan, intersects, lockAspect, membersOf, ratioFor, type Boxed, type Rect } from './core/sketch'
 import { SKETCH_ASK, sketchAsk } from '../ui/asks'
@@ -51,6 +61,15 @@ export type { CanvasSnapshot } from './core/canvasAdapter'
 
 export const OTHER_VIEWS: View[] = ['three-quarter', 'side', 'back']
 const NODE = { w: 300, h: 400 }
+/** Room above a cast board's row for its label (the key chip and the row label, over the row above's name chips). */
+const ROW_LABEL_ROOM = 80
+/** The gap between pictures side by side in a cast row (the views' gap). */
+const ROW_GAP = 40
+/** The gap and the label room in a cast row at the reference size (jobs/producerCanvas.ts REF_SIZE). */
+const CAST_GAP = 16
+const CAST_LABEL_ROOM = 64
+/** How far under the node it feeds a new cast board starts (room for the link's arrow). */
+const CAST_BOARD_DROP = 72
 
 /** What a Generate on this selection would send, for the popover to show before it goes. */
 export interface GeneratePreview {
@@ -248,6 +267,10 @@ export class CanvasController {
     for (const e of els) {
       if (e.frameId && out.has(e.frameId)) out.add(e.id)
     }
+    // A storyboard takes the Script node made only to hold the line typed on it (selectors lineScriptsOf).
+    const doc = this.doc()
+    const lineScripts = new Set(els.filter((e) => out.has(e.id) && cd(e)?.kind === 'storyboard').flatMap((e) => { const id = idOf(e); return id ? lineScriptsOf(doc, id) : [] }))
+    for (const e of els) if (cd(e)?.kind === 'script' && lineScripts.has(idOf(e) ?? '')) out.add(e.id)
     const owned = new Set(els.filter((e) => out.has(e.id)).map((e) => idOf(e)).filter((x): x is string => !!x))
     for (const e of els) {
       const c = cd(e)
@@ -324,6 +347,7 @@ export class CanvasController {
         const original = await dataURLToBlob(this.canvas.imageDataURL(el)!)
         const { blob, w, h } = await downscale(original)
         const sha = await putBlob(blob)
+        void keepFull(sha, original, { w, h })
         this.canvas.addAssets([await assetData(sha, blob)])
         const customData: CustomData = { kind: 'pic', id: newId('node'), asset: sha }
         this.patchEl(el.id, (e) => this.canvas.patch(this.canvas.withAsset(e, sha), { customData }), true)
@@ -496,9 +520,12 @@ export class CanvasController {
     // @key brings the whole character (its front and up to 3 more), or says to set a front.
     const said = mentions(doc, text)
     if (said.unknown.length) throw new Error(`@${said.unknown[0]} is not a name in this project. Name an image first, or check the spelling.`)
+    // A bare @key asks for its front; its other views are offered for Claude to pick from (features/pt-claude-picks.clan).
+    const picks = this.picksFor(doc, text)
     // Counted against the model's limits BEFORE anything is uploaded (UAT round 1 IMG-6/7/8: 24 s of uploads, then a refusal).
-    this.checkRefs(plan.images, said.found, opts)
-    const refs = await this.inputRefs(plan.images, said.found, opts)
+    this.checkRefs(plan.images, picks.said, opts)
+    const refs = await this.inputRefs(plan.images, picks.said, opts)
+    const offered = await this.offeredRefs(picks.offered, refs)
 
     const noteIds = plan.notes.map((n) => n.nodeId ?? this.noteId(n.elId))
     const sources: { el: El; id: string }[] = [
@@ -513,10 +540,26 @@ export class CanvasController {
     const size = nodeSize(ratio === '16:9' ? { w: 16, h: 9 } : ratio === '9:16' ? { w: 9, h: 16 } : ratio === '1:1' ? { w: 1, h: 1 } : { w: 4, h: 5 })
     const slot = opts.at ? { ...opts.at, ...size } : slotFrom(this.els(), sources.map((s) => s.el), size)
     this.placeGen(jobId, 'generate', sources.map((s) => s.id), sources, slot)
-    const input = { refs, ratio, ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
+    const input = { ...inputFields({ refs, offered }), ratio, ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
     await this.s.runner.submit('generate', input, plan.images.filter((i) => i.kind === 'gen').map((i) => i.nodeId), { for: 'canvas' }, jobId, opts.modelChoice,
-      { brand: this.brandChoice(plan, opts.brand) })
+      { brand: this.brandChoice(plan, opts.brand), scopeFrom: this.selectionScope(plan) })
     return { jobId }
+  }
+
+  /** What the words ask for (a bare @key is its front alone) and what Claude may add: that key's other views, and with a
+   *  node (a sketch area) what reaches it through a board or upstream and a linked Film's frames (jobs/candidates.ts). */
+  private picksFor(doc: ProductionDocument, text: string, nodeId?: string): { said: NamedRef[]; offered: Candidate[] } {
+    const ui = this.s.ui.get()
+    const words = jobCandidates(doc, { kind: 'edit', nodes: [] }, 'generate', text, { ui })
+    const node = nodeId ? jobCandidates(doc, { kind: 'node', id: nodeId }, 'generate', '', { ui }) : undefined
+    return { said: words.required.map((c) => doc.refs[c.id]).filter((r): r is NamedRef => !!r), offered: [...words.offered, ...(node?.offered ?? [])] }
+  }
+
+  /** The candidates as JobInput.offered, less any picture the job sends anyway, each once. */
+  private async offeredRefs(cands: readonly Candidate[], refs: readonly JobInputRef[]): Promise<JobOfferRef[]> {
+    const going = new Set(refs.map((r) => r.asset.sha256))
+    const once = cands.filter((c, i) => !going.has(c.asset) && cands.findIndex((x) => x.asset === c.asset) === i).slice(0, OFFER_MAX)
+    return (await candidateInputs(this.s.relay, this.doc(), { required: [], offered: once })).offered
   }
 
   /** A Generate's pictures as job refs, in the order chosen, uploaded side by side (UAT round 3, R2-3: 14 pictures
@@ -544,8 +587,39 @@ export class CanvasController {
   }
 
   /**
+   * The selection a Generate is made from, as link ends (features/claude-layer.clan item 1): what is linked into these is
+   * what the job reads (its notes, brief, Brand Clan and documents), since the job's own node is one nothing links into.
+   * A picture is its canvas node (a generated picture's link end, `frame` in the document) and, when named, its reference
+   * and key; a note is its text row and its node; a sketch area is itself.
+   */
+  selectionScope(plan: CanvasPlan): LinkEndpoint[] {
+    const doc = this.doc()
+    const els = this.els()
+    const out: LinkEndpoint[] = []
+    const add = (e: LinkEndpoint) => { if (!out.some((x) => x.id === e.id)) out.push(e) }
+    for (const s of plan.sketches) add({ kind: 'sketch', id: s.sketchId })
+    for (const i of plan.images) {
+      add({ kind: 'frame', id: i.nodeId })
+      const named = this.nameOn(i.nodeId, doc)
+      if (named) {
+        add({ kind: 'ref', id: named.id })
+        const key = keyNamed(doc, named.key)
+        if (key) add({ kind: 'key', id: key.id })
+      }
+    }
+    for (const n of plan.notes) {
+      const row = Object.values(doc.texts ?? {}).find((t) => t.node === n.elId)
+      if (row) add({ kind: 'text', id: row.id })
+      const c = cd(els.find((e) => e.id === n.elId))
+      const id = n.nodeId ?? (c?.kind === 'note' ? c.id : undefined)
+      if (id) add({ kind: 'note', id })
+    }
+    return out
+  }
+
+  /**
    * The brand a Generate of these elements reads, one row per brand ref with whether it goes (the tray's ticks;
-   * jobs/context.ts brandRows, UAT round 3 R3-2). The same rule the job runs by, from the selection as it is.
+   * jobs/context.ts brandRows, UAT round 3 R3-2). The same rule the job runs by, from the selection as it is (its scope too).
    */
   brandFor(elIds: string[], typed: string, choice: BrandChoice = {}): BrandRow[] {
     const els = this.els()
@@ -556,7 +630,14 @@ export class CanvasController {
     const doc = this.doc()
     const refs = [...plan.images.map((i) => this.nameOn(i.nodeId)), ...mentions(doc, text).found]
       .filter((r): r is NamedRef => !!r).map((r) => ({ role: (keyNamed(doc, r.key)?.role ?? r.role) as JobInputRef['role'] }))
-    return brandRows(doc, 'generate', node, { text, refs: refs as JobInputRef[] }, this.brandChoice(plan, choice))
+    return brandRows(doc, 'generate', node, { text, refs: refs as JobInputRef[] }, this.brandChoice(plan, choice), this.selectionScope(plan))
+  }
+
+  /** The brief a Generate of these elements reads (the tray's "What Dex will send" row; stages/trayScope.ts briefTrayRow). */
+  briefFor(elIds: string[]): ReturnType<typeof briefTrayRow> {
+    const plan = planSelection(this.els(), elIds)
+    const sketch = plan.sketches[0]
+    return briefTrayRow(this.doc(), sketch ? { kind: 'sketch', id: sketch.sketchId } : undefined, this.selectionScope(plan))
   }
 
   // ── Resize selected pictures (features/resize-selection.clan) ──
@@ -729,15 +810,19 @@ export class CanvasController {
     const linked = linkedTexts(doc, { kind: 'sketch', id: s.sketchId }).length > 0
     if (!text && !linked && !plan.images.length && !said.found.length && !opts.layoutOnly) return { ask: await this.askAboutSketch(s.sketchId) }
 
-    this.checkRefs(plan.images, said.found, opts, 1)
+    const picks = this.picksFor(doc, text, s.sketchId)
+    this.checkRefs(plan.images, picks.said, opts, 1)
     await this.refreshDrawn(plan.images.filter((i) => i.kind === 'drawn').map((i) => i.elId))
     const members = membersOf(els as unknown as Boxed[], rect).filter((e) => e.id !== areaEl.id)
     const ex = exportPlan(rect, aspect)
     const blob = await this.canvas.exportRegion({ rect, elementIds: members.map((e) => e.id), outW: ex.outW, outH: ex.outH, background: '#ffffff' })
     const sha = await putBlob(blob)
     this.addAsset(sha, blob, 'drawn', { w: ex.outW, h: ex.outH })
-    const [layout, rest] = await Promise.all([assetRef(this.s.relay, sha), this.inputRefs(plan.images, said.found, opts)])
+    const [layout, rest] = await Promise.all([assetRef(this.s.relay, sha), this.inputRefs(plan.images, picks.said, opts)])
     const refs: JobInputRef[] = [{ id: s.sketchId, role: 'layout', kind: 'drawing', asset: layout }, ...rest]
+    // What reaches the area (a linked Film's chosen frames, a board's references) and the named keys' other views go as
+    // candidates: Claude adds those it has a reason for, within the model's room (features/pt-claude-picks.clan).
+    const offered = await this.offeredRefs(picks.offered, refs)
 
     const noteIds = notes.map((n) => n.nodeId ?? this.noteId(n.elId))
     const live = this.els()
@@ -756,9 +841,9 @@ export class CanvasController {
     const slot = opts.at ? { ...opts.at, ...size } : nextSlot(this.els(), bounds([areaEl]), size)
     this.placeGen(jobId, 'generate', sources.map((x) => x.id), sources, slot)
     const ratio = asked ?? exactRatio(aspect)
-    const input: JobInput = { refs, ...(ratio ? { ratio } : { aspect }), ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
+    const input: JobInput = { ...inputFields({ refs, offered }), ...(ratio ? { ratio } : { aspect }), ...(text ? { text } : {}), ...(opts.more ? { chips: ['more_options'] } : {}) }
     await this.s.runner.submit('generate', input, plan.images.filter((i) => i.kind === 'gen').map((i) => i.nodeId), { for: 'sketch', sketchId: s.sketchId }, jobId, opts.modelChoice,
-      { brand: this.brandChoice(plan, opts.brand) })
+      { brand: this.brandChoice(plan, opts.brand), scopeFrom: this.selectionScope(plan) })
     return { jobId }
   }
 
@@ -802,9 +887,9 @@ export class CanvasController {
   /**
    * Name an image node key_variant. A name another image has moves to this one (the
    * frames and clips made from the old picture are marked out of date). A new key gets
-   * `role` (character by default).
+   * `role` (character by default); one in use keeps its own, unless `rekind`: then the key and all its pictures take `role`.
    */
-  name(nodeId: string, key: Key, variant: Variant, role: RefRole = 'character', payload?: BrandPayload) {
+  name(nodeId: string, key: Key, variant: Variant, role: RefRole = 'character', payload?: BrandPayload, rekind = false) {
     const problem = nameProblem(key, variant)
     if (problem) throw new Error(problem)
     const img = imageOf(this.nodeEl(nodeId))
@@ -827,14 +912,20 @@ export class CanvasController {
       if (other) {
         // The name moves here: one image per name.
         if (other.asset && other.asset !== asset) markStale(d, other.asset, { kind: 'ref', id: other.id }, `@${name} now shows another image.`, now)
-        if (mine) delete d.refs[mine.id]
+        // What this picture fed under its old name, it feeds under this one: a link left on the old one would not save.
+        if (mine) {
+          for (const l of Object.values(d.links ?? {})) if (l.from.kind === 'ref' && l.from.id === mine.id) moveLink(d, l, { kind: 'ref', id: other.id }, l.role)
+          delete d.refs[mine.id]
+        }
         Object.assign(other, { asset, node: nodeId, named_at: now }, held)
       } else if (mine) {
+        rekindLinks(d, { kind: 'ref', id: mine.id }, mine.role, k.role)
         Object.assign(mine, { key, variant, role: k.role, named_at: now }, held)
       } else {
         const id = newId('ref')
         d.refs[id] = { id, v: 1, field_v: {}, key, variant, role: k.role, asset, node: nodeId, named_at: now, ...held }
       }
+      if (rekind) setKeyRole(d, key, role)
       dropUnusedKeys(d)
     }
     // To its role's board first, with the document as the name will leave it, so the key-group reaction
@@ -890,21 +981,19 @@ export class CanvasController {
     this.canvas.transact((all) => withFields(this.canvas, all, r.before), { undoable: true })
   }
 
-  /** Take the name off a node. The key goes too when nothing else uses it and it was never published. */
-  unname(nodeId: string) {
-    systemUpdate(this.s.doc, (d) => {
-      for (const r of Object.values(d.refs)) if (r.node === nodeId) delete d.refs[r.id]
-      dropUnusedKeys(d)
-    }, 'name')
+  /**
+   * Take the name off a node, as this person's own step (Undo puts it back): its links go with it, since only a named
+   * picture feeds anything, and its key when nothing else uses it and it was never published. The links used to stay,
+   * pointing at a reference that was gone, so the .clan refused the change (UAT 2026-12-21, #552). Throws, saying why,
+   * while a set shows the picture.
+   */
+  async unname(nodeId: string): Promise<void> {
+    for (const r of Object.values(this.s.doc.get().refs).filter((x) => x.node === nodeId)) await deleteFrom(this.s.doc, (d) => removeRef(d, r.id))
   }
 
-  /** A key's role, and its refs' with it. */
+  /** A key's role, and its refs' and their links' with it. */
   setRole(key: Key, role: RefRole) {
-    const write = (d: ProductionDocument) => {
-      const k = keyNamed(d, key)
-      if (k) k.role = role
-      for (const r of Object.values(d.refs)) if (r.key === key) r.role = role
-    }
+    const write = (d: ProductionDocument) => setKeyRole(d, key, role)
     const after = structuredClone(this.doc())
     write(after)
     this.routeNamed(Object.values(after.refs).filter((r) => r.key === key && r.node).map((r) => r.node!), after)
@@ -913,31 +1002,44 @@ export class CanvasController {
 
   // ── views: any named image is a key's front; the others are generated from it ──
 
-  /** What every view of a key is made from: its front's picture and shape, and the key's other named pictures. */
+  /** What every view of a key is made from (jobs/views.ts), with the front's element and its measured shape as the
+   *  fallback when the document has no size for its picture. */
   private async viewInputs(key: Key) {
     const doc = this.doc()
-    const front = refByName(doc, `${key}_front`)
-    if (!front) throw new Error(`Set an image as ${key}'s front first.`)
-    const frontEl = front.node ? this.nodeEl(front.node) : undefined
-    if (!front.asset) throw new Error(`${key}'s front has no picture.`)
-    const image = await assetRef(this.s.relay, front.asset)
-    // Other variants of the key keep the identity (up to 3, KEY_EXTRAS in lib/names.ts).
-    const refs: JobInputRef[] = []
-    for (const r of refsList(doc).filter((x) => x.key === key && x.id !== front.id && x.asset).slice(0, 3)) refs.push(await namedInput(this.s.relay, doc, r))
-    // The views keep the front's exact shape, so they line up with it (frame-aspect).
-    const known = doc.assets[front.asset]
-    const aspect: Aspect = known?.w && known?.h ? { w: known.w, h: known.h } : frontEl ? this.aspectOfEl(frontEl) : { w: 4, h: 5 }
-    // Who or what the views are of (UAT round 1 IMG-11): a character's front goes as a person, and the words say who.
-    const subject: JobInput['subject'] = { role: keyNamed(doc, key)?.role ?? front.role, name: key, ...(front.label?.trim() ? { label: front.label.trim().slice(0, 120) } : {}) }
-    return { front, frontEl, image, refs, aspect, subject, parents: front.node ? [front.node] : [] }
+    const named = refByName(doc, `${key}_front`)
+    const frontEl = named?.node ? this.nodeEl(named.node) : undefined
+    const v = await viewInputs(this.s.relay, doc, key, frontEl ? this.aspectOfEl(frontEl) : undefined)
+    return { ...v, frontEl }
   }
 
-  /** Generate the other views of a key from its front (any image named key_front). */
-  async makeViews(key: Key, views: View[] = OTHER_VIEWS, modelChoice?: ModelChoice) {
-    const { front, frontEl, image, refs, aspect, subject, parents } = await this.viewInputs(key)
+  /** Generate the other views of a key from its front (any image named key_front). `ids`: the job id of each view,
+   *  written down by the caller before anything is sent (the Producer's run, features/pt-producer.clan). */
+  async makeViews(key: Key, views: View[] = OTHER_VIEWS, modelChoice?: ModelChoice, ids: Partial<Record<View, string>> = {}) {
+    const v = await this.viewInputs(key)
+    const placed = this.placeViews(key, views, ids, v)
+    // Every view is written down at once, before any of them is answered: one at a time, a reload
+    // while the first was being directed left the others placed and never sent (2026-10-15).
+    // The front's own shape: the relay asks for the nearest size and crops back to it.
+    await Promise.all(placed.map((p) => this.s.runner.submit('view', viewInput(v, p.view), v.parents, { for: 'canvas' }, p.jobId, modelChoice)))
+  }
+
+  /**
+   * The placeholders of a key's views: a row right of its front (else under it), clear of anything there, each with
+   * an arrow from the front; on the front's board when it is on one, in its row. No job is sent. Returns each view's
+   * job id (the element's id). `v`: the views' inputs when the caller has them.
+   */
+  placeViews(key: Key, views: readonly View[], ids: Partial<Record<View, string>> = {}, v?: { front: NamedRef; aspect: Aspect; parents: string[] }, at?: { w: number; h: number }): { jobId: string; view: View }[] {
+    const doc = this.doc()
+    const front = v?.front ?? refByName(doc, `${key}_front`)
+    if (!front) throw new Error(`Set an image as ${key}'s front first.`)
+    const frontEl = front.node ? this.nodeEl(front.node) : undefined
+    const known = front.asset ? doc.assets[front.asset] : undefined
+    const aspect: Aspect = v?.aspect ?? (known?.w && known?.h ? { w: known.w, h: known.h } : frontEl ? this.aspectOfEl(frontEl) : { w: 4, h: 5 })
+    const parents = v?.parents ?? (front.node ? [front.node] : [])
     const els = this.els()
     const anchor = frontEl ? bounds([frontEl]) : { minX: 0, minY: 0, maxX: 0, maxY: 0 }
-    const size = nodeSize(aspect)
+    // `at`: the size asked for (the Producer's reference size), else the node size at the front's shape.
+    const size = at ?? nodeSize(aspect)
     // A row right of the front, else under it, clear of anything already there (slotNear).
     // With room under the row for the views' names and the group's label (UAT round 3, IMG-22 leftover).
     const slot = slotNear(els, anchor, { w: size.w * views.length + 40 * (views.length - 1), h: size.h + 64 })
@@ -945,7 +1047,7 @@ export class CanvasController {
     let prev: El | undefined
     let x = slot.x
     for (const view of views) {
-      const jobId = newId('job')
+      const jobId = ids[view] ?? newId('job')
       let gen = makeGenPlaceholder(this.canvas, jobId, 'view', parents, { x, y: slot.y }, size, view)
       x += size.w + 40
       let all = this.onSourceBoard([...this.els(), gen], gen, frontEl, prev)
@@ -959,10 +1061,222 @@ export class CanvasController {
       placed.push({ jobId, view })
     }
     this.reveal([...placed.map((p) => p.jobId), ...(frontEl ? [frontEl.id] : [])])
-    // Every view is written down at once, before any of them is answered: one at a time, a reload
-    // while the first was being directed left the others placed and never sent (2026-10-15).
-    // The front's own shape: the relay asks for the nearest size and crops back to it.
-    await Promise.all(placed.map((p) => this.s.runner.submit('view', { view: p.view, image, subject, ...(refs.length ? { refs } : {}), aspect }, parents, { for: 'canvas' }, p.jobId, modelChoice)))
+    return placed
+  }
+
+  /**
+   * A placeholder for a reference picture on a board (the Producer's cast and sets; features/pt-producer.clan): in its
+   * key's row, as the board's layout places a picture of that name (boards/arrange.ts placeOnBoard), the board growing
+   * to hold it. The name is not written: the run names the picture once it is made. `frameId`: the board's frame.
+   */
+  placeReference(frameId: string, jobId: string, name: { key: Key; variant: Variant; role: RefRole }, aspect: Aspect, sized?: { w: number; h: number }) {
+    const size = sized ?? nodeSize(aspect)
+    const frame = this.els().find((e) => e.id === frameId)
+    const gen = makeGenPlaceholder(this.canvas, jobId, 'generate', [], { x: frame ? frame.x : 0, y: frame ? frame.y + frame.height + 80 : 0 }, size)
+    // The document as the name will leave it, so the layout finds the picture's row (its key's lane).
+    const after = structuredClone(this.doc())
+    const refId = `ref_${jobId}`
+    after.refs[refId] = { id: refId, v: 1, field_v: {}, key: name.key, variant: name.variant, role: name.role, node: jobId }
+    if (!keyNamed(after, name.key)) after.keys[`key_${jobId}`] = { id: `key_${jobId}`, v: 1, field_v: {}, key: name.key, role: name.role }
+    const els = [...this.els(), gen]
+    // A place's wide goes on one row with the other places (mock producer-v1: the Locations board's wides side by side);
+    // a person's pictures go in their key's row.
+    const others = name.role === 'location' ? alive(els).filter((e) => e.frameId === frameId && e.id !== gen.id && e.type === 'image') : []
+    const last = others.length ? [...others].sort((a, b) => a.y - b.y || a.x - b.x).at(-1)! : undefined
+    const fit = last
+      ? fitInto(els, frameId, [[gen.id]], undefined, () => ({ after: { x: last.x, y: last.y, w: last.width, h: last.height }, rowStart: Math.min(...others.map((e) => e.x)) }))
+      : placeOnBoard(els, after, frameId, [gen.id])
+    tellFull(frameId, fit)
+    // Room above a new row for its label ("@tom · in 1 shot", "Maeve · 4 views"), clear of the row above's name chips and
+    // of the board's title and tag (live test 2026-12-11: labels sat on captions and on MADE FOR YOU).
+    const fields = new Map(fit.fields)
+    const at = fields.get(gen.id)
+    if (at?.frameId && !last) {
+      const f = { ...boardFrame(els, frameId)!, ...(fields.get(frameId) ?? {}) }
+      const above = alive(els).filter((e) => e.frameId === frameId && e.id !== gen.id && e.type === 'image' && e.y + e.height <= (at.y ?? 0) + 1)
+      const floor = Math.max(f.y, ...above.map((e) => e.y + e.height))
+      fields.set(gen.id, { ...at, y: Math.max(at.y ?? 0, floor + ROW_LABEL_ROOM) })
+    }
+    let next = withFields(this.canvas, els, fields)
+    // A person's row is kept whole for their views (front, three-quarter, side, back side by side; mock producer-v1): the
+    // board grows to hold it now, so the views made later land in the row, not under it.
+    const g = next.find((e) => e.id === gen.id)!
+    const row = name.role === 'character' ? 1 + OTHER_VIEWS.length : 1
+    next = withFields(this.canvas, next, reserveFields(next, frameId, { x: g.x, y: g.y, w: row * size.w + (row - 1) * 40, h: size.h }))
+    next = withFields(this.canvas, next, holdFields(next, frameId))
+    this.setEls(next, false)
+    this.reveal([gen.id])
+  }
+
+  /**
+   * The Producer's cast board laid out as rows (features/pt-producer.clan; live test 2026-12-11: the fronts of three people
+   * shared one row, a person's views landed after someone else's front, and another's formed a row with no front). Each row
+   * is its pictures side by side in the order given (a person's front, then three-quarter, side and back; or the wides of
+   * the places), with room above it for its label and under the last for the name chips. `own`: the run made the board, so
+   * it fits its rows (`slots` keeps room for what comes later: four pictures a row, a row a person), a gap a redo left
+   * closes, and it moves to free canvas when it cannot be that size where it is; on someone's own board the rows go under
+   * what is there, which never moves, and the board grows where it can. Node ids not on the canvas are passed by.
+   */
+  arrangeCast(frameId: string, rows: readonly (readonly string[])[], opts: { own: boolean; slots?: { cols: number; rows: number } }) {
+    const els = this.els()
+    const frame = boardFrame(els, frameId)
+    if (!frame) return
+    const live = rows.map((r) => r.map((id) => this.nodeEl(id)).filter((e): e is El => !!e && !e.isDeleted)).filter((r) => r.length)
+    if (!live.length) return
+    const mine = new Set(live.flat().map((e) => e.id))
+    for (const m of contentsOfUnit(els, [...mine])) mine.add(m.id)
+    const follows = (e: El) => e.type === 'arrow' || e.type === 'line' || cd(e)?.kind === 'link' || cd(e)?.kind === 'provenance'
+    const others = alive(els).filter((e) => e.frameId === frameId && !mine.has(e.id) && !follows(e))
+    // Where the rows start: under the board's title and tag, or under what someone put on it.
+    const floor = others.length ? Math.max(...others.map((e) => e.y + e.height)) + ROW_GAP : frame.y
+    const left = frame.x + BOARD_PAD.x
+    const at = new Map<string, { x: number; y: number }>()
+    // Pictures at the reference size sit closer (mock producer-canvas-v2): the gaps and the label room in proportion.
+    const small = live[0][0].width < NODE.w * 0.7
+    const gap = small ? CAST_GAP : ROW_GAP
+    const room = small ? CAST_LABEL_ROOM : ROW_LABEL_ROOM
+    let y = floor
+    let wide = 0
+    for (const row of live) {
+      y += room
+      let x = left
+      for (const e of row) {
+        at.set(e.id, { x, y })
+        x += e.width + gap
+      }
+      wide = Math.max(wide, x - gap - left)
+      y += Math.max(...row.map((e) => e.height))
+    }
+    // Room kept for what comes later, in the size of the pictures there.
+    const cell = { w: live[0][0].width, h: live[0][0].height }
+    const slots = opts.slots
+    if (slots) {
+      wide = Math.max(wide, slots.cols * cell.w + (slots.cols - 1) * gap)
+      y = Math.max(y, floor + slots.rows * (room + cell.h))
+    }
+    const need = { x: frame.x, y: frame.y, w: wide + 2 * BOARD_PAD.x, h: y - frame.y + BOARD_PAD.bottom }
+    const skip = new Set([...mine, ...others.map((e) => e.id)])
+    const blockers = blockersOf(els, frameId, skip)
+    const clear = (r: { x: number; y: number; w: number; h: number }) => !blockers.some((b) =>
+      r.x < b.x + b.w + BOARD_CLEAR && b.x < r.x + r.w + BOARD_CLEAR && r.y < b.y + b.h + BOARD_CLEAR && b.y < r.y + r.h + BOARD_CLEAR)
+    let box = opts.own ? need : { x: frame.x, y: frame.y, w: Math.max(frame.width, need.w), h: Math.max(frame.height, need.h) }
+    let dx = 0
+    let dy = 0
+    if (!clear(box)) {
+      if (opts.own) {
+        // The run's own board moves whole to the nearest free canvas at its new size.
+        const to = nearestFree(box, blockers, { margin: BOARD_CLEAR })
+        dx = to.x - box.x
+        dy = to.y - box.y
+        box = { ...box, x: to.x, y: to.y }
+      } else {
+        const g = growToHold({ x: frame.x, y: frame.y, w: frame.width, h: frame.height }, [{ x: left, y: frame.y + BOARD_PAD.top, w: wide, h: y - frame.y - BOARD_PAD.top }], blockers)
+        box = g ?? { x: frame.x, y: frame.y, w: frame.width, h: frame.height }
+      }
+    }
+    const fields = new Map<string, Partial<El>>()
+    for (const [id, p] of at) fields.set(id, { x: p.x + dx, y: p.y + dy, frameId })
+    if (dx || dy) for (const e of others) fields.set(e.id, { x: e.x + dx, y: e.y + dy })
+    for (const row of live) for (const e of row) {
+      const p = at.get(e.id)!
+      for (const m of contentsOfUnit(els, [e.id])) if (!fields.has(m.id)) fields.set(m.id, { x: m.x + p.x + dx - e.x, y: m.y + p.y + dy - e.y })
+    }
+    if (box.x !== frame.x || box.y !== frame.y || box.w !== frame.width || box.h !== frame.height) fields.set(frameId, { x: box.x, y: box.y, width: box.w, height: box.h })
+    const moved = [...fields].some(([id, f]) => { const e = els.find((x) => x.id === id); return !!e && Object.entries(f).some(([k, v]) => (e as unknown as Record<string, unknown>)[k] !== v) })
+    if (moved) this.setEls(withFields(this.canvas, els, fields), false)
+  }
+
+  /** The first board for this purpose (Characters, Locations) and its frame, made beside the others (the document's board
+   *  first, then its frame, as + New board does) when there is none. */
+  async boardFor(purpose: 'character' | 'location', slots?: { cols: number; rows: number }, near?: LinkEndpoint): Promise<{ boardId: string; frameId: string; made: boolean }> {
+    const there = boardForRole(this.els(), this.doc(), purpose)
+    const id = (there?.customData as { id?: string } | undefined)?.id
+    if (there && id) return { boardId: id, frameId: there.id, made: false }
+    // Sized for what will land on it (`slots`: pictures a row, rows), as arrangeCast lays it out.
+    const cell = REF_SIZE[purpose]
+    const want = slots ?? (purpose === 'character' ? { cols: 4, rows: 1 } : { cols: 3, rows: 1 })
+    const size = { w: want.cols * cell.w + (want.cols - 1) * CAST_GAP + 2 * BOARD_PAD.x, h: want.rows * (CAST_LABEL_ROOM + cell.h) + BOARD_PAD.bottom }
+    const at = this.castBoardSpot(purpose, size, near)
+    const { board, frame } = newBoard(this.canvas, this.doc(), { title: purpose === 'character' ? 'Characters' : 'Locations', purpose, rect: { x: at.x, y: at.y, ...size } })
+    await systemUpdate(this.s.doc, (d) => { d.boards[board.id] = board }, 'add a board')
+    // The Producer's board: its own, never a step of the person's canvas Undo (final live test 2026-12-12).
+    this.canvas.transact((els) => [frame, ...els], { undoable: false })
+    return { boardId: board.id, frameId: frame.id, made: true }
+  }
+
+  /**
+   * Where a new cast board goes (canvas v2, owner 2026-12-11; mock producer-canvas-v2): under the node it feeds (`near`,
+   * the storyboard), Characters first and Locations beside it, so the run's whole output sits together and reads at one
+   * "fit" zoom; else where + New board puts one. Then the nearest free canvas (live test 2026-12-11: Locations landed
+   * under the Script node).
+   */
+  castBoardSpot(purpose: 'character' | 'location', size: { w: number; h: number }, near?: LinkEndpoint): { x: number; y: number } {
+    const els = this.els()
+    const doc = this.doc()
+    const anchor = near ? elementOfEnd(els, doc, near) : undefined
+    const other = anchor ? boardForRole(els, doc, purpose === 'character' ? 'location' : 'character') : undefined
+    const start = !anchor ? (() => { const p = newBoard(this.canvas, doc, {}); return { x: p.frame.x, y: p.frame.y } })()
+      : purpose === 'location' && other ? { x: other.x + other.width + 2 * BOARD_CLEAR, y: other.y }
+        : { x: anchor.x, y: anchor.y + shownHeight(anchor) + CAST_BOARD_DROP }
+    const kind = (e: El) => (e.customData as { kind?: string } | undefined)?.kind
+    const avoid = alive(els).filter((e) => e.type !== 'arrow' && e.type !== 'line' && kind(e) !== 'link' && kind(e) !== 'provenance' && (!e.frameId || kind(e) === 'board'))
+      .map(shownBox)
+    return nearestFree({ ...start, ...size }, avoid, { margin: BOARD_CLEAR })
+  }
+
+  /**
+   * A picture made again has landed (the Producer's redo; features/pt-producer.clan): it takes the place of the one it
+   * was made from, which goes, with the arrows into it. Until then both are on the board, the first one unchanged.
+   */
+  settlePicture(oldNodeId: string, newNodeId: string) {
+    const els = this.els()
+    const old = byOwnId(els, oldNodeId)
+    const next = byOwnId(els, newNodeId)
+    if (!old || !next || old.isDeleted || next.isDeleted) return
+    this.sync.moved.add(oldNodeId)
+    const into = (e: El) => cd(e)?.kind === 'provenance' && (cd(e) as { to: string }).to === oldNodeId
+    this.setEls(els.map((e) => {
+      if (e.id === old.id || (!e.isDeleted && into(e))) return this.canvas.patch(e, { isDeleted: true })
+      if (e.id === next.id) return this.canvas.patch(e, { x: old.x, y: old.y, frameId: old.frameId ?? null })
+      return e
+    }), false)
+  }
+
+  /** Take a node off the canvas (a placeholder whose job never started, or a picture made again that failed). */
+  removeNode(nodeId: string) {
+    const el = byOwnId(this.els(), nodeId)
+    if (!el || el.isDeleted) return
+    this.sync.moved.add(nodeId)
+    const linked = (e: El) => cd(e)?.kind === 'provenance' && ((cd(e) as { to: string }).to === nodeId)
+    this.setEls(this.els().map((e) => (e.id === el.id || (!e.isDeleted && linked(e)) ? this.canvas.patch(e, { isDeleted: true }) : e)), false)
+  }
+
+  /** The placeholders on a board still waiting for a picture (gen nodes with none), by their job id. */
+  placeholdersOn(frameId: string): string[] {
+    return alive(this.els()).filter((e) => e.frameId === frameId && cd(e)?.kind === 'gen' && !imageOf(e)?.asset).map((e) => (cd(e) as { id: string }).id)
+  }
+
+  /** Select a node and bring it into view (the Producer's Show me on a flagged frame: its storyboard). */
+  focusNode(end: LinkEndpoint) {
+    const el = elementOfEnd(this.els(), this.doc(), end)
+    if (!el) return
+    this.canvas.select([el.id])
+    this.reveal([el.id])
+  }
+
+  /** Bring a node into view with `rightPx` screen pixels clear on its right (the Producer's box docks bottom right; a plan's
+   *  question stands there). `animate` false: at once (Show on a question: its card must be in view to take the focus). */
+  revealClear(end: LinkEndpoint, rightPx: number, animate = true) {
+    const el = elementOfEnd(this.els(), this.doc(), end)
+    if (!el || this.canvas.engine !== 'own') return
+    const b = bounds([el])
+    bringIntoView(this.canvas, b, this.inset, animate, Math.max(rightPx, boxColumn.get()))
+  }
+
+  /** Is this node (a picture's own id) on the canvas now? */
+  hasNode(nodeId: string): boolean {
+    const el = this.nodeEl(nodeId)
+    return !!el && !el.isDeleted
   }
 
   /** Make a view whose placeholder never started (runner.adopt), into that same placeholder. */
@@ -971,8 +1285,8 @@ export class CanvasController {
     if (c?.kind !== 'gen' || c.op !== 'view' || !c.view) throw new Error('This is not a view.')
     const key = c.parentIds[0] ? this.nameOn(c.parentIds[0])?.key : undefined
     if (!key) throw new Error('Its front has no name now: name the front, then make the views again.')
-    const { image, refs, aspect, subject, parents } = await this.viewInputs(key)
-    await this.s.runner.submit('view', { view: c.view, image, subject, ...(refs.length ? { refs } : {}), aspect }, parents, { for: 'canvas' }, jobId, modelChoice)
+    const v = await this.viewInputs(key)
+    await this.s.runner.submit('view', viewInput(v, c.view), v.parents, { for: 'canvas' }, jobId, modelChoice)
   }
 
   /**
@@ -1117,7 +1431,8 @@ export class CanvasController {
     const b = bounds(els)
     const motion = animate && !(typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches)
     if (this.canvas.engine === 'own') {
-      bringIntoView(this.canvas, b, this.inset, motion)
+      // Clear of the docked run box while one is open (canvas v2, owner 2026-12-11).
+      bringIntoView(this.canvas, b, this.inset, motion, boxColumn.get())
       return
     }
     const { minX: vx0, minY: vy0, maxX: vx1, maxY: vy1 } = this.canvas.visibleBounds()
@@ -1276,10 +1591,14 @@ function libraryCopy(entry: LibraryEntry) {
   return { shelf: entry.shelf, key: entry.key, ver: entry.ver, by: entry.by, at: entry.at }
 }
 
-/** Keys no ref uses and never published go. */
+/** Keys no ref uses and never published go, with the links from them. */
 function dropUnusedKeys(d: ProductionDocument) {
   const used = new Set(Object.values(d.refs).map((r) => r.key))
-  for (const k of Object.values(d.keys)) if (!used.has(k.key) && !k.library) delete d.keys[k.id]
+  for (const k of Object.values(d.keys)) {
+    if (used.has(k.key) || k.library) continue
+    delete d.keys[k.id]
+    for (const l of Object.values(d.links ?? {})) if (l.from.kind === 'key' && l.from.id === k.id) delete d.links[l.id]
+  }
 }
 
 /** A node's size on the canvas at this shape: 300 wide (as before), at most 400 tall. */

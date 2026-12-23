@@ -1,22 +1,25 @@
 // Pictures onto a canvas that has no picture tool of its own (our own engine; ui-behaviour 3.6, 3.18):
 // the Picture tool's file picker, a dropped file and a pasted image all land here. Each picture is
 // downscaled to at most 1536 px, kept by its sha256, given to the engine and placed as a `pic` node
-// (as the controller's intake makes them on Excalidraw), all of them as one undoable step, and
+// (as the controller's intake makes them), all of them as one undoable step, and
 // selected, so the selection bar offers naming it (@name and its role). Many at once land as a grid, not a row. Dropped on a board (or placed
 // with a board in the middle of the view), they go into it: its next free slots, the board growing to
 // hold them, or just outside when it cannot grow (boards/fitting; owner decision 2026-10-15).
 
-import type { Mime } from '../../contracts/types'
+import type { Mime, ProductionDocument } from '../../contracts/types'
 import { systemUpdate } from '../../doc/store'
 import type { DocumentStore } from '../../doc/types'
 import { putBlob } from '../../lib/blobs'
 import { downscale } from '../../lib/fitImage'
+import { fileWords, nameFromFile, putNamedRef } from '../../lib/names'
 import { newId } from '../../lib/ulid'
 import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { assetData } from '../scene'
-import { boardAt, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
-import { bringIntoView } from '../boards/boards'
+import { boardAt, boardFrame, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
+import { boardIdOf, bringIntoView } from '../boards/boards'
+import { guessRole } from '../boards/layout'
 import { cardOf } from './nodes'
+import { keepFull } from '../../set/needs/fullSize'
 
 /** A picture node's width on the canvas (the controller's NODE). */
 export const PICTURE_W = 300
@@ -33,7 +36,7 @@ const LABEL_ROOM = 40
 
 /** The boxes as they need room once named: the @name under each, a key group's label over them (UAT round 3, IMG-22
  *  leftover: three uploads landed flush on the row below; named, their group's names lay over that row's captions). */
-export function withLabelRoom<T extends { x: number; y: number; w: number; h: number }>(boxes: readonly T[]): T[] {
+function withLabelRoom<T extends { x: number; y: number; w: number; h: number }>(boxes: readonly T[]): T[] {
   // A name and a label sit between any two rows, whichever is above: the same room on both sides.
   const room = LABEL_ROOM
   return boxes.map((b) => ({ ...b, y: b.y - room, h: b.h + 2 * room }))
@@ -69,14 +72,39 @@ export function pictureGrid(at: Pt, sizes: readonly { w: number; h: number }[]):
 }
 
 /**
- * Put pictures on the canvas, centred on `at` (else the middle of the view), as one undoable step, and
- * select them. Their assets go into the document (a system write). Returns the new elements.
+ * Name the placed pictures from the files they came in (UAT 2026-12-21, #552: nine drawings were all @picture_main,
+ * @picture2_main…), each a name of its own with a kind from its words and the board it is on, `other` when nothing says:
+ * never a character unless it is on a Characters board. A file whose name says nothing stays unnamed, as before.
  */
-export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, files: readonly Blob[], at?: Pt): Promise<CanvasElement[]> {
+async function nameFromFiles(canvas: CanvasAdapter, doc: DocumentStore, files: readonly Blob[], els: readonly CanvasElement[]): Promise<void> {
+  const all = canvas.elements()
+  const named = files.flatMap((f, i) => {
+    const file = (f as File).name
+    const c = els[i]?.customData as { id: string; asset: string } | undefined
+    if (!file || !c || !fileWords(file).length) return []
+    const board = boardIdOf(boardFrame(all, all.find((e) => e.id === els[i].id)?.frameId) ?? els[i])
+    return [{ file, node: c.id, asset: c.asset, purpose: board ? doc.get().boards?.[board]?.purpose : undefined }]
+  })
+  if (!named.length) return
+  await systemUpdate(doc, (d) => {
+    for (const n of named) {
+      const name = nameFromFile(d as unknown as ProductionDocument, n.file, (words) => guessRole(words, n.purpose, 'other'))
+      if (name) putNamedRef(d as unknown as ProductionDocument, newId('ref'), n.asset, name, n.node)
+    }
+  }, 'name')
+}
+
+/**
+ * Put pictures on the canvas, centred on `at` (else the middle of the view), as one undoable step, and
+ * select them. Their assets go into the document (a system write), and each takes its name from its file (nameFromFiles).
+ * Returns the new elements.
+ */
+export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, files: readonly Blob[], at?: Pt, target?: string | null): Promise<CanvasElement[]> {
   const got: { sha: string; blob: Blob; w: number; h: number }[] = []
   for (const f of files) {
     const { blob, w, h } = await downscale(f)
     const sha = await putBlob(blob)
+    void keepFull(sha, f, { w, h })
     got.push({ sha, blob, w, h })
   }
   if (!got.length) return []
@@ -88,9 +116,10 @@ export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, f
     }
   }, 'add picture')
   const v = canvas.visibleBounds()
-  // Picked (not dropped) with one board selected, the pictures go on that board (UAT round 4 gate: a logo picked for the
-  // Brand board landed next to it, and had to be dragged on).
-  const chosen = at ? undefined : selectedBoard(canvas)
+  // Picked (not dropped) while a board is selected, or just made and still being named, the pictures go on it (UAT
+  // round 4 gate: a logo picked for the Brand board landed next to it, and had to be dragged on; A19: added right after
+  // making a Brand board, the picture landed top left, over the Brief card).
+  const chosen = at ? undefined : targetBoard(canvas, target)
   const centre = at ?? (chosen ? { x: chosen.x + chosen.width / 2, y: chosen.y + chosen.height / 2 } : { x: (v.minX + v.maxX) / 2, y: (v.minY + v.maxY) / 2 })
   let row = pictureGrid(centre, got)
   // Pasted or picked (no point given) with no board under the middle of the view: clear of everything,
@@ -123,6 +152,7 @@ export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, f
     return withFields(canvas, next, fit.fields)
   }, { undoable: true })
   if (board && fit) tellFull(board.id, fit)
+  await nameFromFiles(canvas, doc, files, els)
   const ids = new Set(els.map((e) => e.id))
   const placed = canvas.elements().filter((e) => ids.has(e.id))
   canvas.select(placed.map((e) => e.id))
@@ -134,12 +164,17 @@ export async function placePictures(canvas: CanvasAdapter, doc: DocumentStore, f
   return placed
 }
 
-/** Ask the person for picture files (the Picture tool): resolves with what they picked, [] for none. */
-export function pickPictureFiles(): Promise<File[]> {
+/** What the Assets drawer's Upload tab takes: pictures, and a PDF or a text file as a Document node (features/claude-layer.clan
+ *  item 5). A Word file is taken only to be told to save it as a PDF. */
+export const UPLOAD_ACCEPT = 'image/*,application/pdf,text/plain,.txt,.md,.fountain,.docx'
+
+/** Ask the person for picture files (the Picture tool; `accept`: the Upload tab's wider list): resolves with what they
+ *  picked, [] for none. */
+export function pickPictureFiles(accept = 'image/*'): Promise<File[]> {
   return new Promise((resolve) => {
     const input = document.createElement('input')
     input.type = 'file'
-    input.accept = 'image/*'
+    input.accept = accept
     input.multiple = true
     input.style.display = 'none'
     input.addEventListener('change', () => {
@@ -155,10 +190,14 @@ export function pickPictureFiles(): Promise<File[]> {
   })
 }
 
-/** The board that is the whole selection, if one is. */
-function selectedBoard(canvas: CanvasAdapter): CanvasElement | undefined {
+/** The board picked pictures go on: the one given (in hand when the Picture tool was pressed), else the board that is the
+ *  whole selection now. */
+function targetBoard(canvas: CanvasAdapter, target: string | null | undefined): CanvasElement | undefined {
+  const els = canvas.elements()
+  const isBoardEl = (e: CanvasElement | undefined) => !!e && !e.isDeleted && (e.customData as { kind?: string } | undefined)?.kind === 'board'
+  const given = target ? els.find((e) => e.id === target) : undefined
+  if (isBoardEl(given)) return given
   const ids = canvas.view().selectedIds
-  if (ids.length !== 1) return undefined
-  const e = canvas.elements().find((x) => x.id === ids[0] && !x.isDeleted)
-  return e && (e.customData as { kind?: string } | undefined)?.kind === 'board' ? e : undefined
+  const one = ids.length === 1 ? els.find((e) => e.id === ids[0]) : undefined
+  return isBoardEl(one) ? one : undefined
 }

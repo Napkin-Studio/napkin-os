@@ -4,13 +4,14 @@
 // slot (or the spot asked for) and the board grows toward free canvas, down first, then right; it never
 // grows onto another board or loose things, and when it cannot grow the thing lands just outside it,
 // on no board, and the board says "Board is full · Resize" (boardNotices). The geometry is
-// canvas-engine's boards/sizing. On Excalidraw there are no board frames, so nothing here acts.
+// canvas-engine's boards/sizing.
 
 import { BOARD_CLEAR, growToHold, nearestFree, placeAllInBoard, type Rect, type SlotAsk } from '../../../../canvas-engine/src'
 import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { elementBounds } from '../core/geometry'
 import { boxOf, membersOf } from '../core/sketch'
 import { isSketchArea } from '../core/sketchCopy'
+import { asShown } from '../nodes/shown'
 
 type Fields = Partial<CanvasElement>
 const kindOf = (e: CanvasElement) => (e.customData as { kind?: string } | undefined)?.kind
@@ -19,8 +20,9 @@ const isBoard = (e: CanvasElement) => !e.isDeleted && kindOf(e) === 'board'
 /** Links and arrows follow their ends: they are never on a board's mind. */
 const follows = (e: CanvasElement) => e.type === 'arrow' || e.type === 'line' || kindOf(e) === 'link' || kindOf(e) === 'provenance'
 
+/** Their box as they draw (a card taller than its element with its step foot: nodes/shown.ts). */
 export const rectOf = (els: readonly CanvasElement[]): Rect => {
-  const b = elementBounds(els)
+  const b = elementBounds(els.map(asShown))
   return { x: b.minX, y: b.minY, w: b.w, h: b.h }
 }
 const rectOfFrame = (f: CanvasElement): Rect => ({ x: f.x, y: f.y, w: f.width, h: f.height })
@@ -36,7 +38,7 @@ export function boardAt(els: readonly CanvasElement[], p: Pt, which: (f: CanvasE
 }
 
 /** What is on a board, a group (a key's views, an ink group) as one unit: their boxes. */
-export function unitsOn(els: readonly CanvasElement[], frameId: string, skip: ReadonlySet<string> = new Set()): Rect[] {
+function unitsOn(els: readonly CanvasElement[], frameId: string, skip: ReadonlySet<string> = new Set()): Rect[] {
   const by = new Map<string, CanvasElement[]>()
   for (const e of els) {
     if (e.isDeleted || e.frameId !== frameId || skip.has(e.id) || follows(e)) continue
@@ -134,6 +136,17 @@ export function holdFields(els: readonly CanvasElement[], frameId: string): Map<
   const frame = boardFrame(els, frameId)
   if (!frame) return out
   const g = growToHold(rectOfFrame(frame), unitsOn(els, frameId), blockersOf(els, frameId))
+  if (g) out.set(frameId, { x: g.x, y: g.y, width: g.w, height: g.h })
+  return out
+}
+
+/** The board's new box when it must hold `box` too (room kept for what lands there later: the Producer's row of a person's
+ *  front and views), if it can grow; none when it holds it already or cannot grow. */
+export function reserveFields(els: readonly CanvasElement[], frameId: string, box: Rect): Map<string, Fields> {
+  const out = new Map<string, Fields>()
+  const frame = boardFrame(els, frameId)
+  if (!frame) return out
+  const g = growToHold(rectOfFrame(frame), [...unitsOn(els, frameId), box], blockersOf(els, frameId))
   if (g) out.set(frameId, { x: g.x, y: g.y, width: g.w, height: g.h })
   return out
 }

@@ -1,4 +1,4 @@
-// Stage 1: a free canvas (Excalidraw, or our own engine behind the flag). Draw, write or drop pictures anywhere;
+// Stage 1: a free canvas (our own engine). Draw, write or drop pictures anywhere;
 // every picture, drawing, note and result is a node. Select any of them and the
 // floating toolbar offers Generate (the result lands beside them, or where you
 // click), Name (key_variant, like @maya_laughing), Set as front, Make the
@@ -13,13 +13,13 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, use
 import { useConfig, useDoc, useJobsTick, useRouter, useServices, useShowMock, useUi } from '../app/context'
 import { scriptRoute } from '../app/route'
 import { BoardRail, CanvasToolbar, LinksToggle, ZoomPill, type NewNode } from '../canvas/chrome/CanvasChrome'
-import { boardFrames, boardRows, type BoardRow, type RailNode } from '../canvas/chrome/boards'
-import { BoardsLayer } from '../canvas/chrome/BoardsLayer'
+import { boardRows, type BoardRow, type RailNode } from '../canvas/chrome/boards'
 import { PRODUCTION_CARD_CHROME } from '../canvas/chrome/cardChrome'
 import { cardOf, linkIdOf } from '../canvas/nodes/nodes'
 import { SelectionBar } from '../canvas/selbar/SelectionBar'
 import { groupLabel, keyGroupsOn, keyOfGroupId } from '../canvas/nodes/keyGroups'
 import { setStacked } from '../canvas/nodes/stack'
+import { planAskOn } from '../canvas/nodes/planAsk'
 import { busyQuestion, type CardKind, type SelInfo } from '../canvas/selbar/selbar'
 import { runningOn } from '../canvas/sync'
 import { CardChromeContext } from '../canvas/nodes/cardChrome'
@@ -37,6 +37,8 @@ import { usePanels } from '../ui/chrome/panels'
 import { AssetsLibrary } from '../ui/assets/AssetsDrawer'
 import { AgentFigure } from '../ui/agents/AgentFigure'
 import { sayer } from '../ui/agents/cast'
+import { firstRoles, nodeInSet, PICTURE_ROLES, PLAIN_ROLES, roleWord } from '../canvas/naming'
+import { setPictureRole } from '../set/pictureRole'
 import { CanvasController, OTHER_VIEWS, viewLabel, type CanvasSnapshot, type GenerateResult } from '../canvas/controller'
 import { countLine, countRefs, kindOfRole, refLimits, type RefKind, type RefLimits } from '../canvas/refBudget'
 import { croppedCaption } from '../canvas/core/sketch'
@@ -49,8 +51,18 @@ import { LAYOUT_ONLY, waitingAsk } from '../ui/asks'
 import type { AnswerChoice } from '../jobs/runner'
 import type { BrandChoice, BrandRow } from '../jobs/context'
 import { alive, bounds, byOwnId, cd, imageOf, type Canvas, type El } from '../canvas/scene'
+import { producerCanvas } from '../jobs/producerCanvas'
+import { producerCanvasOf } from '../canvas/producerCanvas'
+import { capFirst, itemWords, pictureMarks, producerBusy, touched, touchedBySelection } from '../jobs/producer'
+import type { ProducerItem } from '../doc/ui'
 import { scriptToWrite } from './scriptToWrite'
 import { useCarriedBrief } from '../brief/useCarriedBrief'
+import { useDefaultBrandClan } from '../brandClan/canvas'
+import { addSet } from '../set/canvas'
+import { setOn } from '../set/flag'
+import { setOfElement } from '../set/card'
+import { setSheet } from '../set/sheet'
+import { sendFromNode } from '../set/views/send'
 import { BriefBooth } from '../brief/BriefBooth'
 import { briefOfElement } from '../brief/canvas'
 import { Booth } from '../ui/booth/Booth'
@@ -60,6 +72,8 @@ import { ImageEditor } from './ImageEditor'
 import { editablePicture } from '../canvas/nodes/dblclick'
 import { pickPictureVersionStep } from './imageEditor/apply'
 import { RightsChip } from '../ui/finals/RightsChip'
+import { gridLook } from '../canvas/chrome/grid'
+import { boxColumn, fitTargets, underColumn } from '../canvas/chrome/boxColumn'
 import { FinalBadge } from '../ui/finals/FinalBadge'
 import { isFinalAsset } from '../doc/finals'
 import { chipLook } from '../ui/finals/chipLook'
@@ -70,16 +84,19 @@ import { sendingLine, useSlow } from '../ui/sending'
 import { missingViews, viewsWhat } from '../ui/viewsWhat'
 import { keptCaption } from '../canvas/fit'
 import { isBrandRole, payloadFor, payloadMissing, type BrandPayload } from '../canvas/swatches'
-import { REF_ROLES, type Ask, type CustomData, type ModelChoice, type NamedRef, type RefRole } from '../contracts/types'
+import { type Ask, type CustomData, type ModelChoice, type NamedRef, type RefRole } from '../contracts/types'
 import { REF_ROLE_TABLE } from '../contracts/load'
 import { LinkNotice } from '../LinkNotice'
 import { currentPictureFrame, keyNamed, keysList, mainScript, mainStoryboard, pictureVersions, refsList, videoOfStoryboard } from '../model/selectors'
-import { choiceToSend, modelChoicesFor, modelWhere } from '../capabilities'
+import { autoOffered, choiceToSend, modelChoicesFor, modelWhere, shownPick, type ModelPickValue } from '../capabilities'
 import { lastWorkedModel } from '../jobs/follow'
 import { ModelPick } from '../ui/ModelPick'
 import { isActive } from '../jobs/runner'
-import { cleanKey, cleanVariant, mentions, nameOf, nameProblem, refByName, wholeKeys } from '../lib/names'
-import { TOUCH_OR_PHONE, useColorScheme, useFloating, useMedia } from '../ui/hooks'
+import { cleanKey, DEFAULT_VIEW, mentions, nameOf, nameProblem, refByName, viewFor, VIEW_ROLES, wholeKeys } from '../lib/names'
+import { fmtElapsed, TOUCH_OR_PHONE, useColorScheme, useElapsed, useFloating, useMedia } from '../ui/hooks'
+import { Float } from '../ui/Float'
+import { downloadLayers, layerCountOf } from '../layers/canvasLayers'
+import '../layers/layers.css'
 import type { Anchor } from '../lib/place'
 import { JobNode } from '../ui/JobNode'
 import { ArrowCards } from '../ui/ArrowCard'
@@ -102,7 +119,14 @@ import { ResizePanel } from '../campaign/ResizePanel'
 import { resizableIn, resizePictures } from '../campaign/resizeSelection'
 import { assetRef } from '../jobs/assets'
 import { namedInput } from '../jobs/select'
+import { nodeDecides } from '../jobs/decides'
+import { TrayStepSwitch } from '../ui/StepSwitch'
 import { FrontButtons, FrontChooser } from './FrontsNeeded'
+import { imageFiles, pickPictureFiles, placePictures, UPLOAD_ACCEPT } from '../canvas/nodes/pictures'
+import { boardInHand } from '../canvas/boards/inHand'
+import { addDocuments } from '../doc/documents'
+import { addMediaFiles, MEDIA_ACCEPT, mediaFiles, mediaOfElement } from '../doc/media'
+import { MediaBooth } from '../doc/MediaBooth'
 
 type Pt = { x: number; y: number }
 /** A Generate waiting for its spot (Place…): what it sends, its model's picture budget and who is marked a person. */
@@ -152,15 +176,38 @@ export function Character({ initial, active, onPictureEditor }: {
   const ctrl = useMemo(() => (canvas ? new CanvasController(canvas, services) : null), [canvas, services])
   // The e2e harness reads the canvas's elements and positions (web/e2e/README.md); never in a build.
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __canvas?: Canvas | null }).__canvas = canvas }, [canvas])
+  // The Upload tab: pictures as the Picture tool places them (on the board in hand or selected), and a PDF or a text file
+  // as a Document node (features/claude-layer.clan item 5). Resolves what could not be added, in words.
+  const onUpload = async (): Promise<string[]> => {
+    if (!canvas) return []
+    const ids = canvas.view().selectedIds
+    const target = boardInHand.get() ?? (ids.length === 1 ? ids[0] : null)
+    const mediaOn = config.flags.mediaInputs === true
+    const files = await pickPictureFiles(mediaOn ? `${UPLOAD_ACCEPT},${MEDIA_ACCEPT}` : UPLOAD_ACCEPT)
+    const pics = imageFiles(files)
+    if (pics.length) await placePictures(canvas, docStore, pics, undefined, target)
+    // A video or audio file becomes a Video file or Audio file node (features/pt-media-inputs.clan, flags.mediaInputs).
+    const media = mediaOn ? mediaFiles(files) : []
+    const mediaRefused = media.length ? (await addMediaFiles({ doc: docStore, relay: services.relay, runner, canvas }, media)).refused.map((r) => `${r.name}: ${r.why}`) : []
+    const rest = files.filter((f) => !/^image\//.test(f.type) && !media.includes(f))
+    if (!rest.length) return mediaRefused
+    return [...mediaRefused, ...(await addDocuments({ doc: docStore, relay: services.relay, runner, canvas }, rest)).refused]
+  }
   useEffect(() => { if (import.meta.env.DEV) (window as unknown as { __ctrl?: CanvasController | null }).__ctrl = ctrl }, [ctrl])
   // Show (the tray) or Open (Decisions) on a question that waits on a canvas result: the canvas comes to the result,
   // at once, so its card mounts beside it and takes the focus (UAT round 1 IMG-1).
   useEffect(() => {
     if (!ctrl || !canvas) return
     const onReveal = (e: Event) => {
-      const jobId = docStore.get().asks[(e as CustomEvent<string>).detail]?.job_id
+      const d = docStore.get()
+      const askId = (e as CustomEvent<string>).detail
+      const jobId = d.asks[askId]?.job_id
       const el = jobId ? byOwnId(canvas.elements(), jobId) : undefined
-      if (el && !el.isDeleted) ctrl.reveal([el.id], false)
+      if (el && !el.isDeleted) { ctrl.reveal([el.id], false); return }
+      // A plan's question stands beside its storyboard (NodeLayer .nl-ask): the canvas comes to the node, with room for the
+      // card. The layer itself never scrolls to it (UAT 2026-12-21, #524).
+      const node = jobId ? d.jobs[jobId]?.node : undefined
+      if (node?.kind === 'storyboard' && planAskOn(d, node.id)?.id === askId) ctrl.revealClear({ kind: 'storyboard', id: node.id }, ASK_ROOM_PX, false)
     }
     window.addEventListener(ASK_REVEAL_EVENT, onReveal)
     return () => window.removeEventListener(ASK_REVEAL_EVENT, onReveal)
@@ -174,7 +221,7 @@ export function Character({ initial, active, onPictureEditor }: {
     if (ctrl) void ctrl.recoverPlaceholders().catch((e) => console.warn('could not look up the canvas placeholders', e))
   }, [ctrl])
 
-  // Switching project or going Home: the canvas is saved first (features/project-home.clan).
+  // Switching or closing the project: the canvas is saved first (features/project-home.clan).
   useEffect(() => {
     if (!ctrl) return
     const save = () => ctrl.save()
@@ -214,6 +261,20 @@ export function Character({ initial, active, onPictureEditor }: {
     })
   }, [canvas])
 
+  // The Producer's run places its pictures through this canvas while it is mounted (features/pt-producer.clan).
+  useEffect(() => (ctrl ? producerCanvas.register(producerCanvasOf(ctrl)) : undefined), [ctrl])
+  // A node or board the Producer made is the person's once they select it: its "Made for you" tag goes. Only a new
+  // selection the person makes counts: the run's own work selects what it makes (a new Script node is shown, selected),
+  // which took the Script's tag at once (live round 5).
+  const lastSelected = useRef<readonly string[]>([])
+  useEffect(() => {
+    if (!vs) return
+    const before = lastSelected.current
+    lastSelected.current = vs.selected
+    const selected = vs.selected.map((id) => ({ el: id, node: (cd(vs.els.find((e) => e.id === id)) as { id?: string } | undefined)?.id }))
+    for (const id of touchedBySelection(before, selected, services.ui.get().madeForYou ?? [], producerBusy(services.ui.get().producer))) touched(services, id)
+  }, [vs, services])
+
   // Land canvas results; mirror job states into customData.
   useEffect(() => {
     if (!ctrl) return
@@ -240,9 +301,11 @@ export function Character({ initial, active, onPictureEditor }: {
 
   // The picture open in the Image editor (its node id): from Edit in its bar, or a double-click.
   const [editing, setEditing] = useState<string | null>(null)
-  useEffect(() => canvasActions.onEditPicture(setEditing), [])
+  /** The action the editor opens with (the picture's Split into layers opens Layers). */
+  const [editAct, setEditAct] = useState<'layers' | undefined>(undefined)
+  useEffect(() => canvasActions.onEditPicture((id) => { setEditAct(undefined); setEditing(id) }), [])
 
-  // Excalidraw measures its container; tell it when the stage comes back into view.
+  // The canvas measures its container; tell it when the stage comes back into view.
   useEffect(() => {
     if (active && canvas) {
       canvas.refresh()
@@ -287,6 +350,12 @@ export function Character({ initial, active, onPictureEditor }: {
     const ids = vs?.selected ?? []
     return ids.length === 1 && !linkMode ? briefOfElement(els.find((e) => e.id === ids[0])) : null
   }, [vs, els, linkMode])
+  // A selected Video or Audio file node has the Booth too (features/pt-media-inputs.clan): its player, read and uses.
+  const selMedia = useMemo(() => {
+    const ids = vs?.selected ?? []
+    const el = ids.length === 1 && !linkMode ? els.find((e) => e.id === ids[0]) : undefined
+    return el ? { id: mediaOfElement(el), el: el.id } : null
+  }, [vs, els, linkMode])
   // The picture open in the Image editor, as the canvas shows it now; gone from the canvas, the editor closes.
   const editingPic = useMemo(() => {
     if (!editing) return null
@@ -307,13 +376,15 @@ export function Character({ initial, active, onPictureEditor }: {
   useEffect(() => {
     if (undo && offerGone(undo, new Set(els.map((e) => e.id)))) offerUndo(null)
   }, [els, undo, offerUndo])
-  const selected = useMemo(() => els.filter((e) => vs?.selected.includes(e.id) && !cardOf(e) && !isBoard(e)), [els, vs])
+  // A Brand Clan node is an input: no Generate bar on it (Brand Clan phase 2).
+  // A Brand Clan card and a Set card (features/set-node.clan: Open is on the card) have no Generate bar.
+  const selected = useMemo(() => els.filter((e) => vs?.selected.includes(e.id) && !cardOf(e) && !isBoard(e) && !['brand_clan', 'set'].includes((e.customData as { kind?: string } | undefined)?.kind ?? '')), [els, vs])
   // Resize… from the node bar is for the selection it opened on: another selection closes it.
   const selKey = vs?.selected.join(',') ?? ''
   const resizing = resizeOn && resizeOn.key === selKey ? resizeOn.els : null
   const setResizing = (els: El[] | null) => setResizeOn(els ? { els, key: selKey } : null)
   // Our own engine's bar for nodes, links and groups (ui-behaviour 3.9); pictures, marks and sketch areas keep the Generate bar.
-  const ownEdit = canvas?.engine === 'own' ? (canvas as unknown as OwnEdit) : null
+  const ownEdit = canvas ? (canvas as unknown as OwnEdit) : null
   const ownSel = useMemo((): { info: SelInfo; els: El[] } | null => {
     if (!ownEdit || !vs) return null
     const all = els.filter((e) => vs.selected.includes(e.id) && !isBoard(e))
@@ -325,7 +396,9 @@ export function Character({ initial, active, onPictureEditor }: {
     const key = kind.kind === 'group' ? keyOfGroupId(kind.group) : null
     const kg = key ? keyGroupsOn(els, doc).find((g) => g.key === key) : undefined
     const group = kind.kind === 'group' ? { ink: kind.ink, ...(kg ? { key: { label: groupLabel(kg), stacked: kg.stacked } } : {}) } : null
-    if (!cards.length && !links && !group) return null
+    // A Set node alone (features/set-views.clan): Open and Send views to Storyboard.
+    const setId = all.length === 1 ? setOfElement(all[0]) : null
+    if (!cards.length && !links && !group && !setId) return null
     const units = kind.kind === 'several' ? kind.count : kind.kind === 'none' ? 0 : 1
     // What cannot run on this selection now, with why (3.9: greyed with the reason).
     const d = doc
@@ -341,8 +414,9 @@ export function Character({ initial, active, onPictureEditor }: {
     }
     if (!canvasActions.canMake()) off['make-video'] = 'Make film needs the canvas'
     if (!controls.generate) off.generate = 'Generate is turned off here'
+    if (setId && !Object.keys(d.sets?.[setId]?.cameras ?? {}).length) off['send-views'] = 'Open it and save a shot first (C)'
     const pictures = resizableIn(all).count
-    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(pictures ? { pictures } : {}) }, els: all }
+    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(pictures ? { pictures } : {}), ...(setId ? { set: true } : {}) }, els: all }
   }, [ownEdit, vs, els, doc, controls.generate])
   const zoom = vs?.view.zoom ?? 1
 
@@ -400,7 +474,7 @@ export function Character({ initial, active, onPictureEditor }: {
   }, [ctrl, docStore, runner, config, doDelete])
 
   // The Delete key on the tool's nodes goes through the same path (one entry, the inline
-  // Undo); plain drawings are Excalidraw's own. Escape leaves place mode.
+  // Undo); a board keeps the canvas's own. Escape leaves place mode.
   useEffect(() => {
     const el = wrap.current
     if (!el || !ctrl || !canvas) return
@@ -416,9 +490,9 @@ export function Character({ initial, active, onPictureEditor }: {
       if (t?.closest('input, textarea, select, [contenteditable="true"]')) return
       const ids = canvas.view().selectedIds
       const sel = alive(canvas.elements()).filter((x) => ids.includes(x.id))
-      // On our own engine every delete but a board's comes here (the confirm, the Undo chip, the
-      // document's cascade; canvas-edit-tools); boards keep their own.
-      const ownPath = canvas.engine === 'own' && sel.length > 0 && !sel.some(isBoard)
+      // Every delete but a board's comes here (the confirm, the Undo chip, the document's cascade;
+      // canvas-edit-tools); boards keep their own.
+      const ownPath = sel.length > 0 && !sel.some(isBoard)
       if (!ownPath && !sel.some((x) => imageOf(x) || cd(x)?.kind === 'sketch')) return
       e.preventDefault()
       e.stopPropagation()
@@ -538,20 +612,27 @@ export function Character({ initial, active, onPictureEditor }: {
 
   // A blank canvas asks nothing (owner 2026-11-18): no Start card, no prompt. A project spun off from a brief
   // (Continue in › Production) puts that brief's Brief node on it, alone, once (features/production-spinoff.clan).
-  useCarriedBrief(canvas?.engine === 'own' ? { canvas, doc: docStore } : null, services.clan?.clan ?? null)
+  useCarriedBrief(canvas ? { canvas, doc: docStore } : null, services.clan?.clan ?? null)
+  // The client's default Brand Clan, placed once for the person and not linked (Brand Clan phase 2, mock d1).
+  useDefaultBrandClan(canvas ? { canvas, doc: docStore } : null, services.clan?.clan ?? null, services.project.id)
   // Dev only: the canvas for window.__seed.brief (dev/seed.ts), so a Brief node can be put on it in a screenshot.
   useEffect(() => {
     if (!import.meta.env.DEV || !canvas) return
     ;(window as unknown as { __canvasEnv?: unknown }).__canvasEnv = { canvas, doc: docStore }
   }, [canvas, docStore])
 
-  // Our own engine has the boards as real frames and the nodes as real elements (art-boards,
-  // canvas-nodes): the rail jumps to the frames, and nothing is drawn over the canvas for them.
-  const own = canvas?.engine === 'own'
+  // The boards are real frames and the nodes real elements (art-boards, canvas-nodes): the rail jumps to the
+  // frames. `own`: the canvas is mounted (our own engine, the only one).
+  const own = !!canvas
   // What a jump keeps clear on the left: the tool rail's column (none when narrow, where it sits over the top).
   const railInset = narrow ? 0 : 64
   // New results land in view right of the rail (board-autolayout).
-  useEffect(() => { ctrl?.setInset(railInset) }, [ctrl, railInset])
+  useEffect(() => { ctrl?.setInset(railInset); boxColumn.setLeft(railInset) }, [ctrl, railInset])
+  // A box that opens over the work (the Update box after Continue to clips, live round 4): the canvas re-frames clear of it.
+  useEffect(() => boxColumn.subscribe((px) => {
+    if (!px || !canvas || !chrome) return
+    if (underColumn(fitTargets(canvas.elements()), canvas.visibleBounds(), canvas.view().zoom, px)) chrome.fitAll()
+  }), [canvas, chrome])
   // Assets opened on purpose (+ › A brief from Brief Maker…, Continue in › Link a brief…) is the newest ask: a
   // selected Brief would keep the Booth on itself and the library never showed (re-test 4c).
   // The canvas's own undo answers Ctrl+Z pressed outside it when the canvas was touched last (UAT round 4 S3-3).
@@ -670,22 +751,21 @@ export function Character({ initial, active, onPictureEditor }: {
   // pictures; Script, Storyboard and Video open their editors over the canvas.
   const counts = useMemo(() => {
     const n: Record<string, number> = {}
-    if (!own) return n
     const boardOf = new Map(els.filter(isBoard).map((e) => [e.id, (e.customData as { id: string }).id]))
     for (const e of els) {
       const b = e.frameId ? boardOf.get(e.frameId) : undefined
       if (b && imageOf(e)) n[b] = (n[b] ?? 0) + 1
     }
     return n
-  }, [els, own])
+  }, [els])
   // The rail lists the loose nodes first (Script, Storyboard, Video), then the boards (board-autolayout).
   const rail = useMemo((): RailNode[] => (own ? railNodes(els, doc).map((n) => ({ card: n.card, elId: n.el.id })) : []), [els, doc, own])
-  const rows = useMemo(() => boardRows(doc, own, counts, rail), [doc, own, counts, rail])
+  const rows = useMemo(() => boardRows(doc, counts, rail), [doc, counts, rail])
   const open = useCallback((editor: 'script' | 'storyboard' | 'video', id?: string) => {
     if (editor === 'script') {
       if (id) return router.push(scriptRoute(project.id, id))
-      // A blank project has no script yet: on our own engine one is made as + Node → Script makes it.
-      const env = canvas?.engine === 'own' ? { canvas, doc: docStore } : null
+      // A blank project has no script yet: one is made as + Node → Script makes it.
+      const env = canvas ? { canvas, doc: docStore } : null
       void scriptToWrite(docStore.get(), env)
         .then((sc) => { if (sc) router.push(scriptRoute(project.id, sc)) })
         .catch((e) => console.warn('the script was not made', e))
@@ -698,41 +778,15 @@ export function Character({ initial, active, onPictureEditor }: {
   }, [docStore, router, project.id, uiStore, canvas])
   const pickBoard = useCallback((row: BoardRow) => {
     setBoard(row.id)
-    if (row.target.kind === 'open') return open(row.target.editor)
     if (!canvas) return
-    if (own && (row.target.kind === 'board' || row.target.kind === 'node')) {
-      const t = row.target
-      const el = t.kind === 'node' ? t.id : canvas.elements().find((e) => boardIdOf(e) === t.id)?.id
-      if (el) jumpTo(canvas, docStore.get(), { el }, !matchMedia('(prefers-reduced-motion: reduce)').matches, railInset)
-      canvas.setCurrentBoard?.(t.kind === 'board' ? t.id : null)
-      return
-    }
-    const want = row.target.kind === 'refs' ? new Set(row.target.nodes) : new Set<string>()
-    const hit = alive(canvas.elements()).filter((e) => {
-      const c = cd(e)
-      return want.has(e.id) || (!!c && 'id' in c && want.has(c.id)) || (row.target.kind === 'board' && c?.kind === 'board' && c.id === row.target.id)
-    })
-    if (hit.length) canvas.fit(hit, { zoomFactor: 0.8, animate: !matchMedia('(prefers-reduced-motion: reduce)').matches })
-  }, [canvas, open, own, docStore, railInset])
-  // The Excalidraw fallback has no frames of its own: ⌥1…⌥9 pick its rows (the rail took them; it is gone).
-  const pickRef = useRef<(r: BoardRow) => void>(() => {})
-  const fitRef = useRef<() => void>(() => {})
+    const t = row.target
+    const el = t.kind === 'node' ? t.id : canvas.elements().find((e) => boardIdOf(e) === t.id)?.id
+    if (el) jumpTo(canvas, docStore.get(), { el }, !matchMedia('(prefers-reduced-motion: reduce)').matches, railInset)
+    canvas.setCurrentBoard?.(t.kind === 'board' ? t.id : null)
+  }, [canvas, docStore, railInset])
+  // The canvas takes ⌥1…⌥9 (canvas/boards/BoardLayer) and keeps which is current.
   useEffect(() => {
-    if (own || narrow) return
-    const onKey = (e: KeyboardEvent) => {
-      const k = boardKey(e)
-      if (k === null) return
-      e.preventDefault()
-      if (k === 'fit') return fitRef.current()
-      const row = rows[k]
-      if (row && !row.off) pickRef.current(row)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [own, narrow, rows])
-  // On our own engine the canvas takes ⌥1…⌥9 (canvas/boards/BoardLayer) and keeps which is current.
-  useEffect(() => {
-    if (!own || !canvas) return
+    if (!canvas) return
     const onKey = (e: KeyboardEvent) => {
       const k = boardKey(e)
       if (k === null) return
@@ -742,7 +796,7 @@ export function Character({ initial, active, onPictureEditor }: {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [own, canvas, docStore])
+  }, [canvas, docStore])
   const onNode = useCallback((kind: NewNode) => {
     if (kind === 'picture') return chrome?.setTool('image')
     if (kind === 'sketch') return chrome?.setTool('sketch')
@@ -751,53 +805,25 @@ export function Character({ initial, active, onPictureEditor }: {
   const ratio = mainStoryboard(doc)?.ratio ?? '16:9'
   // The next sketch area's shape on our own engine: the storyboard's ratio (ui-behaviour 3.7).
   useEffect(() => { ownEdit?.setSketchRatio?.(ratio) }, [ownEdit, ratio])
-  // ⌥0: everything, the boards drawn over the canvas included.
-  const fitEverything = () => {
-    if (own && canvas) {
-      setBoard(null)
-      canvas.setCurrentBoard?.(null)
-      jumpTo(canvas, docStore.get(), 'fit', !matchMedia('(prefers-reduced-motion: reduce)').matches, railInset)
-      return
-    }
-    if (!chrome) return
-    if (!frames.length) return chrome.fitAll()
-    const els = canvas ? alive(canvas.elements()) : []
-    const b = els.length ? bounds(els) : undefined
-    const xs = frames.flatMap((f) => [f.rect.x, f.rect.x + f.rect.w]).concat(b ? [b.minX, b.maxX] : [])
-    const ys = frames.flatMap((f) => [f.rect.y - 16, f.rect.y + f.rect.h]).concat(b ? [b.minY, b.maxY] : [])
-    // The rail covers the left 240px: fit to the right of it.
-    const x = Math.min(...xs) - 240
-    chrome.fitRect({ x, y: Math.min(...ys), w: Math.max(...xs) - x, h: Math.max(...ys) - Math.min(...ys) })
-  }
-  // The boards drawn over the canvas until art-boards makes them frames (mock Main): picture boards
-  // wrap their pictures; Script, Storyboard and Video hold their node cards.
-  const frames = ((): ReturnType<typeof boardFrames> => {
-    if (!canvas || own) return []
-    const groups = rows.flatMap((r) => {
-      if (r.target.kind !== 'refs') return []
-      const hit = r.target.nodes.map((n) => byOwnId(els, n)).filter((e): e is El => !!e)
-      return hit.length ? [{ id: r.id, title: r.title, box: bounds(hit) }] : []
-    })
-    return boardFrames(groups)
-  })()
   // The dot grid moves with the canvas.
-  const grid = vs ? { '--grid-x': `${vs.view.scrollX * vs.view.zoom}px`, '--grid-y': `${vs.view.scrollY * vs.view.zoom}px`, '--grid-s': `${24 * vs.view.zoom}px` } as React.CSSProperties : undefined
-
-  useEffect(() => { pickRef.current = pickBoard; fitRef.current = fitEverything })
+  // The Producer's marks on its own pictures: a flagged one only (canvas v2; jobs/producer.ts pictureMarks).
+  const marks = pictureMarks(doc, ui.producer ?? ui.producerLast)
+  // Spaced out and fainter as the view zooms out (canvas/chrome/grid.ts; canvas v2).
+  const gl = vs ? gridLook(vs.view) : undefined
+  const grid = gl ? { '--grid-x': `${gl.x}px`, '--grid-y': `${gl.y}px`, '--grid-s': `${gl.size}px`, '--grid-o': String(gl.alpha) } as React.CSSProperties : undefined
 
   return (
     <div className="character">
       <CardChromeContext.Provider value={PRODUCTION_CARD_CHROME}>
       <div className="cv-row">
       <div className="canvas-wrap pt-grid" ref={wrap} style={grid} onMouseDown={noShiftSelect} onPointerDownCapture={holdNoSelect}>
-        {frames.length > 0 && <BoardsLayer part="frames" frames={frames} toView={toView} zoom={zoom} current={board} onOpen={open} />}
         <CanvasMount initial={initial} onReady={setCanvas} onChrome={setChrome} onChange={onChange} theme={theme} railInset={railInset} />
-        {frames.length > 0 && <BoardsLayer part="cards" frames={frames} toView={toView} zoom={zoom} current={board} onOpen={open} />}
         <div className="overlay-layer">
           <FlowArrows els={els} selectedIds={vs?.selected ?? []} toView={toView} />
           {els.map((e) => {
             const img = imageOf(e)
             const c = cd(e)
+            const mark = img ? marks.get(img.id) : undefined
             const named = img ? refsList(doc).find((r) => r.node === img.id) : undefined
             // A stacked view shows no name of its own: its stack has one label ("Samurai · 3 views").
             const stacked = !!(e as El & { stack?: unknown }).stack
@@ -807,7 +833,12 @@ export function Character({ initial, active, onPictureEditor }: {
                 {c?.kind === 'gen' && <GenOverlay el={e} c={c} toView={toView} zoom={zoom} ctrl={ctrl} named={!!named} />}
                 {img && img.kind !== 'drawn' && !stacked && <VersionStrip nodeId={img.id} at={toView({ x: e.x, y: e.y + e.height })} zoom={zoom} below={named ? NAME_LINE : 0} />}
                 {img && img.kind !== 'drawn' && img.asset && !stacked && <FinalMark sha={img.asset} at={toView({ x: e.x, y: e.y })} zoom={zoom} />}
-                {img && img.kind !== 'drawn' && img.asset && !stacked && <RightsChip sha={img.asset} at={toView({ x: e.x, y: e.y + e.height })} zoom={zoom} />}
+                {/* Nothing on a picture the Producer made that passed (canvas v2): only a flagged one is marked. */}
+                {img && img.kind !== 'drawn' && img.asset && !stacked && !mark && <RightsChip sha={img.asset} at={toView({ x: e.x, y: e.y + e.height })} zoom={zoom} />}
+                {mark === 'flag' && (() => {
+                  const tl = toView({ x: e.x, y: e.y })
+                  return <span className="pt-flagpic" style={{ left: tl.x, top: tl.y, width: e.width * zoom, height: e.height * zoom }} title="The Producer flagged this picture for you to check"><b style={{ transform: `scale(${chipLook(zoom).scale})` }}>Check</b></span>
+                })()}
                 {/* An upload kept at 1536 px says so under it while it is the one picked (UAT round 3 R3-7, UX 9). */}
                 {img?.kind === 'pic' && img.asset && !stacked && (vs?.selected ?? []).length === 1 && vs?.selected[0] === e.id && keptCaption(doc.assets[img.asset]) && !chipLook(zoom).dot && (
                   <div className="gencaption" style={{ left: toView({ x: e.x, y: e.y }).x, top: toView({ x: e.x, y: e.y + e.height }).y + (named ? NAME_LINE * chipLook(zoom).scale : 0), transform: `scale(${chipLook(zoom).scale})`, transformOrigin: 'top left' }}>{keptCaption(doc.assets[img.asset])}</div>
@@ -833,7 +864,15 @@ export function Character({ initial, active, onPictureEditor }: {
             }
             return (
               <SelectionBar info={ownSel.info} anchor={{ x: top.x, top: top.y - (ownSel.info.group?.ink ? 30 : 0), bottom: toView({ x: b.minX, y: b.maxY }).y, ...(ownSel.info.cards.length ? { left: toView({ x: b.minX, y: b.minY }).x } : {}) }} actions={{
-                open: () => { const c = ownSel.els.map(cardOf).find(Boolean); if (c) open(c.kind, c.id) },
+                open: () => {
+                  const sid = setOfElement(ownSel.els[0])
+                  if (ownSel.info.set && sid) { setSheet.openRoom(sid); return }
+                  const c = ownSel.els.map(cardOf).find(Boolean); if (c) open(c.kind, c.id)
+                },
+                sendViews: () => {
+                  const sid = setOfElement(ownSel.els[0])
+                  if (sid) void sendFromNode({ doc: docStore, relay: services.relay }, sid, () => { setSheet.setWorkspace(sid, 'shots'); setSheet.openRoom(sid) })
+                },
                 makeVideo: () => onMakeVideo(ownSel.els),
                 // The storyboard's film opens on its Make room; with no film yet, Make film makes one and opens it.
                 makeClips: () => {
@@ -855,7 +894,7 @@ export function Character({ initial, active, onPictureEditor }: {
                   const c = ownSel.els.map(cardOf).find((x) => x?.kind === 'video')
                   if (!c) return
                   const m = videoMaster(docStore.get(), c.id)
-                  if (!m) { setPlaceError('Render the ad first: Make all sizes starts from the rendered ad.'); return }
+                  if (!m) { setPlaceError('Render the ad first: Art Director starts from the rendered ad.'); return }
                   campaignSheet.open({ master: m, nearId: ownSel.els[0]?.id })
                 },
                 resize: () => setResizing(ownSel.els),
@@ -873,8 +912,8 @@ export function Character({ initial, active, onPictureEditor }: {
             const tl = toView({ x: b.minX, y: b.minY })
             return <LinkNotice kind={c.kind} id={c.id} style={{ left: tl.x + 8, top: tl.y + 10 }} />
           })()}
-          {ctrl && selected.length > 0 && !ownSel && !selBrief && !confirming && !placing && (
-            <FloatingToolbar ctrl={ctrl} selected={selected} toView={toView} onDelete={requestDelete} onEdit={setEditing} gather={gather} onGather={onGather}
+          {ctrl && selected.length > 0 && !ownSel && !selBrief && !selMedia?.id && !confirming && !placing && (
+            <FloatingToolbar ctrl={ctrl} selected={selected} toView={toView} onDelete={requestDelete} onEdit={(id, act) => { setEditAct(act); setEditing(id) }} gather={gather} onGather={onGather}
               onSizes={own ? (el) => {
                 // A picture, or a scamp's picture (a Drawing's strokes, a sketch area's region) as the master.
                 void ctrl.resizeSources([el.id]).then(async ([src]) => {
@@ -968,23 +1007,25 @@ export function Character({ initial, active, onPictureEditor }: {
         <FrontChooser />
         {placeError && <div className="place-error" role="alert">{placeError}<FrontButtons text={placeError} /> <button className="btn xs ghost" onClick={() => setPlaceError(null)}>OK</button></div>}
         {/* Boards are frames on the canvas (⌥1…⌥9 jump, ⌥0 fits); on touch, with no ⌥, the Boards pill opens the jump sheet. */}
-        {narrow && <BoardRail rows={rows} current={board} onPick={pickBoard} onFit={fitEverything} narrow keys={!own} />}
+        {narrow && <BoardRail rows={rows} current={board} onPick={pickBoard} narrow />}
         <CanvasToolbar chrome={chrome} ratio={ratio} onNode={onNode} onBrief={() => { canvas?.select([]); panels.openAssets('napkin') }}
-          onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow} />
+          onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow}
+          onSet={setOn(config) && canvas ? () => { void addSet({ canvas, doc: docStore }) } : undefined} />
         <ZoomPill chrome={chrome} touch={narrow} />
         <LinksToggle chrome={chrome} />
       </div>
       {/* The picture editor has its own Booth: the canvas's steps aside while it is open (UAT round 4 S3-4: two BOOTH
           tabs stacked on the right edge). */}
-      {!editingPic && <Booth state={booth} earned={boothEarned({ selection: !!selBrief, library: panels.assets })}>
+      {!editingPic && <Booth state={booth} earned={boothEarned({ selection: !!selBrief || !!selMedia?.id, library: panels.assets })}>
         {selBrief ? <BriefBooth briefId={selBrief} onClose={() => canvas?.select([])} />
-          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas?.engine === 'own' ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={() => chrome?.setTool('image')}
+          : selMedia?.id ? <MediaBooth mediaId={selMedia.id} onClose={() => canvas?.select([])} onDelete={() => { ctrl?.deleteElements([selMedia.el]) }} />
+          : panels.assets ? <AssetsLibrary ctrl={ctrl} env={canvas ? { canvas, doc: docStore } : null} tab={panels.assetsTab} ask={panels.assetsAsk} onClose={() => panels.toggle('assets')} onPicture={onUpload}
               onCanvas={els.map((e) => imageOf(e)?.asset).filter((x): x is string => !!x)} onScript={() => open('script', mainScript(docStore.get())?.id)} />
           : null}
       </Booth>}
       </div>
       </CardChromeContext.Provider>
-      {editingPic && <ImageEditor target={{ kind: 'picture', nodeId: editingPic.nodeId }} picture={editingPic.picture} onBack={() => setEditing(null)} />}
+      {editingPic && <ImageEditor target={{ kind: 'picture', nodeId: editingPic.nodeId }} picture={editingPic.picture} startAct={editAct} onBack={() => { setEditing(null); setEditAct(undefined) }} />}
     </div>
   )
 }
@@ -1024,6 +1065,7 @@ function VersionStrip({ nodeId, at, zoom, below }: { nodeId: string; at: Pt; zoo
           </button>
         )
       })}
+      {current.stack_id && <span className="pt-mono lyr-count" title="Split into layers: Edit to move them, More to download them">{layerCountOf(doc, nodeId)} layers</span>}
     </div>
   )
 }
@@ -1050,6 +1092,27 @@ export function NameChip({ r, at, width, zoom = 1 }: { r: NamedRef; at: Pt; widt
 }
 
 // ── Generated images: pending / error in place, labels when done ────────────
+
+/** A picture the Producer is making, on its board (canvas v2): the card tinted, a turning ring and what it is ("Side
+ *  view", "Maeve") with "making · 0:13"; waiting in the relay's queue, a dashed card that says so. Screen-sized text,
+ *  scaled to the card so it reads at any zoom that shows it. */
+export function ProducerMaking({ item, state, since, rect }: { item: ProducerItem; state: string; since?: string; rect: { x: number; y: number; w: number; h: number } }) {
+  const doc = useDoc()
+  const words = itemWords(doc, item)
+  const what = item.view ? capFirst(words.replace(/^.*'s /, '')) : capFirst(words)
+  const queued = state === 'queued'
+  const s = useElapsed(since, !queued)
+  const font = Math.max(8, Math.min(12.5, rect.w / 8))
+  // Small on screen (zoomed out): the ring and the words only, no clock, so nothing is cut off.
+  const small = rect.w < 64 || rect.h < 72
+  return (
+    <div className={`gennode pt-making ${queued ? 'queued' : ''} ${small ? 'small' : ''}`} style={{ left: rect.x, top: rect.y, width: rect.w, height: rect.h, fontSize: font }} role="status"
+      aria-label={`${words}: ${queued ? 'in the queue' : 'being made'}`}>
+      {!queued && <span className="pm-ring" style={{ width: font * (small ? 1.6 : 2.4), height: font * (small ? 1.6 : 2.4) }} />}
+      <span className="pm-w">{what}<small>{queued ? 'in the queue' : `making · ${fmtElapsed(s)}`}</small></span>
+    </div>
+  )
+}
 
 function GenOverlay({ el, c, toView, zoom, ctrl, named }: { el: El; c: Extract<CustomData, { kind: 'gen' }>; toView: (p: Pt) => Pt; zoom: number; ctrl: CanvasController | null; named: boolean }) {
   const { runner } = useServices()
@@ -1094,9 +1157,12 @@ function GenOverlay({ el, c, toView, zoom, ctrl, named }: { el: El; c: Extract<C
   // The size and view pills scale with the canvas and go when zoomed far out (UAT round 3, R2-11 leftover).
   const look = chipLook(zoom)
   const labelStyle: React.CSSProperties = { left: tl.x, top: tl.y, transform: `translateY(calc(-100% - ${6 * look.scale}px)) scale(${look.scale})`, transformOrigin: 'left bottom' }
+  // One of the Producer's pictures being made: a clear making state that reads at any zoom (canvas v2), not the loader.
+  const pItem = isActive(state) && state !== 'needs_input' ? ui.producer?.items.find((i) => i.kind === 'reference' && i.tries.some((t) => t.job === c.id)) : undefined
   return (
     <>
-      {showNode && (
+      {showNode && pItem && <ProducerMaking item={pItem} state={state} since={job?.created_at} rect={{ x: tl.x, y: tl.y, w, h }} />}
+      {showNode && !pItem && (
         <div className="gennode" style={{ left: tl.x, top: tl.y, width: w, height: h }}>
           <JobNode jobId={c.id} compact={w < 170} askElsewhere={!!asked} onRetried={(id) => ctrl?.retarget(c.id, id)} />
         </div>
@@ -1191,8 +1257,8 @@ type Popover = null | 'generate' | 'name' | 'resize'
 
 export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onGroup, onEdit, gather, onGather, onSizes, onResized }: {
   ctrl: CanvasController
-  /** Open the one selected picture in the Image editor (edit-canvas-pictures). */
-  onEdit: (nodeId: string) => void
+  /** Open the one selected picture in the Image editor (edit-canvas-pictures); `act`: the action it opens with. */
+  onEdit: (nodeId: string, act?: 'layers') => void
   /** Gather into a <Role> board, or Move to <Board> (board-autolayout), when the selection fits one. */
   gather?: GatherOffer | null
   onGather?: (o: GatherOffer) => void | Promise<void>
@@ -1217,6 +1283,9 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
   const [error, setError] = useState<string | null>(null)
   const [open, setOpen] = useState<Popover>(null)
   const [nameVariant, setNameVariant] = useState<string | undefined>(undefined)
+  // More (⋯) on one picture (features/delayering.clan): Split into layers, and Download layers when it has them.
+  const moreRef = useRef<HTMLButtonElement>(null)
+  const [more, setMore] = useState(false)
   const selKey = selected.map((e) => e.id).join(',')
   const [lastKey, setLastKey] = useState(selKey)
   if (lastKey !== selKey) {
@@ -1279,6 +1348,8 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
     groups.push(
       <span key="name" className="row">
         <button className="btn sm" onClick={() => { setNameVariant(undefined); setOpen('name') }}>{named ? `@${nameOf(named)}` : 'Name…'}</button>
+        {/* What kind of picture it is, in sight: a site plan kept as a character was found only by opening the name (#552). */}
+        {named && <button className="btn xs ghost" title="What kind of picture it is: click to change it" onClick={() => { setNameVariant(undefined); setOpen('name') }}>{roleWord(named.role)}</button>}
         {named?.variant !== 'front' && (
           <button className="btn sm" title="Make this the front of a character or object" onClick={() => {
             if (named) void run('front', () => ctrl.name(singleImage.id, named.key, 'front'))
@@ -1290,21 +1361,34 @@ export function FloatingToolbar({ ctrl, selected, toView, onDelete, onPlace, onG
         )}
         {named?.variant === 'front' && controls.views && toMake.length > 0 && (
           <>
-            <ModelPick op="view" value={viewChoice} onChange={setViewPick} />
+            <ModelPick op="view" value={viewChoice} onChange={(c) => { if (c !== 'auto') setViewPick(c) }} />
             <PaidButton className="btn sm dark" label="Make the other views" busy={busy === 'views'} disabled={!!busy}
               what={viewsWhat(named.key, toMake)} yes={`Make ${toMake.length}`}
               onYes={() => run('views', () => ctrl.makeViews(named.key, toMake, choiceToSend('view', config, viewChoice)))} />
           </>
         )}
-        {named && <button className="btn xs ghost" onClick={() => ctrl.unname(singleImage.id)}>Remove name</button>}
+        {named && <button className="btn xs ghost" title="The picture stays; what it is linked into lets go of it" onClick={() => void run('unname', () => ctrl.unname(singleImage.id))}>Remove name</button>}
       </span>,
     )
     // Edit: the picture in the Image editor; Apply puts the new version in its place (not a drawing's).
     if (editablePicture(meaningful[0])) {
       groups.push(<button key="edit" className="btn sm" title="Open in the Image editor (or double-click the picture)" onClick={() => onEdit(singleImage.id)}>Edit</button>)
+      const layers = layerCountOf(doc, singleImage.id)
+      const splitOn = config.flags.layers === true
+      if (splitOn || layers) {
+        groups.push(
+          <span key="more" className="row">
+            <button ref={moreRef} type="button" className="btn sm icon ghost" aria-label="More picture actions" aria-haspopup="menu" aria-expanded={more} onClick={() => setMore(!more)}>⋯</button>
+            <Float anchor={moreRef} open={more} onClose={() => setMore(false)} side="below" align="end" label="More" className="pt-menu">
+              {splitOn && <button type="button" role="menuitem" className="pt-menurow" onClick={() => { setMore(false); onEdit(singleImage.id, 'layers') }}>Split into layers</button>}
+              {layers > 0 && <button type="button" role="menuitem" className="pt-menurow" onClick={() => { setMore(false); void run('layers', () => downloadLayers(doc, singleImage.id, project ?? 'picture')) }}>Download layers</button>}
+            </Float>
+          </span>,
+        )
+      }
     }
   }
-  if ((singleImage || scampAlone) && onSizes) groups.push(<button key="sizes" className="btn sm" title="Every still format of a campaign from this picture" onClick={() => onSizes(meaningful[0])}>Make all sizes…</button>)
+  if ((singleImage || scampAlone) && onSizes) groups.push(<button key="sizes" className="btn sm" title="Every still format of a campaign from this picture, art directed" onClick={() => onSizes(meaningful[0])}>Art Director…</button>)
   if (resizable.count) groups.push(<button key="resize" className="btn sm" title="Make these pictures at other shapes, each beside its original" onClick={() => setOpen('resize')}>Resize…</button>)
   // The beta's thumbs on a picture the tool made (features/production-tool-dogfood.clan).
   const made = singleImage?.kind === 'gen' ? cd(meaningful[0]) : undefined
@@ -1403,9 +1487,9 @@ function Floating({ className, anchor, children }: { className: string; anchor: 
   return <div ref={ref} className={className} style={style} onPointerDown={(e) => e.stopPropagation()}>{children}</div>
 }
 
-/** The ten main role pills of the Name dialog (the rest under More…), as the contract's role table sorts them. */
-const MAIN_ROLES = REF_ROLES.filter((r) => REF_ROLE_TABLE[r].picker === 'main')
-const roleWord = (r: RefRole) => (r === 'brand_rule' ? 'brand rule' : r)
+/** Screen pixels right of a storyboard for its question's card (.nl-ask: 320 wide, 12 off the node). */
+const ASK_ROOM_PX = 340
+
 /** Two roles other than the one the key holds, as examples (UAT round 4, R4-F8: "@maya is a character… For another role
  *  (a font, a character…)"). */
 const otherRoles = (r: RefRole) => ['a character', 'a location', 'a font', 'a product'].filter((w) => w !== `a ${roleWord(r)}`).slice(0, 2).join(', ') + '…'
@@ -1419,7 +1503,7 @@ const KIND_WORD = { pic: 'picture', drawn: 'drawing', gen: 'result' } as const
 /** The brand's own refs: sent (or not) by the tray's brand rows, never offered as names to type. */
 const BRAND_ONLY_ROLES: readonly string[] = ['palette', 'typography', 'brand_rule']
 /** A brand row's kind, as the Generate tray says it. */
-const BRAND_WORD: Record<BrandRow['kind'], string> = { brand_rule: 'brand rule', palette: 'palette', typography: 'typography' }
+const BRAND_WORD: Record<BrandRow['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'palette', typography: 'typography' }
 
 function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   ctrl: CanvasController
@@ -1430,10 +1514,12 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
 }) {
   const doc = useDoc()
   const { controls, config } = useConfig()
-  // The model for this Generate: the last that worked for pictures, or the one picked here.
-  const [pick, setPick] = useState<ModelChoice | undefined>()
-  const choice = pick ?? lastWorkedModel(doc, 'generate', config)
-  const modelChoice = choiceToSend('generate', config, choice)
+  // The model for this Generate: Auto where it is offered (Dex picks; features/claude-layer.clan item 13), else the last that
+  // worked for pictures; or the one picked here, which is sent as picked.
+  const [pick, setPick] = useState<ModelPickValue | undefined>()
+  const isAuto = shownPick(pick, autoOffered('generate', config)) === 'auto'
+  const choice = isAuto ? undefined : (pick as ModelChoice | undefined) ?? lastWorkedModel(doc, 'generate', config)
+  const modelChoice = isAuto ? undefined : choiceToSend('generate', config, choice)
   // The picked model's picture budget (refBudget): counted here, before anything is uploaded.
   const limits = refLimits('generate', choice, config)
   const preview = ctrl.preview(ids, choice?.model ?? modelChoicesFor('generate', config)[0]?.model)
@@ -1496,11 +1582,14 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   }
   const oneArea = preview.areas <= 1
   // What is linked into the sketch area (model/scope.ts): its references go with it, ticked; the rest is listed.
-  const linked = linkedRows(doc, sketchOf(ctrl.liveElements(), ids), ctrl.liveElements(), ids)
+  const area = sketchOf(ctrl.liveElements(), ids)
+  const linked = linkedRows(doc, area, ctrl.liveElements(), ids, nodeDecides(doc, area))
   const unknown = unknownTyped(doc, text)
   // The brand this Generate reads, each with its tick (UAT round 3 R3-2, UX 1): rules by default, the palette (as
   // accents) and the type only for brand work; the person can leave one out or put one in.
   const brand = ctrl.brandFor(ids, text, brandChoice)
+  // The brief the job reads from the selection's scope, or why none goes (features/claude-layer.clan item 1).
+  const briefRow = ctrl.briefFor(ids)
   const brandTick = (b: BrandRow) => {
     const flip = (set: Set<string>, on: boolean) => { const n = new Set(set); if (on) n.add(b.ref); else n.delete(b.ref); return n }
     if (b.on) { setBrandAdd((a) => flip(a, false)); setBrandLeave((l) => flip(l, b.byDefault)) } else { setBrandLeave((l) => flip(l, false)); setBrandAdd((a) => flip(a, !b.byDefault)) }
@@ -1547,7 +1636,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
   const hintRefs = refsList(doc).filter((r) => !BRAND_ONLY_ROLES.includes(r.role))
   // "<model> on Runway" (ui-behaviour 3.7), the pick or the first routed model.
   const shown = choice ?? modelChoicesFor('generate', config)[0]
-  const model = shown ? modelWhere(shown.provider, shown.model) : undefined
+  const model = isAuto ? 'Auto: Dex picks the model' : shown ? modelWhere(shown.provider, shown.model) : undefined
   const tick = (id: string, label: React.ReactNode, on: boolean, change?: () => void, extra?: React.ReactNode) => (
     <div key={id} className="tray-rowline">
       <label className="tray-row">
@@ -1580,6 +1669,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
           {linked.map((r) => tick(r.key, <>{r.item.kind === 'ref' || r.item.kind === 'key' ? <span className="pt-ref">{r.label.split(' · ')[0]}</span> : <b>{r.label.split(' · ')[0]}</b>} <span className="faint">· {r.label.split(' · ').slice(1).join(' · ')}{r.off ? ` · ${r.off}` : r.goes ? ` · ${r.goes}` : ''}</span></>,
             r.elIds.length > 0 ? !off.has(r.key) : !!r.goes, r.elIds.length ? () => setOff((o) => { const n = new Set(o); if (n.has(r.key)) n.delete(r.key); else n.add(r.key); return n }) : undefined,
             r.elIds.length > 0 ? <span className={`tray-kind ${kindOfRole(r.item.role)}`}>{kindOfRole(r.item.role)}</span> : undefined))}
+          {briefRow && tick(briefRow.key, <><b>{briefRow.label}</b> <span className="faint">· {briefRow.detail}</span></>, briefRow.on)}
           {brand.map((b) => tick(`brand:${b.ref}`, <><b>{BRAND_WORD[b.kind][0].toUpperCase() + BRAND_WORD[b.kind].slice(1)}</b> <span className="faint">· {b.label}{b.kind === 'palette' && b.on ? ` · ${strict ? 'only these colours' : 'as accents'}` : ''}{!b.on && !b.byDefault ? ' · only for brand work: tick to send' : ''}</span></>,
             b.on, () => brandTick(b),
             b.kind === 'palette' && b.on ? <button type="button" className={`btn xs ${strict ? 'on' : ''}`} aria-pressed={strict} title={strict ? 'Only these colours: click to use them as accents' : 'Used as accents: click to make them the only colours'} onClick={() => setStrict((x) => !x)}>{strict ? 'Strict' : 'Accents'}</button> : undefined))}
@@ -1588,6 +1678,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
         </div>
       )}
       {counted.problem && <div role="alert" className="tray-error">{counted.problem}</div>}
+      {area && doc.sketches?.[area] && <TrayStepSwitch kind="sketch" id={area} busy={busy} />}
       {unknown.length > 0 && (
         <div className="tray-unknown" role="note">{unknown.length === 1 ? '1 name isn\'t a reference' : `${unknown.length} names aren't references`}: {unknown.map((n) => `@${n}`).join(', ')} <span className="faint">· it goes as plain words</span></div>
       )}
@@ -1620,7 +1711,7 @@ function GeneratePopover({ ctrl, ids, at, onClose, onPlace }: {
       {error && <div role="alert" className="tray-error">{error}</div>}
       {slow && <div role="status" className="faint tray-slow">{sendingLine(counted.total)}</div>}
       <div className="tray-foot">
-        <ModelPick op="generate" value={choice} onChange={setPick} />
+        <ModelPick op="generate" value={isAuto ? 'auto' : choice} onChange={setPick} />
         {controls.moreOptions && <button className={`btn xs ${more ? 'on' : ''}`} title="Ask for 4 options instead of 1" onClick={() => setMore(!more)}>4 options</button>}
         <span className="spacer" />
         <button className="btn xs ghost" disabled={busy || !oneArea || blocked} title="Click on the canvas where it should land" onClick={() => { onClose(); onPlace({ ids: sent(ids), text, more, modelChoice, limits, people: [...people] }) }}>Place…</button>
@@ -1643,7 +1734,8 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
   onClose: () => void
 }) {
   const doc = useDoc()
-  const [key, setKey] = useState(current?.key ?? keysList(doc)[0]?.key ?? '')
+  // A picture with no name yet starts on the first character, whose next view it may be.
+  const [key, setKey] = useState(current?.key ?? keysList(doc).find((k) => k.role === 'character')?.key ?? '')
   const [variant, setVariant] = useState(presetVariant ?? current?.variant ?? '')
   // The role starts from the name and the board it sits on until the person picks one (UAT round 4 F19).
   const [picked, setRole] = useState<RefRole | null>(null)
@@ -1652,11 +1744,20 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
   const [error, setError] = useState<string | null>(null)
   const [brand, setBrand] = useState<BrandPayload>({ swatches: current?.swatches, font: current?.font, rule: current?.rule })
   const ck = cleanKey(key)
-  const cv = cleanVariant(variant)
-  const role: RefRole = picked ?? guessRole(ck, purpose)
   const isNewKey = !!ck && !keyNamed(doc, ck)
+  // Its own name kept: the kind it has can be changed here too (UAT 2026-12-21, #552), for every picture of the name.
+  const ownKey = !!current && current.key === ck
+  const siblings = refsList(doc).filter((r) => r.key === ck && r.node !== nodeId).length
+  const inSet = nodeInSet(doc, nodeId)
+  // A new name keeps the kind the picture had, unless its words say another; one in a set is never kept as a character.
+  const role: RefRole = picked ?? (ownKey ? current.role : current ? guessRole(ck, undefined, inSet ? setPictureRole(current.role) : current.role) : guessRole(ck, purpose))
   // The role the ref will hold: the one picked for a new key, else its key's (UAT round 2 R2-1: a brand role needs its payload).
-  const holds = (isNewKey ? role : (keyNamed(doc, ck)?.role as RefRole | undefined)) ?? role
+  const holds = (isNewKey || ownKey ? role : (keyNamed(doc, ck)?.role as RefRole | undefined)) ?? role
+  // What this one shows matters where a name stands for the whole of something led by its front (a character, a
+  // product): there it is asked for, and why. Elsewhere (a logo, a place…) it is optional, "main" when left empty
+  // (UAT round 4 A20: Save stayed off for a logo until "front, laughing…" was filled, with no reason given).
+  const viewNeeded = VIEW_ROLES.has(holds)
+  const cv = viewFor(holds, variant)
   const brandRole = isBrandRole(holds) ? holds : undefined
   const needs = brandRole ? payloadMissing(brandRole, brand) : undefined
   const asset = imageOf(ctrl.nodeEl(nodeId))?.asset ?? undefined
@@ -1664,10 +1765,19 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
   const movesName = taken && taken.node !== nodeId
   // Naming into a key that is already there, other than this picture's own (R3-8).
   const joinsKey = !!ck && !isNewKey && current?.key !== ck
-  const problem = ck || cv ? nameProblem(ck, cv) : null
+  const problem = ck || variant.trim() ? nameProblem(ck, cv || 'x') : null
+  const waitsForView = !!ck && !cv && viewNeeded ? `Say what this picture of the ${roleWord(holds)} shows (front, side, laughing…): its views are named, and @${ck} leads with its front.` : undefined
+  // The others of its name have no colours, font or words to be a palette, a font or a rule by.
+  const kinds = siblings > 0 ? PICTURE_ROLES.filter((r) => PLAIN_ROLES.includes(r) || r === role) : PICTURE_ROLES
+  const first = firstRoles(inSet)
+  const pickRole = (r: RefRole) => {
+    setRole(r)
+    // A character or a product is led by its front: a picture still on the plain "main" becomes it.
+    if (VIEW_ROLES.has(r) && variant === DEFAULT_VIEW && !refByName(doc, `${ck}_front`)) setVariant('front')
+  }
   const save = () => {
     try {
-      ctrl.name(nodeId, ck, cv, role, brandRole ? payloadFor(brandRole, brand) : undefined)
+      ctrl.name(nodeId, ck, cv, role, brandRole ? payloadFor(brandRole, brand) : undefined, ownKey && role !== keyNamed(doc, ck)?.role)
       onClose()
     } catch (e) {
       setError(errText(e))
@@ -1680,7 +1790,7 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
       <div className="row" style={{ gap: 6, marginTop: 8 }}>
         <input className="input" list="napkin-keys" aria-label="Character or object" placeholder="maya" value={key} onChange={(e) => setKey(e.target.value)} onKeyDown={(e) => e.stopPropagation()} autoFocus />
         <span className="mono">_</span>
-        <input className="input" aria-label="What this one shows" placeholder="front, laughing…" value={variant} onChange={(e) => setVariant(e.target.value)}
+        <input className="input" aria-label={viewNeeded ? 'What this one shows' : 'What this one shows (optional)'} placeholder={viewNeeded ? 'front, laughing…' : `optional · ${DEFAULT_VIEW}`} value={variant} onChange={(e) => setVariant(e.target.value)}
           onKeyDown={(e) => {
             e.stopPropagation()
             if (e.key === 'Enter' && !problem && ck && cv) save()
@@ -1688,31 +1798,33 @@ function NamePopover({ ctrl, nodeId, current, presetVariant, at, onClose }: {
           }} />
         <datalist id="napkin-keys">{keysList(doc).map((k) => <option key={k.key} value={k.key} />)}</datalist>
       </div>
-      {isNewKey && (
+      {(isNewKey || ownKey) && (
         <div style={{ marginTop: 8 }}>
           <div className="row rolepills" role="radiogroup" aria-label={`What ${ck} is`}>
             <span className="faint" style={{ fontSize: 12 }}>{ck} is</span>
-            {(moreRoles || !MAIN_ROLES.includes(role) ? REF_ROLES : MAIN_ROLES).map((r) => (
-              <button key={r} role="radio" aria-checked={role === r} className={`btn xs ${role === r ? 'on' : ''}`} onClick={() => setRole(r)}>{roleWord(r)}</button>
+            {(moreRoles || !first.includes(role) ? kinds : first).map((r) => (
+              <button key={r} role="radio" aria-checked={role === r} className={`btn xs ${role === r ? 'on' : ''}`} onClick={() => pickRole(r)}>{roleWord(r)}</button>
             ))}
-            {!moreRoles && MAIN_ROLES.includes(role) && <button className="btn xs ghost" onClick={() => setMoreRoles(true)}>More…</button>}
+            {!moreRoles && first.includes(role) && <button className="btn xs ghost" onClick={() => setMoreRoles(true)}>More…</button>}
           </div>
           <div className="faint roleline">{roleLine(role)}</div>
+          {ownKey && siblings > 0 && role !== current.role && <div className="faint roleline" role="note">The other {siblings === 1 ? 'picture' : `${siblings} pictures`} of @{ck} {siblings === 1 ? 'changes' : 'change'} with it.</div>}
         </div>
       )}
       {/* A key in use already: say which role it has, and that this picture takes it (UAT round 3 R3-8, UX 7: the second
           "harbour" silently became a palette). The Save button says it again; another role needs a new name. */}
       {joinsKey && <div className="name-joins" role="note"><b>@{ck} is a {roleWord(holds)}.</b> This picture joins it as a {roleWord(holds)}. For another role ({otherRoles(holds)}), type a new name.</div>}
       {/* A brand key named before: its role's line once, above its fields (the pills above say it for a new key). */}
-      {brandRole && !isNewKey && <div className="faint roleline">{roleLine(brandRole)}</div>}
+      {brandRole && !isNewKey && !ownKey && <div className="faint roleline">{roleLine(brandRole)}</div>}
       {brandRole && <BrandFields role={brandRole} asset={asset} value={brand} onChange={setBrand} />}
       {ck && cv && <div className="mono" style={{ marginTop: 8 }}>@{ck}_{cv}</div>}
       {movesName && <div className="faint" style={{ fontSize: 12, marginTop: 4 }}>Another image is @{ck}_{cv}. Saving moves the name here, and what was made from the other one is marked out of date.</div>}
       {(problem || error) && <div role="alert" style={{ color: 'var(--danger)', fontSize: 12.5, fontWeight: 600, marginTop: 6 }}>{problem ?? error}</div>}
+      {!problem && !error && waitsForView && <div className="faint" role="note" style={{ fontSize: 12.5, marginTop: 6 }}>{waitsForView}</div>}
       <div className="row" style={{ marginTop: 10 }}>
         <span className="spacer" />
         <button className="btn sm ghost" onClick={onClose}>Cancel</button>
-        <button className="btn sm primary" disabled={!ck || !cv || !!problem || !!needs} title={needs} onClick={save}>{movesName ? 'Move the name here' : joinsKey ? `Add to @${ck} as ${roleWord(holds)}` : 'Save'}</button>
+        <button className="btn sm primary" disabled={!ck || !cv || !!problem || !!needs} title={needs ?? waitsForView} onClick={save}>{movesName ? 'Move the name here' : joinsKey ? `Add to @${ck} as ${roleWord(holds)}` : 'Save'}</button>
       </div>
     </Floating>
   )

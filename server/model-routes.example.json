@@ -1,12 +1,182 @@
 {
-  "comment": "NAPKIN_MODEL_ROUTES (docs/contracts/peripherals.md §1.9). Edit and save: the next call uses it. Sonnet 5.5 by default (features/sonnet-default-caching.clan, 2026-10-13): $2/$10 per MTok against Opus 4.6's $5/$25, and its 512-token cache minimum lets the system prompt cache, where Opus 4.6's 4096 caches none. Effort low is the nearest to Opus 4.6, which runs without thinking; the brief writers think at medium. The schema goes in the prompt: Bedrock does not enforce it for the 5.5 models. Fact extraction stays on Opus 4.6, with no effort and the schema enforced: replaying 8 recorded extract_facts calls on Bedrock (2026-10-13), Opus 4.6 kept 97 facts for $0.50, Opus 5.5 medium 68 for $0.52, Opus 5.5 low 47 for $0.35, Sonnet 5.5 low 25 for $0.09, at the same 90-95% kept rate.",
-  "default": {"model": "sonnet-5.5", "effort": "low", "schema": "prompt"},
-  "vision": {"model": "sonnet-5.5"},
+  "comment": "NAPKIN_MODEL_ROUTES (docs/contracts/peripherals.md \u00a71.9). Edit and save: the next call uses it. Sonnet 5.5 by default (features/sonnet-default-caching.clan, 2026-10-13): $2/$10 per MTok against Opus 4.6's $5/$25, and its 512-token cache minimum lets the system prompt cache, where Opus 4.6's 4096 caches none. Effort low is the nearest to Opus 4.6, which runs without thinking; the brief writers think at medium. The schema stays in the prompt for the 5.5 models; Bedrock enforces small schemas and the port falls back to the prompt for large ones. The Brief purposes are listed by name because the 2026-12-03/04 blind tests chose Opus 5.5 for drafting and rewriting, with Sonnet 5.5 medium elsewhere and the Claude whole-brief review judge. Fact extraction stays on Opus 4.6, with no effort and the schema enforced: replaying 8 recorded extract_facts calls on Bedrock (2026-10-13), Opus 4.6 kept 97 facts for $0.50, Opus 5.5 medium 68 for $0.52, Opus 5.5 low 47 for $0.35, Sonnet 5.5 low 25 for $0.09, at the same 90-95% kept rate.",
+  "default": {
+    "model": "sonnet-5.5",
+    "effort": "low",
+    "schema": "prompt"
+  },
+  "vision": {
+    "model": "sonnet-5.5"
+  },
   "purposes": {
-    "plan_brief": {"effort": "medium"},
-    "draft_brief_whole": {"effort": "medium"},
-    "extract_facts": {"model": "opus-4.6", "effort": null, "schema": "auto"},
-    "extract_category_facts": {"model": "opus-4.6", "effort": null, "schema": "auto"},
-    "write_dossier_cell": {"model": "sonnet-5.5"}
+    "plan_brief": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "draft_brief_whole": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "rewrite_brief_parts": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "fix_brief_parts": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "plan_fix": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "review_brief": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "review_brief_again": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "explain_flags": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "capture": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "scorecard": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "tie_claims": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "transcribe": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "extract_facts": {
+      "model": "opus-4.6",
+      "effort": null,
+      "schema": "auto"
+    },
+    "extract_category_facts": {
+      "model": "opus-4.6",
+      "effort": null,
+      "schema": "auto"
+    },
+    "draft_job": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_barrier": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_insight": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_smp": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_objection": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_reasons_to_believe": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_desired_response": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_media_roles": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "draft_measurement": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "fill_context": {
+      "model": "opus-5.5",
+      "effort": "medium"
+    },
+    "judge_background": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_objectives": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_audience": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_budget_scope": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_competitor_context": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_insight": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_smp": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_reasons_to_believe": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_desired_response": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_tone_world_assets": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_mandatories": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_job": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_barrier": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_objection": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_media_roles": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_measurement": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "judge_coherence": {
+      "model": "sonnet-5.5",
+      "effort": "medium"
+    },
+    "write_dossier_cell": {
+      "model": "sonnet-5.5"
+    }
   }
 }

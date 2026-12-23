@@ -1,0 +1,11 @@
+{
+ "version": "set_plan.v1",
+ "model": "eu.anthropic.claude-opus-5-5",
+ "effort": "low",
+ "reply": "{\"proposal\":{\"set\":{\"food\":{\"aisle\":4}},\"why\":{\"food\":\"Aisles widened from 3 m to 4 m so the lanes between the food stalls clear the fire check\"}},\"words\":\"This widens the aisles in the food court from 3 m to 4 m, which clears the fire lane error. The grid grows about 1 m per aisle, and the tables and food path nearby should still fit. Nothing else changes.\"}",
+ "secs": 2.01,
+ "usage": {
+  "input_tokens": 7993,
+  "output_tokens": 144
+ }
+}

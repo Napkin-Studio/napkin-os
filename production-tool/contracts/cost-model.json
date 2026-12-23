@@ -65,7 +65,6 @@
         {"what": "Fill area at medium", "op": "frame_edit", "model": "ideogram_4_5", "settings": {"quality": "medium", "refs": 1}, "count": 6},
         {"what": "preciseEdit at high", "op": "frame_edit", "model": "ideogram_4_5", "settings": {"preciseEdit": true, "refs": 1}, "count": 3},
         {"what": "clips, 8 s, audio on, 3 takes", "op": "clip", "model": "veo3.1", "settings": {"durationS": 8, "audio": true}, "count": 18},
-        {"what": "bridge, 8 s", "op": "bridge", "model": "veo3.1", "settings": {"durationS": 8, "audio": true}, "count": 1},
         {"what": "moment fixes, 4 s cuts", "op": "clip_patch", "model": "aleph2", "settings": {"inputS": 4}, "count": 4},
         {"what": "upscales at 2x", "op": "upscale", "model": "magnific_precision_upscaler_v2", "settings": {"inputPx": 1344, "scaleFactor": 2}, "count": 6},
         {"what": "4K video upscale of the 15 s ad at 24 fps", "op": "upscale", "model": "magnific_video_upscaler_creative", "settings": {"resolution": "4k", "inputS": 15, "fps": 24}, "count": 1}
@@ -83,7 +82,7 @@
       ]
     }
   ],
-  "expected": {"typical": 1073, "typical_takes": 2753, "typical_audio": 1793, "typical_audio_takes": 4913, "heavy": 7873, "campaign": 1524},
+  "expected": {"typical": 1073, "typical_takes": 2753, "typical_audio": 1793, "typical_audio_takes": 4913, "heavy": 7553, "campaign": 1524},
   "placeholders": [
     {"what": "Claude on Bedrock (the director), per ad", "usd": 0.5, "measured": false, "note": "Replaced from dogfood-telemetry once it records tokens per job."},
     {"what": "Claude on Bedrock for a campaign (the protect ask, crop boxes per shot, beat plans)", "usd": 0.5, "measured": false, "note": "From the design (features/campaign-formats.clan); measured by paid test CF-T5."},

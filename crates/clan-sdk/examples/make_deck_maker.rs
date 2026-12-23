@@ -26,7 +26,8 @@ use clan_sdk::{
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// The agent engine every Napkin app draws (only the sphere is used here).
+// What every Napkin app shares: the OS's fields, the source cards and the agent
+// sphere (the mark is the app's own icon.svg here).
 #[allow(dead_code)]
 #[path = "shared/app_ui.rs"]
 mod app_ui;
@@ -37,6 +38,11 @@ const BRIEF_APP_ID: &str = "ie.napkin.brief-maker";
 const RESEARCH_APP_ID: &str = "ie.napkin.campaign-research";
 /// A Production project spun off into a deck: its data (finals, assets, sizes, briefs) is carried whole, its pictures stay in the relay.
 const PRODUCTION_APP_ID: &str = "ie.napkin.production";
+/// An Ideation board (docs/contracts/ideation.md) spun off into a deck: its routes are the deck's territories (the greenlit ones, as the
+/// recommendation); carried whole, its pictures stay links (territories-spinoff-out-deck). Its document has Territories' shape (`territories`,
+/// `greenlit`, `crew`), which is what the deck engine reads (engine/deck/inputs.py). Territories itself was removed
+/// (features/territories-removal.clan).
+const IDEATION_APP_ID: &str = "ie.napkin.ideation";
 /// The presentation kits a deck may hold, one at a time, never as research (deck-look-kits).
 const BRAND_APP_ID: &str = "ie.napkin.brand";
 const STYLE_PACK_APP_ID: &str = "ie.napkin.style-pack";
@@ -69,11 +75,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .unwrap_or_else(|| "deck-maker.example.clan".to_string());
 
     let schema = fs::read_to_string(dir.join("schema.json"))?;
-    // The agent engine is inlined at build, at the template's agent-sphere marker.
+    // The OS's fields (ClanFields: where a fact or finding came from, opened in
+    // the Booth), the source cards (NapkinSource: a source in its tool's own
+    // identity) and the agent engine are inlined at build, one snippet each at
+    // the template's markers, as Brief Maker's packer does.
     let index_html = app_ui::inline_sphere(
         &dir.join(".."),
-        &fs::read_to_string(dir.join("index.html"))?,
+        &app_ui::inline_source_card(
+            &dir.join(".."),
+            &app_ui::inline_fields(
+                &dir.join(".."),
+                &fs::read_to_string(dir.join("index.html"))?,
+            )?,
+        )?,
     )?;
+    for marker in [app_ui::FIELDS_MARKER, app_ui::SOURCE_MARKER] {
+        assert!(
+            !index_html.contains(marker),
+            "{marker} was left in the packed Deck page"
+        );
+    }
+    assert!(
+        index_html.contains("var ClanFields=") && index_html.contains("var NapkinSource="),
+        "the Deck page lost the OS's fields or the source cards: its Built from shows sources through them"
+    );
     let requirements = fs::read_to_string(dir.join("agent/requirements.yaml"))?;
     let pipeline = fs::read_to_string(dir.join("app/pipeline.yaml"))?;
     let context = fs::read_to_string(dir.join("context.md"))?;
@@ -141,7 +166,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }),
             name: "Deck Maker".into(),
             app_id: APP_ID.into(),
-            version: "0.5.0".into(),
+            version: "0.7.0".into(),
             icon: Some(ICON_PATH.into()),
             entry: "human/index.html".into(),
             schema: Some("agent/output-schema.json".into()),
@@ -152,6 +177,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     BRIEF_APP_ID.into(),
                     RESEARCH_APP_ID.into(),
                     PRODUCTION_APP_ID.into(),
+                    IDEATION_APP_ID.into(),
                 ],
                 upstream: true,
                 ..Default::default()
@@ -180,16 +206,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The spin-off contract and version are asserted, not assumed: a regression
     // here must fail the packer (and the spinoff.rs test that runs it).
     let app_block = template.manifest().app.as_ref().expect("app block");
-    assert_eq!(app_block.version, "0.5.0", "the Deck template version");
+    assert_eq!(app_block.version, "0.7.0", "the Deck template version");
     let spin = app_block.spinoff.as_ref().expect("app.spinoff is declared");
     assert_eq!(
         spin.accepts,
         vec![
             BRIEF_APP_ID.to_string(),
             RESEARCH_APP_ID.to_string(),
-            PRODUCTION_APP_ID.to_string()
+            PRODUCTION_APP_ID.to_string(),
+            IDEATION_APP_ID.to_string()
         ],
-        "the Deck accepts the Brief Maker, the Research Tool and Production"
+        "the Deck accepts the Brief Maker, the Research Tool, Production and Ideation"
     );
     assert!(spin.upstream, "app.spinoff.upstream must be true");
     assert!(

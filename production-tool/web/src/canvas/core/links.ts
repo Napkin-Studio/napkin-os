@@ -12,12 +12,18 @@ export type LinkKind = NodeKind | OffCanvasKind
 export type LinkRole =
   | 'drives' | 'renders' | 'reference' | 'input' | 'note' | 'context' | 'brand'
   | 'master' | 'frame' | 'layout' | 'made_from' | 'note_on_shot' | 'brief'
+  /** A media file's uses (features/pt-media-inputs.clan). */
+  | 'motion' | 'voice' | 'track'
+  /** A Set's link into the storyboard or shot it was made for (features/set-contracts.clan). */
+  | 'made_for'
 
 /** One end of a link: a kind, a board's purpose ('brand'), or a reference's role ('product', 'key_visual'). */
 export interface LinkEnd {
   kind: LinkKind
   purpose?: string
   role?: string
+  /** A media file's kind (features/pt-media-inputs.clan): each kind has its own uses. */
+  mediaKind?: 'video' | 'audio'
 }
 
 type Match = LinkEnd
@@ -99,7 +105,7 @@ export const LINK_TABLE: readonly LinkRow[] = [
   },
   {
     fromTo: 'Frame, key visual or Video → Format set', roleLabel: '`master`', allowed: 'One master per set',
-    effect: 'Make all sizes adapts the master (3.19). Created by Make all sizes.',
+    effect: 'Art Director adapts the master (3.19). Created by Art Director.',
     sources: [{ kind: 'generated' }, { kind: 'picture', role: 'key_visual' }, { kind: 'video' }], targets: [{ kind: 'format_set' }],
     roles: ['master'], limit: 'one-per-target', system: true,
   },
@@ -118,21 +124,113 @@ export const LINK_TABLE: readonly LinkRow[] = [
     effect: 'Attaches the ink as a note on that shot (artboard 5).',
     sources: [{ kind: 'ink_group' }], targets: [{ kind: 'shot' }], roles: ['note_on_shot'], limit: 'many',
   },
-  // features/brief-node.clan (owner 2026-11-17): a Brief node feeds what makes the film, never a sketch
-  // or a shot. One brief per node; a Script's brief carries on to the Storyboard and Video it drives
+  // features/brief-node.clan (owner 2026-11-17): a Brief node feeds what makes the film, never a shot (a sketch
+  // area since features/pt-link-anything.clan, below). One brief per node; a Script's brief carries on to the Storyboard and Video it drives
   // (model/scope.ts) unless they have one of their own.
   {
-    fromTo: 'Brief → Script, Storyboard, Video or Format set', roleLabel: '`brief`', allowed: 'One brief per node',
+    fromTo: 'Brief → Script, Storyboard, Video or Format set', roleLabel: '`brief`', allowed: 'One brief per node (and one research beside it)',
     effect: 'The brief\'s spine goes with every job from that node (and from what its Script drives), within each op\'s budget.',
     sources: [{ kind: 'brief' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'format_set' }],
     roles: ['brief'], limit: 'one-per-target',
+  },
+  // features/pt-link-anything.clan (owner 2026-12-11): a Brief feeds a sketch area too; its Generate reads the brief as a
+  // Script's jobs do (brief/model.ts withBrief, through the selection's scope).
+  {
+    fromTo: 'Brief → Sketch area', roleLabel: '`brief`', allowed: 'One brief per sketch area',
+    effect: 'The brief\'s spine goes with the sketch area\'s Generate, within the op\'s budget.',
+    sources: [{ kind: 'brief' }], targets: [{ kind: 'sketch' }], roles: ['brief'], limit: 'one-per-target',
+  },
+  // features/set-agent.clan: a Brief feeds a Set; the Set agent lays the set out from it (its spine goes with set_plan).
+  {
+    fromTo: 'Brief → Set', roleLabel: '`brief`', allowed: 'One brief per set',
+    effect: 'The Set agent lays the set out from the brief: its spine goes with the Set agent\'s jobs, within the op\'s budget.',
+    sources: [{ kind: 'brief' }], targets: [{ kind: 'set' }], roles: ['brief'], limit: 'one-per-target',
+  },
+  // A note, a text or a document into one shot (the Storyboard editor's shot inputs): that shot's frame and clip read its
+  // words (jobs/linkedText.ts) and a frame the document's excerpt (jobs/context.ts); no other shot does.
+  {
+    fromTo: 'Note or Document → Shot', roleLabel: '`note` or `context`', allowed: 'Many',
+    effect: 'The text joins that shot\'s words (a note) or its background (a document); no other shot reads it.',
+    sources: [{ kind: 'note' }, { kind: 'document' }], targets: [{ kind: 'shot' }], roles: ['note', 'context'],
+    rolesBySource: { note: ['note'], document: ['context'] }, limit: 'many',
+  },
+  // A Film feeds the next thing made (owner 2026-12-10/11): its shots' chosen frames go as pictures Claude may add, each
+  // with its card; Claude attaches only those it gives a reason for (model/scope.ts filmFrames, jobs/select.ts).
+  {
+    fromTo: 'Film → Script, Storyboard, Film or Sketch area', roleLabel: '`input`', allowed: 'One link per Film',
+    effect: 'Its shots\' chosen frames are offered to the Producer as pictures; the Producer adds the ones it has a reason for.',
+    sources: [{ kind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }],
+    roles: ['input'], limit: 'one-per-source',
+  },
+  // A Brand Clan supplies its look and words to every generating node, including sketch areas, or to a note
+  // whose words then feed a generating node. The nearest link up the canvas wins (brandClan/model.ts).
+  {
+    fromTo: 'Brand Clan → any generating node or Note', roleLabel: '`brand`', allowed: 'One Brand Clan per target',
+    effect: 'Its words (tone, rules) and look (colours, type, imagery bans) go with jobs from that node, or jobs from nodes that read the note; a closer Brand Clan link wins.',
+    sources: [{ kind: 'brand_clan' }], targets: [GENERATING, { kind: 'generated' }, { kind: 'note' }],
+    roles: ['brand'], limit: 'one-per-target',
+  },
+  // Video and audio files (features/pt-media-inputs.clan, owner 2026-12-11): read once, linked with a use. The relay sends
+  // the file itself where the model takes it (part 2); everywhere else it goes as its card and the person's words (an input's stills are offered to Claude).
+  {
+    fromTo: 'Video file → Script, Storyboard, Film, Sketch area or Shot', roleLabel: '`input`', allowed: 'One link per file and target',
+    effect: 'The Producer reads its card and may add its stills as pictures, with a reason. Every model gets it.',
+    sources: [{ kind: 'media', mediaKind: 'video' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'sketch' }, { kind: 'shot' }],
+    roles: ['input'], limit: 'one-per-source',
+  },
+  {
+    fromTo: 'Video file → Storyboard, Film or Shot', roleLabel: '`motion`', allowed: 'One motion per target',
+    effect: 'Move like this: shots copy its camera and pace.',
+    sources: [{ kind: 'media', mediaKind: 'video' }], targets: [{ kind: 'storyboard' }, { kind: 'video' }, { kind: 'shot' }],
+    roles: ['motion'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Audio file → Script or Storyboard', roleLabel: '`track`', allowed: 'One track per target',
+    effect: 'The film is timed to it: its length and words go to the script and the shot plan.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }],
+    roles: ['track'], limit: 'one-per-target',
+  },
+  // A Film takes a track per file (part 3, mock 08: a lane each), each at its own start and level; the first times it.
+  {
+    fromTo: 'Audio file → Film', roleLabel: '`track`', allowed: 'Any number; one per file',
+    effect: 'Plays under the film at its start and level; the film is timed to its first track.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }],
+    roles: ['track'], limit: 'many',
+  },
+  {
+    fromTo: 'Audio file → Film or Shot', roleLabel: '`voice`', allowed: 'One voice per target',
+    effect: 'Speak in this voice.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }, { kind: 'shot' }],
+    roles: ['voice'], limit: 'one-per-target',
+  },
+  // A Set (features/set-contracts.clan, contracts item 44): pictures in any role (a site map, artwork for its surfaces, …)
+  // and one Brand Clan feed it; it feeds the storyboards and shots it was made for, its views going as layout pictures.
+  {
+    fromTo: 'Reference → Set', roleLabel: 'its role (`site_map`, `artwork`, `location`, …)', allowed: 'Many',
+    effect: 'The Set agent lays the set out from a site map and puts artwork on its surfaces as it is.',
+    sources: [{ kind: 'picture' }], targets: [{ kind: 'set' }], roles: ['reference'], limit: 'many',
+  },
+  {
+    fromTo: 'Brand Clan → Set', roleLabel: '`brand`', allowed: 'One Brand Clan per set',
+    effect: 'Its colours and rules go with the Set agent\'s jobs.',
+    sources: [{ kind: 'brand_clan' }], targets: [{ kind: 'set' }], roles: ['brand'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Set → Storyboard', roleLabel: '`made_for`', allowed: 'One link per set and storyboard',
+    effect: 'Its camera views go to the storyboard\'s frame jobs as layout pictures.',
+    sources: [{ kind: 'set' }], targets: [{ kind: 'storyboard' }], roles: ['made_for'], limit: 'one-per-source',
+  },
+  {
+    fromTo: 'Set → Shot', roleLabel: '`made_for`', allowed: 'One set per shot',
+    effect: 'Its view for that shot goes to the shot\'s frame job as a layout picture.',
+    sources: [{ kind: 'set' }], targets: [{ kind: 'shot' }], roles: ['made_for'], limit: 'one-per-target',
   },
 ]
 
 /** The refusals of 3.4, as written. */
 export const REFUSALS = [
-  { fromTo: 'Anything → Reference, Product, Document, Brief or Brand board', allowed: 'Refused', effect: 'These are inputs only.' },
-  { fromTo: 'Video → anything but a Format set', allowed: 'Refused', effect: 'Video is an output; it can only be the master of a cut-down set.' },
+  { fromTo: 'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', allowed: 'Refused', effect: 'These are inputs only.' },
+  { fromTo: 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', allowed: 'Refused', effect: 'A film feeds the next thing made as its frames, or a cut-down set as its master.' },
   { fromTo: 'A link that would form a loop', allowed: 'Refused', effect: '"That would make a loop."' },
 ] as const
 
@@ -145,6 +243,7 @@ export function endName(end: LinkEnd): string {
   let name: string
   if (end.kind === 'board' && end.purpose === 'brand') name = 'brand board'
   else if (end.kind === 'picture' && end.role) name = end.role.replace(/_/g, ' ')
+  else if (end.kind === 'media' && end.mediaKind) name = `${end.mediaKind} file`
   else name = nodeEntry(end.kind).label.toLowerCase()
   return `${/^[aeiou]/.test(name) ? 'an' : 'a'} ${name}`
 }
@@ -153,12 +252,16 @@ const matches = (m: Match | 'generating', e: LinkEnd) =>
   m === GENERATING
     ? (GENERATING_KINDS as readonly string[]).includes(e.kind)
     : m.kind === e.kind && (m.purpose === undefined || m.purpose === e.purpose) && (m.role === undefined || m.role === e.role)
+      && (m.mediaKind === undefined || m.mediaKind === e.mediaKind)
 
 /** Inputs only: nothing links into a reference, a product, a document, a brief or a brand board. */
-const inputOnly = (e: LinkEnd) => e.kind === 'picture' || e.kind === 'document' || e.kind === 'brief' || (e.kind === 'board' && e.purpose === 'brand')
+const inputOnly = (e: LinkEnd) => e.kind === 'picture' || e.kind === 'document' || e.kind === 'media' || e.kind === 'brief' || e.kind === 'brand_clan' || (e.kind === 'board' && e.purpose === 'brand')
+
+/** What a Film may feed: the next thing made (its frames), or a cut-down set (as its master, the system's). */
+const FILM_FEEDS: readonly LinkKind[] = ['script', 'storyboard', 'video', 'sketch', 'format_set']
 
 const SYSTEM_REASON: Partial<Record<LinkRole, string>> = {
-  master: 'Made only by Make all sizes.',
+  master: 'Made only by Art Director.',
   made_from: 'Made only when a sketch area makes a frame.',
 }
 
@@ -181,7 +284,7 @@ export function canLink(fromIn: LinkKind | LinkEnd, toIn: LinkKind | LinkEnd, op
   const from = toEnd(fromIn)
   const to = toEnd(toIn)
   if (inputOnly(to)) return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
-  if (from.kind === 'video' && to.kind !== 'format_set') return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
+  if (from.kind === 'video' && !FILM_FEEDS.includes(to.kind)) return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
   const rows = rowsFor(from, to)
   if (!rows.length) return { ok: false, reason: `Not a target for ${endName(from)}` }
   const people = opts.system ? rows : rows.filter((r) => !r.system)
@@ -199,6 +302,7 @@ export interface GraphNode {
   kind: LinkKind
   purpose?: string
   role?: string
+  mediaKind?: 'video' | 'audio'
 }
 
 export interface GraphLink {
@@ -221,6 +325,9 @@ const LIMIT_REASON: Partial<Record<LinkRole, string>> = {
   layout: 'This shot already has a layout.',
   brand: 'This already has a brand board.',
   brief: 'This already has a brief.',
+  motion: 'This already has a video to move like.',
+  voice: 'This already has a voice.',
+  track: 'This already has a track.',
 }
 
 function reaches(graph: LinkGraph, start: string, goal: string): boolean {
@@ -262,12 +369,16 @@ export function checkLink(
   if (running) return { ok: false, reason: `${running} Link it when that's done.` }
   if (graph.links.some((l) => l.from === fromId && l.to === toId && l.role === role)) return { ok: false, reason: 'These are already linked.' }
   const row = rowsFor(from, to).find((r) => (r.rolesBySource?.[from.kind] ?? r.roles).includes(role))!
-  if (row.limit === 'one-per-target' && graph.links.some((l) => l.to === toId && l.role === role)) {
+  // A Research node is not a brief (model/scope.ts): it takes its own slot, so a node holds one brief and one research
+  // (features/pt-from-napkin-any.clan). Its graph node says so with purpose 'research'.
+  const slot = (id: string) => (role === 'brief' ? graph.nodes.find((n) => n.id === id)?.purpose : undefined)
+  if (row.limit === 'one-per-target' && graph.links.some((l) => l.to === toId && l.role === role && slot(l.from) === slot(fromId))) {
     if (role === 'drives') return { ok: false, reason: `This ${nodeEntry(to.kind).label.toLowerCase()} already has a script.` }
+    if (role === 'brief' && slot(fromId) === 'research') return { ok: false, reason: 'This already has a research.' }
     return { ok: false, reason: LIMIT_REASON[role] ?? `This already has a ${role.replace(/_/g, ' ')} link.` }
   }
   if (row.limit === 'one-per-source' && graph.links.some((l) => l.from === fromId && l.to === toId)) {
-    return { ok: false, reason: `This ${from.kind === 'board' ? 'board' : 'group'} is already linked here.` }
+    return { ok: false, reason: `This ${from.kind === 'board' ? 'board' : from.kind === 'video' ? 'film' : from.kind === 'media' ? 'file' : 'group'} is already linked here.` }
   }
   return { ok: true }
 }

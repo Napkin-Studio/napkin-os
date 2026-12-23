@@ -38,6 +38,7 @@ slots:
     - statement
     - text
     dominant: true
+    max_chars: 163
   notes_row:
     kind: group
     role: body

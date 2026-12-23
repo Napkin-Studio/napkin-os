@@ -24,16 +24,8 @@ export const PROMPT_COPY = {
   later: 'You can always switch later.',
 } as const
 
-/** The kinds a start is for, by the entity the node id names. */
-export function promptKindOf(d: Doc, nodeId: Id): PromptKind | null {
-  if (d.scripts[nodeId]) return 'script'
-  if (d.storyboards[nodeId]) return 'storyboard'
-  if (d.videos[nodeId]) return 'video'
-  return d.shots[nodeId] ? 'image' : null
-}
-
 /** A script with no shots and no words in any scene (the Script editor's rule). */
-export function scriptEmpty(d: Doc, scriptId: Id): boolean {
+function scriptEmpty(d: Doc, scriptId: Id): boolean {
   if (!d.scripts[scriptId]) return false
   const scenes = scenesOf(d, scriptId)
   const shots = Object.values(d.shots).some((s) => s.scene_id && scenes.some((sc) => sc.id === s.scene_id))
@@ -46,9 +38,11 @@ function running(d: Doc, op: string, node: { kind: string; id: Id }): boolean {
 }
 
 /** Nothing upstream is linked into the video: no script drives it, no storyboard renders it. */
-export function videoBlocked(d: Doc, videoId: Id): boolean {
+function videoBlocked(d: Doc, videoId: Id): boolean {
   if (!d.videos[videoId]) return false
-  return !scopeOf(d, videoId).some((it) => it.via === 'link' && (it.kind === 'script' || it.kind === 'storyboard'))
+  // Something to direct from: a script or a storyboard, a brief, or a text with words linked in (live test 2026-12-11: a
+  // line linked as a note left "Nothing is linked to it yet" asking beside its chip).
+  return !scopeOf(d, videoId).some((it) => it.via === 'link' && (it.kind === 'script' || it.kind === 'storyboard' || it.kind === 'brief' || (it.kind === 'text' && !!it.words?.trim())))
 }
 
 /** Which start a node shows now, or null when it has something already (or is busy making it). */

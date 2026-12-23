@@ -205,19 +205,24 @@ def _lumen_build(inp, st=None, **kw):
     return assemble.build(inp, st, client="Lumen Water", project="Working name", **kw)
 
 
+def _slides_and_reserve(deck):
+    """Every slide of the deck, then the ones held in the reserve (the ten-slide target writes a held slide as data: deck["reserve"])."""
+    return list(deck["slides"].values()) + [r["slide"] for r in deck.get("reserve") or []]
+
+
 def test_a_deck_with_no_open_question_has_no_questions_slide():
     assert answered_question(HARROWGATE_QUESTION)
     inp = inputs.load(LUMEN / "brief_object.json")
     inp.open_questions = [{"question": HARROWGATE_QUESTION}]
     deck = _lumen_build(inp)
-    assert not [s for s in deck["slides"].values() if s["type"] == "questions"]   # round 3: the slide came out with nothing under it
+    assert not [s for s in _slides_and_reserve(deck) if s["type"] == "questions" and s["title"] != "What we need from you"]   # round 3: the slide came out with nothing under it
 
 
 def test_a_deck_with_an_open_question_keeps_the_slide_and_lists_it():
     inp = inputs.load(LUMEN / "brief_object.json")
     inp.open_questions = [{"question": HARROWGATE_QUESTION}, {"question": "Who signs off the film?"}]
     deck = _lumen_build(inp)
-    q = next(s for s in deck["slides"].values() if s["type"] == "questions")
+    q = next(s for s in _slides_and_reserve(deck) if s["type"] == "questions")
     assert [i["text"] for i in q["blocks"][0]["items"]] == ["Who signs off the film?"]
 
 
@@ -252,12 +257,12 @@ def test_the_prompts_own_one_line_counts_when_the_brief_gives_none():
 def test_the_tender_scope_note_belongs_to_the_tender_profile_only():
     inp = inputs.load(LUMEN / "brief_object.json")
     pitch = _lumen_build(inp, profile=profiles.load("agency_pitch"))
-    roles = next(s for s in pitch["slides"].values() if s["type"] == "channel_roles")
+    roles = next(s for s in _slides_and_reserve(pitch) if s["type"] == "channel_roles")
     assert "tender" not in roles["notes"].lower() and "Scope check" not in roles["notes"]   # round 3: slide 14 of an agency pitch
     default = _lumen_build(inp)
-    assert "Scope check" not in next(s for s in default["slides"].values() if s["type"] == "channel_roles")["notes"]
+    assert "Scope check" not in next(s for s in _slides_and_reserve(default) if s["type"] == "channel_roles")["notes"]
     tender = _lumen_build(inp, profile=profiles.load("tender_response"))
-    assert any("Scope check" in s.get("notes", "") for s in tender["slides"].values() if s["type"] == "channel_roles")
+    assert any("Scope check" in s.get("notes", "") for s in _slides_and_reserve(tender) if s["type"] == "channel_roles")
 
 
 # ================================================================================================ client polish after round 3: no planning text, a quiet footnote

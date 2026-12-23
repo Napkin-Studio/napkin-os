@@ -22,7 +22,7 @@ from pathlib import Path
 
 from .. import images, issues, spec
 from .. import theme as themes
-from ..validate import presented as _presented, words as _words
+from ..validate import presented as _presented, profile_of as _profile_of, words as _words
 from .judges import BenchError
 from .packets import run_ids
 
@@ -462,16 +462,33 @@ def w_density_met(r: Run) -> dict:
     if not isinstance(pref, dict) or not pref.get("level"):
         return na("deck.meta.preferences.density is absent: the build applied no density")
     level = pref["level"]
+    prefs_size = ((r.deck.get("meta") or {}).get("preferences") or {}).get("size") or {}
+    if (r.deck.get("meta", {}).get("format") == "full" or prefs_size.get("canvas") == "a4") and level == "lean":
+        level = "detailed"
     if not r.content:
         return na("no presented content slide")
     bad, top = [], 0
     for i in r.content:
         n = _words(r.deck["slides"][i])
-        cap = spec.DENSITY_WORDS.get(level, spec.SLIDE_TYPES.get(r.deck["slides"][i]["type"], {}).get("words", n))
+        sl = r.deck["slides"][i]
+        if sl["type"] in CONTENT_EXCLUDED:
+            continue
+        cap = (spec.lean_budget(sl["type"], _profile_of(r.deck))["body"] if level == "lean"
+               else spec.DENSITY_WORDS.get(level, spec.SLIDE_TYPES.get(sl["type"], {}).get("words", n)))
         top = max(top, n)
         if n > cap:
             bad.append(i)
-    return _verdict(bad, r.ids, top, spec.DENSITY_WORDS.get(level, "type budget"))
+    return _verdict(bad, r.ids, top, "per-type lean body budget" if level == "lean" else spec.DENSITY_WORDS.get(level, "type budget"))
+
+
+@check
+def w_no_paragraph(r: Run) -> dict:
+    return _validation_check(r, "paragraph")
+
+
+@check
+def w_title_cap(r: Run) -> dict:
+    return _validation_check(r, "title_words")
 
 
 @check
@@ -519,7 +536,15 @@ def words_sha(deck: dict) -> str:
 
 def _words_of(deck: dict) -> list:
     """What the words check hashes: per slide in order, the title, the blocks and the notes (nothing else)."""
-    return [[sid, s.get("title"), s.get("blocks"), s.get("notes")] for sid in deck["order"] for s in [deck["slides"][sid]]]
+    return [[sid, s.get("title"), [_no_markup(b) for b in s.get("blocks") or []], s.get("notes")] for sid in deck["order"] for s in [deck["slides"][sid]]]
+
+
+#: deck-less-text: block keys that mark what a block is for, never a word of it (the truth's three lines repeat the statement's words).
+MARKUP_KEYS = ("aside", "answer_aside", "truth_split", "truth_lines")
+
+
+def _no_markup(b):
+    return {k: v for k, v in b.items() if k not in MARKUP_KEYS} if isinstance(b, dict) else b
 
 
 @check
@@ -532,7 +557,7 @@ def w_words_sha(r: Run) -> dict:
 @check
 def w_notes_kept(r: Run) -> dict:
     from .. import layouts
-    moved = [i for i in r.presented if (((r.deck["slides"][i].get("layout") or {}).get("fit") or {}).get("moved"))]
+    moved = [i for i in r.ids if (((r.deck["slides"][i].get("layout") or {}).get("fit") or {}).get("moved"))]
     if not moved:
         return na("no slide records layout.fit.moved (written by deck-layout-library)")
     if r.prs is None:
@@ -687,7 +712,8 @@ def p_where_asked(r: Run) -> dict:
 
 @check
 def m_creative_pictured(r: Run) -> dict:
-    ids = [i for i in r.presented if spec.picture_of(r.deck["slides"][i])[0] in spec.PICTURE_SLIDE_TYPES]
+    ids = [i for i in r.presented if spec.picture_of(r.deck["slides"][i])[0] in spec.PICTURE_SLIDE_TYPES
+           and spec.picture_of(r.deck["slides"][i])[0] not in spec.OPTIONAL_PICTURE_TYPES]   # a proposition takes a picture only when one is given
     if not ids:
         return na("no presented slide of a picture type")
     have = {s for s, _, _ in r.image_slots()}
@@ -748,7 +774,8 @@ def p_assets_resolve(r: Run) -> dict:
         return x
     assets = r.deck.get("assets") or {}
     client = (r.deck.get("meta") or {}).get("audience") == "client"
-    slots = [x for x in r.image_slots() if not client or _approved(x[2])]   # a client folder holds only the approved pictures it draws
+    slots = [x for x in r.image_slots() if (not client or _approved(x[2])) and images.may_draw(x[2], assets)]   # only what a render draws:
+    # a client folder holds only the approved pictures; no folder holds a flagged or unchecked one (images.may_draw)
     if not slots:
         return na("a client build with no approved picture: nothing is drawn, so no file is expected")
     where = (lambda rec: images.derived_path(rec)) if client else (lambda rec: rec.get("file") or "\0")   # a client folder holds the derived JPEGs only

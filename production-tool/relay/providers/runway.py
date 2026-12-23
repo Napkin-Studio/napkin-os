@@ -1,6 +1,7 @@
 """Runway adapter, over raw httpx (docs/production-tool/providers.md, capabilities/runway.json).
 
-Images go to text_to_image (gemini_image3_pro, gemini_image3.1_flash), clips to image_to_video
+Images go to text_to_image (gemini_image3_pro, gemini_image3.1_flash; for a size's redraw also gpt_image_2_6_sunburst,
+seedream5.5 and nano_banana_2.1, each naming its pictures its own way), clips to image_to_video
 (veo3.1 and the alternates: Kling, Hailuo, Omni Flash, WAN, Seedance) or text_to_video, and clip edits to
 video_to_video (aleph2, Kling O3, Omni Flash 1.1, Seedance 2.5), upscales to image_upscale (magnific).
 Each clip model's request is built from its catalogue facts (models[m]: audioParam, negativePrompt,
@@ -14,6 +15,10 @@ and a black-and-white mask the same size (black = edit, providers.md fact 2), ma
 white = change mask or from the box; with no region and no mask it is a preciseEdit, which
 changes the whole image keeping its composition (fact 3). On the Gemini 3 Pro alternate, which
 takes no mask, it sends the clean image and a copy with the box drawn on it.
+A split into layers (features/delayering.clan, op delayer) goes to text_to_image on seedream5.5_layers (or
+seedream5_pro_layers): delayer.split_body's body, the picture as its one reference, maxImages from the job's
+outputs where the model takes it, the resolution, and the words. Its finished task carries layers[] beside
+output[]: each output's name, zIndex and boundingBox ride on its ProviderOutput.layer.
 
 submit() never waits and status() makes one call. The key is a constructor argument;
 this module never reads the environment. `on_submit`, when given, is told every request
@@ -143,7 +148,16 @@ ALTERNATES = {"generate": {"gemini_image3.1_flash"}, "view": {"gemini_image3.1_f
                        "hailuo3", "gemini_omni_flash_1.1", "wan3", "seedance2_5", "seedance2_fast"},
               "clip_edit": {"klingO3_pro", "klingO3_standard", "gemini_omni_flash_1.1", "seedance2_5"},
               "region_edit": {"gemini_image3_pro"},  # the box-drawn edit, before ideogram_4_5 took masks
-              "resize": {"gemini_image3_pro"}}  # Make all sizes' regenerate (features/campaign-formats.clan)
+              # Make all sizes' regenerate (features/campaign-formats.clan); Flash for 4:1 and 8:1 (art-director, slice D)
+              "resize": {"gemini_image3_pro", "gemini_image3.1_flash",
+                         # every size redrawn on the model Claude picks for it (owner, 2026-12-06)
+                         "gpt_image_2_6_sunburst", "seedream5.5", "nano_banana_2.1"},
+              # A split into layers (features/delayering.clan): Seedream 5 Pro Layers, the sheet's alternate
+              "delayer": {"seedream5_pro_layers"}}
+
+
+# References an Ideogram 4.5 masked edit takes besides the image it edits (unmasked: four).
+IDEOGRAM_MASKED_REFS = 3
 
 
 class RunwayProvider:
@@ -240,7 +254,9 @@ class RunwayProvider:
         self._check(job, prompt)
         if job.outputs not in (None, 1, 4):
             raise CapabilityMissing("Runway returns exactly 1 or 4 images")
-        others = [r for r in job.refs if r is not current][:4]
+        # Ideogram 4.5 takes the image and up to four references, but with a mask at most three besides the image
+        # (Ideogram's masked-edit reference; features/art-director.clan, model research 2026-12-06).
+        others = [r for r in job.refs if r is not current][:IDEOGRAM_MASKED_REFS if (job.mask or job.region) else 4]
         body = {"model": self._model(job), "promptText": prompt,
                 "referenceImages": [{"uri": self._assets(r.sha256).url} for r in [current, *others]],
                 "outputCount": job.outputs or 1}
@@ -402,16 +418,25 @@ class RunwayProvider:
             raise CapabilityMissing("Runway returns exactly 1 or 4 images")
         if not job.ratio:
             raise ProviderError("invalid_input", f"{job.op} needs a ratio", False)
+        model = self._model(job)
         body = {
-            "model": self._model(job),
-            "promptText": self._tagged([r.name for r in refs], prompt, refs=job.refs),
+            "model": model,
+            # The model's own way of naming its pictures (its effective sheet's tagSyntax): @tag on Gemini, "the first
+            # image" on GPT Image, "Figure 1" on Seedream (features/art-director.clan, 2026-12-06).
+            "promptText": self._tagged([r.name for r in refs], prompt,
+                                       effective_sheet(self._sheet, job.op, job.model)["tagSyntax"], job.refs),
             "ratio": job.ratio,
             "outputCount": job.outputs or 1,
         }
         if refs:
+            # Each picture carries only the fields its model's request takes (catalogue refFields; absent: tag and
+            # subject, Gemini's). Seedream's items take the uri alone: a tag there is a 400.
+            fields = self._catalogue(model).get("refFields", ["tag", "subject"])
             body["referenceImages"] = [
-                {"uri": uris.get(r.sha256) or self._assets(r.sha256).url, "tag": r.name,
-                 "subject": "human" if r.role == "character" else "object"} for r in refs]
+                {"uri": uris.get(r.sha256) or self._assets(r.sha256).url,
+                 **({"tag": r.name} if "tag" in fields else {}),
+                 **({"subject": "human" if r.role == "character" else "object"} if "subject" in fields else {})}
+                for r in refs]
         return "/v1/text_to_image", body
 
     def _catalogue(self, model: str) -> dict:
@@ -486,11 +511,40 @@ class RunwayProvider:
             body["audio"] = video_audio(job)  # explicit wherever the model has the switch; Veo defaults to sound on
         if job.duration_s is not None:
             body["duration"] = int(job.duration_s)
+        self._with_media(body, job, m, model, text_only)
         if job.negative and m.get("negativePrompt"):
             body["negativePrompt"] = job.negative
         if job.seed is not None and spec.get("seed", sheet.get("seed")):  # Veo and Seedance take one
             body["seed"] = job.seed
         return (endpoint.split(" ", 1)[-1] if text_only else "/v1/image_to_video"), body
+
+    MEDIA_FIELDS = {"video": "referenceVideos", "audio": "referenceAudio"}
+
+    def _with_media(self, body: dict, job: ProviderJob, m: dict, model: str, text_only: bool) -> None:
+        """A clip's motion and voice sent as themselves (features/pt-media-inputs.clan, part 2): referenceVideos and
+        referenceAudio, only where the model's sheet `media` block takes that kind at this endpoint, within its count and
+        seconds (the relay checked them first; this holds the request to the sheet). In place."""
+        block = m.get("media") or {}
+        for kind, field_name in self.MEDIA_FIELDS.items():
+            items = [x for x in job.media or [] if x.get("kind") == kind]
+            if not items:
+                continue
+            b = block.get(kind)
+            label = m.get("label", model)
+            if not b or not (b.get("withoutFrame") if text_only else b.get("withFrame")):
+                raise CapabilityMissing(f"{label} takes no reference {kind} {'from words alone' if text_only else 'beside a frame'}")
+            if len(items) > int(b["max"]) or sum(float(x.get("seconds") or 0) for x in items) > float(b["totalS"]) + 1e-6:
+                raise CapabilityMissing(f"{label} takes at most {b['max']} reference {kind} files, {b['totalS']:g} s in all")
+            # By the job's asset map, as every picture goes (locally the resolver sends the bytes inline: Runway cannot reach
+            # http://localhost, live test 2026-12-11).
+            body[field_name] = [{"type": kind, "uri": self._uri(x)} for x in items]
+
+    def _uri(self, item: dict) -> str:
+        """A sent media item's URI: the job's asset map's (the resolver's), else the URL it came with."""
+        try:
+            return self._assets(item["sha256"]).url
+        except ProviderError:
+            return item["url"]
 
     def _clip_edit(self, job: ProviderJob) -> tuple[str, dict]:
         self._check(job, job.prompt)
@@ -561,11 +615,26 @@ class RunwayProvider:
             body["seed"] = job.seed
         return "/v1/video_to_video", body
 
+    def _layers(self, job: ProviderJob) -> tuple[str, dict]:
+        """A split into layers (features/delayering.clan): the picture (the job's current ref) by its URL, the person's
+        words as they are (the relay sends its house words when there are none), maxImages = the job's outputs (the base
+        counted) where the model takes it, at the job's resolution."""
+        from delayer import DEFAULT_RESOLUTION, split_body
+
+        self._check(job, job.prompt)
+        source = next((r for r in job.refs if r.role == "current"), job.refs[0] if job.refs else None)
+        if source is None:
+            raise CapabilityMissing("a split needs the picture to split")
+        model = self._model(job)
+        body = split_body(self._assets(source.sha256).url, job.prompt, max(1, (job.outputs or 13) - 1),
+                          job.resolution or DEFAULT_RESOLUTION, model)
+        return "/v1/text_to_image", body
+
     # The Provider interface
 
     def submit(self, job: ProviderJob) -> str:
         build = {"clip": self._clip, "clip_edit": self._clip_edit, "upscale": self._upscale,
-                 "cutdown": self._outpaint}.get(job.op, self._image)
+                 "cutdown": self._outpaint, "delayer": self._layers}.get(job.op, self._image)
         if job.op in ("region_edit", "resize") and effective_sheet(self._sheet, job.op, job.model)["mask"] != "none":
             build = self._ideogram
         path, body = build(job)
@@ -617,7 +686,9 @@ class RunwayProvider:
             error, _ = failure(task.get("failureCode"), task.get("failure") or "Runway failed the task")
             return Status("failed", error=error, cost_usd=cost)  # a moderated task is billed too
         if state == "done":
-            outputs = [ProviderOutput(url=u, mime=_mime(u)) for u in task.get("output") or []]
+            described = task.get("layers") if isinstance(task.get("layers"), list) else None
+            outputs = [ProviderOutput(url=u, mime=_mime(u), layer=_layer(described, i) if described is not None else None)
+                       for i, u in enumerate(task.get("output") or [])]
             return Status("done", outputs=outputs, cost_usd=cost)
         return Status(state)
 
@@ -641,6 +712,15 @@ class RunwayProvider:
             },
             "creditBalance": org.get("creditBalance"),
         }
+
+
+def _layer(described: list, i: int) -> dict:
+    """A split's output i as Runway described it in layers[] (layers[i].uri is output[i]): {name, z, box, boxNorm},
+    box [left, top, right, bottom] in the base's pixels; the base has no box (features/delayering.clan)."""
+    d = described[i] if i < len(described) and isinstance(described[i], dict) else {}
+    bb = d.get("boundingBox") or {}
+    out = {"name": d.get("name"), "z": d.get("zIndex"), "box": bb.get("absolute"), "boxNorm": bb.get("normalized")}
+    return {k: v for k, v in out.items() if v is not None}
 
 
 def _mime(url: str) -> str:

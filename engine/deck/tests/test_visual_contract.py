@@ -149,7 +149,8 @@ def test_slide_record_vocabulary_equals_the_deck_schema():
 
 def test_the_picture_slide_types_are_slide_types_and_never_evidence():
     assert set(spec.PICTURE_SLIDE_TYPES) <= set(spec.SLIDE_TYPES)
-    assert not set(spec.PICTURE_SLIDE_TYPES) & {"chart", "insight", "criterion_answer", "traction", "financials", "investment", "measurement", "requirement_trace"}
+    # the insight takes a picture of the person in their moment (owner, 10 Dec 2026: deck-type-flows step 6); its words stay evidence-led
+    assert not set(spec.PICTURE_SLIDE_TYPES) & {"chart", "criterion_answer", "traction", "financials", "investment", "measurement", "requirement_trace"}
 
 
 def test_theme_vocabulary_equals_the_deck_schema_and_theme_py():
@@ -172,7 +173,7 @@ def test_issue_vocabulary_equals_the_issue_schema_and_policy():
     assert set(_enum(i["check"])) == set(spec.ISSUE_CHECKS) and len(_enum(i["check"])) == len(spec.ISSUE_CHECKS)   # as sets: the order moved when seven names left RESERVED_CHECKS
     assert i["round"]["maximum"] == spec.REPAIR_MAX_ROUNDS
     assert set(spec.CHECKS) <= set(spec.ISSUE_CHECKS) and set(spec.QA_RENDER_CHECKS) <= set(spec.ISSUE_CHECKS)
-    assert len(spec.CHECKS) == 41 and len(set(spec.ISSUE_CHECKS)) == len(spec.ISSUE_CHECKS)
+    assert len(spec.CHECKS) == 48 and len(set(spec.ISSUE_CHECKS)) == len(spec.ISSUE_CHECKS)   # three less-text validator findings
     # a reserved name must not shadow an existing one except placeholder, which validate and qa_render both raise
     assert (set(spec.CHECKS) & set(spec.QA_RENDER_CHECKS)) == {"placeholder"}
     assert not set(spec.RESERVED_CHECKS) & (set(spec.CHECKS) | set(spec.QA_RENDER_CHECKS))
@@ -241,7 +242,7 @@ def test_the_six_preferences_have_defaults_and_their_question_in_the_description
         for k in ("by", "at", "via"):
             assert k in node["properties"], (path, k)
         assert _enum(node["properties"]["via"]) == spec.PREFERENCE_VIA and node["additionalProperties"] is False
-    assert pics["source"]["properties"]["cap_usd"]["default"] == spec.PICTURE_CAP_USD_DEFAULT == 2.5
+    assert pics["source"]["properties"]["cap_usd"]["default"] == spec.PICTURE_CAP_USD_DEFAULT == 2.0   # deck-picture-controls: $2.00 a deck
     assert pics["source"]["properties"]["cap_usd"]["maximum"] == spec.PICTURE_CAP_USD_MAX == 10
     assert pics["approval"]["properties"]["label"]["default"] == spec.PICTURE_LABEL == "Illustrative"
     assert spec.DENSITY_DEFAULTS == {"pitch": "lean", "full": "detailed"}
@@ -513,9 +514,9 @@ def test_the_template_schema_uses_only_keywords_the_frontend_checker_reads():
     assert used <= CHECKED | ANNOTATIONS, used - CHECKED - ANNOTATIONS
 
 
-def test_template_version_is_0_5_0_in_the_packer():
-    text = (ROOT / "crates" / "clan-sdk" / "examples" / "make_deck_maker.rs").read_text()   # 0.5.0: it also accepts a Production project (production-spinoff)
-    assert 'version: "0.5.0".into()' in text and 'assert_eq!(app_block.version, "0.5.0"' in text
+def test_template_version_is_0_7_0_in_the_packer():
+    text = (ROOT / "crates" / "clan-sdk" / "examples" / "make_deck_maker.rs").read_text()   # 0.7.0: the Brand chip hears clan:brand-changed (features/catalog-push)
+    assert 'version: "0.7.0".into()' in text and 'assert_eq!(app_block.version, "0.7.0"' in text
     assert "0.2.1" not in text
 
 

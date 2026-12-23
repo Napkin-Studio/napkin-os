@@ -11,7 +11,6 @@ import { UndoButtons } from '../../ui/UndoButtons'
 import { NodeIcon } from '../../ui/chrome/Bar'
 import { rowLabel, type BoardRow } from './boards'
 // ⌥1…⌥9 and ⌥0 (ui-behaviour 3.2): one reading of the keys for the rail and the own engine's boards.
-import { boardKey } from '../boards/boards'
 import type { CanvasChrome, ChromeTool } from './controls'
 import { PenOptions } from './PenOptions'
 import { rememberColour, usePenChoice } from './penStyle'
@@ -53,33 +52,16 @@ const sketchSig = (chrome: CanvasChrome | null) => {
 
 const OPTION = typeof navigator !== 'undefined' && /Mac|iP(hone|ad)/.test(navigator.platform) ? '⌥' : 'Alt+'
 
-export function BoardRail({ rows, current, onPick, onFit, narrow = false, keys = true }: {
+export function BoardRail({ rows, current, onPick, narrow = false }: {
   rows: BoardRow[]
   current: string | null
   onPick: (row: BoardRow) => void
-  onFit: () => void
   /** iPad and narrow windows: the rail is a "Boards" pill that opens a sheet (ui-behaviour 3.2). */
   narrow?: boolean
-  /** The rail takes ⌥1…⌥9 and ⌥0 itself; false where the canvas does (our own engine's boards). */
-  keys?: boolean
 }) {
+  // ⌥1…⌥9 and ⌥0 are the canvas's (canvas/boards/BoardLayer), not the rail's.
   const pick = useRef(onPick)
-  const fit = useRef(onFit)
-  const list = useRef(rows)
-  useEffect(() => { pick.current = onPick; fit.current = onFit; list.current = rows }, [onPick, onFit, rows])
-  useEffect(() => {
-    if (!keys) return
-    const onKey = (e: KeyboardEvent) => {
-      const k = boardKey(e)
-      if (k === null) return
-      e.preventDefault()
-      if (k === 'fit') return fit.current()
-      const row = list.current[k]
-      if (row && !row.off) pick.current(row)
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [keys])
+  useEffect(() => { pick.current = onPick }, [onPick])
   const actions = useActions()
   // A board just made ("+ New board"): picked (made current, jumped to) once its row is listed.
   useEffect(() => {
@@ -93,7 +75,7 @@ export function BoardRail({ rows, current, onPick, onFit, narrow = false, keys =
   const pillRef = useRef<HTMLButtonElement>(null)
   const items = rows.map((r, i) => (
     <button key={r.id} type="button" className={`br-row ${current === r.id ? 'current' : ''}`} aria-current={current === r.id ? 'true' : undefined}
-      disabled={!!r.off} title={r.off} onClick={() => { setOpen(false); onPick(r) }}>
+      onClick={() => { setOpen(false); onPick(r) }}>
       <span>{rowLabel(r)}</span>
       {i < 9 && !narrow && <span className="br-key">{OPTION}{i + 1}</span>}
       {narrow && r.count ? <span className="br-key">{r.count}</span> : null}
@@ -146,16 +128,18 @@ const ICON: Record<string, ReactNode> = {
 
 export type NewNode = 'script' | 'storyboard' | 'video' | 'picture' | 'sketch'
 
-export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertical = false }: {
+export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, onSet, vertical = false }: {
   chrome: CanvasChrome | null
   /** The storyboard's ratio: the sketch area's shape (ui-behaviour 3.7). */
   ratio: string
-  /** A node the canvas cannot make itself (a picture, a sketch area; on Excalidraw, a node to open). */
+  /** A node the canvas cannot make itself (a picture, a sketch area). */
   onNode: (kind: NewNode) => void
-  /** Opens Assets › From Napkin, where the agency's briefs are (features/brief-node.clan). Absent, no brief row. */
+  /** Opens Assets › From Napkin: the agency's briefs, research and Ideation boards (features/pt-from-napkin-any.clan). Absent, no row. */
   onBrief?: () => void
   /** Opens Assets and characters in the Booth (it left the bar, owner 2026-11-19). Absent, no Assets row. */
   onAssets?: () => void
+  /** Adds a Set node (features/set-node.clan). Absent (flags.set off), no Set row. */
+  onSet?: () => void
   /** iPad (mock TabletCanvas): a column on the left, each tool with its name, 44px targets, undo and redo in it. */
   vertical?: boolean
 }) {
@@ -243,14 +227,23 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
           <NodeIcon kind={k} size={16} />{NAME[k]}<span className="hint">{actions.canNode ? 'new' : 'open'}</span>
         </button>
       ))}
+      {/* A Set (features/set-node.clan, flags.set): the event built in 3D from a kit (mock 0-canvas). */}
+      {onSet && (
+        <button type="button" role="menuitem" className="pt-menurow" data-set-new="" aria-disabled={actions.canNode ? undefined : 'true'}
+          data-tip={actions.canNode ? 'Build the event in 3D from a kit, then shoot it' : 'Sets need the new canvas'}
+          onClick={() => { if (!actions.canNode) return; setMenu(false); onSet() }}>
+          <NodeIcon kind="set" size={16} />Set<span className="hint">new</span>
+        </button>
+      )}
       <div className="pt-menusep" />
       {row('picture', <>{ICON.image}A picture</>, null, has('image'), 'Pictures are not on this canvas yet', () => onNode('picture'))}
       {row('sketch', <>{sketchIcon}A sketch area</>, ratio, has('sketch'), 'Sketch areas are not on this canvas yet', () => onNode('sketch'))}
       {row('board', <>{ICON.board}A board</>, 'B', actions.canBoard, 'New boards need the new canvas (it has boards as frames)', () => canvasActions.board())}
       {onAssets && <div className="pt-menusep" />}
       {onAssets && row('assets', <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8" /></svg>Assets and characters…</>, null, true, '', onAssets)}
-      {/* A brief comes from Brief Maker, never typed here: Assets › From Napkin lists the agency's (features/brief-node.clan). */}
-      {onBrief && row('brief', <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z" /><path d="M7 13h10M7 16h6" /></svg>A brief from Brief Maker…</>, null, actions.canNode, 'Briefs need the new canvas', onBrief)}
+      {/* A brief, research or Ideation board comes from its own tool, never typed here: Assets › From Napkin lists the agency's,
+          one row for all three (features/pt-from-napkin-any.clan; owner 2026-12-14: one button, three options). */}
+      {onBrief && row('napkin', <><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M3 7h7l2 2h9v10H3z" /><path d="M7 13h10M7 16h6" /></svg>From Napkin…</>, 'a brief, research or board', actions.canNode, 'Linking from Napkin needs the new canvas', onBrief)}
     </>
   )
   const nodeButton = (
@@ -259,7 +252,7 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   )
   if (vertical) {
     return (
-      <div className="canvas-toolbar vertical" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
+      <div className="canvas-toolbar vertical" data-tour="prod.rail" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
         {penOptions}
         {t('pen', 'Pen', 'P')}
         {t('eraser', 'Eraser', 'E')}
@@ -280,7 +273,7 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   // The desk's tool rail (mock production-new-ui-v2 canvas: a quiet column on the canvas's left, icons only,
   // every name and key in its tooltip): Select, Hand, Pen, Eraser, Text, Sketch area, Board, Picture, Link, + Node.
   return (
-    <div className="canvas-toolbar rail" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
+    <div className="canvas-toolbar rail" data-tour="prod.rail" data-float-avoid="" role="toolbar" aria-label="Canvas tools" aria-orientation="vertical">
       {penOptions}
       {t('select', 'Select', 'V')}
       {t('hand', 'Hand', 'H')}

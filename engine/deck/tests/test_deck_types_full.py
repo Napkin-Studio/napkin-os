@@ -28,9 +28,19 @@ RECIPES_GOLD = FIX / "recipes_on"
 TEMPLATE_SCHEMA = HERE.parents[2] / "app" / "templates" / "deck-maker" / "schema.json"
 
 
-def _on(monkeypatch, recipes=True, look=True):
+#: The other production switches (graphics, finish, reserve, less text ...). A test that records or compares what look v3 plus the recipes do
+#: on their own pins these off (``_on(..., only=True)``), as the suite's default flags-off run has them.
+_REST = ("GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK")
+
+
+def _on(monkeypatch, recipes=True, look=True, only=False):
     monkeypatch.setattr(spec, "LOOK_V3", look)
     monkeypatch.setattr(spec, "RECIPES", recipes)
+    if only:
+        from deck import less_text
+        for flag in _REST:
+            monkeypatch.setattr(spec, flag, False)
+        monkeypatch.setattr(less_text, "ON", False)
 
 
 def _stages(folder: Path) -> dict:
@@ -225,7 +235,10 @@ def test_creative_work_builds_every_route_at_most_three_executions(monkeypatch):
     pres = _presented_types(deck)
     terr = [t["name"] for t in _stages(TYPES / "creative_work")["c"]["territories"]]
     assert pres.count("territory") == len(terr) == 2
-    assert 1 <= pres.count("execution") <= spec.PITCH_EXECUTIONS
+    # type-flows (owner, 2026-12-10): with the line-up (the reserve) the executions are alternatives after the idea, presented as room allows
+    assert (0 if spec.RESERVE else 1) <= pres.count("execution") <= spec.PITCH_EXECUTIONS
+    if spec.RESERVE and not pres.count("execution"):
+        assert "execution" in [r["type"] for r in deck["reserve"]], "an execution not presented is held beside the deck"
     assert not {"investment", "team", "credentials"} & set(pres)
     assert pres.index("territory_choice") < pres.index("idea")
     found = validate.run(deck, inp, profile=p)
@@ -235,7 +248,7 @@ def test_creative_work_builds_every_route_at_most_three_executions(monkeypatch):
 def test_creative_work_keeps_every_word_the_stages_wrote(monkeypatch):
     """Per-word survival: every word of stages c and d is on a slide, in the appendix or in the notes (the slides a work session does not
     present sit behind the divider; nothing a stage wrote is dropped)."""
-    _on(monkeypatch)
+    _on(monkeypatch, only=True)
     monkeypatch.setattr(assemble, "_sketch", lambda inp: False)
     deck, _, _ = _build(TYPES / "creative_work", "creative_work")
     st = _stages(TYPES / "creative_work")
@@ -341,7 +354,7 @@ def test_a_change_that_needs_a_model_stage_is_refused_live_without_a_yes(tmp_pat
 
 
 def test_a_free_change_keeps_the_words_of_every_slide_and_switching_back_restores_the_deck(monkeypatch):
-    _on(monkeypatch)
+    _on(monkeypatch, only=True)
     strip = lambda d: json.dumps({**d, "meta": {k: v for k, v in d["meta"].items() if k != "built_at"}}, sort_keys=True)   # noqa: E731
     agency, _, _ = _build(LUMEN, "agency_pitch")
     work, _, _ = _build(LUMEN, "creative_work")
@@ -476,7 +489,7 @@ def recipe_golden(folder: Path, pid: str) -> dict:
 
 @pytest.mark.parametrize("name,folder,pid", RECIPE_GOLDENS)
 def test_recipes_on_golden(monkeypatch, name, folder, pid):
-    _on(monkeypatch)
+    _on(monkeypatch, only=True)
     layouts._CACHE.clear()
     got = recipe_golden(folder, pid)
     path = RECIPES_GOLD / f"{name}.json"
@@ -502,11 +515,10 @@ def _server(tmp_path, monkeypatch):
     def segment(self, d, req, until):
         self.seed(d, req, until)   # what a replay segment writes into the shared stages folder
         ran.append({"type": req["type"], "until": until, "confirm": req.get("confirm"), "folder": d.folder})
-        with self.lock:
-            self.busy = None
     monkeypatch.setattr(server.Server, "segment", segment)
     import threading as _th
-    monkeypatch.setattr(server, "threading", SimpleNamespace(Thread=lambda target, args, **kw: SimpleNamespace(start=lambda: target(*args)), RLock=_th.RLock))
+    monkeypatch.setattr(server, "threading", SimpleNamespace(Thread=lambda target, args, **kw: SimpleNamespace(start=lambda: target(*args), is_alive=lambda: False),
+                                                             RLock=_th.RLock, BoundedSemaphore=_th.BoundedSemaphore))
     return s, ran
 
 
@@ -583,6 +595,58 @@ def test_a_tender_pick_builds_with_the_tender_profile_end_to_end(tmp_path, monke
     assert rep["type"]["id"] == "tender_response" and rep["type"]["source"] == "pick"
     assert deck["meta"]["built_from"]["type"] == "tender_response" and deck["meta"]["profile"]["source"] == "pick"
     assert deck["meta"]["profile"]["id"] == "tender_response" and rep["type_question"]   # built and judged as a tender (its strict checks, its spine)
+
+
+TISSUE = ("Lumen Water wants a tissue session before the pitch: show the creative routes as work in progress. Cut household use by 5% "
+          "in 12 months. Reach adults aged 25 to 54 in the region.")
+
+
+def test_not_sure_with_a_tissue_session_prompt_builds_a_creative_work_session(tmp_path, monkeypatch):
+    """UAT 2026-12-10: 'Not sure' (no pick) with the tissue-session prompt came out as an agency pitch, because the server passed --kind agency
+    and a flag outranks the inference. The server now reads the type from the request's words and passes --inferred-type; the run stamps an
+    inference (with the quoted words), not a pick, and the gates are planned for that type."""
+    _on(monkeypatch)
+    s, _ = _server(tmp_path, monkeypatch)
+    seen = []
+    monkeypatch.setattr(server.run_deck, "main", lambda argv: seen.append(list(argv)) or {})
+    req = server.validate_request(_req(prompt={"text": TISSUE}), s.s)
+    assert req["type"] == "creative_work" and req["inferred"] == "creative_work" and req["picked"] is False
+    assert req["type_stages"] == profiles.load("creative_work")["stages"]
+    d = server.Doc(tmp_path / "doc", "doc")
+    d.folder = tmp_path / "doc" / "k"
+    s.call_engine(d, req, None)
+    argv = seen[-1]
+    assert argv[argv.index("--inferred-type") + 1] == "creative_work" and "--kind" not in argv and "--type" not in argv
+    # a pick still wins, and a plain agency prompt is still sent as --kind agency
+    assert server.validate_request(_req({"id": "tender_response"}, prompt={"text": TISSUE}), s.s)["inferred"] is None
+    plain = server.validate_request(_req(), s.s)
+    assert plain["inferred"] is None and plain["type"] == "agency_pitch"
+    assert server.validate_request(_req(prompt={"text": TISSUE}, kind="investor"), s.s)["inferred"] is None   # an explicit non-default kind stands
+    _on(monkeypatch, recipes=False)   # recipes off: no inference, as before deck-types
+    assert server.validate_request(_req(prompt={"text": TISSUE}), s.s)["inferred"] is None
+    _on(monkeypatch)
+    monkeypatch.undo()   # the real run_deck from here
+    _on(monkeypatch)
+    stages_dir = tmp_path / "stages"
+    import shutil
+    shutil.copytree(FERN / "stages", stages_dir)
+    argv[argv.index("--stages") + 1] = str(stages_dir)
+    argv[argv.index("--out") + 1] = str(tmp_path / "out")
+    argv = [a for a in argv if a != "--live"] + (["--until", "deck"] if "--until" not in argv else [])
+    rep = run_deck.main(argv)
+    deck = json.loads((tmp_path / "out" / "deck.json").read_text())
+    assert rep["type"]["id"] == "creative_work" and rep["type"]["source"] == "inferred"
+    assert deck["meta"]["profile"]["source"] == "inferred" and "tissue session" in deck["meta"]["profile"]["evidence"]
+
+
+def test_the_inferred_type_hint_ranks_as_an_inference(monkeypatch):
+    _on(monkeypatch)
+    inp = SimpleNamespace(prompt_text="a line", docs={}, brief={}, answers={})
+    c = intake.chosen_type(inp, None, None, "creative_work")
+    assert c["type"] == "creative_work" and c["source"] == "inferred"
+    assert intake.chosen_type(inp, None, "tender_response", "creative_work")["type"] == "tender_response"   # a pick outranks it
+    assert intake.chosen_type(inp, "investor", None, "creative_work")["type"] == "investor_seed"   # and a --kind
+    assert intake.chosen_type(SimpleNamespace(prompt_text=TISSUE, docs={}, brief={}, answers={}), None, None, "creative_work")["evidence"]
 
 
 def test_a_type_that_needs_the_recipes_is_hidden_and_refused_while_they_are_off(tmp_path, monkeypatch):

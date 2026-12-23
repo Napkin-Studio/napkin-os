@@ -13,18 +13,23 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ToolPage } from './ToolPage'
 import type { Manage } from './useLanding'
 import { agencySummary, newsOf, whoIs, type AgencySummary } from './model'
-import { liveTools, toolById, toolHref, type Tool } from './tools'
+import { CLIENT_TOOL_ORDER, itemsOfTool, liveTools, newDocHref, toolById, toolHref, type Tool } from './tools'
+import { visibleProductions } from '../nui/productionBlank'
+import { useProductionBlank } from '../nui/useProductionBlank'
 import { productionOn } from '../../host/http'
 import { arrival, isTyping } from './keys'
 import type { LandingData } from './store'
 import { correctRoute, formatRoute, sameRoute, up, type Route } from '../route'
 import { Desk } from '../nui/Desk'
 import { ClientView } from '../nui/ClientView'
+import type { BrandApi } from '../../host/brandClans'
 import { TrashPage } from '../nui/TrashPage'
 import { useTrashDesk } from '../nui/trashDesk'
 import type { TrashApi } from '../../host/types'
 import type { Facts } from '../nui/deskData'
 import { useLensDots } from '../nui/lenses'
+import { useDocCounts } from '../nui/useDocCounts'
+import { boardCount } from '../nui/boardCounts'
 import './landing.css'
 
 const NONE: never[] = []
@@ -48,11 +53,13 @@ interface Props {
   onOffline?: () => void
   /** The Decisions drawer (the client page's record line opens it). */
   onDecisions?: () => void
+  /** The Brand Clan operations of the shell's host (the client page's Brand Clans). */
+  brand?: BrandApi
   /** The library's Trash (the host's); the ⋯ on documents, the Trash link and the Trash page need it. */
   trash?: TrashApi
 }
 
-export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDocument, onRefresh, facts = {}, onOpenFile, onOffline, onDecisions, trash }: Props) {
+export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDocument, onRefresh, facts = {}, onOpenFile, onOffline, onDecisions, brand, trash }: Props) {
   const top = useRef<HTMLDivElement>(null)
   const [registryNote, setRegistryNote] = useState<string | null>(null)
 
@@ -91,11 +98,21 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   }, [summary])
   const installed = useMemo(() => data.apps.map(app_id => ({ app_id })), [data.apps])
   // The Production Tool, when this server serves it to this person: Prod's tile opens /production.
-  const [production, setProduction] = useState(false)
+  // null until the server has said: a link to Prod's page (#tool-<client>-prod, the Production Tool's All projects)
+  // must not be corrected away while the answer is on its way (features/prod-gallery.clan).
+  const [production, setProduction] = useState<boolean | null>(null)
   useEffect(() => { void productionOn().then(setProduction) }, [])
-  const live = useMemo(() => liveTools(installed, production), [installed, production])
-  // A tool with a page here: live, and not one that opens outside the shell (Prod).
-  const routable = useCallback((id: string) => live.has(id) && toolHref({ id }) === null, [live])
+  const live = useMemo(() => liveTools(installed, production === true), [installed, production])
+  // A tool with a page here: live, and not one that opens outside the shell for a client (none does now: Prod has its
+  // page too, features/prod-gallery.clan).
+  const routable = useCallback((id: string) => live.has(id) && toolHref({ id }, 'client') === null, [live])
+  // A tool's "+": Production starts its film on its own page (a full load), an app starts in the shell.
+  const startNew = (t: Tool, clientId: string) => {
+    const href = newDocHref(t, clientId)
+    if (href) window.location.assign(href)
+    else if (t.appId) onStart(t.appId, clientId)
+  }
+
   const openTool = (clientId: string, t: Tool) => {
     const href = toolHref(t, clientId)
     if (href) window.location.assign(href)
@@ -115,7 +132,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
 
   // A client route must name a client that is here. One that is not (archived,
   // another studio's, mistyped) is corrected to the desk, and a tool that is not
-  // live (Idea, Prod, an app not installed) to its client's page, so the bar,
+  // live (Prod not served, an app not installed) to its client's page, so the bar,
   // the page and the URL agree. The data on screen may be a few seconds old, and
   // the client may be one just made, so an unknown one is looked for afresh once
   // before the route is corrected.
@@ -123,6 +140,7 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
   useEffect(() => {
     if (!clientId) return
     if (client) {
+      if (production === null && route.level === 'tool' && route.tool === 'prod') return
       const fixed = correctRoute(route, { client: () => true, tool: routable })
       if (!sameRoute(fixed, route)) go(fixed, true)
       return
@@ -134,18 +152,22 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
     let fresh = true
     void onRefresh().finally(() => { if (fresh) setChecked(clientId) })
     return () => { fresh = false }
-  }, [clientId, client, route, go, checked, onRefresh, routable])
+  }, [clientId, client, route, go, checked, onRefresh, routable, production])
 
   // What the live region says: the level arrived at, or a word about a tool that is not here yet.
   const [soon, setSoon] = useState<{ key: string; text: string; n: number } | null>(null)
   const sayingSoon = (t: { full: string }) => setSoon(p => ({ key, text: `${t.full} is coming soon. It keeps its place.`, n: (p?.n ?? 0) + 1 }))
   const tool = route.level === 'tool' ? toolById(route.tool) : undefined
   const mine = client ? data.items.filter(i => i.client?.id === client.id) : []
-  const inTool = tool?.appId ? mine.filter(i => i.app_id === tool.appId) : []
+  const ofTool = tool ? itemsOfTool(tool, mine) : []
+  // Production's blank films (a new film nothing was added to) are not its work: read each, and leave them out.
+  const blank = useProductionBlank(tool?.id === 'prod' ? ofTool : NONE)
+  const inTool = tool?.id === 'prod' ? visibleProductions(ofTool, blank) : ofTool
   const lenses = useLensDots(tool?.id === 'research' ? inTool : NONE)
+  const boards = useDocCounts(tool?.id === 'ideation' ? inTool : NONE, boardCount, a => a.board)
   // a repeated word is still a change to the region, so it is said again
   const say = soon?.key === key ? soon.text + (soon.n % 2 ? '' : ' ') : arrival(route, {
-    agency: who.agency, client: client?.name, tool: tool?.full, tools: 4, open: inTool.length,
+    agency: who.agency, client: client?.name, tool: tool?.full, tools: CLIENT_TOOL_ORDER.length, open: inTool.length,
   })
 
   let body
@@ -158,10 +180,11 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
         client={client}
         tool={tool}
         items={inTool}
-        onNew={() => { if (tool.appId) onStart(tool.appId, client.id) }}
+        onNew={() => startNew(tool, client.id)}
         onOpenItem={onOpenDocument}
         onBack={() => go({ level: 'client', client: client.id })}
         lenses={lenses}
+        boards={boards}
       />
     )
   } else if (clientId && client) {
@@ -172,10 +195,11 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
         facts={facts}
         live={live}
         onOpenItem={onOpenDocument}
-        onNew={t => { if (t.appId) onStart(t.appId, client.id) }}
+        onNew={t => startNew(t, client.id)}
         onOpenTool={t => openTool(client.id, t)}
         onSoon={sayingSoon}
         onDecisions={onDecisions}
+        brand={brand}
         trash={trashing ?? undefined}
         onOpenTrash={() => go({ level: 'client', client: client.id, trash: true })}
         onRename={manage ? name => manage.rename(client.id, name) : undefined}
@@ -203,7 +227,6 @@ export function LandingHome({ route, data, go, onAdd, manage, onStart, onOpenDoc
         onOpenFile={onOpenFile}
         onOffline={onOffline}
         onSay={setRegistryNote}
-        productionHref={live.has('prod') ? toolHref({ id: 'prod' }) ?? undefined : undefined}
       />
     )
   }

@@ -4,6 +4,7 @@ Run from ``engine/``: ``PYTHONPATH=. python3 -m pytest -q deck/tests/test_run_st
 from __future__ import annotations
 
 import json
+import re
 import shutil
 from pathlib import Path
 
@@ -126,7 +127,9 @@ def test_the_finished_run_is_every_row_done_and_review_next_with_the_deck_and_it
     valid_in_the_app(run)
     assert [r["status"] for r in run["stages"]] == ["done"] * 7 + ["now"] and run["stage"] == "review"
     assert run["agent"]["activity"] == "complete" and run["done"]["slides"] > 0
-    assert pay["exports"] == {"pdf": {"file": "deck.pdf", "bytes": 4}}, "names and sizes only; a file that does not exist is not listed"
+    assert pay["exports"]["pdf"] == {"file": "deck.pdf", "bytes": 4}, "names and sizes only"
+    # a file that does not exist is not listed; the shipped look also lists the coverage and working-notes files it writes
+    assert all(set(e) == {"file", "bytes"} and (out / e["file"]).stat().st_size == e["bytes"] for e in pay["exports"].values())
     assert pay["report"]["cost_usd"] == 0 and pay["report"]["mode"] == "replay"
     assert pay["deck"]["appendix_count"] == len(pay["deck"]["appendix_ids"]) and pay["evidence"]
     assert set(pay["validation"]) == {"errors", "warnings", "findings"}
@@ -150,3 +153,70 @@ def test_the_payload_carries_qa_and_repair_only_when_the_loop_wrote_them_and_the
     jsonschema.Draft7Validator(schema).validate(got)   # the template's closed objects accept exactly this
     assert got["repair"]["rounds"][0]["seconds"] == 1.5 and got["repair"]["skipped"] == 1 and got["repair"]["left_for_person"] == 1
     assert "1 fixed by repair, 1 left for you" in rs.done_line(deck, {"validation": {}, "repair": {"rounds": [{"kept": True, "fixed": 1}], "left_for_person": [1]}})["summary"]
+
+
+def test_a_skipped_optional_step_in_the_copy_row_says_skipped_with_its_reason(tmp_path):
+    d = folder(tmp_path, *UPTO["d"])
+    key = run_deck._skip_key(d, "fit")
+    why = run_deck.SKIP_WORDS["fit"]
+    (d / "skipped.json").write_text(json.dumps({"steps": {"fit": {"key": key, "reason": why}}}))
+    items = rs.run_object(state="building", stages=d, summary=summary(), current="e")["stages"][5]["items"]
+    by = {i["text"].split(" · ")[0]: i for i in items}
+    assert by["Headline check"] == {"text": "Headline check · Skipped: " + why.rstrip("."), "status": "skipped"}
+    assert by["Copy"]["status"] == "now" and by["Buyer's read"]["status"] == "pending"
+    valid_in_the_app(rs.run_object(state="building", stages=d, summary=summary(), current="e"))
+
+
+def test_a_skip_recorded_on_other_inputs_is_not_shown_and_a_written_step_wins(tmp_path):
+    d = folder(tmp_path, *UPTO["d"])
+    (d / "skipped.json").write_text(json.dumps({"steps": {"fit": {"key": "stale", "reason": "No answer."}}}))
+    items = rs.items_for("copy", d, None, "fit", None, [])
+    assert items[0]["status"] == "now" and "Skipped" not in items[0]["text"]
+    assert rs.skipped_reason(d, "fit") is None
+
+
+def test_scans_row_detail_is_true_to_the_documents_attached(tmp_path):
+    def sub(summ):
+        run = rs.run_object(state="done", stages=tmp_path, summary=summ, current=None)
+        return next(r for r in run["stages"] if r["id"] == "scans")["sub"]
+    assert sub({"docs": []}) == "No documents attached"
+    assert sub({"docs": [{"name": "brief.pdf", "pages": 4}]}) == "Read from your 1 document"
+    assert sub({"docs": [{"name": "a.pdf"}, {"name": "b.pdf"}]}) == "Read from your 2 documents"
+    assert sub({"docs": [{"name": "a.pdf"}], "scanned_pages": 3}) == "Read from your 1 document"
+    assert sub(None) != "No documents attached", "no summary: nothing known, so nothing false is said"
+
+
+def test_the_prompt_row_never_says_none_given_before_the_inputs_were_read(tmp_path):
+    """G4 UAT: the Build screen said 'Your prompt · none given' while the segment had not read the inputs yet (no summary)."""
+    items = rs.items_for("inputs", tmp_path, None, "a", None, [])
+    assert items[0] == {"text": "Your prompt · reading it now", "status": "now"}
+    assert rs.items_for("inputs", tmp_path, {"prompt_sentences": 3}, "a", None, [])[0] == {"text": "Your prompt · 3 sentences", "status": "done"}
+    assert rs.items_for("inputs", tmp_path, {"prompt_sentences": 0}, "a", None, [])[0]["text"] == "Your prompt · none given"
+
+
+def test_the_build_rows_are_the_types_own_and_in_plain_words(tmp_path):
+    """UAT 2026-12-10: a credentials deck's page said 'Drafting the territories' and its writing panel 'Insight judge testing the insight
+    candidates blind now'. A type that runs no territories or idea stage lists no such row, and no row says judge, blind or candidates."""
+    d = folder(tmp_path, *UPTO["d"])
+    cred = rs.run_object(state="building", stages=d, summary=summary(), current="e", type_stages=["a0", "a", "b", "fit", "e"])
+    assert [r["id"] for r in cred["stages"]] == ["inputs", "scans", "storyline", "copy", "check", "review"] and cred["stage"] == "copy"
+    full = rs.run_object(state="building", stages=d, summary=summary(), current="c", type_stages=["a0", "a", "b", "c", "d", "fit", "e"])
+    assert "territories" in [r["id"] for r in full["stages"]] and full["stage"] == "territories"
+    assert rs.run_object(state="building", stages=d, summary=summary(), current="c", type_stages=["a0", "a", "b", "fit", "e"])["stage"] == "copy"
+    for cur in ("insight_judge", "fit", "e", "red_team", "validate", "c"):
+        run = rs.run_object(state="building", stages=d, summary=summary(), current=cur)
+        words = " ".join([r["name"] + " " + r["sub"] + " " + " ".join(i["text"] for i in r.get("items") or []) for r in run["stages"]])
+        assert not re.search(r"(?i)\bjudge\b|\bblind\b|\bcandidates?\b|red team|engine", words), (cur, words)
+
+
+
+def test_brief_fields_and_check_lines_are_said_in_words_never_ids():
+    """UAT G6 113: the investor Booth's checks named 'smp' and 'tone world assets'; the tender's working notes said 'budget 40 for
+    real_question'. Brief fields and slide types are said in words."""
+    from deck import run_deck
+    assert rs._names([{"field": "smp"}, {"field": "tone_world_assets"}, {"field": "audience"}], "field", 6) == \
+        "single-minded proposition, tone and world, audience"
+    f = {"check": "word_budget", "message": "56 words on screen, budget 40 for real_question"}
+    assert run_deck.plain_message(f) == "56 words on screen, where a real question slide holds about 40. Cut some, or move them to the notes"
+    assert run_deck.plain_message({"check": "x", "message": "the next_step slide has no ask"}) == "the next step slide has no ask"
+    assert not re.search(r"\b[a-z]+_[a-z_]+\b", run_deck.plain_message({"check": "word_budget", "message": "103 words on screen, budget 60 for idea"}))

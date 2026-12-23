@@ -26,27 +26,3 @@ def total(scores: dict) -> int:
             v = 1
         t += max(1, min(5, v))
     return t
-
-
-def spread_ok(terrs: list[dict]) -> bool:
-    """No two survivors share a mechanism."""
-    seen = set()
-    for t in terrs:
-        m = (t.get("mechanism") or "").strip().lower()
-        if m and m in seen:
-            return False
-        seen.add(m)
-    return True
-
-
-def proposition_ok(text: str, limit: int = 20) -> tuple[bool, list[str]]:
-    """House SMP rule: one thought, at most 20 words, no 'and'. Returns (ok, reasons)."""
-    words = (text or "").split()
-    reasons = []
-    if not words:
-        reasons.append("empty")
-    if len(words) > limit:
-        reasons.append(f"{len(words)} words, limit {limit}")
-    if any(w.strip(".,;:!?").lower() == "and" for w in words):
-        reasons.append("contains 'and': two thoughts")
-    return (not reasons), reasons

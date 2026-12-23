@@ -10,11 +10,11 @@
 export type BoothPlace = 'script' | 'storyboard' | 'room' | 'canvas'
 
 /** At or below this width the Booth stays a column: no Hide, no edge tab (booth.clan). */
-export const BOOTH_NARROW = 1100
+const BOOTH_NARROW = 1100
 /** The open Booth's width at or below BOOTH_NARROW, wherever it is. */
-export const NARROW_WIDTH = 320
+const NARROW_WIDTH = 320
 /** In the Storyboard and the rooms the hidden tab keeps this gutter, so it never covers a shot card. */
-export const EDGE_GUTTER = 44
+const EDGE_GUTTER = 44
 
 /** The open Booth's width (owner, 2026-11-16): 420 the whole script, 440 a part or a selection, 420 in the
  *  Storyboard, 380 in the rooms; 320 in a narrow window. */

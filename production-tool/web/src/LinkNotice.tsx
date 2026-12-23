@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useDoc, useServices } from './app/context'
+import { useDoc, useServices, useUi } from './app/context'
+import { producerBusy } from './jobs/producer'
 import { dismissed, noticeWords, unlinkedFor, workingFrom } from './model/unlinked'
 import { linkInput } from './canvas/nodes/nodes'
 import type { LinkEndpoint } from './contracts/types'
+import { noticePlace } from './linkNoticePlace'
 
 // A named picture or the Brief that is not linked into the scope of an action's node gets a short, non-blocking
 // notice by that action (owner 2026-11-23). Nothing is linked unless the person says Link it (refs and the Brief reach
@@ -19,7 +21,11 @@ export function LinkNotice({ kind, id, style }: { kind: 'script' | 'storyboard' 
   const miss = unlinkedFor(doc, id)
   const names = [...miss.refs.map((r) => `@${r.key}`), ...(miss.brief ? ['The Brief'] : [])]
   const key = `${id}|${names.join(',')}`
-  const busy = workingFrom(doc, id)
+  // A Producer run holding this node (Make it for me, a step's run) is not the person's action: it links its own pictures in
+  // (final click-through 2026-12-12: the notice popped on the Script, Storyboard and Film the run was making).
+  const run = useUi().producer
+  const held = producerBusy(run) && !!run && [run.videoId, run.storyboardId, run.scriptId].includes(id)
+  const busy = workingFrom(doc, id) || held
   // On the canvas it hangs from the selection bar: beside it, lined up with its left edge. On a page it hangs under the action's button.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- measured after every render; it sets state only when the place moved
   useLayoutEffect(() => {
@@ -34,9 +40,7 @@ export function LinkNotice({ kind, id, style }: { kind: 'script' | 'storyboard' 
     const host = ref.current.offsetParent?.getBoundingClientRect()
     if (!bar || !host) return
     const nodeTop = typeof style.top === 'number' ? style.top - 10 + host.top : bar.bottom
-    const above = bar.top < nodeTop
-    const left = Math.round(bar.left - host.left)
-    const top = Math.round(above ? bar.top - host.top - ref.current.offsetHeight - 8 : bar.bottom - host.top + 8)
+    const { left, top } = noticePlace(bar, host, nodeTop, { width: ref.current.offsetWidth, height: ref.current.offsetHeight })
     if (!at || at.left !== left || at.top !== top) setAt({ left, top })
   })
   if (!names.length || dismissed.has(key) || busy) return null

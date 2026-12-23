@@ -191,6 +191,7 @@ class RunLog:
         self._busy: dict = {}       # token -> (kind, what, t0): what is in flight now
         self._failed: list = []     # [{stage, error_type, error, cause} | {stage, timed_out}]
         self._ended = False
+        self.on_end = None          # called once, when the job ends (the spend report posts its final figure)
         self.last_progress = time.monotonic()  # the last event that was not a heartbeat
 
     @property
@@ -235,7 +236,8 @@ class RunLog:
         return self.totals.setdefault(s, {"model_calls": 0, "attempts": 0, "in_tokens": 0, "out_tokens": 0,
                                           "model_cost": 0.0, "model_s": 0.0, "searches": 0, "search_cost": 0.0,
                                           "search_s": 0.0, "lookups": 0, "jev_calls": 0, "jev_cost": 0.0,
-                                          "layers_calls": 0, "layers_s": 0.0, "decisions": 0, "errors": 0})
+                                          "layers_calls": 0, "layers_s": 0.0, "decisions": 0, "errors": 0,
+                                          "picture_cost": 0.0})
 
     # -- what is in flight ---------------------------------------------------------------
     @contextlib.contextmanager
@@ -326,8 +328,8 @@ class RunLog:
             failed = [dict(f) for f in self._failed]
         allc = {k: round(sum(t.get(k, 0) for t in tots.values()), 4) for k in
                 ("model_calls", "in_tokens", "out_tokens", "model_cost", "searches", "search_cost", "jev_calls",
-                 "jev_cost", "layers_calls", "layers_s", "decisions", "errors")}
-        allc["cost"] = round(allc["model_cost"] + allc["search_cost"] + allc["jev_cost"], 4)
+                 "jev_cost", "layers_calls", "layers_s", "decisions", "errors", "picture_cost")}
+        allc["cost"] = round(allc["model_cost"] + allc["search_cost"] + allc["jev_cost"] + allc["picture_cost"], 4)
         first = failed[0] if failed else None
         self._write("job_end", state=state, secs=round(time.monotonic() - self.t0, 2), summary=summary,
                     error=error, stages_failed=[f["stage"] for f in failed] or None,
@@ -337,6 +339,11 @@ class RunLog:
             if self._fh is not None:
                 self._fh.close()
                 self._fh = None
+        if self.on_end is not None:
+            try:
+                self.on_end()
+            except Exception:  # noqa: BLE001 - the log never stops a job
+                pass
 
     def lost(self, why: str):
         """The middleware is stopping with this job unfinished: its log ends `lost`, saying where it was."""
@@ -387,6 +394,13 @@ class RunLog:
                               "text": str(r.get("text") or "")[:RESULT_CHARS]} for r in results or []]
                     if _cfg["bodies"] and results else None,
                     result_chars=[len(str(r.get("text") or "")) for r in results] if results is not None else None)
+
+    def picture(self, *, usd, what="pictures"):
+        """Pictures paid for in dollars, not tokens (Ideation's Runway frames): `model` cannot price them, so they are
+        added here, to the stage that was running."""
+        with self._lock:
+            self._tot()["picture_cost"] += float(usd or 0.0)
+        self._write("picture", stage=self.stage_name, what=what, cost=round(float(usd or 0.0), 6), cost_src="reported")
 
     def jev(self, *, check, questions, secs, state_chars, cost, error=None):
         with self._lock:

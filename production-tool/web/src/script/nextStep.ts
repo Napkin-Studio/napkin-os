@@ -34,7 +34,7 @@ export function videoOfScript(d: Doc, scriptId: Id, storyboardId?: Id): Id | und
 
 /** Dex's line before anything is planned (features/script-freeform.clan): free text is read as it is; a
  *  screenplay keeps its scenes. `pasted`: it just came in as a paste. */
-export function planLine(d: Doc, scriptId: Id, hasVideo: boolean, pasted = false): string {
+function planLine(d: Doc, scriptId: Id, hasVideo: boolean, pasted = false): string {
   const shots = countWords(shotCount(d, scriptId), 'shot')
   if (scriptIsFree(d, scriptId)) return `I'll read your words as they are and plan ${shots}. Nothing needs a heading or an element first.`
   const n = scenesOf(d, scriptId).filter((s) => s.heading.trim()).length

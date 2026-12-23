@@ -12,7 +12,7 @@
 
 import { crewFor } from '../../../clan-store/src'
 import type {
-  AgentBlock, AnswerConflict, Ask, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobInput, JobInputRow, JobRequest, JobState,
+  AgentBlock, AnswerConflict, Ask, AskAnswer, ClipQuality, ContractError, CrewId, DocAsset, DocJob, Job, JobAnswer, JobContext, JobInput, JobInputRow, JobRequest, JobState,
   LinkEndpoint, LogEntry, Mime, ModelChoice, Op, ProductionDocument, Region, RemakeWith,
 } from '../contracts/types'
 import { CONTRACT_VERSION, TERMINAL_STATES } from '../contracts/types'
@@ -20,12 +20,14 @@ import { systemUpdate, type DocumentStore } from '../doc/store'
 import type { JobCtx, JobLocal, JobPurpose, ProjectUi } from '../doc/ui'
 import { jobState, record } from '../dogfood/recorder'
 import { putBlobAs } from '../lib/blobs'
+import { ensureVideoPosters } from '../lib/videoPoster'
 import { newId, ulid } from '../lib/ulid'
 import { purposeInputs, purposeNode, purposeOf, purposeWords } from '../model/purpose'
-import { withLinkedText } from './linkedText'
 import { flagsOf, recordBriefFlags, withBrief } from '../brief/model'
+import { withoutLayoutGuides } from './layoutGuides'
 import { onePictureOnce } from './onePicture'
 import { withContext, type BrandChoice } from './context'
+import { autoEligible } from '../capabilities'
 import { checkFronts } from '../lib/names'
 import { deadRefs, lifeOf, liveGet, liveInput } from '../model/live'
 import { plainJobError } from './errorWords'
@@ -52,7 +54,7 @@ export const ASK_POLL_S = 5
 
 /** Who starts a job when no one is signed in (the local mock), and their agency. */
 export const LOCAL_PERSON = 'human:p_local'
-export const LOCAL_TENANT = '00000000-0000-0000-0000-000000000000'
+const LOCAL_TENANT = '00000000-0000-0000-0000-000000000000'
 
 /** POST /jobs never answered, or answered with no verdict (a network error, a gateway 502/504, the
  *  relay's own 500): the relay may have taken the job. A refusal (quota, spend stop, invalid input)
@@ -83,6 +85,26 @@ export interface SubmitExtras {
   briefFrom?: LinkEndpoint
   /** The person's ticks on the brand in the Generate tray (jobs/context.ts BrandChoice; UAT round 3 R3-2). */
   brand?: BrandChoice
+  /** The selection a canvas Generate is made from (features/claude-layer.clan item 1): its job's node is one nothing links
+   *  into, so the linked notes, the brief, the Brand Clan and the documents are read from these nodes' scopes. */
+  scopeFrom?: LinkEndpoint[]
+  /** Context items the caller adds, first (item 6: an edit's review flag and its size plan's words, as `note` items). */
+  context?: JobContext[]
+  /** A reference picture (the Producer's cast and sets; features/pt-producer.clan): no linked words and no brief, and of the
+   *  context only the look (the Brand Clan's imagery and palette), so no line, end line or caption is painted into it. */
+  lookOnly?: boolean
+}
+
+/** The look only (lookOnly): the imagery and palette items, and their rows. */
+const LOOK_KINDS: readonly JobContext['kind'][] = ['imagery', 'palette']
+function lookOf(r: { input: JobInput; rows: JobInputRow[] }, only: boolean): { input: JobInput; rows: JobInputRow[] } {
+  if (!only || !r.input.context) return r
+  const keep = r.input.context.map((c) => LOOK_KINDS.includes(c.kind))
+  const context = r.input.context.filter((_, i) => keep[i])
+  const { context: _all, ...rest } = r.input
+  // The rows are the items' rows in order, then any rows of no item (a clash): kept where their item is.
+  const itemRows = r.rows.slice(0, keep.length).filter((_, i) => keep[i])
+  return { input: context.length ? { ...rest, context } : rest, rows: [...itemRows, ...r.rows.slice(keep.length)] }
 }
 
 /** A person's answer to a job's question. */
@@ -229,23 +251,37 @@ export class JobRunner {
     input = liveInput(input, deadRefs(stored, lifeOf(this.doc).get()))
     // One picture is sent once, whatever assembled the input (jobs/onePicture.ts; UAT round 4, R4-F5).
     input = onePictureOnce(input)
+    // A Set's view, or any layout, guides a storyboard frame and is never a picture in a video (jobs/layoutGuides.ts; #547).
+    input = withoutLayoutGuides(stored, op, input)
     if (this.unstarted.delete(jobId)) this.emit()
     const node = extras.node ?? purposeNode(d, purpose, jobId)
-    // The texts linked into the node are its input words (features/canvas-text.clan).
-    const linked = withLinkedText(d, op, node, input)
-    input = linked.input
+    // The selection a canvas Generate is made from: its links are read as the node's (features/claude-layer.clan item 1).
+    const from = extras.scopeFrom ?? []
+    // A picture check sends its check and nothing else (features/pt-producer.clan): the relay reads the cards itself.
+    // Nor does a step that only reads, groups or checks for a Set (features/producer-reads-all.clan): it is one source at a time.
+    const plain = !!input.check || (!!input.setPlan && ['read', 'merge', 'check'].includes(input.setPlan.step))
+    // A stage of a Set's build has its lines of the list, which the brief, Research and notes were read into: it takes the
+    // brand's look and nothing else twice.
+    const lookOnly = !!extras.lookOnly || !!input.setPlan?.stage
+    const bare = plain || lookOnly
     // The brief in the node's scope, its spine only (features/brief-node.clan).
-    const briefed = withBrief(d, op, extras.briefFrom ?? node, input)
+    const briefed = bare ? { input, rows: [] } : withBrief(d, op, extras.briefFrom ?? node, input, from)
     input = briefed.input
-    // The project's brand rules and the documents linked in (features/pt-dex-context.clan).
-    const contexted = withContext(d, op, node, input, extras.brand)
+    // The project's brand rules, the notes and documents linked in (features/pt-dex-context.clan): a linked note goes here
+    // as direction, never onto input.text (features/pt-context-budgets.clan). A look-only job (the Producer's reference
+    // pictures, features/pt-producer.clan) keeps only the look; a picture check sends nothing.
+    const contexted = plain ? { input, rows: [] } : lookOf(withContext(d, op, node, input, extras.brand, extras.context, from), lookOnly)
     input = contexted.input
     const words = purposeWords(purpose)
     // A fresh nonce for every job: another take is never deduped with the one running (ui-behaviour 4.3).
     const nonce = ulid()
+    // Auto (features/claude-layer.clan item 13): with no pick, on an Auto op the agency runs Claude for, Dex picks the
+    // model. The person's pick always wins (it goes as modelChoice, never with autoModel); the relay has the last say.
+    const auto = !modelChoice && autoEligible(op, input) && this.ui.get().me?.allow?.claude !== false
     const request: JobRequest = {
       contractVersion: CONTRACT_VERSION, jobId, op, projectId: d.project.id, nonce, purpose: words, node, parentIds, input,
       ...(modelChoice ? { modelChoice } : {}),
+      ...(auto ? { autoModel: true } : {}),
       ...(extras.quality && (op === 'clip' || op === 'clip_edit') ? { quality: extras.quality } : {}),
       ...(extras.promoteFrom && (op === 'clip' || op === 'clip_edit') ? { promoteFrom: extras.promoteFrom } : {}),
       ...(extras.remakeWith && (op === 'clip' || op === 'clip_patch' || op === 'clip_edit') ? { remakeWith: extras.remakeWith } : {}),
@@ -269,7 +305,7 @@ export class JobRunner {
       input_hashes: [...hashes],
       created_at: new Date().toISOString(),
     }
-    const rows = [...purposeInputs(purpose), ...inputRows(input), ...linked.rows, ...briefed.rows, ...contexted.rows].slice(0, 32)
+    const rows = [...purposeInputs(purpose), ...inputRows(input), ...briefed.rows, ...contexted.rows].slice(0, 32)
     if (rows.length) entry.inputs = rows
     if (input.text) entry.text = input.text
     if (input.chips?.length) entry.chips = input.chips
@@ -292,9 +328,15 @@ export class JobRunner {
     // reload 0.7 s after a Fill lost job_01M7PW4R0B9WS5SRBNSASF7RMA: paid at the relay, never in the document.
     // Everything written so far (this job, and the row or placeholder the caller put in first) lands now.
     await this.durable()
+    // A job sent is a save moment (UAT 2026-12-12, #53: the Storyboard node Plan shots made was lost with the tab closed while
+    // the Director agent planned): the session posts the server copy soon, the node and this job in it.
+    try { this.onSubmitted?.(jobId) } catch (e) { console.warn('could not ask for a save', e) }
     await this.send(request)
     return jobId
   }
+
+  /** Called once a job is written down, before it is sent (projects/session.ts: a save moment). */
+  onSubmitted?: (jobId: string) => void
 
   /** Write the document and the UI state now. A store that refuses never stops the send: the person asked. */
   private async durable() {
@@ -481,18 +523,33 @@ export class JobRunner {
       this.emit()
       return 'unstarted'
     }
-    if (this.stopped || this.doc.get().jobs[jobId] || job.projectId !== this.doc.get().project.id) return 'unknown'
-    normalisePromptVersion(job)
-    await systemUpdate(this.doc, (d) => {
-      if (d.jobs[jobId]) return
-      d.jobs[jobId] = {
-        id: jobId, v: 1, field_v: {}, op: job.op, state: 'queued', node: job.node, ...(job.purpose ? { purpose: job.purpose } : {}),
-        started_by: job.startedBy, tenant_id: job.tenantId, nonce: job.nonce, crew: job.crew,
-        parent_ids: parentIds, input_hashes: job.inputHashes, created_at: job.createdAt || new Date().toISOString(),
-      }
-    }, `adopt ${job.op}`)
+    if (this.stopped || this.doc.get().jobs[jobId]) return 'unknown'
+    if (!(await this.writeBack(job, parentIds, false))) return 'unknown'
     this.apply(job)
     return 'adopted'
+  }
+
+  /**
+   * Write a job of this project the document has no record of back into it, from what the relay keeps of its
+   * request (project, purpose, node), so it lands like any other. False for another project's job, or (with
+   * `placeable`) one this build cannot place (no purpose it knows): nothing is written.
+   */
+  private async writeBack(job: Job, parentIds: string[], placeable: boolean): Promise<boolean> {
+    const jobId = job.jobId
+    if (job.projectId !== this.doc.get().project.id) return false
+    normalisePromptVersion(job)
+    const me = this.ui.get().me
+    const entry: DocJob = {
+      id: jobId, v: 1, field_v: {}, op: job.op, state: 'queued', node: job.node, ...(job.purpose ? { purpose: job.purpose } : {}),
+      started_by: job.startedBy ?? this.person(), tenant_id: job.tenantId ?? me?.tenant.id ?? LOCAL_TENANT,
+      nonce: job.nonce ?? ulid(), crew: job.crew ?? (crewFor(job.op) as CrewId),
+      parent_ids: parentIds, input_hashes: job.inputHashes ?? [], created_at: job.createdAt || new Date().toISOString(),
+    }
+    if (placeable && !purposeOf(entry)) return false
+    await systemUpdate(this.doc, (d) => {
+      if (!d.jobs[jobId]) d.jobs[jobId] = entry
+    }, `adopt ${job.op}`)
+    return !!this.doc.get().jobs[jobId]
   }
 
   /** Pick up every job that was still moving when the page was last open. */
@@ -701,6 +758,10 @@ export class JobRunner {
     const patch: Partial<DocJob> = { state: done ? 'fetching' : job.state, cost: job.cost }
     if (job.provider) patch.provider = job.provider
     if (job.model) patch.model = job.model
+    // The relay ran it on Auto: the job's model line says "Auto · <model>" (kept in this browser; not a document field).
+    if (job.autoModel && !(this.ui.get().jobs[job.jobId] as JobLocal | undefined)?.autoModel) {
+      this.ui.update((u) => { const c = u.jobs[job.jobId]; if (c) c.autoModel = true })
+    }
     if (job.requestId) patch.remote_id = job.requestId
     if (job.director) {
       patch.director = agentForDocument(job.director)
@@ -712,6 +773,7 @@ export class JobRunner {
     }
     if (job.error) patch.error = plainJobError(job.error, job.op)
     this.patchDocJob(job.jobId, patch)
+    if (job.state === 'failed' || job.state === 'cancelled') this.ack(job.jobId)
     // The Review flags against a linked brief: Jude's checks, never a block (features/brief-node.clan).
     if (done && flagsOf(job).length) void recordBriefFlags(this.doc, job).catch((e) => console.warn('could not record the brief flags', e))
     this.noteAsk(job)
@@ -764,6 +826,52 @@ export class JobRunner {
     }
   }
 
+  /** Tell the host this job is landed, so its inbox never offers it again. Best effort: a missed ack only means the
+   *  next open offers it once more, and landing is idempotent by job id. */
+  private ack(jobId: string) {
+    void this.relay.ackJob?.(jobId).catch(() => {})
+  }
+
+  /**
+   * Land what finished while this project was closed (features/production-jobs-via-host.clan): each outcome the host
+   * kept in the project's inbox goes through the same landing as a job this tab polled (`apply`), then is acknowledged
+   * when it is in the document. Run on open and when the host says one is waiting. Idempotent: a job already landed,
+   * or one this document never had, is only acknowledged.
+   */
+  async landInbox(): Promise<number> {
+    if (this.stopped || !this.relay.inbox) return 0
+    let entries: Awaited<ReturnType<NonNullable<Relay['inbox']>>>
+    try {
+      entries = await this.relay.inbox()
+    } catch {
+      return 0 // the next open (or the next event) tries again
+    }
+    let landed = 0
+    for (const e of entries) {
+      if (this.stopped) break
+      let mine = this.doc.get().jobs[e.job]
+      // A job of this project the copy opened here never recorded (the tab closed before the library's copy was
+      // next saved: UAT 2026-11-26, a paid take lost): written back from its outcome, which keeps the request's
+      // project, purpose and node, and landed. Another project's, or one this build cannot place, is left alone.
+      const ours = e.outcome?.jobId === e.job && e.outcome.projectId === this.doc.get().project.id
+      if (!mine && ours && (await this.writeBack(e.outcome, [], true))) mine = this.doc.get().jobs[e.job]
+      if (this.stopped) break
+      if (!mine && ours) {
+        // This project's, but nothing here can place it: kept in the inbox (never acknowledged away, it is paid for).
+        console.warn(`a finished job of this project could not be placed: ${e.job}`)
+        continue
+      }
+      if (!mine || !isActive(mine.state)) {
+        this.ack(e.job) // not this document's, or landed before
+        continue
+      }
+      this.stopPolling(e.job)
+      this.apply(e.outcome)
+      landed++
+    }
+    return landed
+  }
+
   private async complete(job: Job) {
     if (this.completing.has(job.jobId)) return
     this.completing.add(job.jobId)
@@ -790,6 +898,8 @@ export class JobRunner {
           j.updated_at = new Date().toISOString()
         }
       }, `complete ${job.op}`)
+      void ensureVideoPosters(this.doc)
+      this.ack(job.jobId)
       if (job.unchanged) this.ui.update((u) => { u.jobs[job.jobId] = { ...u.jobs[job.jobId], unchanged: true } })
       this.live.set(job.jobId, { state: 'completed' })
       jobState(job.jobId, 'completed', { op: job.op, provider: job.provider, model: job.model, outputs: assets.map((a) => a.sha256), ms: this.ageMs(job.jobId) })

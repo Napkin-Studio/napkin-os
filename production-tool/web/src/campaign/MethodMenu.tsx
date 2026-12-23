@@ -1,4 +1,4 @@
-// The method rows of a size's Change method menu (CampaignLayer's tile, SizesOverview's float). A method that cannot run
+// The method rows of a size's Change method menu (the Art Director screen's Booth, features/art-director.clan). A method that cannot run
 // from this master at this shape is not offered: it is greyed with the reason under it (features/pt-final-and-fit.clan,
 // owner-approved mock), and when none can hold the protected product the menu says so plainly under the rows.
 

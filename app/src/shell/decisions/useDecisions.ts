@@ -6,7 +6,7 @@
 // shell: the decision panel renders it, and the top bar and client review
 // read the lock and the client's answers from it.
 
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { host } from '../../host'
 import type { DecisionsView } from '../../host'
 import { isFor } from './needs'
@@ -20,7 +20,12 @@ export interface Decisions {
   reload: () => void
 }
 
-export function useDecisions(docPath: string): Decisions {
+/**
+ * `enabled` is false while the document's page is still coming in
+ * (shell/frameGate.ts): nothing is read until it is, and the bar and the
+ * drawer show their empty state meanwhile ("Reading…", no count).
+ */
+export function useDecisions(docPath: string, enabled = true): Decisions {
   // Keyed by the document it was read for, so a new document never shows the
   // old one's view while its own is on the way.
   const [got, setGot] = useState<{ docPath: string; view: DecisionsView | null; error: string | null }>(
@@ -34,17 +39,20 @@ export function useDecisions(docPath: string): Decisions {
     )
   }, [docPath])
 
-  useEffect(() => { reload() }, [reload])
+  useEffect(() => { if (enabled) reload() }, [reload, enabled])
+  const on = useRef(enabled)
+  useEffect(() => { on.current = enabled }, [enabled])
 
   // Every write the host fans out can change the chain: this document's
   // writes, that is. The events come on one stream for the whole workspace and
   // name their document (os-layer.md §8.4).
   useEffect(() => {
-    const mineOnly = (p: { path?: unknown } | null) => { if (isFor(p, docPath)) reload() }
+    // Not before the page is in: the first read follows it anyway.
+    const mineOnly = (p: { path?: unknown } | null) => { if (on.current && isFor(p, docPath)) reload() }
     const offs = [
       host.on('clan-data-changed', mineOnly),
       host.on('clan-patch-saved', mineOnly),
-      host.on('clan-title-changed', reload),
+      host.on('clan-title-changed', () => { if (on.current) reload() }),
     ]
     return () => { for (const off of offs) off.then(f => f()).catch(() => {}) }
   }, [reload, docPath])

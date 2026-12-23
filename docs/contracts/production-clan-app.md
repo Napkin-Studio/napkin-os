@@ -30,11 +30,11 @@ Also returns `ETag: "V"` and `X-Saved-At`. The version is also in `GET .../data`
 
 ## 5. Page and open path
 
-Stage 1: `/production/?doc=<doc>`; the page reads the tenant from `/api/session`. No `doc`: the project list is `GET /api/t/{t}/library` filtered to `app_id == "ie.napkin.production"`. New project: `POST /api/t/{t}/documents {"app_id":"ie.napkin.production","title":"<name>","client_id":"<id>"?}` answering the OpenView (`path` is the doc id), then navigate to `?doc=<path>`. No Delete in stage 1. Stage 2 moves the path to `/production/d/<doc>` (alias kept one release).
+Stage 1: `/production/?doc=<doc>`; the page reads the tenant from `/api/session`. No `doc`: the project list is `GET /api/t/{t}/library` filtered to `app_id == "ie.napkin.production"`. New project: `POST /api/t/{t}/documents {"app_id":"ie.napkin.production","title":"<name>","client_id":"<id>"?}` answering the OpenView (`path` is the doc id), then navigate to `?doc=<path>`. No Delete in stage 1. Stage 2 (built): the page lives at `/production/d/<doc>`; `/production/?doc=<doc>` redirects there for one release (a bad id is never echoed into Location), and `/production/` alone is the project list. The page sends a `Content-Security-Policy-Report-Only` header; reports go to `POST /production/csp-report`.
 
 ## 6. Spin-off: `POST /api/t/{t}/d/{doc}/spinoff`
 
-`{"app_id":"<target>","title":"<opt>","map":"<opt>"}` answers the OpenView. Targets from `GET .../spinoff-targets`. Production is a target for brief, research and territory sources and a source for Deck. Not installed: 422 `{"error":"app not installed: <app id>"}`. The new document's `source_uri` is `doc:<source doc id>@<source version>`; `data.upstream.<source doc id>` holds the source's data and decisions; pictures are links by sha256. The source's client is the new document's client. `POST /t/{t}/spinoff/production` and `POST /t/{t}/production/{project}/spinoff` are removed (404).
+`{"app_id":"<target>","title":"<opt>","map":"<opt>"}` answers the OpenView. Targets from `GET .../spinoff-targets`. Production is a target for brief, research and Ideation sources and a source for Deck. Not installed: 422 `{"error":"app not installed: <app id>"}`. The new document's `source_uri` is `doc:<source doc id>@<source version>`; `data.upstream.<source doc id>` holds the source's data and decisions; pictures are links by sha256. The source's client is the new document's client. `POST /t/{t}/spinoff/production` and `POST /t/{t}/production/{project}/spinoff` are removed (404).
 
 ## 7. Library item
 
@@ -60,11 +60,11 @@ All under `/api/t/{t}`, session required. Each agency has its own trash: another
 
 ## 9. Document (contract 3)
 
-`assets[].locations` is not written and never trusted when read; `client_id` unchanged; nothing else changes.
+`assets[].locations` is not written and never trusted when read. An asset may carry `poster` when it is a video: this is the `sha256:<hex>` key of a JPEG image asset holding a still. That image may carry `poster_of`, the video's key, and copies the video's `rights`. Both fields are optional; readers must continue to accept older assets without them. Bytes remain external and are addressed by sha256. `client_id` unchanged; nothing else changes.
 
 ## 10. Relay (T3)
 
-`GET|POST|PUT /clan*` and `/projects*` answer 410 `{"error":{"code":"gone","message":"Reload the page: projects now live in the library."}}`; napkin-web's `/production/api` proxy answers 404 for those prefixes. Jobs, uploads, assets, library, config and me are unchanged.
+The relay has no document routes: `/clan*` and `/projects*` answered 410 `gone` for one release and were deleted on 2026-12-02 (features/pt-cleanup.clan), so they are unknown routes (404) like any other. Jobs, uploads, assets, library, config and me are unchanged (me without its old `projects` count).
 
 ## Vector format
 

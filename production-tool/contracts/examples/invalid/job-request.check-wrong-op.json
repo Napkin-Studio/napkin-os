@@ -1,0 +1,44 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000PC02",
+  "op": "generate",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_producercheck01",
+  "purpose": "check frame",
+  "node": {
+    "kind": "sketch",
+    "id": "sketch_01K7B00000000000000000SK01"
+  },
+  "parentIds": [
+    "job_01K7F00000000000000000FR01"
+  ],
+  "input": {
+    "check": {
+      "picture": {
+        "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "url": "https://cdn.napkin.test/out/sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "mime": "image/png"
+      },
+      "kind": "frame",
+      "expect": "@maya alone on the beach at sunset, standing facing the camera, medium shot; the low sun warm behind her. @maya: a woman with short dark hair in a long white dress and a blue scarf.",
+      "refs": [
+        {
+          "id": "ref_01K7B00000000000000000RF01",
+          "name": "maya_front",
+          "role": "character",
+          "kind": "generated",
+          "asset": {
+            "sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "url": "https://cdn.napkin.test/out/sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "mime": "image/png"
+          }
+        }
+      ],
+      "previous": {
+        "problems": [
+          "@maya appears twice: a second copy of her stands at the right."
+        ]
+      }
+    }
+  }
+}

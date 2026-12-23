@@ -1,94 +1,18 @@
-// The CanvasAdapter v2 contract (features/engine-adapter.clan): one set of cases
-// run against both engines' adapters. Excalidraw does not load in node, so its
-// package is replaced by a stand-in that keeps a scene and applies Excalidraw's
-// own coordinate formula; the own adapter runs as it is, with a raster that
+// The CanvasAdapter v2 contract (features/engine-adapter.clan): the cases every
+// engine's adapter must pass. The own adapter is the only engine now (Excalidraw
+// was removed, features/pt-cleanup.clan); it runs as it is, with a raster that
 // records what an export asked for.
 
-import { describe, expect, it, vi } from 'vitest'
-
-const exported = vi.hoisted(() => ({ sizes: [] as [number, number][] }))
-
-vi.mock('@excalidraw/excalidraw', () => {
-  let n = 0
-  type Rec = Record<string, unknown>
-  const box = (els: Rec[]) => {
-    const xs = els.flatMap((e) => [e.x as number, (e.x as number) + (e.width as number)])
-    const ys = els.flatMap((e) => [e.y as number, (e.y as number) + (e.height as number)])
-    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]
-  }
-  return {
-    CaptureUpdateAction: { IMMEDIATELY: 'IMMEDIATELY', NEVER: 'NEVER', EVENTUALLY: 'EVENTUALLY' },
-    convertToExcalidrawElements: (skels: Rec[], opts?: { regenerateIds?: boolean }) =>
-      skels.map((s) => ({ isDeleted: false, frameId: null, groupIds: [], version: 1, width: 0, height: 0, ...s, id: opts?.regenerateIds === false && s.id ? s.id : `ex${++n}` })),
-    newElementWith: (el: Rec, fields: Rec) => ({ ...el, ...fields, version: ((el.version as number) ?? 0) + 1 }),
-    getCommonBounds: box,
-    getSceneVersion: (els: Rec[]) => els.reduce((s, e) => s + ((e.version as number) ?? 0), 0),
-    getVisibleSceneBounds: (st: Rec) => {
-      const z = (st.zoom as { value: number }).value
-      return [-(st.scrollX as number), -(st.scrollY as number), -(st.scrollX as number) + (st.width as number) / z, -(st.scrollY as number) + (st.height as number) / z]
-    },
-    // Excalidraw's formulas (packages/common/src/utils.ts).
-    sceneCoordsToViewportCoords: ({ sceneX, sceneY }: { sceneX: number; sceneY: number }, v: { zoom: { value: number }; offsetLeft: number; offsetTop: number; scrollX: number; scrollY: number }) =>
-      ({ x: (sceneX + v.scrollX) * v.zoom.value + v.offsetLeft, y: (sceneY + v.scrollY) * v.zoom.value + v.offsetTop }),
-    viewportCoordsToSceneCoords: ({ clientX, clientY }: { clientX: number; clientY: number }, v: { zoom: { value: number }; offsetLeft: number; offsetTop: number; scrollX: number; scrollY: number }) =>
-      ({ x: (clientX - v.offsetLeft) / v.zoom.value - v.scrollX, y: (clientY - v.offsetTop) / v.zoom.value - v.scrollY }),
-    exportToBlob: async (o: { getDimensions?: () => { width: number; height: number } }) => {
-      const d = o.getDimensions?.()
-      if (d) exported.sizes.push([d.width, d.height])
-      return new Blob(['png'], { type: 'image/png' })
-    },
-    exportToSvg: async () => ({ outerHTML: '<svg xmlns="http://www.w3.org/2000/svg"></svg>' }),
-    serializeAsJSON: (elements: unknown[], _st: unknown, files: unknown) => JSON.stringify({ type: 'excalidraw', elements, files }),
-  }
-})
+import { describe, expect, it } from 'vitest'
 
 import type { CanvasAdapter, CanvasElement, SceneStep } from '../core/canvasAdapter'
 import { MAX_EXPORT_PIXELS } from '../core/canvasAdapter'
-import { ExcalidrawAdapter } from './excalidraw/adapter'
 import { canvasExportFile } from './index'
 import { OwnAdapter, type Raster } from './own/adapter'
 
 type Rec = Record<string, unknown>
 const W = 800
 const H = 600
-
-/** Excalidraw's imperative API, kept as plain state. */
-function fakeExcalidrawApi() {
-  let elements: Rec[] = []
-  let files: Rec = {}
-  const st: Rec = {
-    scrollX: 0, scrollY: 0, zoom: { value: 1 }, offsetLeft: 0, offsetTop: 0, width: W, height: H, selectedElementIds: {},
-    activeTool: { type: 'selection' }, newElement: null, selectionElement: null, selectedElementsAreBeingDragged: false,
-    isResizing: false, isRotating: false, editingTextElement: null,
-  }
-  return {
-    getSceneElements: () => elements.filter((e) => !e.isDeleted),
-    getSceneElementsIncludingDeleted: () => elements,
-    updateScene: (u: { elements?: Rec[]; appState?: Rec }) => {
-      if (u.elements) elements = [...u.elements]
-      if (u.appState) Object.assign(st, u.appState)
-    },
-    getFiles: () => files,
-    addFiles: (fs: Rec[]) => {
-      files = { ...files, ...Object.fromEntries(fs.map((f) => [f.id, f])) }
-    },
-    getAppState: () => st,
-    scrollToContent: (els: Rec[], o: { viewportZoomFactor: number }) => {
-      const xs = els.flatMap((e) => [e.x as number, (e.x as number) + (e.width as number)])
-      const ys = els.flatMap((e) => [e.y as number, (e.y as number) + (e.height as number)])
-      const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-      const zoom = Math.min(W / (x1 - x0), H / (y1 - y0)) * o.viewportZoomFactor
-      Object.assign(st, { zoom: { value: zoom }, scrollX: W / (2 * zoom) - (x0 + x1) / 2, scrollY: H / (2 * zoom) - (y0 + y1) / 2 })
-    },
-    refresh: () => {},
-    onScrollChange: () => () => {},
-    onPointerDown: () => () => {},
-    onPointerUp: () => () => {},
-    setActiveTool: (t: Rec) => {
-      st.activeTool = t
-    },
-  }
-}
 
 interface Harness {
   name: string
@@ -104,13 +28,6 @@ const recordingRaster = (sizes: [number, number][]) => (w: number, h: number): R
 
 const HARNESSES: Harness[] = [
   {
-    name: 'adapter/excalidraw',
-    make() {
-      exported.sizes.length = 0
-      return { adapter: new ExcalidrawAdapter(fakeExcalidrawApi() as never), exportedSize: () => exported.sizes.at(-1) }
-    },
-  },
-  {
     name: 'adapter/own',
     make() {
       const sizes: [number, number][] = []
@@ -123,7 +40,7 @@ const HARNESSES: Harness[] = [
 
 const SHA = 'sha256:' + 'ef'.repeat(32)
 
-/** A sketch area: both engines make one from the same intent. */
+/** A sketch area, made from its intent. */
 const area = (a: CanvasAdapter, x = 0, y = 0, w = 320, h = 180) => a.sketchArea({ x, y, w, h, sketchId: 'sketch_1' })
 
 describe.each(HARNESSES)('CanvasAdapter v2 contract: $name', (h) => {
@@ -292,7 +209,7 @@ describe.each(HARNESSES)('CanvasAdapter v2 contract: $name', (h) => {
     const snap = adapter.serialize()
     expect(snap.elements.map((e: CanvasElement) => e.id)).toEqual([a.id])
     const file = await canvasExportFile(snap)
-    expect(file.name).toBe(adapter.engine === 'own' ? 'canvas.napkin.json' : 'canvas.excalidraw')
+    expect(file.name).toBe('canvas.napkin.json')
     const parsed = JSON.parse(new TextDecoder().decode(file.bytes)) as { elements: Rec[] }
     expect(parsed.elements.map((e) => e.id)).toEqual([a.id])
   })
@@ -316,5 +233,31 @@ describe.each(HARNESSES)('CanvasAdapter v2 contract: $name', (h) => {
     const { adapter } = h.make()
     const c = adapter.capabilities()
     expect(Object.keys(c).sort()).toEqual(['coalesced', 'predicted', 'pressure', 'tilt'])
+  })
+})
+
+describe('the export file from a saved snapshot (features/pt-cleanup.clan)', () => {
+  const parse = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes)) as { type: string; format: string; elements: Rec[] }
+
+  it('an empty or missing snapshot is an empty own-engine file', async () => {
+    for (const snap of [undefined, { elements: [], files: {} }, { engine: 'own' as const, elements: [], files: {} }]) {
+      const file = await canvasExportFile(snap)
+      expect(file.name).toBe('canvas.napkin.json')
+      expect(parse(file.bytes)).toEqual({ type: 'napkin-canvas', format: 'napkin/1', elements: [] })
+    }
+  })
+
+  it('a scene the Excalidraw engine saved is converted first, with or without its marker; deleted ones stay out', async () => {
+    const elements = [
+      { id: 'r1', type: 'rectangle', x: 10, y: 20, width: 40, height: 30 },
+      { id: 'gone', type: 'rectangle', x: 0, y: 0, width: 1, height: 1, isDeleted: true },
+    ] as unknown as CanvasElement[]
+    for (const snap of [{ engine: 'excalidraw' as const, elements, files: {} }, { elements, files: {} }]) {
+      const file = await canvasExportFile(snap)
+      expect(file.name).toBe('canvas.napkin.json')
+      const body = parse(file.bytes)
+      expect(body.format).toBe('napkin/1')
+      expect(body.elements.map((e) => [e.id, e.x, e.y, e.width, e.height])).toEqual([['r1', 10, 20, 40, 30]])
+    }
   })
 })

@@ -17,6 +17,11 @@ into that frame over its last 0.2 s and ends exactly on it.
 A region_edit paints its area (the mask, ours: white = change; else the region box) with bold
 stripes, magenta and yellow, fully opaque: a result lost on its way to the saved picture is plain
 to see in a screenshot or a pixel test (fix/editor-apply-keeps-edits, 2026-10-16).
+
+A delayer job (features/delayering.clan) answers with the slice 0 probe's split B (the Kestrel Oat poster,
+seedream5.5_layers at 2k): its layers[] (names, zIndex, boxes) and a synthetic PNG per output at the recorded
+size, opaque inside the recorded alpha bounds (delayer.synthetic_png), as delayer.MockSplitter does. Embedded
+here (PROBE_B), not read from relay/tests: the mock ships in the Lambda bundle.
 """
 
 from __future__ import annotations
@@ -46,6 +51,29 @@ DRIFT_FPS = 24
 LAND_S = 0.2  # a clip with a last frame dissolves into it over this, ending on it
 TIMED = re.compile(r"^Shot (\d+) \[(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?) s\]", re.M)  # connected.TIMED
 _WHICH = object()  # MockProvider's ffmpeg default: whatever is on PATH
+
+# The slice 0 probe's split B (relay/tests/fixtures/delayer/probe-B.json, 2026-12-06): what Runway described and each
+# PNG's size and alpha bounds. tests/test_delayer_op.py holds it equal to the fixture.
+PROBE_B = {
+    "layers": [
+        {"name": "Small print at the bottom_ “Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.”", "zIndex": 5, "boundingBox": {"absolute": [0, 1988, 1162, 2290], "normalized": [0, 868, 634, 1000]}},
+        {"name": "Dark green rounded button with white text “Now in Dunnes Stores, Cork”", "zIndex": 4, "boundingBox": {"absolute": [0, 1659, 1148, 2107], "normalized": [0, 724, 627, 920]}},
+        {"name": "Kestrel logo with dark green bird icon and text “Kestrel”", "zIndex": 3, "boundingBox": {"absolute": [0, 0, 658, 349], "normalized": [0, 0, 359, 152]}},
+        {"name": "Headline and subhead_ “Oat milk that tastes of oats.” and “Grown and milled in Cork.”", "zIndex": 2, "boundingBox": {"absolute": [0, 1172, 1177, 1902], "normalized": [0, 512, 642, 831]}},
+        {"name": "Kestrel oat milk carton", "zIndex": 1, "boundingBox": {"absolute": [1045, 958, 1832, 2166], "normalized": [570, 418, 1000, 946]}},
+        {"name": "Base image", "zIndex": 0},
+    ],
+    "pngs": [
+        {"w": 4018, "h": 1044, "alpha_bbox": [379, 579, 4018, 1044]},
+        {"w": 3280, "h": 1279, "alpha_bbox": [308, 442, 2837, 821]},
+        {"w": 2811, "h": 1492, "alpha_bbox": [501, 403, 2295, 749]},
+        {"w": 2602, "h": 1612, "alpha_bbox": [242, 380, 2602, 1612]},
+        {"w": 1653, "h": 2537, "alpha_bbox": [224, 340, 1653, 2537]},
+        {"w": 1832, "h": 2290, "alpha_bbox": None},
+    ],
+    "cost_credits": 25,
+}
+
 
 # The alternates in capabilities/mock.json, so local dev can exercise the regenerate menu.
 ALTERNATES = {"frame": {"mock-hq"}, "clip": {"mock-hq"}, "resize": {"mock-hq"}}
@@ -318,6 +346,8 @@ class MockProvider:
         if elapsed < self._delay:
             return Status("running", queue_position=0, kind="mock")
         job = entry["job"]
+        if job.op == "delayer":
+            return Status("done", queue_position=0, kind="mock", cost_usd=0.0, outputs=split_outputs(request_id))
         try:
             source = self._fetch(entry["source"]) if entry["source"] else None
         except Exception as exc:  # an unfetchable input is a provider failure, not a crash
@@ -388,6 +418,21 @@ class MockProvider:
         if request_id in self._jobs or self._recall(request_id):
             self._jobs[request_id]["cancelled"] = True
             self._keep(request_id)
+
+
+def split_outputs(request_id: str, probe: dict = PROBE_B) -> list[ProviderOutput]:
+    """A split into layers, mocked: the probe's outputs front first, the base last, each a synthetic PNG at its recorded
+    size and alpha bounds, with the layer Runway described (name, z, box, boxNorm)."""
+    from delayer import synthetic_png
+
+    out = []
+    for i, (d, png) in enumerate(zip(probe["layers"], probe["pngs"])):
+        bb = d.get("boundingBox") or {}
+        layer = {k: v for k, v in (("name", d.get("name")), ("z", d.get("zIndex")), ("box", bb.get("absolute")),
+                                   ("boxNorm", bb.get("normalized"))) if v is not None}
+        out.append(ProviderOutput(url=f"mock://{request_id}/{i}", mime="image/png", w=png["w"], h=png["h"],
+                                  data=synthetic_png(png["w"], png["h"], png.get("alpha_bbox"), i), layer=layer))
+    return out
 
 
 def make():

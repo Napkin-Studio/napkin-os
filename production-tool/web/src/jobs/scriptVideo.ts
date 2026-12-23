@@ -116,7 +116,7 @@ export async function recordScriptVideoAnswer(store: DocumentStore, videoId: Id,
  * The storyboard a script drives, made when it has none: on the canvas beside the script (one undo step)
  * when a canvas is mounted, else in the document only, with its `drives` link.
  */
-export async function storyboardForScript(store: DocumentStore, scriptId: Id): Promise<{ storyboardId: Id; made: boolean }> {
+async function storyboardForScript(store: DocumentStore, scriptId: Id): Promise<{ storyboardId: Id; made: boolean }> {
   const onCanvas = canvasActions.storyboardFor(scriptId)
   if (onCanvas) return onCanvas
   const d = store.get()

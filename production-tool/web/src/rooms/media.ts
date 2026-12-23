@@ -29,7 +29,7 @@ export function isStill(doc: { assets: Record<string, { mime: string } | undefin
 export const tc = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${(Math.max(0, s) % 60).toFixed(1).padStart(4, '0')}`
 
 /** The Edit room preview's mute, remembered in this browser only (owner 2026-11-18). Unmuted unless chosen. */
-export const PREVIEW_MUTE_KEY = 'napkin.production.previewMuted'
+const PREVIEW_MUTE_KEY = 'napkin.production.previewMuted'
 
 export function loadPreviewMuted(read: () => string | null = () => localStorage.getItem(PREVIEW_MUTE_KEY)): boolean {
   try {

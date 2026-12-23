@@ -41,7 +41,7 @@ export interface Services {
 
 export const ServicesContext = createContext<Services | null>(null)
 
-/** Home and the projects (projects/shell.ts): what the Napkin mark and New project call. */
+/** The projects (projects/shell.ts): what the film's menu calls. */
 export const ShellContext = createContext<Shell | null>(null)
 
 export function useShell(): Shell {

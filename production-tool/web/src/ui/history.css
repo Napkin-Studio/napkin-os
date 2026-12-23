@@ -8,12 +8,7 @@
   background: var(--paper); border-left: 1px solid var(--line);
   box-shadow: var(--shadow-pop);
 }
-.history-top { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); }
-.history-top b { font-size: 15px; font-weight: 600; }
-.history-top .faint { font-size: 12.5px; }
-.history-top .spacer, .history-head .spacer, .history-frow .spacer, .history-foot .spacer { flex: 1; }
-.history-x { width: 30px; height: 30px; border: 0; border-radius: 50%; background: transparent; font-size: 20px; cursor: pointer; color: var(--ink2); }
-.history-x:hover { background: var(--soft); }
+.history-head .spacer, .history-frow .spacer, .history-foot .spacer { flex: 1; }
 .history-filter { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft); background: var(--soft); font-size: 12px; }
 .history-frow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .history-frow .pt-label { width: 44px; }
@@ -56,3 +51,9 @@
 .storenote.conflict b { font-weight: 700; }
 .storenote.conflict .row { flex-shrink: 0; }
 .conflict-error { color: var(--danger); font-weight: 600; }
+/* What Claude did with the pictures a job offered it (features/pt-link-anything.clan). */
+.history-added-head { color: var(--ink2); font-weight: 600; }
+.history-added ul { margin-top: 4px; }
+/* What a clip sent as itself (features/pt-media-inputs.clan; mock 07d). */
+.history-sent .history-sent-head { font-family: var(--f-mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--tool-ink); font-weight: 600; }
+.history-sent ul { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }

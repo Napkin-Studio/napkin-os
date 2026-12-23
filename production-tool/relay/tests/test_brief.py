@@ -1,12 +1,11 @@
 """The brief (features/brief-node.clan, owner 2026-11-17): JobInput.brief is validated; with no brief the
-director's input is byte for byte what it was (the golden of director.v12's input); the brief block each op
+director's input is byte for byte what it was (the golden of director.v12's input, still sent by v17 and v18); the brief block each op
 reads holds its budget with the longest brief the contract allows, and a provider prompt still holds the
 op's budget; the Review flags keep only lines the job was given and never block; and the three brief eval
 cases tell the plans apart as named. No model or provider is called."""
 
 from __future__ import annotations
 
-import hashlib
 import json
 from pathlib import Path
 
@@ -75,7 +74,7 @@ def cut_sheet(user: str) -> str:
 @pytest.mark.parametrize("name", sorted(GOLDEN))
 def test_with_no_brief_the_director_input_is_byte_for_byte_the_golden(name):
     f = fixture(name)
-    for version in ("director.v12", "director.v13"):
+    for version in ("director.v17", "director.v18"):
         d, wire = make(f["reply"], prompt_version=version)
         try:
             run(name, d)
@@ -83,8 +82,6 @@ def test_with_no_brief_the_director_input_is_byte_for_byte_the_golden(name):
             pass  # a check after the call; the input was sent
         sent = wire.calls[0]
         assert sent["turns"][0]["text"] == cut_sheet(GOLDEN[name]["user"]), (version, name)
-        if version == "director.v12":
-            assert hashlib.sha256(sent["system"].encode()).hexdigest() == GOLDEN[name]["system_sha256"], name
 
 
 def test_for_op_leaves_an_input_without_a_brief_untouched():
@@ -129,6 +126,20 @@ def test_the_script_agent_keeps_the_end_line_and_the_donts_of_a_full_brief():
     assert list(cut)[:3] == ["mandatories", "donts", "proposition"]
 
 
+def test_the_director_keeps_sixteen_long_mandatories_whole_and_reads_no_set_part():
+    """UAT 2026-12-21 (R25): an experiential brief's 16 mandatories, ~200 characters each, reach the Director whole; the
+    parts only the set planner reads (scope, open questions, named pictures) do not."""
+    mandatories = [f"Build constraint {i}: " + "certified for heat and to French venue rules, designed, built and dismantled by us " * 2 for i in range(16)]
+    spine = {"proposition": "P" * 200, "insight": "I" * 400, "audience": "A" * 400, "tone": "T" * 300, "feel": "F" * 200,
+             "mandatories": mandatories, "donts": ["Don't bolt a meeting room onto a brand space."], "format": "One week",
+             "scope": "Design, build, dismantle", "open_questions": ["Footprint?"], "pictures": ["texture: bamboo"]}
+    for op in ("write", "shot_list"):
+        cut = briefs.spine_for(op, spine)
+        assert cut["mandatories"] == mandatories and cut["donts"] == spine["donts"], op
+        assert not {"scope", "open_questions", "pictures"} & set(cut), op
+        assert all(cut[k] == spine[k] for k in ("insight", "audience", "tone", "feel", "proposition")), op
+
+
 def _frame_reply(prompt: str, flags=None) -> dict:
     f = fixture("frame_runway_first")
     reply = json.loads(json.dumps(f["reply"]))
@@ -142,13 +153,14 @@ def test_a_frame_with_the_longest_brief_holds_the_frame_budget_and_the_brief_rea
     f = fixture("frame_runway_first")
     base = f["reply"]["providerJob"]["prompt"]
     # A few words of tone, inside the frame's budget: made.
-    d, wire = make(_frame_reply(base + " Soft morning light, calm faces."), prompt_version="director.v13")
+    d, wire = make(_frame_reply(base + " Soft morning light, calm faces."), prompt_version="director.v18")
     d.run("frame", {**_wired(f), "brief": LONGEST}, "runway")
     sent = json.loads(wire.calls[0]["turns"][0]["text"].split("<input>\n", 1)[1].rsplit("\n</input>", 1)[0])
     assert briefs.size(sent["input"]["brief"]["spine"]) <= briefs.BUDGET["frame"][0]
     # The whole brief pasted into the prompt: over the budget, refused (the relay then sends the words as written).
-    pasted = base + " " + " ".join(v if isinstance(v, str) else " ".join(v) for v in LONGEST["spine"].values())
-    d2, _ = make(_frame_reply(pasted), prompt_version="director.v13")
+    # (What Dex read of it: the whole longest spine now runs past a provider prompt's length, a different refusal.)
+    pasted = base + " " + " ".join(v if isinstance(v, str) else " ".join(v) for v in sent["input"]["brief"]["spine"].values())
+    d2, _ = make(_frame_reply(pasted), prompt_version="director.v18")
     with pytest.raises(DirectorError, match="added"):
         d2.run("frame", {**_wired(f), "brief": LONGEST}, "runway")
 
@@ -179,7 +191,7 @@ def test_flags_keep_only_lines_the_job_was_given_and_need_a_brief():
 def test_dex_flags_a_frame_and_still_makes_it_never_asks():
     f = fixture("frame_runway_first")
     flags = [{"kind": "dont", "line": "Don't show a gym", "note": "The words ask for a gym."}, {"kind": "dont", "line": "invented", "note": "x"}]
-    d, _ = make(_frame_reply(f["reply"]["providerJob"]["prompt"], flags), prompt_version="director.v13")
+    d, _ = make(_frame_reply(f["reply"]["providerJob"]["prompt"], flags), prompt_version="director.v18")
     res = d.run("frame", {**_wired(f), "brief": SHORT}, "runway")
     assert res.output["providerJob"] and res.output["question"] is None
     assert res.output["briefFlags"] == [flags[0]]
@@ -211,17 +223,15 @@ def test_the_cutter_reads_the_brief_mandatories_first_and_flags_a_cut_that_drops
 
 # ── the prompts ──────────────────────────────────────────────────────────────
 
-def test_v13_is_v12_plus_the_brief_lines_only():
-    v12 = (PROMPTS / "director.v12.md").read_text().splitlines()
-    v13 = (PROMPTS / "director.v13.md").read_text().splitlines()
-    added = [line for line in v13 if line not in v12]
-    assert [line for line in v12 if line not in v13] == []  # nothing of v12 is changed or lost
-    assert all("brief" in line.lower() for line in added if line.strip() and not line.startswith("- Never put") and not line.startswith("- Never break"))
-    assert "## The brief" in v13 and "briefFlags" in "\n".join(added)
-    d, _ = make(prompt_version="director.v13")
+def test_the_prompts_carry_the_brief_section():
+    for version in ("director.v17", "director.v18"):
+        text = (PROMPTS / f"{version}.md").read_text()
+        assert "## The brief" in text and "briefFlags" in text, version
+    d, _ = make(prompt_version="director.v18")
     for op in ("shot_list", "frame", "clip"):
         assert "input.brief" in d.system_for(op).split("## The brief")[1]
-    assert "cutter.v2" == cutdowns.PROMPT_VERSION and (PROMPTS / "cutter.v1.md").exists()
+    assert "cutter.v3" == cutdowns.PROMPT_VERSION and (PROMPTS / "cutter.v1.md").exists() and (PROMPTS / "cutter.v2.md").exists()
+    assert "briefFlags" in (PROMPTS / "cutter.v3.md").read_text()
 
 
 # ── the offline eval: one line, three briefs ─────────────────────────────────
@@ -282,11 +292,21 @@ def test_the_recorded_v13_plans_follow_each_brief_and_differ_as_named():
 
 
 def test_the_web_send_preview_lists_the_parts_each_op_reads():
-    """The web's BRIEF_PARTS (brief/model.ts) is the relay's parts_of, in order (UAT 2026-11-21: Draw frame listed
-    every part of the brief, and a frame reads five)."""
-    import re
-    from pathlib import Path
-    src = (Path(__file__).resolve().parents[2] / "web" / "src" / "brief" / "model.ts").read_text()
-    block = re.search(r"export const BRIEF_PARTS[^{]*\{(.*?)\n\}", src, re.S).group(1)
-    web = {m.group(1): re.findall(r"'([a-z]+)'", m.group(2)) for m in re.finditer(r"(\w+): \[([^\]]*)\]", block)}
-    assert web == {op: list(briefs.parts_of(op)) for op in briefs.BUDGET}
+    """The web's BRIEF_PARTS (brief/model.ts) and the relay's parts_of read one table, common opReads (features/
+    pt-context-budgets.clan; UAT 2026-11-21: Draw frame listed every part of the brief, and a frame reads five), so the
+    send tray lists what the relay keeps: each op's whole parts, then its shared ones (test_dex_context checks the web
+    reads it)."""
+    for op, row in briefs.OP_READS.items():
+        assert list(briefs.parts_of(op)) == [*row["brief"]["whole"], *row["brief"]["share"]], op
+
+
+def test_a_territories_route_goes_to_the_director_with_the_spine_but_not_into_a_region_edit():
+    """A job on a Territories node reads its route as well as the brief it carries (features/territories-spinoff-out-production.clan):
+    the words, palette and pictures by hash, never bytes. A region_edit reads the don'ts only."""
+    route = {"name": "Tide's In", "thought": "The tide is in.", "palette": ["#0B5D8A"],
+             "pictures": [{"sha256": "sha256:" + "a" * 64, "rights": "Rights to supply"}]}
+    payload = {"text": "x", "brief": {"title": "Tidewell", "spine": {"donts": ["Don't show anyone driving"], "tone": "Calm"}, "route": route}}
+    assert briefs.for_op("write", payload)["brief"]["route"] == route
+    assert briefs.for_op("write", payload)["brief"]["spine"]["donts"] == ["Don't show anyone driving"]
+    assert "route" not in briefs.for_op("region_edit", payload)["brief"]
+    assert "brief" not in briefs.for_op("view", payload)

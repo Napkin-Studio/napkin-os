@@ -11,6 +11,7 @@ import { mainScript, mainStoryboard, mainVideo, refsList, scenesOf } from '../mo
 import type { ModelStore } from '../model/store'
 import { MockRelay } from '../relay/mock'
 import { addScene } from '../script/edits'
+import { setScriptTarget } from '../script/length'
 import { addShots, asset, id, job, MAYA, modelStore, seedStages } from '../test/model'
 import type { FrameDeps } from './frames'
 import {
@@ -152,6 +153,27 @@ describe('storyboard from a line', () => {
     expect(sent[0].purpose).toEqual({ for: 'shot_list', storyboardId: second })
   })
 
+  it('a length the line states is the film\'s: "45-second walkthrough" plans 45 s, written on the chain (UAT 2026-12-21 R49)', async () => {
+    const { store, deps, sent } = await project()
+    const sb = mainStoryboard(doc(store))!
+    expect(sb.target_s).not.toBe(45)
+    await storyboardFromLine(deps, sb.id, '45-second walkthrough of one guest at the festival.')
+    expect(sent[0].input.targetS).toBe(45)
+    expect(doc(store).storyboards[sb.id].target_s).toBe(45)
+    expect(sent[0].input.text ?? '').not.toContain('The words say')
+  })
+
+  it('a length the person set stands, and the plan is told the words differ', async () => {
+    const { store, deps, sent } = await project()
+    const sb = mainStoryboard(doc(store))!
+    const script = mainScript(doc(store))!
+    await updateDoc(store, (d) => setScriptTarget(d, script.id, sb.id, 20), 'set the script length to 20 s')
+    await store.flush()
+    await storyboardFromLine(deps, sb.id, '45-second walkthrough of one guest at the festival.')
+    expect(sent[0].input.targetS).toBe(20)
+    expect(sent[0].input.text).toBe('The words say 45 s; the film\'s length is set to 20 s by the person: plan 20 s.')
+  })
+
   it('stops on an unknown @name before anything is sent', async () => {
     const { store, deps, sent } = await project()
     await expect(storyboardFromLine(deps, mainStoryboard(doc(store))!.id, 'A @jogger runs past.')).rejects.toThrow('No reference called @jogger')
@@ -237,7 +259,7 @@ describe('the scope a start sends', () => {
     await named(store, 'sea', 'wide', 'location')
     const v = mainVideo(doc(store))!
     await refLink(store, maya, { kind: 'video', id: v.id })
-    const refs = await promptRefs(deps.relay, doc(store), v.id, 'by the @sea_wide')
-    expect(refs.map((r) => r.name)).toEqual(['maya_front', 'sea_wide'])
+    const got = await promptRefs(deps.relay, doc(store), v.id, 'by the @sea_wide')
+    expect(got.refs.map((r) => r.name)).toEqual(['maya_front', 'sea_wide'])
   })
 })

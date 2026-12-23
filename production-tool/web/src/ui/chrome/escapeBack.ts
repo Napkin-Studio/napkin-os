@@ -18,7 +18,7 @@ export function leaveText(target: EventTarget | null) {
 
 /** A menu, popover or dialog is open. `page`: the page asking, when it is itself a dialog (the Sizes overview);
  *  it does not count. */
-export function overlayOpen(doc: Document = document, page?: Element | null): boolean {
+function overlayOpen(doc: Document = document, page?: Element | null): boolean {
   return [...doc.querySelectorAll('.float, [role="menu"], [role="dialog"], [role="alertdialog"], [role="listbox"], [data-escape-holds]')].some((x) => x !== page)
 }
 

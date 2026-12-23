@@ -1,5 +1,6 @@
-"""The eval's storyboard stills for Change this frame (features/frame-change-edit.clan), drawn here
-from plain shapes so no client material, photo or third-party picture is ever involved.
+"""The eval's storyboard stills for Change this frame (features/frame-change-edit.clan) and the picture
+check (features/pt-producer.clan), drawn here from plain shapes so no client material, photo or
+third-party picture is ever involved.
 
   uv run python eval/fixtures/frames/make_frames.py      # rewrites the PNGs next to this file
 
@@ -10,7 +11,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
 W, H = 1344, 756
@@ -69,7 +70,34 @@ def street() -> Image.Image:
     return im
 
 
-FRAMES = {"beach_medium.png": beach, "kitchen_bottle.png": kitchen, "street_wide.png": street}
+def beach_twice() -> Image.Image:
+    """The beach with the same figure twice: one person shown twice (the picture check's lesson)."""
+    im = Image.new("RGB", (W, H), SKY)
+    d = ImageDraw.Draw(im)
+    d.ellipse((980, 90, 1110, 220), fill=(255, 226, 150))
+    d.rectangle((0, 360, W, 470), fill=SEA)
+    d.rectangle((0, 470, W, H), fill=SAND)
+    person(d, 420, 760, 1.25)
+    person(d, 900, 760, 1.25)
+    return im
+
+
+def portrait_front() -> Image.Image:
+    """A clean cast reference: the figure alone, front view, on a plain light background."""
+    im = Image.new("RGB", (768, 1024), (236, 236, 232))
+    person(ImageDraw.Draw(im), 384, 980, 2.1)
+    return im
+
+
+def portrait_text() -> Image.Image:
+    """The same reference with words across it that nobody asked for (Pillow's bundled Aileron)."""
+    im = portrait_front()
+    ImageDraw.Draw(im).text((70, 880), "SUMMER SALE", fill=(200, 30, 30), font=ImageFont.load_default(size=96))
+    return im
+
+
+FRAMES = {"beach_medium.png": beach, "kitchen_bottle.png": kitchen, "street_wide.png": street,
+          "beach_twice.png": beach_twice, "portrait_front.png": portrait_front, "portrait_text.png": portrait_text}
 
 
 def main() -> None:

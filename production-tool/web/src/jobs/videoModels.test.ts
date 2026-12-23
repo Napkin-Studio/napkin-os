@@ -59,9 +59,9 @@ describe('the Model menu offers the new Runway models', () => {
     }
   })
 
-  it('sends a pick of a new model, and none for the default', () => {
+  it('sends a pick of a new model, and the default as picked (no pick is Auto now: features/claude-layer.clan)', () => {
     expect(choiceToSend('clip', live, { provider: 'runway', model: 'hailuo3' })).toEqual({ provider: 'runway', model: 'hailuo3' })
-    expect(choiceToSend('clip_edit', live, { provider: 'runway', model: 'aleph2' })).toBeUndefined()
+    expect(choiceToSend('clip_edit', live, { provider: 'runway', model: 'aleph2' })).toEqual({ provider: 'runway', model: 'aleph2' })
     expect(choiceToSend('clip_edit', live, { provider: 'runway', model: 'klingO3_pro' })).toEqual({ provider: 'runway', model: 'klingO3_pro' })
   })
 })

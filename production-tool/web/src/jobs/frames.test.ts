@@ -4,7 +4,7 @@ import { describeWrite } from '../doc/describe'
 import { SnapshotStore, updateDoc } from '../doc/store'
 import { initialUi, type UiState } from '../doc/ui'
 import { putBlob } from '../lib/blobs'
-import { jobsList, shotsOf } from '../model/selectors'
+import { beatsOf, jobsList, shotsOf } from '../model/selectors'
 import { MockRelay, mockShotList, type MockRenderer } from '../relay/mock'
 import { addKey, addRef, addScene, addShots, snapshotDoc } from '../test/jobFixtures'
 import { makeAjv, SCHEMA } from '../test/schemas'
@@ -183,6 +183,19 @@ describe('sequential storyboard frames', () => {
     expect(shotsOf(s.doc.get()).every((x) => selectedFrame(s.doc.get(), x.id))).toBe(true)
   })
 
+  it('a person kept from frame 1 is not reported as unlinked to the Storyboard or its Film (UAT 2026-12-12, #102)', async () => {
+    const { unlinkedFor } = await import('../model/unlinked')
+    const { mainStoryboard, mainVideo } = await import('../model/selectors')
+    const s = await setup(3)
+    await drawFrame(s.deps, 0, 'first')
+    await s.land()
+    await keepCharacter(s.doc, s.frameOf(0).asset, 'orla')
+    const d = s.doc.get()
+    const sb = mainStoryboard(d)!.id
+    expect(unlinkedFor(d, sb).refs.map((r) => r.key)).not.toContain('orla')
+    expect(unlinkedFor(d, mainVideo(d)!.id).refs.map((r) => r.key)).not.toContain('orla')
+  })
+
   it('two frames landing together start the last shot once (UAT round 5, S2-D: shot 4 was started and paid twice)', async () => {
     const s = await setup(4)
     await drawFrame(s.deps, 0, 'first')
@@ -315,9 +328,9 @@ describe('a shot names its refs', () => {
 })
 
 describe('script length (2026-10-09)', () => {
-  it('a script is up to 1500 characters; a frame request carries its first 600', async () => {
-    const { FRAME_SCRIPT_MAX, SCRIPT_MAX, scriptText } = await import('./frames')
-    expect([SCRIPT_MAX, FRAME_SCRIPT_MAX]).toEqual([1500, 600])
+  it('a frame request carries the script\'s first 600 characters (the shot list reads it whole: claude-layer item 3)', async () => {
+    const { FRAME_SCRIPT_MAX, scriptText } = await import('./frames')
+    expect(FRAME_SCRIPT_MAX).toBe(600)
     const d = snapshotDoc().get()
     addScene(d, 'x'.repeat(1400))
     expect(scriptText(d)).toHaveLength(600)
@@ -330,7 +343,13 @@ describe('who a later frame shows (UAT round 2 R2-4, reversed in round 3 R3-F1)'
     // Shots that name nobody: the planned shots lose their refs; shot 2 implies a person, shot 3 is an insert.
     await updateDoc(s.doc, (d) => {
       const shots = shotsOf(d)
-      for (const sh of shots) sh.refs = []
+      // (an @name in a shot's words asks for that picture too since features/pt-claude-picks.clan: said as a pronoun here)
+      for (const sh of shots) {
+        sh.refs = []
+        sh.action = (sh.action ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+        delete sh.direction
+        for (const b of beatsOf(d, sh.id)) if (d.beats?.[b.id]) d.beats[b.id].text = (b.text ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+      }
       shots[1].action = 'She opens a yellow umbrella.'
       shots[2].action = 'The kettle glows blue and boils without a sound.'
     })
@@ -360,7 +379,13 @@ describe('who a later frame shows (UAT round 2 R2-4, reversed in round 3 R3-F1)'
     const s = await setup(3)
     await updateDoc(s.doc, (d) => {
       const shots = shotsOf(d)
-      for (const sh of shots) sh.refs = []
+      // (an @name in a shot's words asks for that picture too since features/pt-claude-picks.clan: said as a pronoun here)
+      for (const sh of shots) {
+        sh.refs = []
+        sh.action = (sh.action ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+        delete sh.direction
+        for (const b of beatsOf(d, sh.id)) if (d.beats?.[b.id]) d.beats[b.id].text = (b.text ?? '').replace(/@[a-z0-9_-]+/gi, 'she')
+      }
       shots[1].action = 'The kettle glows blue and boils without a sound.'
       delete shots[1].direction
       for (const b of Object.values(d.beats)) if (b.shot_id === shots[1].id) delete d.beats[b.id]
@@ -388,60 +413,78 @@ describe('namesPerson (R3-F1)', () => {
     expect(namesPerson(d, shot('Behind the thin wall, a flatmate keeps snoring, undisturbed.'))).toBe(true)
     expect(namesPerson(d, shot('Her finger presses the switch.'))).toBe(true)
   })
+
+  it('a role or job is a person, and a shot with a person verb is never told it shows no one (UAT 2026-12-11, #54)', async () => {
+    const { namesPerson, noOneShot, unnamedPerson } = await import('./cast')
+    const d = snapshotDoc().get()
+    const shot = (action: string) => ({ id: 'shot_X', action, refs: [], kind: 'shot', duration_s: 2, camera: { size: 'wide' } }) as never
+    const js = { direction: 'Wide.' } as never
+    for (const words of ['A leader stands with two colleagues at the window.', 'The team gathers round the screen.', 'The manager reads the report.',
+      'The shopkeeper unlocks the door.', 'Staff restock the shelves.', 'The owner counts the till.', 'A customer waits at the counter.']) {
+      expect(namesPerson(d, shot(words)), words).toBe(true)
+      expect((noOneShot(d, shot(words), js) as { direction: string }).direction, words).toBe('Wide.')
+    }
+    // Unsure (no person word, but a person's verb): no no-one line either.
+    expect((noOneShot(d, shot('Smiling, then nods at the screen.'), js) as { direction: string }).direction).toBe('Wide.')
+    // Things are still no one; a role is not "someone else" by itself (it may be the film's own character, #85).
+    expect((noOneShot(d, shot('A laptop sits on the empty desk.'), js) as { direction: string }).direction).toMatch(/draw no people/)
+    expect(namesPerson(d, shot('The speakers hum on the shelf.'))).toBe(false)
+    expect(unnamedPerson(d, shot('The shopkeeper unlocks the door.'))).toBeUndefined()
+  })
 })
 
+// The candidates are JobInput.offered (features/pt-claude-picks.clan): a person shot asks for the one offered
+// character's front; its other pictures stay offered for Claude to pick from.
+const castAsset = (n: string) => ({ sha256: `sha256:${n.repeat(64)}`, url: 'x', mime: 'image/png' })
+const castOffered = [
+  { id: 'ref_a', name: 'maya_front', role: 'character', kind: 'picture', asset: castAsset('a'), from: 'linked into the storyboard' },
+  { id: 'ref_b', name: 'maya_full', role: 'character', kind: 'picture', asset: castAsset('b'), from: 'linked into the storyboard' },
+] as never[]
+const asked = (x: { refs: { name?: string }[] }) => x.refs.map((r) => r.name)
+const offer = (x: { offered: { name?: string }[] }) => x.offered.map((r) => r.name)
+
 describe('castRefs (R3-F1)', () => {
-  it('a person shot promotes the one offered character; an insert leaves it optional', async () => {
+  it('a person shot asks for the one offered character\'s front; an insert leaves it offered', async () => {
     const { castRefs } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
-    const asset = (n: string) => ({ sha256: `sha256:${n.repeat(64)}`, url: 'x', mime: 'image/png' })
-    const refs = [
-      { id: 'ref_a', name: 'maya_front', role: 'character', kind: 'picture', asset: asset('a'), optional: true },
-      { id: 'ref_b', name: 'maya_full', role: 'character', kind: 'picture', asset: asset('b'), optional: true },
-    ] as never[]
     const shot = (action: string) => ({ id: 'shot_X', action, refs: [], kind: 'shot', duration_s: 2, camera: { size: 'medium' } }) as never
-    const person = await castRefs({} as never, d, undefined, 2, shot('She whispers to the kettle.'), refs)
-    expect(person.map((r) => [r.name, !!r.optional])).toEqual([['maya_front', false], ['maya_full', false]])
-    const insert = await castRefs({} as never, d, undefined, 2, shot('The kettle glows blue.'), refs)
-    expect(insert.map((r) => !!r.optional)).toEqual([true, true])
+    const person = await castRefs({} as never, d, undefined, 2, shot('She whispers to the kettle.'), [], castOffered)
+    expect([asked(person), offer(person)]).toEqual([['maya_front'], ['maya_full']])
+    const insert = await castRefs({} as never, d, undefined, 2, shot('The kettle glows blue.'), [], castOffered)
+    expect([asked(insert), offer(insert)]).toEqual([[], ['maya_front', 'maya_full']])
   })
 })
 
 describe('castRefs: a character only when the shot names it (UAT round 4, R4-F2)', () => {
-  const asset = (n: string) => ({ sha256: `sha256:${n.repeat(64)}`, url: 'x', mime: 'image/png' })
-  const refs = [
-    { id: 'ref_a', name: 'maya_front', role: 'character', kind: 'picture', asset: asset('a'), optional: true },
-    { id: 'ref_b', name: 'maya_full', role: 'character', kind: 'picture', asset: asset('b'), optional: true },
-  ] as never[]
   const shot = (action: string) => ({ id: 'shot_X', action, refs: [], kind: 'shot', duration_s: 1.5, camera: { size: 'medium' } }) as never
 
-  it('round 4 repro: "a flatmate keeps snoring" sends no Maya and tells Dex the flatmate is someone else', async () => {
+  it('round 4 repro: "a flatmate keeps snoring" offers no Maya and tells Dex the flatmate is someone else', async () => {
     const { castRefs, castShot } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
     const flatmate = shot('Behind the thin wall, a flatmate keeps snoring, undisturbed.')
-    const out = await castRefs({} as never, d, undefined, 3, flatmate, refs)
-    expect(out.filter((r) => r.role === 'character')).toEqual([])
-    const js = castShot(d, flatmate, { id: 'shot_X', kind: 'shot', duration_s: 1.5, camera: { size: 'medium' } as never, action: 'x', refs: [] }, refs)
+    const out = await castRefs({} as never, d, undefined, 3, flatmate, [], castOffered)
+    expect([...out.refs, ...out.offered].filter((r) => r.role === 'character')).toEqual([])
+    const js = castShot(d, flatmate, { id: 'shot_X', kind: 'shot', duration_s: 1.5, camera: { size: 'medium' } as never, action: 'x', refs: [] }, castOffered)
     expect(js.direction).toBe('Cast: the flatmate here is someone else, not Maya; draw a different person.')
     expect(js.direction).not.toContain('@')
   })
-  it('a shot that names the character gets all its pictures, required, a person noun beside it or not', async () => {
+  it('a shot that names the character in plain words asks for its front, a person noun beside it or not', async () => {
     const { castRefs } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
-    for (const words of ['@maya_front raises her mug to the snoring wall, grinning.', 'Maya whispers to the kettle.', '@maya tiptoes past her flatmate.']) {
-      const out = await castRefs({} as never, d, undefined, 4, shot(words), refs)
-      expect(out.map((r) => [r.name, !!r.optional]), words).toEqual([['maya_front', false], ['maya_full', false]])
+    for (const words of ['Maya whispers to the kettle.', 'Maya tiptoes past her flatmate.']) {
+      const out = await castRefs({} as never, d, undefined, 4, shot(words), [], castOffered)
+      expect([asked(out), offer(out)], words).toEqual([['maya_front'], ['maya_full']])
     }
   })
-  it('a pronoun or a hand carries on with the one offered character; an insert keeps it Dex\'s to leave out', async () => {
+  it('a pronoun or a hand carries on with the one offered character; an insert keeps it the Producer\'s to leave out', async () => {
     const { castRefs } = await import('./cast')
     const d = snapshotDoc().get()
     addKey(d, 'maya')
-    expect((await castRefs({} as never, d, undefined, 2, shot('Her finger presses the switch.'), refs)).map((r) => !!r.optional)).toEqual([false, false])
-    expect((await castRefs({} as never, d, undefined, 2, shot('Insert on the kettle: the switch goes down.'), refs)).map((r) => !!r.optional)).toEqual([true, true])
+    expect(asked(await castRefs({} as never, d, undefined, 2, shot('Her finger presses the switch.'), [], castOffered))).toEqual(['maya_front'])
+    expect(asked(await castRefs({} as never, d, undefined, 2, shot('Insert on the kettle: the switch goes down.'), [], castOffered))).toEqual([])
   })
 })
 

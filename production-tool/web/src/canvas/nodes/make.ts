@@ -16,25 +16,37 @@ import { CARD_SIZE } from '../boards/layout'
 import type { CanvasElement } from '../core/canvasAdapter'
 import type { CardKind } from './cardChrome'
 import { cardOf, createNode, elementOfEnd, newEntity, placeNode, type NodeEnv } from './nodes'
+import { newCardHeight, shownBox } from './shown'
 
 type Doc = ProductionDocument
 type Box = { x: number; y: number; w: number; h: number }
 
 /** The gap between a node and the one made beside it. */
-export const BESIDE_GAP = 96
+const BESIDE_GAP = 96
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
-/** Where a new node of `kind` goes beside `src`: to its right, top-aligned, moved down clear of other nodes. */
-export function besideBox(els: readonly CanvasElement[], src: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'>, kind: CardKind): Box {
+/** The flow, left to right (owner 2026-12-11): a Script drives a Storyboard, which renders a Film. */
+const FLOW: Record<CardKind, number> = { script: 0, storyboard: 1, video: 2 }
+
+/**
+ * Where a new node of `kind` goes beside `src`, top-aligned and moved down clear of other nodes: on the flow side of it
+ * (owner 2026-12-11; Script, then Storyboard, then Film, left to right). A storyboard goes right of its script and left of
+ * its film; a script left of its storyboard; a film right of its storyboard or script. Nothing already there moves.
+ */
+export function besideBox(els: readonly CanvasElement[], src: Pick<CanvasElement, 'x' | 'y' | 'width' | 'height'> & { customData?: unknown }, kind: CardKind): Box {
   const size = CARD_SIZE[kind]
+  const from = cardOf(src as CanvasElement)?.kind
+  const left = !!from && FLOW[kind] < FLOW[from]
   // Every card in the way: the stage nodes, and the Brief card and pictures too (UAT 2026-11-21, F18: after Plan
   // shots the Brief card sat on top of the new Storyboard node).
-  const inWay = (e: CanvasElement) => !!cardOf(e) || (e.customData as { kind?: string } | undefined)?.kind === 'brief' || e.type === 'image'
-  const nodes = els.filter((e) => !e.isDeleted && inWay(e)).map((e) => ({ x: e.x, y: e.y, w: e.width, h: e.height }))
-  let box: Box = { x: Math.round(src.x + src.width + BESIDE_GAP), y: Math.round(src.y), ...size }
+  const inWay = (e: CanvasElement) => !!cardOf(e) || ['brief', 'brand_clan', 'set'].includes((e.customData as { kind?: string } | undefined)?.kind ?? '') || e.type === 'image'
+  // As they draw: a card is taller than its element with its step foot (shown.ts), and so is the new one.
+  const nodes = els.filter((e) => !e.isDeleted && inWay(e)).map(shownBox)
+  const tall = newCardHeight(kind, size.h)
+  let box: Box = { x: Math.round(left ? src.x - BESIDE_GAP - size.w : src.x + src.width + BESIDE_GAP), y: Math.round(src.y), ...size }
   for (let i = 0; i < 40; i++) {
-    const hit = nodes.find((n) => overlaps(n, box))
+    const hit = nodes.find((n) => overlaps(n, { ...box, h: tall }))
     if (!hit) break
     box = { ...box, y: hit.y + hit.h + 40 }
   }
@@ -99,10 +111,12 @@ export async function storyboardFor(env: NodeEnv, scriptId: string): Promise<{ s
 }
 
 /** A new Storyboard beside a script, driven by it, always a new one (never the project's main storyboard). */
-export async function newStoryboardFor(env: NodeEnv, scriptId: string): Promise<{ storyboardId: string; el: CanvasElement }> {
+async function newStoryboardFor(env: NodeEnv, scriptId: string): Promise<{ storyboardId: string; el: CanvasElement }> {
   const d = env.doc.get()
   const made = newEntity(d, 'storyboard')
-  const sb = { ...(made.entity as Storyboard), target_s: d.scripts[scriptId].target_s || (made.entity as Storyboard).target_s }
+  // Named after the script that drives it (UAT round 4 A18: Script "Copperell Refill" drove "Storyboard 2").
+  const named = d.scripts[scriptId].title?.trim()
+  const sb = { ...(made.entity as Storyboard), ...(named ? { title: named.slice(0, 200) } : {}), target_s: d.scripts[scriptId].target_s || (made.entity as Storyboard).target_s }
   const src = elementOfEnd(env.canvas.elements(), d, { kind: 'script', id: scriptId })
   const box = src ? besideBox(env.canvas.elements(), src, 'storyboard') : placeNode(env.canvas, d, 'storyboard').box
   const link = newLink({ kind: 'script', id: scriptId }, { kind: 'storyboard', id: sb.id }, 'drives')

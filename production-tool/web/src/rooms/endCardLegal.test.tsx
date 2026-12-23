@@ -5,9 +5,8 @@
 
 import { act, createElement, type ReactElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import { ServicesContext } from '../app/context'
 import { SnapshotStore, updateDoc } from '../doc/store'
@@ -25,7 +24,7 @@ import type { ProductionDocument } from '../contracts/types'
 
 const makeClan: MakeClan = (persistence, opts = {}) =>
   new ModelStore(new ClanDocumentStore({ wasm: wasm(), persistence, saveDebounceMs: 0, person: opts.person }), { debounceMs: 1, undo: opts.undo })
-const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null, projects: 0 }
+const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway', 'google'] }, quotas: null }
 
 let root: Root | null = null
 afterEach(() => {
@@ -58,9 +57,9 @@ const briefNode = (mandatories: string[]) => ({ id: id('brief'), v: 1, field_v: 
 
 import { Inspector } from './Inspector'
 import { editCut } from './editOps'
-import { readCut } from './timeline'
+import { readCut } from './timelineModel'
 import { linkInput } from '../canvas/nodes/nodes'
-import { mainVideo } from '../model/selectors'
+import { mainStoryboard, mainVideo } from '../model/selectors'
 import type { RoomData } from './Rooms'
 
 async function film(linked: boolean, mandatories = ['No apples', 'Legal: Please recycle. Contains 12% fruit juice.']) {
@@ -119,7 +118,7 @@ describe('the end card\'s Legal field', () => {
   it('stops at 200 characters, and the stale studio-card sentence is gone', async () => {
     const { el } = await film(true)
     expect(legalInput(el).maxLength).toBe(200)
-    expect(el.textContent).toContain('The logo comes from the Brand board when it has one.')
+    expect(el.textContent).toContain('The logo comes from the Brand board when it has one, else from the linked Brand Clan')
     expect(el.textContent).not.toContain("studio's own card")
   })
 })
@@ -150,5 +149,53 @@ describe('the end card\'s Headline field (UAT round 3, Harrowgate: it was empty 
   it('stays empty when neither the Brief nor the script has a line', async () => {
     const { el } = await addedCard(['No apples'])
     expect(headlineInput(el).value).toBe('')
+  })
+})
+
+// #548: a Brief that fed the Storyboard reached the Film's end card only as the project's name, and the panel still asked for it
+// to be linked.
+describe('the end card reads the Brief behind the Storyboard', () => {
+  const field = (el: Element, label: string) => ([...el.querySelectorAll('label.rm-fieldlabel')].find((l) => l.textContent?.startsWith(label))!.querySelector('input') as HTMLInputElement).value
+
+  async function card(b: Partial<ReturnType<typeof briefNode>>, opts: { renders?: boolean } = {}) {
+    const p = await project()
+    const store = p.services.doc
+    const videoId = mainVideo(store.get())!.id
+    const node = { ...briefNode([]), ...b }
+    await updateDoc(store, (d) => {
+      d.briefs = { [node.id]: node }
+      // The main film plays the main storyboard with or without a link drawn between them.
+      if (opts.renders === false) for (const [k, l] of Object.entries(d.links)) if (l.role === 'renders') delete d.links[k]
+    }, 'brief')
+    await linkInput(store, store.get(), { kind: 'brief', id: node.id }, { kind: 'storyboard', id: mainStoryboard(store.get())!.id })
+    await editCut.endCard(store, videoId, {}) // what "Add an end card" does
+    const data = { videoId, title: 'F', ratio: '16:9', targetS: 15, lengthS: 2, boxes: [], gens: [] } as RoomData
+    await p.render(createElement(Inspector, { data, cut: readCut(store.get(), videoId), picked: { kind: 'card' as const }, onPick: () => {}, onChange: () => {}, onFeel: () => {}, onSwap: () => {}, handleShort: () => 1 }))
+    await settle()
+    return p.el
+  }
+
+  it('the proposition, the call to action and the legal line, linked or not', async () => {
+    const spine = { proposition: 'A quieter morning.', mandatories: ['Call to action: Book your table', 'Legal: Contains wheat.'] }
+    for (const renders of [true, false]) {
+      const el = await card({ spine }, { renders })
+      expect([field(el, 'Headline'), field(el, 'Call to action'), field(el, 'Legal')]).toEqual(['A quieter morning.', 'Book your table', 'Contains wheat.'])
+      act(() => root?.unmount())
+      root = null
+    }
+  })
+
+  it('a route\'s line before its brief\'s proposition, never one that was cut short', async () => {
+    const route = { id: 'r1', name: 'Slow start', thought: 'Mornings', words: ['Start slow.'] }
+    expect(field(await card({ spine: { proposition: 'A quieter morning.' }, route }), 'Headline')).toBe('Start slow.')
+    act(() => root?.unmount())
+    root = null
+    expect(field(await card({ spine: { proposition: 'A quieter morning.' }, route: { ...route, words: ['Start slow and then keep going until…'] } }), 'Headline')).toBe('A quieter morning.')
+  })
+
+  it('with a Brief that has no legal line it says so, and asks for no link', async () => {
+    const el = await card({ spine: { proposition: 'A quieter morning.' } })
+    expect(legalLabel(el).textContent).toContain('The Brief has no legal line. Type one here if you need it.')
+    expect(legalLabel(el).textContent).not.toContain('Link the Brief')
   })
 })

@@ -20,7 +20,7 @@ import type { DocumentStore } from './types'
 
 type Doc = ProductionDocument
 type Entity = { id: string } & Record<string, unknown>
-export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | NodeRemovalKind
+export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | 'brand_clan' | 'media' | 'set' | NodeRemovalKind
 /** The document's nodes on the canvas (features/canvas-edit-tools.clan). */
 export type NodeRemovalKind = 'script' | 'storyboard' | 'video'
 
@@ -48,7 +48,7 @@ const mapOf = (d: Doc, map: MapName) => d[map] as unknown as Record<string, Enti
 /** Take the entity `id` out of `map`, remembering it. */
 function takeOut(d: Doc, r: Removal, map: MapName, id: string) {
   const m = mapOf(d, map)
-  if (!m[id]) return
+  if (!m?.[id]) return
   r.removed.push({ map, value: structuredClone(m[id]) })
   delete m[id]
 }
@@ -76,6 +76,23 @@ function takeOutAbout(d: Doc, r: Removal, kind: Target['kind'], ids: Set<string>
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 
+/** Whether anything but `exceptFrame` still names the stack: the Art Director's master (format_set.master.stack_id),
+ *  a relaid size (Size.placed) or another frame version. */
+function stackInUse(d: Doc, stackId: string, exceptFrame: string): boolean {
+  return Object.values(d.format_sets).some((f) => f.master.stack_id === stackId)
+    || Object.values(d.sizes).some((z) => z.placed?.stack_id === stackId)
+    || Object.values(d.frames).some((f) => f.id !== exceptFrame && f.stack_id === stackId)
+}
+
+/** A frame's layers go with it (features/delayering.clan): its stack and every layer of it, unless something else still
+ *  reads that stack. Pixels stay until Clean up (gc.ts), as every picture's do. */
+function takeFrameStackOut(d: Doc, r: Removal, frameId: string) {
+  const stackId = d.frames[frameId]?.stack_id
+  if (!stackId || !d.layer_stacks?.[stackId] || stackInUse(d, stackId, frameId)) return
+  for (const l of Object.values(d.stack_layers ?? {})) if (l.stack_id === stackId) takeOut(d, r, 'stack_layers', l.id)
+  takeOut(d, r, 'layer_stacks', stackId)
+}
+
 /** A shot, with its frames, clips, beats, its place in the cut, and the notes and marks on them. The
  *  shots after it are numbered by rank, so nothing renumbers. */
 export function removeShot(d: Doc, shotId: string): Removal {
@@ -95,7 +112,10 @@ function takeShotOut(d: Doc, r: Removal, shotId: string): { frames: string[]; ta
   const takeIds = new Set(Object.values(d.generations).filter((g) => g.shot_ids.length === 1 && g.shot_ids[0] === shotId).map((g) => g.id))
   const beatIds = new Set(Object.values(d.beats).filter((b) => b.shot_id === shotId).map((b) => b.id))
   takeOut(d, r, 'shots', shotId)
-  for (const id of frameIds) takeOut(d, r, 'frames', id)
+  for (const id of frameIds) {
+    takeFrameStackOut(d, r, id)
+    takeOut(d, r, 'frames', id)
+  }
   for (const id of takeIds) takeGenerationOut(d, r, id)
   for (const g of shared) {
     modify(r, 'generations', g, (x) => {
@@ -196,6 +216,7 @@ export function removeFrame(d: Doc, frameId: string): Removal {
   if (!frame) throw new Error('That frame is already gone.')
   const shot = frame.shot_id ? d.shots[frame.shot_id] : undefined
   const r = blank('frame', frameId, `frame ${frameId} (${shotName(d, frame.shot_id)}, v${frame.version})`)
+  takeFrameStackOut(d, r, frameId)
   takeOut(d, r, 'frames', frameId)
   reparent(d, r, 'frames', frameId, frame.parent_id)
   const wasCurrent = shot?.pick?.current === frameId
@@ -271,14 +292,27 @@ export function removeNote(d: Doc, reviewId: string): Removal {
   return r
 }
 
+/** The sets that name this picture themselves (on an item's art or surface, or as a camera's still), by name. */
+export function setsUsing(d: Doc, refId: string): string[] {
+  return Object.values(d.sets ?? {}).filter((s) => JSON.stringify([s.items ?? {}, s.views ?? {}]).includes(`"${refId}"`)).map((s) => s.name?.trim() || 'the set')
+}
+
 /** A name (key_variant): the picture stays in the project until Clean up finds nothing using it. Its links,
- *  the notes on it and the marks it caused go with it. */
+ *  the notes on it and the marks it caused go with it, and so does its key when no other picture has it and it was never
+ *  published. Refused while a set shows it (the set names it by its id: the document would not save). */
 export function removeRef(d: Doc, refId: string): Removal {
   const ref = d.refs[refId]
   if (!ref) throw new Error('That name is already gone.')
+  const used = setsUsing(d, refId)
+  if (used.length) throw new Error(`@${ref.key}_${ref.variant} is used in the set ${used.join(', ')}. Take it off there first, then remove its name.`)
   const r = blank('ref', refId, `the name @${ref.key}_${ref.variant}`)
   takeOut(d, r, 'refs', refId)
   takeOutAbout(d, r, 'ref', new Set([refId]))
+  const key = Object.values(d.keys ?? {}).find((k) => k.key === ref.key)
+  if (key && !key.library && !Object.values(d.refs).some((x) => x.key === key.key)) {
+    takeOut(d, r, 'keys', key.id)
+    takeOutAbout(d, r, 'key', new Set([key.id]))
+  }
   r.ids = [refId]
   return r
 }
@@ -320,6 +354,28 @@ export function removeText(d: Doc, textId: string): Removal {
   return r
 }
 
+/** A Brand Clan node left the canvas (Brand Clan phase 2): its brand_clans[id] copy goes, with its links. The Brand Clan
+ *  itself, in the client window, is untouched. */
+export function removeBrandClan(d: Doc, id: string): Removal {
+  const r = blank('brand_clan', id, `Brand Clan ${id}`)
+  if (!d.brand_clans?.[id]) return r
+  takeOut(d, r, 'brand_clans', id)
+  for (const x of Object.values(d.links)) if ((x.from.kind === 'brand_clan' && x.from.id === id) || (x.to.kind === 'brand_clan' && x.to.id === id)) takeOut(d, r, 'links', x.id)
+  r.ids = [id]
+  return r
+}
+
+/** A Set node left the canvas (features/set-node.clan): its sets[id] goes, with its links. The stills its cameras made
+ *  stay: they are refs of their own (doc/gc.ts keeps refs rooted), and a storyboard that used one keeps it. */
+export function removeSet(d: Doc, id: string): Removal {
+  const r = blank('set', id, `set ${id}`)
+  if (!d.sets?.[id]) return r
+  takeOut(d, r, 'sets', id)
+  for (const x of Object.values(d.links)) if ((x.from.kind === 'set' && x.from.id === id) || (x.to.kind === 'set' && x.to.id === id)) takeOut(d, r, 'links', x.id)
+  r.ids = [id]
+  return r
+}
+
 /** A Brief node left the canvas (features/brief-node.clan): its briefs[id] copy goes, with its links and the
  *  out-of-date marks and Review flags it caused. The brief itself, in Brief Maker, is untouched. */
 export function removeBrief(d: Doc, briefId: string): Removal {
@@ -330,6 +386,18 @@ export function removeBrief(d: Doc, briefId: string): Removal {
   for (const m of Object.values(d.stale)) if (m.caused_by.kind === 'brief' && m.caused_by.id === briefId) takeOut(d, r, 'stale', m.id)
   for (const c of Object.values(d.checks)) if (c.brief_id === briefId) takeOut(d, r, 'checks', c.id)
   r.ids = [briefId]
+  return r
+}
+
+/** A Video or Audio file node left the canvas (features/pt-media-inputs.clan): its media row goes with its links; its
+ *  bytes stay until Clean up (undo brings both back). Jobs that read it stay on record. */
+export function removeMedia(d: Doc, mediaId: string): Removal {
+  const m = d.media?.[mediaId]
+  const r = blank('media', mediaId, `media file ${m?.file_name ?? mediaId}`)
+  if (!m) return r
+  takeOut(d, r, 'media', mediaId)
+  for (const x of Object.values(d.links)) if ((x.from.kind === 'media' && x.from.id === mediaId) || (x.to.kind === 'media' && x.to.id === mediaId)) takeOut(d, r, 'links', x.id)
+  r.ids = [mediaId]
   return r
 }
 
@@ -350,7 +418,8 @@ function absorb(r: Removal, sub: Removal) {
  * suggestions and asks on any of them go too. Jobs stay on record (what was made and paid for),
  * and no bytes are touched. Undone by the canvas's Ctrl+Z (restoreTo) or the inline Undo.
  */
-export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string): Removal {
+/** removeNode for a storyboard: `lineScripts` (lineScriptsOf, read before its links went) go with it, as one step. */
+export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string, lineScripts: readonly string[] = []): Removal {
   const map = kind === 'script' ? 'scripts' : kind === 'storyboard' ? 'storyboards' : 'videos'
   const ent = mapOf(d, map)[nodeId] as (Entity & { title?: string }) | undefined
   if (!ent) throw new Error(`That ${kind} is already gone.`)
@@ -405,12 +474,22 @@ export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string): Remov
   }
   takeOutAbout(d, r, kind, new Set([nodeId]))
   asksOn(kind, new Set([nodeId]))
+  // The Script made only to hold the line typed on this storyboard goes with it (UAT golden re-test round 2: left
+  // behind, the main storyboard took it as its script).
+  if (kind === 'storyboard') {
+    for (const sid of lineScripts) {
+      if (!d.scripts[sid]) continue
+      const sub = removeNode(d, 'script', sid)
+      absorb(r, sub)
+      ids.push(...sub.ids)
+    }
+  }
   r.ids = ids
   return r
 }
 
 /** The frames and clips whose job took this picture in. */
-export function usersOf(d: Doc, asset: string): Target[] {
+function usersOf(d: Doc, asset: string): Target[] {
   const used = (jobId: string | undefined) => !!jobId && !!d.jobs[jobId]?.input_hashes?.includes(asset)
   return [
     ...Object.values(d.frames).filter((f) => used(f.job_id)).map((f) => ({ kind: 'frame' as const, id: f.id })),

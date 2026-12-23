@@ -190,19 +190,39 @@ def _shape_text(sh) -> str:
     return ""
 
 
-def notes_moved_lines(slide) -> list:
-    """The verbatim lines under ``Moved from the slide:`` in a slide's speaker notes, as written (``- text [refs: a,b]`` without the ``- ``)."""
+def notes_moved_lines(slide, skip: tuple = ()) -> list:
+    """The verbatim lines under ``Moved from the slide:`` in a slide's speaker notes, as written (``- text [refs: a,b]`` without the ``- ``).
+    deck-less-text: the lines under the aside headings (Why it works, Background, Evidence, Also) are moved points too. ``skip``: lines that
+    are not moves (an execution's answer written under Also)."""
     if not slide.has_notes_slide:
         return []
+    from . import less_text   # noqa: PLC0415
     text = slide.notes_slide.notes_text_frame.text
-    if "Moved from the slide:" not in text:
+    heads = less_text.notes_headings() if less_text.on() else ("Moved from the slide:",)
+    if not any(h in text for h in heads):
         return []
-    lines = []
-    for ln in text.split("Moved from the slide:", 1)[1].lstrip("\n").split("\n"):
-        if not ln.startswith("- "):
-            break
-        lines.append(ln[2:])
+    if not less_text.on():
+        lines = []
+        for ln in text.split("Moved from the slide:", 1)[1].lstrip("\n").split("\n"):
+            if not ln.startswith("- "):
+                break
+            lines.append(ln[2:])
+        return lines
+    lines, on = [], False
+    for ln in text.split("\n"):
+        if ln.strip() in heads:
+            on = True
+        elif on and ln.startswith("- "):
+            if ln[2:] not in skip:
+                lines.append(ln[2:])
+        else:
+            on = False
     return lines
+
+
+def _not_moves(s: dict, audience: str) -> tuple:
+    from . import less_text   # noqa: PLC0415
+    return less_text.not_moves(s, audience)
 
 
 def read_pptx(prs, deck: dict, layouts_rec: dict, audience: str = "review") -> dict:
@@ -241,7 +261,7 @@ def read_pptx(prs, deck: dict, layouts_rec: dict, audience: str = "review") -> d
             else:
                 groups.append((sorted(set(bis)), texts))
         out[sid] = {"groups": [{"blocks": b, "text": "\n".join(t), "tokens": tokens("\n".join(t), known)} for b, t in groups],
-                    "moved": notes_moved_lines(slides[n])}
+                    "moved": notes_moved_lines(slides[n], _not_moves(s, audience))}
     return out
 
 
@@ -267,4 +287,15 @@ def compare_group(s: dict, base: dict, blocks: list, got: list, known: frozenset
         skip = frozenset(mv) if isinstance(mv, set) else frozenset()
         texts = [t for t in block_texts(b, skip) if t not in (str(b.get("heading") or ""), str(b.get("title") or ""))]
         bare += tokens("\n".join(texts), known)
-    return got == bare
+    if got == bare:
+        return True
+    if any(s["blocks"][bi].get("kind") == "copy" and s["blocks"][bi].get("answer_aside") for bi in blocks):   # deck-less-text: at lean the answer
+        alt = []                                                                                                # is in the notes, not on the work
+        for bi in blocks:
+            b = s["blocks"][bi]
+            if b.get("kind") == "copy" and b.get("answer_aside"):
+                b = {**b, "answer": ""}
+            mv = (spec.moved_map(s) if moved is None else moved).get(bi, "no")
+            alt += tokens("\n".join(block_texts(b, frozenset(mv) if isinstance(mv, set) else frozenset())), known)
+        return got == alt
+    return False

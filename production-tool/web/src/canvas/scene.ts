@@ -23,7 +23,7 @@ export function bounds(els: readonly El[]) {
   return elementBounds(els)
 }
 
-export function blobToDataURL(blob: Blob): Promise<string> {
+function blobToDataURL(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const r = new FileReader()
     r.onload = () => resolve(r.result as string)

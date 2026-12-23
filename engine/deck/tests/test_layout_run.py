@@ -60,7 +60,9 @@ def test_layout_flag_is_recorded_as_a_persons_swap_and_a_bad_one_is_refused_or_r
     assert any(f["check"] == "layout_unknown" for f in json.loads((tmp_path / "y" / "validation.json").read_text()))
 
 
-def test_no_layout_plan_reproduces_todays_layouts(tmp_path):
+def test_no_layout_plan_reproduces_todays_layouts(tmp_path, monkeypatch):
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS"):   # the frozen layout rules are the old look's: the production look shapes the slides differently
+        monkeypatch.setattr(spec, flag, False)
     out = run(tmp_path / "n", "--no-layout-plan", "--density", "detailed")
     d = jdeck(out)
     assert not any("layout" in s for s in d["slides"].values()) and "layout_title_pt" not in d["meta"]

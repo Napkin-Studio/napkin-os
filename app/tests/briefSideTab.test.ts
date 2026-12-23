@@ -99,7 +99,7 @@ const FIELDS = [
 ]
 
 /** The side tab and its editor, lifted together over one part of a stand-in brief. */
-function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<string, { answers: string; reason?: string }>; data?: Record<string, unknown>; kept?: string[]; docLocked?: boolean } = {}) {
+function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<string, { answers: string; reason?: string }>; data?: Record<string, unknown>; kept?: string[]; docLocked?: boolean; cites?: string[]; claims?: { text: string; cites: string[] }[] } = {}) {
   const data: Record<string, unknown> = { background: 'Pubs are quiet on Mondays.', mandatories: ['No price promotion', 'Under-18s never shown'], open_questions: ['Does outdoor include Northern Ireland?'], project_name: 'First Round', ...o.data }
   const ids: Record<string, El> = { selPart: new El(), briefView: new El(), sideHint: new El(), stab: new El(), spSaved: new El(), spRat: new El('textarea') }
   const vals: Record<string, El> = {}, rows: Record<string, El> = {}
@@ -121,7 +121,7 @@ function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<s
     rowOf: (k: string) => rows[k] ?? null, docId: () => 'doc_1',
     valToText: (v: unknown, t: string) => (v == null ? '' : t === 'list' ? (Array.isArray(v) ? v.join('\n') : String(v)) : String(v)),
     short: (s: string) => String(s).slice(0, 48),
-    approveLocked: () => !!o.locked, docLocked: () => !!(o.locked || o.docLocked), isLocked: (k: string) => (o.kept ?? []).includes(k), isConf: () => false,
+    approveLocked: () => !!o.locked, docLocked: () => !!(o.locked || o.docLocked), isLocked: (k: string) => (o.kept ?? []).includes(k), isConf: () => false, isInternal: () => false, assumed: () => false, hasVal: (v: unknown) => v != null && v !== '',
     reopenedOf: (k: string) => o.reopened?.[k] ?? null, reopenReason: (r: { reason?: string }) => r.reason ?? '', canWrite: (k: string) => !o.locked || !!o.reopened?.[k],
     layoutItems: () => FIELDS.map(f => ({ key: f.key })), layoutIndex: (items: { key: string }[], k: string) => items.findIndex(i => i.key === k), layoutCanStep: () => [true, true],
     kindOf: () => 'prose', notesHtml: () => '', openQs: () => (data.open_questions as string[]).map((q, i) => ({ i, raw: q, q, kind: null, a: '' })),
@@ -130,8 +130,9 @@ function sideTab(o: { sel?: string | null; locked?: boolean; reopened?: Record<s
     renderStructured: () => { calls.push('renderStructured') }, toast: (m: string) => { toasts.push(m) },
     hostPost: (...a: unknown[]) => { posts.push(a); return Promise.resolve({ ok: true }) }, hostErrText: () => '',
     select: (k: string | null) => { calls.push(`select:${k}`) },
+    arr: (x: unknown) => (Array.isArray(x) ? x : []), partCites: () => o.cites ?? [], decisionsFor: () => [{ claims: o.claims ?? [] }], claimDecision: (d: unknown) => d,
   }
-  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'commitEdit', 'savedTick']
+  const names = ['renderSelPart', 'closedQ', 'keepBtn', 'confBtn', 'intBtn', 'asmBooth', 'bindAsm', 'chipsHtml', 'regenHtml', 'lineCrumb', 'hintShown', 'isLine', 'canType', 'draftKey', 'draftGet', 'draftPut', 'editText', 'editValue', 'startEdit', 'editKeys', 'endEdit', 'cancelEdit', 'keptCites', 'citing', 'commitEdit', 'savedTick', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText']
   const body = `${names.map(n => fn(BM, n)).join('\n')}
     return { ${names.join(',')}, edit: function(){ return EDIT; }, setSel: function(k){ SEL=k; } };`
   const T = new Function(...Object.keys(env), body)(...Object.values(env)) as Record<string, (...a: unknown[]) => unknown> & { edit(): null | { el: El; reason: string; err: string; saving: boolean } }
@@ -151,7 +152,7 @@ test('the side tab holds the brief view and the part view apart, the brief view 
   assert.deepEqual([...at].sort((a, b) => a - b), at, 'in the design’s order')
   // Look and Logos are folded, each with its summary line.
   assert.match(bv, /<details class="b-fold look" id="lookFold"[^>]*><summary>Look<small id="lookSum"><\/small><\/summary>/)
-  assert.match(bv, /<details class="b-fold" id="logoFold"><summary>Logos<small id="logoSum"><\/small><\/summary>/)
+  assert.match(bv, /<details class="b-fold" id="logoFold" data-tour="brief.logos"><summary>Logos<small id="logoSum"><\/small><\/summary>/)
   assert.doesNotMatch(bv, /id="(lookFold|logoFold)"[^>]* open/, 'folded until opened')
   for (const k of ['data-look="frame"', 'data-look="headings"', 'data-look="cover"', 'data-look="why"', 'id="swatches"', 'id="resetLook"']) assert.ok(bv.slice(bv.indexOf('id="lookFold"'), bv.indexOf('id="logoFold"')).includes(k), `${k} is in Look`)
   const L = new Function('$', 'layoutData', 'get', 'derivedTitle', 'SWATCHES', 'window', 'agencyName', 'esc', 'patch', 'renderLogos', 'renderBrandLine', 'document', 'shortName',
@@ -293,6 +294,34 @@ test('Done saves through the edit path with the reason; ⌘↵ is Done', async (
   assert.equal(n.T.edit(), null)
   // a click elsewhere saves: the one save model
   assert.match(BM, /document\.addEventListener\('pointerdown', function\(e\)\{\s*if\(!EDIT\|\|EDIT\.saving\) return;[\s\S]*?commitEdit\(\);\s*\}, true\);/)
+})
+
+// UAT 2026-12-21: adding one line to a part dropped every citation it had.
+test('a hand edit keeps the citations of the words it left alone, and only those', () => {
+  const findings = { fi_ok: { status: 'verified' }, fi_no: { status: 'rejected' }, fi_old: { status: 'superseded' } }
+  const was = 'Pubs are quiet on Mondays. Visits fell 12% last year.'
+  const cites = ['mat_brief', 'f_visits', 'f_mondays', 'fi_ok', 'fi_no', 'fi_old', 'd_note1', 'doc_1#background']
+  const claims = [{ text: 'Visits fell 12% last year.', cites: ['f_visits'] }, { text: 'Pubs are quiet on Mondays.', cites: ['f_mondays'] }]
+  const saved = (now: string, o = {}) => {
+    const t = sideTab({ data: { background: was, projection: { findings } }, cites, claims, ...o })
+    t.T.startEdit(t.rows.background, FIELDS[0])
+    t.T.edit()!.el.innerText = now
+    t.T.edit()!.reason = 'why'
+    t.T.commitEdit()
+    return ((t.patches[0]?.[2] ?? t.posts[0]?.[1]) as { cites?: string[] }).cites
+  }
+  // a line added: everything stays, but a decision, an address, and a finding turned down or replaced
+  const all = ['mat_brief', 'f_visits', 'f_mondays', 'fi_ok']
+  assert.deepEqual(saved(was + ' The site opens at 9am.'), all)
+  assert.deepEqual(saved(was + ' More.', { locked: true, reopened: { background: { answers: 'd_2' } } }), all, 'a reopened part too')
+  // a sentence rewritten: what only it rested on goes
+  assert.deepEqual(saved('Pubs are quiet on Mondays. Visits fell sharply.'), ['mat_brief', 'f_mondays', 'fi_ok'])
+  // nothing left of what was there: nothing is cited for words nobody sourced
+  assert.equal(saved('Something else entirely.'), undefined)
+  // a list keeps what its standing lines rest on
+  const l = sideTab({ cites: ['cap_1'] })
+  assert.deepEqual((l.T.keptCites as (...a: unknown[]) => unknown)('mandatories', ['No price promotion', 'Under-18s never shown'], ['Under-18s never shown', 'The logo']), ['cap_1'])
+  assert.deepEqual((l.T.keptCites as (...a: unknown[]) => unknown)('mandatories', ['No price promotion'], ['The logo']), [])
 })
 
 test('Esc or Cancel puts back exactly what was there, and drops the kept draft', () => {

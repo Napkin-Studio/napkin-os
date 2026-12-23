@@ -1,9 +1,9 @@
 // Arrow cards (features/canvas-arrow-cards.clan): rest the pointer on a provenance
 // arrow and, after a moment, a small card says what that step did; select the
 // arrow (a click, a tap, the keyboard) and the card stays until Escape or a click
-// elsewhere. Excalidraw has no hover per element, so this listens to the pointer
+// elsewhere. The canvas has no hover per element, so this listens to the pointer
 // over the canvas and hit-tests the arrows itself (canvas/arrowHit.ts); the words
-// come from canvas/arrowCard.ts. Listeners are passive: Excalidraw keeps every event.
+// come from canvas/arrowCard.ts. Listeners are passive: the canvas keeps every event.
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { useDoc, useUi } from '../app/context'

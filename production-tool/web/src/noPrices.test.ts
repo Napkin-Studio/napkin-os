@@ -7,7 +7,9 @@ import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 const SRC = join(__dirname)
-const ALLOWED = new Set(['ui/historyItems.ts'])
+// set/needs/estimate.ts: what a full build of a set comes to, said before it starts (features/producer-reads-all.clan; the owner's
+// ask, 2026-12-22). One sentence, one place.
+const ALLOWED = new Set(['ui/historyItems.ts', 'set/needs/estimate.ts'])
 // A dollar sign before a number or a template value, "about $", "~$", or a flat estimate field.
 const MONEY = /\$\$\{|about \$(\d|\$\{)|~\$|≈ ?\$|'\$' \+|\$\d+\.\d|estimateUsd|planCost|costWords/
 

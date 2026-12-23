@@ -108,7 +108,8 @@
             { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } }
           ]
         },
-        "verified": { "type": "boolean", "description": "false: derived, or not confirmed on a primary page; the sheet says 'Size not confirmed'." }
+        "verified": { "type": "boolean", "description": "false: derived, or not confirmed on a primary page; the sheet says 'Size not confirmed'." },
+        "read_at": { "enum": ["phone", "arm", "2m", "50m"], "description": "How far away the format is read (features/art-director.clan, slice F; common.schema readAt): phone (a feed, in the hand), arm (print at arm's length), 2m (a 6-sheet on the street), 50m (a 48- or 96-sheet from the road). Optional: the size planner infers it from the channel when absent. Added 2026-12-05 (additive)." }
       },
       "required": ["id", "name", "kind", "width", "height", "unit", "ratio", "delivery_px", "source", "verified"],
       "additionalProperties": false

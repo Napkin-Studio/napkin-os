@@ -13,17 +13,19 @@ import {
   applyClipLine, applyFrameEditStep, cameBackSame, cameraDiff, cameraLabel, changeFrame, discardStep, frameEditCopy, frameEditLines, frameEditMode, frameEditOf,
   keepBothStep,
 } from '../jobs/frameEdit'
-import { isRunning } from '../jobs/select'
+import { isRunning, jobAt } from '../jobs/select'
 import { editShot } from '../jobs/stale'
 import { modelLabel } from '../capabilities'
 import { mediaItem } from '../media/names'
-import { currentFrame, framesOf, refsList } from '../model/selectors'
+import { currentFrame, framesOf, refsList, shotsOf } from '../model/selectors'
 import type { ModelStore } from '../model/store'
 import { insertShot } from '../script/edits'
 import { scriptMentionHooks } from '../script/mentionHooks'
 import { ShotEditor } from '../script/ShotEditor'
 import { AgentFigure } from '../ui/agents/AgentFigure'
+import { AskCard } from '../ui/AskCard'
 import { placeAsk } from '../ui/askPlaces'
+import { waitingAsk } from '../ui/asks'
 import { Booth } from '../ui/booth/Booth'
 import { useBooth } from '../ui/booth/useBooth'
 import { DownloadButton } from '../ui/Download'
@@ -31,7 +33,9 @@ import { useBlobUrl } from '../ui/hooks'
 import { JobSlot } from '../ui/JobSlot'
 import { sendRows } from '../ui/sendRows'
 import { useProjectName } from '../ui/useDownload'
-import { titleOf } from './shotTitle'
+import { titleAmong } from './shotTitle'
+import { ShotMediaInputs } from './ShotMediaInputs'
+import { ShotPictures } from './ShotPictures'
 import { cameraChips, cap, changeShown, frameChangeOf, recastAsk } from './shotChange'
 
 const MIN_S = 1
@@ -70,7 +74,8 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
   const n = index + 1
   const frames = framesOf(doc, shot.id)
   const current = currentFrame(doc, shot) ?? frames.at(-1)
-  const idx = current ? frames.indexOf(current) : -1
+  const frameJob = jobAt(doc, ui, (c) => c.for === 'frame' && c.shotId === shot.id)
+  const frameAsk = frameJob && doc.jobs[frameJob]?.state === 'needs_input' ? waitingAsk(doc, frameJob) : undefined
   const shown = current ? mediaItem(doc, projectName, current.asset, 'frame') : undefined
   const change = frameChangeOf(doc, ui, shot.id)
   const changeRunning = change ? isRunning(doc, change.job.id) : false
@@ -110,21 +115,25 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
   const setLength = (s: number) => void attempt(() => updateDoc(docStore, (d) => editShot(d, shot.id, { duration_s: Math.max(MIN_S, Math.min(MAX_S, s)) }), 'edit shot'))
   const named = refsList(doc).length
   const sending = sendRows(doc, storyboardId, [
-    { key: 'frame', label: current ? `Frame ${n} v${idx + 1}` : `Shot ${n}’s words and camera`, detail: mode === 'edit' ? 'changed only where your words say' : 'drawn again from the shot' },
+    { key: 'frame', label: current ? `Frame ${n} v${current.version}` : `Shot ${n}’s words and camera`, detail: mode === 'edit' ? 'changed only where your words say' : 'drawn again from the shot' },
     // All of them, as they go (re-test N-I: cut at 80 characters, mid-phrase, with no ellipsis).
     { key: 'words', label: 'Your words', detail: words.trim() ? `“${words.trim()}”` : 'what you type above' },
     ...(named ? [{ key: 'refs', label: `${named} named ${named === 1 ? 'picture' : 'pictures'}` }] : []),
   ], mode === 'edit' ? frameEditCopy.send.edit : frameEditCopy.send.redraw, mode === 'edit' ? 'frame_edit' : 'frame')
 
   return (
-    <div className="shotbooth" data-shot-booth={shot.id} aria-label={`Shot ${n}`}>
-      <div className="sp-crumb"><button type="button" onClick={onClose}>← Storyboard</button><span>›</span><b>Shot {n} · {titleOf(shot)}</b>
+    <div className="shotbooth" data-tour="prod.shot-panel" data-shot-booth={shot.id} aria-label={`Shot ${n}`}>
+      <div className="sp-crumb"><button type="button" onClick={onClose}>← Storyboard</button><span>›</span><b>Shot {n} · {titleAmong(shot, shotsOf(doc, shot.storyboard_id))}</b>
         <button type="button" className="x" onClick={onClose} title="Back (Esc)" aria-label="Close the shot">×</button></div>
+      {/* What the frame's agent asks before it draws, whole: the tile only says it waits (#541). */}
+      {frameAsk && <AskCard ask={frameAsk} />}
       {frames.length > 0 && (
         <div className="vers" role="group" aria-label="Versions">
-          {frames.map((f, i) => <Version key={f.id} f={f} v={i + 1} on={f.id === current?.id} onPick={() => void attempt(() => selectFrame(docStore, shot.id, f.id))} />)}
+          {frames.map((f) => <Version key={f.id} f={f} v={f.version} on={f.id === current?.id} onPick={() => void attempt(() => selectFrame(docStore, shot.id, f.id))} />)}
         </div>
       )}
+
+      <ShotMediaInputs shotId={shot.id} />
 
       <div className="bsec sb-change">
         <h4>Change this frame</h4>
@@ -143,7 +152,7 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
             </div>
             <details className="disc-line">
               <summary>What the Camera agent will send</summary>
-              <ul>{sending.map((r) => <li key={r.key} className={r.key === 'promise' ? 'promise' : undefined}><b>{r.label}</b>{r.detail && <small> · {r.detail}</small>}</li>)}</ul>
+              <ul>{sending.map((r) => <li key={r.key} className={r.key === 'promise' ? 'promise' : undefined}><b>{r.label}</b>{r.tag && <span className={`send-tag ${r.tag}`}>{r.tag === 'itself' ? 'goes as itself' : 'words'}</span>}{r.detail && <small> · {r.detail}</small>}</li>)}</ul>
             </details>
           </>
         )}
@@ -218,6 +227,8 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
         {error && <div role="alert" className="framecard-error">{error}</div>}
       </div>
 
+      <div className="bsec sb-pictures"><ShotPictures shotId={shot.id} /></div>
+
       <div className="bsec sb-camera">
         <h4>Camera <span className="r faint">{chips.map((c) => c.label).join(' · ')}</span></h4>
         <div className="cam-chips">
@@ -240,11 +251,11 @@ function ShotBoothBody({ shot, index, storyboardId, store, onClose, onOpen, onSc
         <h4>This shot</h4>
         <button type="button" className="brow" disabled={!current} onClick={onOpen}><span className="t"><b>Open in image editor</b><small>Mask, fill, remove, upscale</small></span><span className="go">›</span></button>
         <button type="button" className="brow" onClick={onScript}><span className="t"><b>Open in script</b><small>Shot {n}</small></span><span className="go">›</span></button>
-        <button type="button" className="brow" onClick={onHistory}><span className="t"><b>History</b><small>{frames.length ? frames.map((_, i) => `v${i + 1}`).join(', ') + ': what was drawn and why' : 'What was decided on this shot'}</small></span><span className="go">›</span></button>
+        <button type="button" className="brow" onClick={onHistory}><span className="t"><b>History</b><small>{frames.length ? frames.map((f) => `v${f.version}`).join(', ') + ': what was drawn and why' : 'What was decided on this shot'}</small></span><span className="go">›</span></button>
         <button type="button" className="brow" disabled={!store} onClick={() => { if (store) void attempt(() => insertShot(store, { afterShotId: shot.id })) }}>
           <span className="t"><b>Insert a shot after this one</b><small>Empty shot · Bridge (not in this version yet)</small></span><span className="go">›</span></button>
         <div className="sb-shotlinks">
-          {shown && <DownloadButton items={[shown]} className="side-link" title={`Download v${idx + 1}`} />}
+          {shown && current && <DownloadButton items={[shown]} className="side-link" title={`Download v${current.version}`} />}
           <button type="button" className="side-link" onClick={onDelete}>Delete shot</button>
         </div>
       </div>

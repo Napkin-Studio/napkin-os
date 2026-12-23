@@ -20,7 +20,7 @@ export const TOP_TURN = (2.5 * Math.PI) / 180
 /** How far a card's centre may sit from the top card's, as a share of the larger card's width and height. */
 export const MAX_SHIFT = { x: 0.16, y: 0.12 }
 /** How long a stack takes to open or fold. */
-export const STACK_MS = 320
+const STACK_MS = 320
 
 export interface StackWay {
   dx: number
@@ -31,7 +31,7 @@ export interface StackWay {
 type El = CanvasElement & { stack?: StackWay }
 
 /** A number in [0, 1) from a string (FNV-1a), the same everywhere. */
-export function unitHash(s: string): number {
+function unitHash(s: string): number {
   let h = 0x811c9dc5
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i)
@@ -105,7 +105,7 @@ export function stackFields(members: readonly CanvasElement[]): Map<string, Part
 }
 
 /** The fields that lay a stack's cards back out where they came from. Pure. */
-export function spreadFields(members: readonly CanvasElement[]): Map<string, Partial<El>> {
+function spreadFields(members: readonly CanvasElement[]): Map<string, Partial<El>> {
   const out = new Map<string, Partial<El>>()
   for (const m of members) {
     if (!(m as El).stack) continue

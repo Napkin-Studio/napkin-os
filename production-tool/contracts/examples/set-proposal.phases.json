@@ -1,0 +1,21 @@
+{
+  "base_version": 3,
+  "phases": [
+    { "id": "wk1", "name": "Week 1", "start": "2027-06-01", "end": "2027-06-07" },
+    { "id": "wk2", "name": "Week 2", "start": "2027-06-08", "end": "2027-06-14" },
+    { "id": "wk3", "name": "Week 3" },
+    { "id": "show", "name": "Show" },
+    { "id": "derig", "name": "Derig" }
+  ],
+  "set": { "bar": { "phase_in": "wk3" }, "crane": { "phase_out": "wk3" } },
+  "add": [{ "id": "toilets", "kind": "toilet_block", "at": [40, 20], "n": 8, "phase_in": "wk3" }],
+  "site": { "w": 150, "d": 100 },
+  "scale": { "by": 1.25, "about": [0, 0] },
+  "cameras": {
+    "add": [{ "id": "gate", "name": "Gate", "pos": [-50, 1.7, 5], "look": [0, 1.5, 0], "fov": 46, "aspect": "16:9", "note": "Arrival along the trackway" }],
+    "set": { "inside": { "fov": 33, "note": null } },
+    "remove": [],
+    "why": { "gate": "The first thing a visitor sees" }
+  },
+  "why": { "bar": "The bar is dressed in the last build week", "toilets": "Units arrive once the ground is protected" }
+}

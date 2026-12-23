@@ -147,9 +147,7 @@
   "s16": {
    "layout": "placeholder_card",
    "chosen_by": "rule",
-   "alternatives": [
-    "placeholder_split"
-   ],
+   "alternatives": [],
    "rung": "as_is",
    "moved": []
   },

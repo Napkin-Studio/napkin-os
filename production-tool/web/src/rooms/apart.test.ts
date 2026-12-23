@@ -10,7 +10,7 @@ import { addShots, id, job, MAYA, modelStore, SHA, T } from '../test/model'
 import { appendTake } from './editOps'
 import { boxBeats, boxKeyOf, boxWindow, inBox, roomGens, type Box } from './model'
 import type { RoomData } from './Rooms'
-import { assemble, cutBrackets, newerTake, readCut, topTake } from './timeline'
+import { assemble, cutBrackets, newerTake, readCut, topTake } from './timelineModel'
 
 function gen(d: ProductionDocument, shots: Shot[], sha: string, extra: Partial<Generation> = {}): Generation {
   const j = job(d, 'clip', [], sha)

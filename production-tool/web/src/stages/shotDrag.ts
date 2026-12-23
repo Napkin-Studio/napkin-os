@@ -43,7 +43,7 @@ export function dropSide(ids: string[], moving: string, over: string, centres?: 
 }
 
 /** The scene the moved shot joins: the one above's, else the one below's (script/compose sceneAt). */
-export function sceneOfPlace(d: Doc, place: { beforeId: string | null; afterId: string | null }): string | null | undefined {
+function sceneOfPlace(d: Doc, place: { beforeId: string | null; afterId: string | null }): string | null | undefined {
   const sceneOf = (id: string | null) => (id && d.shots[id] ? d.shots[id].scene_id ?? null : undefined)
   const above = sceneOf(place.beforeId)
   if (above !== undefined) return above

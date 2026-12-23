@@ -43,6 +43,16 @@ strict:
   pitch_length: error
   message_carried: error
   numbers_uncited: error
+close:   # type-flows: a tender ends on how its scored criteria are met, not on agreeing a platform
+  title: "How this response meets your criteria"
+  statement: "Each of your scored criteria is answered on its own slide, in your order."
+  statement_bare: "Each of your scored criteria is answered on its own slide, in your order."
+  next: "The requirements table that follows shows where each requirement is met."
+core: [criterion_answer]   # type-flows: presented even when only the person can fill them (marked to fill), never held back
+# type-flows (owner, 2026-12-10): the presented line-up (with the cover, the questions and sources it stays within the ten-slide
+# target), in the arranger's order, and the alternatives written beside it; the plan and case parts of stage d write only what these use
+lineup: [title, criterion_answer, idea, execution, measurement, next_step]
+alternatives: [objective, real_question, team, credentials, innovation, timeline, process]
 prompt_guidance:
   a0:
     - "Ask for the buyer's scoring criteria, their weights, the page, slide or word limits and the lots when the documents do not state them. Never assume a weight."

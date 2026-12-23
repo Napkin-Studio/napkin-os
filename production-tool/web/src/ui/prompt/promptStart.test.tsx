@@ -5,12 +5,12 @@
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ServicesContext, type Services } from '../../app/context'
+import { RouterContext, ServicesContext, type Services } from '../../app/context'
 import type { JobInput, Op } from '../../contracts/types'
 import type { JobPurpose } from '../../model/purpose'
 import { SnapshotStore, systemUpdate, updateDoc } from '../../doc/store'
 import { initialUi, type UiState } from '../../doc/ui'
-import { mainScript, mainStoryboard, mainVideo } from '../../model/selectors'
+import { mainScript, mainStoryboard, mainVideo, scriptText } from '../../model/selectors'
 import type { ModelStore } from '../../model/store'
 import { MockRelay } from '../../relay/mock'
 import { addScene } from '../../script/edits'
@@ -84,6 +84,21 @@ describe('which start an empty node shows', () => {
     expect(promptState(s.get(), 'video', v)).toEqual({ show: 'video-plan', storyboardId: mainStoryboard(s.get())!.id })
     await unlinkVideo(s)
     expect(promptState(s.get(), 'video', v)).toEqual({ show: 'video-block' })
+  })
+
+  it('a video with a line linked in is not "Nothing is linked": the line is something to direct from (live test 2026-12-11)', async () => {
+    const s = await project()
+    const v = await unlinkVideo(s)
+    expect(promptState(s.get(), 'video', v)).toEqual({ show: 'video-block' })
+    await updateDoc(s, (d) => {
+      const t = id('text')
+      d.texts ??= {}
+      d.texts[t] = { id: t, v: 1, field_v: {}, node: 'el_line', words: 'Kilbeg Tea, Stay a while: a lighthouse keeper and her dog.' }
+      const l = id('link')
+      d.links[l] = { id: l, v: 1, field_v: {}, from: { kind: 'text', id: t }, to: { kind: 'video', id: v }, role: 'note' }
+    }, 'link')
+    await s.flush()
+    expect(promptState(s.get(), 'video', v)).not.toEqual({ show: 'video-block' })
   })
 
   it('a video a script drives and no storyboard renders waits on the Director agent\'s question (3.5)', async () => {
@@ -233,6 +248,26 @@ describe('PromptStart, rendered', () => {
     expect(sent.map((x) => [x.op, x.input.write?.intent])).toEqual([['write', 'draft']])
   })
 
+  it('on the canvas the draft waits in the Script: no jump into its page, an Open instead (UAT round 4 A16)', async () => {
+    const store = await project()
+    const { s } = services(store)
+    const pushed: unknown[] = []
+    const router = { push: (r: unknown) => { pushed.push(r) }, replace: () => {} }
+    const host = document.createElement('div')
+    document.body.append(host)
+    root = createRoot(host)
+    await act(async () => root!.render(createElement(RouterContext.Provider, { value: router as never },
+      createElement(ServicesContext.Provider, { value: s }, createElement(PromptStart, { kind: 'script', nodeId: mainScript(store.get())!.id, place: 'card' })))))
+    const area = host.querySelector('textarea, input[type="text"]') as HTMLTextAreaElement
+    await type(area, 'A runner drinks Lumen water at dawn.')
+    await enter(area)
+    expect(pushed).toEqual([])
+    const open = [...host.querySelectorAll('button')].find((b) => b.textContent === 'Open')
+    expect(open).toBeTruthy()
+    await act(async () => open!.click())
+    expect(pushed).toHaveLength(1)
+  })
+
   it('an unlinked video: The Director agent\'s block, Describe it opens the box, "15 s · Make it" plans', async () => {
     const store = await project()
     const v = await unlinkVideo(store)
@@ -299,5 +334,22 @@ describe('PromptStart, rendered', () => {
     await act(async () => plan.click())
     for (let i = 0; i < 20; i++) await act(async () => { await new Promise((r) => setTimeout(r, 5)) })
     expect(sent.map((x) => [x.op, x.input.script])).toEqual([['shot_list', 'A runner at dawn.']])
+    // Enter took the box away without a blur: the plan saved the line, so the script has its words (UAT 2026-12-21 R51:
+    // the send preview said "The script's words: 0 words").
+    expect(scriptText(store.get(), mainScript(store.get())!.id)).toBe('A runner at dawn.')
+  })
+
+  it('a line typed on the canvas storyboard saves to its script on blur without requiring Enter or starting a job', async () => {
+    const store = await project()
+    const sb = mainStoryboard(store.get())!
+    const { host, sent } = await render(store, createElement(PromptStart, { kind: 'storyboard', nodeId: sb.id, place: 'card' }))
+    const area = host.querySelector('textarea')!
+    await type(area, 'A cold can opens at dawn.')
+    expect(host.textContent).toContain('Press Enter for options')
+    await act(async () => { area.focus(); area.blur(); await new Promise((r) => setTimeout(r, 5)) })
+    expect(scriptText(store.get(), mainScript(store.get())!.id)).toBe('A cold can opens at dawn.')
+    expect(sent).toHaveLength(0)
+    expect(host.querySelector('button')?.textContent).toBe('Plan shots')
+    expect((host.querySelector('button') as HTMLButtonElement).disabled).toBe(false)
   })
 })

@@ -8,7 +8,7 @@
 // links, never by position.
 
 import type {
-  Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, NamedRef, ProductionDocument, Render, Review, Scene, Script, Shot,
+  Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, Link, NamedRef, ProductionDocument, Render, Review, Scene, Script, Shot, Size,
   StaleMark, Storyboard, TimelineItem, Video,
 } from '../contracts/types'
 
@@ -28,20 +28,35 @@ export function mainVideo(d: Doc): Video | undefined {
   return first(d.videos)
 }
 
+/**
+ * The scripts that exist only for this storyboard's typed line (jobs/scriptFirst.ts saveStoryboardLine): each drives
+ * it and nothing else, has no other link or job, and holds exactly one heading-less one-line scene no shot was planned
+ * from. Deleting the storyboard takes them with it; left behind, one became the main storyboard's script through
+ * mainScript's fallback (UAT golden re-test round 2, 2026-11-30). A script with more in it, or other links, stays, and
+ * so do an empty one (a new project's Script node) and the main storyboard's (nothing else would take it as theirs).
+ */
+export function lineScriptsOf(d: Doc, storyboardId: Id): Id[] {
+  const drivesIt = (l: Link) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'storyboard' && l.to.id === storyboardId
+  if (storyboardId === mainStoryboard(d)?.id) return []
+  const ids = new Set(values(d.links).filter(drivesIt).map((l) => l.from.id))
+  return [...ids].filter((sid) => {
+    if (!d.scripts[sid]) return false
+    if (values(d.links).some((l) => (l.from.id === sid || l.to.id === sid) && !drivesIt(l))) return false
+    if (values(d.jobs).some((j) => j.node?.kind === 'script' && j.node.id === sid)) return false
+    const scenes = values(d.scenes).filter((x) => x.script_id === sid)
+    if (scenes.length !== 1) return false
+    const sc = scenes[0]
+    const text = (sc.text ?? '').trim()
+    if (sc.heading?.trim() || !text || text.includes('\n')) return false
+    return !values(d.shots).some((x) => x.scene_id === sc.id)
+  })
+}
+
 /** The storyboard that renders the main video (its `renders` link), else the first one on the canvas. */
 export function mainStoryboard(d: Doc): Storyboard | undefined {
   const v = mainVideo(d)
   const link = v && values(d.links).find((l) => l.role === 'renders' && l.to.kind === 'video' && l.to.id === v.id)
   return (link && d.storyboards[link.from.id]) || values(d.storyboards).filter((x) => !x.implicit).sort(byId)[0] || first(d.storyboards)
-}
-
-/**
- * A video's own shot list (ui-behaviour 3.5, decided 2026-10-15): a storyboard with `implicit` set holds the
- * shots of a video made straight from the script. It has no canvas node and renders exactly that video;
- * the Film editor shows and edits its shots. Make a storyboard from these shots clears the flag.
- */
-export function isImplicit(sb: Pick<Storyboard, 'implicit'> | undefined): boolean {
-  return !!sb?.implicit
 }
 
 /** The video a storyboard renders: a video's own shot list's video, else its first `renders` link's. */
@@ -53,7 +68,9 @@ export function videoOfStoryboard(d: Doc, storyboardId: Id | undefined): Video |
     .map((l) => d.videos[l.to.id]).filter((v): v is Video => !!v).sort(byId)[0]
 }
 
-/** A video's own shot list, as a storyboard with no node (isImplicit), if it has one. */
+/** A video's own shot list (ui-behaviour 3.5, decided 2026-10-15), if it has one: a storyboard with `implicit` set holds
+ *  the shots of a video made straight from the script. It has no canvas node and renders exactly that video; the Film
+ *  editor shows and edits its shots. Make a storyboard from these shots clears the flag. */
 export function ownShotsOf(d: Doc, videoId: Id | undefined): Storyboard | undefined {
   if (!videoId) return undefined
   return values(d.storyboards).filter((x) => x.implicit && x.video_id === videoId).sort(byId)[0]
@@ -66,11 +83,17 @@ function scriptOfImplicit(d: Doc, sb: Storyboard): Script | undefined {
   return link ? d.scripts[link.from.id] : undefined
 }
 
-/** The script that drives the main storyboard (its `drives` link), else the first. */
+/** The script that drives the main storyboard (its `drives` link), else the first that drives no other storyboard:
+ *  a script another storyboard owns (a line typed on a storyboard added on the canvas) is never the main one's, or
+ *  the main storyboard's page and plan would read it (UAT golden re-test 2026-11-30). */
 export function mainScript(d: Doc): Script | undefined {
   const sb = mainStoryboard(d)
   const link = sb && values(d.links).find((l) => l.role === 'drives' && l.to.kind === 'storyboard' && l.to.id === sb.id)
-  return (link && d.scripts[link.from.id]) || (sb?.implicit ? scriptOfImplicit(d, sb) : undefined) || first(d.scripts)
+  if (link && d.scripts[link.from.id]) return d.scripts[link.from.id]
+  const implicit = sb?.implicit ? scriptOfImplicit(d, sb) : undefined
+  if (implicit) return implicit
+  const owned = new Set(values(d.links).filter((l) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'storyboard' && l.to.id !== sb?.id && d.storyboards[l.to.id]).map((l) => l.from.id))
+  return values(d.scripts).filter((s) => !owned.has(s.id)).sort(byId)[0]
 }
 
 /** The storyboard the Storyboard panel shows: the node opened on the canvas, else the main one. */
@@ -201,6 +224,20 @@ export function currentPictureFrame(d: Doc, nodeId: string): Frame | undefined {
   return best
 }
 
+/** A size's versions in the image editor (features/art-director.clan, slice B): frames with its size_id, v1 first. */
+export function sizeVersions(d: Doc, sizeId: Id): Frame[] {
+  return values(d.frames).filter((f) => f.size_id === sizeId).sort((a, b) => a.version - b.version || byId(a, b))
+}
+
+/** The version a size's plate is now: the one it was edited to, else the latest whose picture is the plate; undefined when
+ *  the plate is newer than every version (the size was made again since, or never opened in the editor). */
+export function currentSizeFrame(d: Doc, size: Pick<Size, 'id' | 'plate' | 'edited'> | undefined): Frame | undefined {
+  if (!size) return undefined
+  const named = size.edited ? d.frames[size.edited.frame] : undefined
+  if (named?.size_id === size.id) return named
+  return size.plate ? sizeVersions(d, size.id).filter((f) => f.asset === size.plate).at(-1) : undefined
+}
+
 /** The asset of the frame in the shot now. */
 export function shotFrameAsset(d: Doc, shot: Shot | Id | undefined): string | undefined {
   return currentFrame(d, shot)?.asset
@@ -227,7 +264,7 @@ const oldestTake = (a: Generation, b: Generation) =>
     : (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id)
 
 /** The shots a take was made of, as one key: its box's run's shots (box_id), else its own (rooms/model boxKeyOf). */
-export function madeKeyOf(d: Doc, g: Pick<Generation, 'shot_ids' | 'box_id'>): string {
+function madeKeyOf(d: Doc, g: Pick<Generation, 'shot_ids' | 'box_id'>): string {
   if (g.box_id) {
     for (const v of values(d.videos)) {
       const run = v.runs?.[g.box_id]

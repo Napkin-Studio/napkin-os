@@ -36,6 +36,14 @@ def _build(st=None, inp=None, **kw):
     return assemble.build(inp or _inp(), st or _stages(), client="Lumen Water", project="Working name", **kw)
 
 
+def _slide_of(deck, type_):
+    """The first slide of ``type_``: built into the deck, or (the reserve, on in production) held back as data in deck["reserve"]."""
+    built = next((x for x in deck["slides"].values() if x["type"] == type_), None)
+    if built is not None:
+        return built
+    return next(r["slide"] for r in deck.get("reserve") or [] if r["type"] == type_)
+
+
 def _text_of(deck, kinds=None):
     out = []
     for sid in deck["order"]:
@@ -50,7 +58,7 @@ def test_a_float_baseline_in_the_measurement_plan_builds_a_deck():
     d["measurement"] = [{"kpi": "Cans sampled", "baseline": 23.8, "how": 3, "refs": []}, {"kpi": 12, "baseline": 0.0, "how": "x", "refs": []}]
     st["d"] = d
     deck = _build(st)   # was: TypeError: can only concatenate str (not "float") to str
-    sl = next(x for x in deck["slides"].values() if x["type"] == "measurement")
+    sl = _slide_of(deck, "measurement")
     assert sl["claims"][0]["text"] == "Cans sampled baseline 23.8"
     assert sl["blocks"][0]["rows"][1][1] == "23.8"
 
@@ -61,7 +69,7 @@ def test_no_evidence_id_reaches_a_slide_or_a_clean_note():
     t["why"] = "Discomfort persists (f_5DEE970AA5E35B536007FC08, f_CD3B112B9AF2355CA99D9D81), even though most do not mind (brief:audience, req:r6)."
     t["risks"] = "The swap test fails this insight (c2), and alcohol cues bring stricter rules (fi_VJVH7RS7CNRE)."
     deck = _build(st)
-    sl = next(x for x in deck["slides"].values() if x["type"] == "territory")
+    sl = _slide_of(deck, "territory")
     shown = json.dumps(sl["blocks"])
     for bad in ("f_5DEE", "brief:audience", "req:r6", "(c2)", "fi_VJVH"):
         assert bad not in shown, bad
@@ -101,7 +109,7 @@ def test_the_questions_slide_lists_only_open_questions():
     inp.open_questions = [{"question": "What is the budget? — Answer: £150,000 including VAT.", "why": "", "priority": "normal"},
                           {"question": "Who signs off the line?", "why": "", "priority": "normal"}]
     deck = _build(inp=inp)
-    sl = next(x for x in deck["slides"].values() if x["type"] == "questions")
+    sl = _slide_of(deck, "questions")
     assert [i["text"] for i in sl["blocks"][0]["items"]] == ["Who signs off the line?"]
     assert inputs.answered_question("Is it cleared? — Answer: yes") and not inputs.answered_question("Is it cleared?")
 
@@ -110,8 +118,10 @@ def test_a_clearance_rule_is_a_note_not_a_line_on_the_slide():
     st = _stages()
     st["a"]["requirements"].append({"id": "m99", "kind": "mandatory", "text": "Use 'Cornish' only once legal has cleared it.", "ref": "brief:mandatories"})
     deck = _build(st)
-    sl = next(x for x in deck["slides"].values() if x["type"] == "guardrails")
-    assert "Cornish" not in json.dumps(sl["blocks"]) and "Cornish" in sl["notes"]
+    # the guardrails slide of the old look is folded into other slides in production (and held in the reserve): on no slide, built or held, is it a line
+    slides = [*deck["slides"].values(), *(r["slide"] for r in deck.get("reserve") or [])]
+    assert not [x for x in slides if x["type"] != "requirement_trace" and "Cornish" in json.dumps(x["blocks"])]   # (the appendix trace lists every requirement)
+    assert [x for x in slides if "Cornish" in x.get("notes", "")]
 
 
 def test_investment_slide_keeps_the_agencys_provenance_off_the_client_text():
@@ -119,7 +129,7 @@ def test_investment_slide_keeps_the_agencys_provenance_off_the_client_text():
     inp.brief["budget_scope"]["value"] = ("Budget: £150,000 including VAT, with media outside it (agreed since the client's email, which said only "
                                           "'smaller than we'd like, TBC'). Scope: April teaser.")
     deck = _build(inp=inp)
-    sl = next(x for x in deck["slides"].values() if x["type"] == "investment")
+    sl = _slide_of(deck, "investment")
     text = sl["blocks"][0]["text"]
     assert "agreed since" not in text and "email" not in text and text.startswith("Budget given: £150,000 including VAT")
 

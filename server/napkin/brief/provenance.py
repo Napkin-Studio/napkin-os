@@ -2,7 +2,7 @@
 (brief-fact-provenance, the owner 2026-10-19).
 
 The Brief agent drafts as it always has. Then one cleaner, `clean_parts`, runs after every draft and every
-rewrite (draft, review revise, the check loop's rewrite, fix_parts, EngineCheckedBriefJob):
+rewrite (draft, review revise, the check loop's rewrite, fix_parts):
 
   1. the value is split into sentence-sized claims; the must-tie spans of each (figures, dates,
      durations, prices; rules/derive.py) are found in code, and in a research or client part a
@@ -44,7 +44,6 @@ from .fields import ARRAY_KEYS, KEYS, clean
 FACTS_MAX = 400
 BASES = ("client", "research", "library", "assumption")
 KINDS = ("fact", "derived", "client", "to_confirm")
-PROMPT_TEXT_MAX = 4000
 
 # The client guard's mapping (open question 5, the proposed table): beyond working_brief()'s captured
 # parts, the drafted parts and the capture keys a client basis for them may rest on.
@@ -470,7 +469,7 @@ def _derive_span(span, inps, ops=("difference", "sum", "percent_change", "ratio"
         for op in ops:
             r = derive.compute(op, [a, b])
             if r is not None and derive.number_supported(span, [r]):
-                sym = {"difference": "-", "sum": "+", "ratio": "/", "percent_change": "% change"}[op]
+                sym = {"difference": "-", "sum": "+", "ratio": "/", "percent_change": "% change", "product": "×"}.get(op, op)
                 w = (f"({derive.fmt_num(b)} - {derive.fmt_num(a)}) / {derive.fmt_num(a)} = {derive.fmt_num(round(r, 2))}%"
                      if op == "percent_change" else
                      f"{derive.fmt_num(a)} {sym} {derive.fmt_num(b)} = {derive.fmt_num(round(r, 4))}")

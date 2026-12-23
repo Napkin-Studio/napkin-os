@@ -69,7 +69,7 @@
         {"code": "department_stores", "name": "Department stores", "aliases": ["department stores"], "regulated": false, "provisional": false},
         {"code": "diy_home", "name": "DIY, garden, homeware", "aliases": ["diy", "garden centres", "homeware retail"], "regulated": false, "provisional": false},
         {"code": "ecommerce", "name": "E-commerce and marketplaces", "aliases": ["e-commerce", "ecommerce", "online retail", "marketplaces"], "regulated": false, "provisional": false},
-        {"code": "retail_media", "name": "Retail media networks", "aliases": ["retail media"], "regulated": false, "provisional": false}
+        {"code": "retail_media", "name": "Retail media networks", "aliases": ["retail media", "commerce media", "retail media network", "commerce media network"], "regulated": false, "provisional": false}
       ]},
     {"code": "qsr", "name": "QSR and food service", "aliases": ["qsr", "food service", "restaurants"],
       "leaves": [
@@ -86,7 +86,8 @@
         {"code": "motor_home_insurance", "name": "Motor and home insurance", "aliases": ["car insurance", "home insurance", "motor insurance"], "regulated": true, "provisional": false},
         {"code": "life_health_protection", "name": "Life, health, income protection", "aliases": ["life insurance", "income protection"], "regulated": true, "provisional": false},
         {"code": "pensions_investments", "name": "Pensions and investments", "aliases": ["pensions", "investments"], "regulated": true, "provisional": false},
-        {"code": "fintech_crypto", "name": "Fintech and crypto", "aliases": ["fintech", "crypto"], "regulated": true, "provisional": false}
+        {"code": "fintech_crypto", "name": "Fintech and crypto", "aliases": ["fintech", "crypto"], "regulated": true, "provisional": false},
+        {"code": "merchant_b2b_payments", "name": "Merchant and B2B payment services", "aliases": ["merchant services", "b2b payments", "payment processing", "merchant acquiring", "payment networks", "card networks"], "regulated": true, "provisional": true}
       ]},
     {"code": "telco", "name": "Telco and connectivity", "aliases": ["telco", "telecoms", "connectivity"],
       "leaves": [
@@ -127,7 +128,8 @@
         {"code": "music_audio", "name": "Music and audio", "aliases": ["music", "podcasts"], "regulated": false, "provisional": false},
         {"code": "cinema_film", "name": "Cinema and film", "aliases": ["cinema", "film", "movies"], "regulated": false, "provisional": false},
         {"code": "live_events", "name": "Live events and festivals", "aliases": ["live events", "festivals", "concerts"], "regulated": false, "provisional": false},
-        {"code": "sport_sponsorship", "name": "Sport and sponsorship", "aliases": ["sport", "sponsorship"], "regulated": true, "provisional": false}
+        {"code": "sport_sponsorship", "name": "Sport and sponsorship", "aliases": ["sport", "sponsorship"], "regulated": true, "provisional": false},
+        {"code": "marketing_adtech", "name": "Marketing, advertising and adtech services (B2B)", "aliases": ["marketing services", "advertising services", "adtech", "ad tech", "martech", "b2b marketing", "media agencies", "ad agencies", "advertising agencies", "data and audience services"], "regulated": false, "provisional": true}
       ]},
     {"code": "travel", "name": "Travel and hospitality", "aliases": ["travel", "hospitality", "tourism"],
       "leaves": [

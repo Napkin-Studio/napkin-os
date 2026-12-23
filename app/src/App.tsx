@@ -2,7 +2,7 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
-import { useEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useState, useCallback, useRef, useSyncExternalStore } from 'react'
 import { hasServer, host, onDevice, openOnDevice, serverless, switchToDevice, switchToServer } from './host'
 import type { InstalledApp, OpenResult } from './host'
 import DeviceBanner from './offline/DeviceBanner'
@@ -18,10 +18,13 @@ import { askAppToExport } from './shell/appExport'
 import Launcher from './shell/Launcher'
 import { LandingHome } from './shell/landing/LandingHome'
 import { useLanding } from './shell/landing/useLanding'
+import { followStream } from './shell/stream'
 import { initialsOf, jobOf, routeOfDocument, whoIs } from './shell/landing/model'
 import { PRODUCTION_APP_ID, productionDocUrl, toolById, toolOfApp } from './shell/landing/tools'
 import Toolbar from './components/Toolbar'
+import AllowanceNotice from './components/AllowanceNotice'
 import { productionOn, signedInUser } from './host/http'
+import { brandApi } from './host/brandClans'
 import { signOut } from './shell/signOut'
 import { docEntry, isDocEntryState, isNotFound, launchIsMine } from './shell/lastOpen'
 import { spinoffTitle } from './shell/docTitle'
@@ -47,12 +50,17 @@ import './shell/nui/nui.css'
 import './shell/nui/shell.css'
 import { roles } from './shell/agents/engine'
 import { DOC_LOADED } from './shell/AppRuntime'
+import { TourHost, TOOL_TOURS, type TourId } from './tour'
+import { dogfoodState, record, subscribe as onDogfood } from './dogfood/recorder'
 
 // Theme keys an immersive app may recolor → CSS variables on the shell root.
 // These are the design tokens; the legacy names (--bg, --surface, --text,
 // --border, --muted) alias onto them in index.css, so both follow. The accent
 // is --accent, not --create: an app may recolour the chrome's accent but not
 // the Create department.
+/** The Brand Clan operations of this shell's host. */
+const brands = brandApi(host)
+
 const THEME_VARS: Record<string, string> = {
   accent: '--accent', bg: '--paper', surface: '--card',
   text: '--ink', border: '--line', muted: '--ink2',
@@ -117,8 +125,9 @@ export default function App() {
   const updateReady = useUpdateReady()
   // The landing's data, read through the host. Not on the device's own home.
   // In a document too: the crew in the bar shows an agent while one works on it (its run, from the same listing).
+  // In a document, while the stream pushes their changes, its reads leave /apps and /clients out (features/catalog-push).
   const landing = useLanding(host, screen === 'home' || screen === 'app', !(device && !serverless),
-    screen === 'app' ? running?.artifactPath ?? null : null)
+    screen === 'app' ? running?.artifactPath ?? null : null, screen === 'app')
   // On a server with accounts: who is signed in, for the bar's way out.
   const [user, setUser] = useState<string | null>(null)
   // Who the history entries the shell writes are for (lastOpen.ts).
@@ -153,7 +162,11 @@ export default function App() {
     window.addEventListener(DOC_LOADED, on)
     return () => window.removeEventListener(DOC_LOADED, on)
   }, [openDocPath])
-  const deskMayRead = !openDocPath || docIn === openDocPath
+  // Nor while a document is being opened (its /d/<doc> answer is on the way), nor before the shell knows
+  // whether the page's link names one (`?open=`, a reload): the desk read every recent document there,
+  // alongside the open it was waiting on (features/doc-open-speed.clan).
+  const [launchPending, setLaunchPending] = useState(true)
+  const deskMayRead = !launchPending && !loading && (!openDocPath || docIn === openDocPath)
   const { facts, refresh: refreshFacts } = useDeskFacts(landing.data?.items ?? null,
     landing.state === 'ready' && !(device && !serverless) && deskMayRead)
   const offlineCopies = useOfflineCopies()
@@ -173,7 +186,7 @@ export default function App() {
   const isLatest = (n: number) => n === openSeq.current
 
   const refreshApps = useCallback(async () => {
-    // Production is installed for its spin-offs, not to launch: its projects open in the Production Tool (/production/?doc=<id>).
+    // Production is installed for its spin-offs, not to launch: its projects open in the Production Tool (/production/d/<id>).
     try { setInstalled((await host.listApps()).filter(a => a.app_id !== PRODUCTION_APP_ID)) } catch (e) { console.error(e) }
   }, [])
   // Once at start too: a document opened straight from a link (or a reload)
@@ -181,6 +194,9 @@ export default function App() {
   // A load from the host: the state is set when it answers, not in the effect.
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void refreshApps() }, [refreshApps])
+  // And again when the server says an app changed, or that this tab missed what did (features/catalog-push).
+  useEffect(() => followStream(host, { 'apps-changed': () => { void refreshApps() }, resync: () => { void refreshApps() } },
+    { back: () => { void refreshApps() } }), [refreshApps])
 
   // Go home. The host still opens its home document, so its session stands
   // where it always has between documents, but the shell draws the home itself
@@ -335,7 +351,19 @@ export default function App() {
     } catch (e) { setError(String(e)) } finally { setLoading(false) }
   }, [runArtifact])
 
-  // Continue in › Start fresh: the same app, for the same client, from new notes.
+  // The plate's card › New from a brief or research… (os-bar-portals): the host spins off the document it opened last, so
+  // open the chosen brief or research there, then spin it off; the new document opens as any spin-off does.
+  const newFrom = useCallback(async (sourcePath: string, appId: string) => {
+    const n = nextOpen()
+    setLoading(true); setError(null)
+    try {
+      const src = await host.openClan(sourcePath)
+      const result = await host.spinoffDocument(appId, spinoffTitle(src.manifest.title, src.manifest.app?.app_id, appId), null)
+      await runArtifact(n, result)
+    } catch (e) { setError(String(e)) } finally { setLoading(false) }
+  }, [runArtifact])
+
+  // Start fresh (the plate's card › New, or Portals while there is no card): the same app, for the same client, from new notes.
   const startFresh = useCallback(() => {
     const m = runningRef.current?.open.manifest
     if (m?.app?.app_id) void launchApp(m.app.app_id, m.client?.id)
@@ -403,7 +431,7 @@ export default function App() {
     const entry = window.history.state as unknown
     void Promise.all([host.takeLaunchFile(), hasServer ? signedInUser() : Promise.resolve(null)]).then(([p, u]) => {
       if (p && launchIsMine(entry, u ? u.username : null)) void openPathAs(p, true)
-    }).catch(() => {})
+    }).catch(() => {}).finally(() => setLaunchPending(false))
   }, [openHome, openPathAs])
 
   useEffect(() => {
@@ -418,18 +446,22 @@ export default function App() {
       host.on('clan-request-save', () => { saveCurrent() }),
       host.on('clan-export-request', async p => {
         if (!p) return
-        const ext = p.kind === 'pdf' ? 'pdf' : p.kind === 'pptx' ? 'pptx' : 'html'
+        const ext = p.kind === 'pdf' ? 'pdf' : p.kind === 'pptx' ? 'pptx' : p.kind === 'json' ? 'json' : 'html'
         const dest = await host.pickSaveDestination(p.filename, ext)
         if (!dest) return
         setBusy(`Saving the ${ext.toUpperCase()}…`)
+        let failed = false
         try {
           await host.finishExport(p.kind, p.tmpHtml, dest)
           setToast({ title: 'Exported', body: `Saved ${ext.toUpperCase()} to ${dest}` })
         } catch (err) {
-          setToast({ title: 'Export failed', body: String(err), error: true })
+          failed = true
+          // G3: the printer's deadline, said in plain words (the server's reason names the browser and its timer)
+          const slow = /did not finish rendering the PDF/.test(String(err))
+          setToast({ title: 'Export failed', body: slow ? 'Printing the PDF took too long and was stopped. Try again in a minute, or download the PowerPoint: it has the same slides.' : String(err), error: true })
         }
         setBusy(null)
-        setTimeout(() => setToast(null), 5000)
+        setTimeout(() => setToast(null), failed ? 15000 : 5000)
       }),
       host.on('clan-title-changed', title => {
         if (title) setRunning(r => (r ? { ...r, open: { ...r.open, manifest: { ...r.open.manifest, title } } } : r))
@@ -523,6 +555,7 @@ export default function App() {
       onOpenFile={handleOpenFile}
       onOffline={hasServer && !device ? () => setOfflineOpen(true) : undefined}
       onDecisions={() => setDeskDecisions(true)}
+      brand={brands}
       trash={host.trash}
     />
   ) : landing.state === 'loading' ? (
@@ -606,8 +639,23 @@ export default function App() {
     waiting: docItem?.run?.state === 'waiting',
   } : undefined
 
+  // Guided tours (features/guided-tours.clan): the tour this screen is about, and whether the screen is free for one to start.
+  const dogfood = useSyncExternalStore(onDogfood, dogfoodState, dogfoodState)
+  const docTool = toolOfApp(running?.open.manifest.app?.app_id)?.id
+  const toolTour = screen === 'app' ? docTool : route.level === 'tool' ? route.tool : undefined
+  const tourHere: TourId = (TOOL_TOURS as readonly string[]).includes(toolTour ?? '') ? toolTour as TourId : 'welcome'
+  // The shell is up once the desk has opened, or once a document has (a link, ?open=, a reload inside one): that path
+  // never passes through openHome, so `booted` alone left tours off on every document opened straight away.
+  const shellUp = booted || (screen === 'app' && !!running)
+  const tourMayStart = shellUp && landing.state === 'ready' && !loading && !busy && !pendingLaunch && !peopleOpen && !offlineOpen && !error
+    && !(dogfood.on && !dogfood.consented) && !(screen === 'app' && crew?.waiting)
+    && (tourHere !== 'welcome' || route.level === 'agency' || route.level === 'clients')
+  const tourList: readonly TourId[] = ['welcome', 'brief', 'research', 'ideation', 'deck', ...(production ? ['prod' as const] : [])]
+
   return (
     <>
+      <AllowanceNotice user={user} />
+
       {error && (
         <div className="ch-banner" role="alert">
           <span className="ch-banner-dot" aria-hidden />
@@ -628,7 +676,8 @@ export default function App() {
           account={account}
           toolKey={toolOfApp(running.open.manifest.app?.app_id)?.id ?? null}
           onToolPage={docRoute?.level === 'tool' && docClient ? {
-            label: `${toolById(docRoute.tool)?.full ?? 'Its tool'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
+            // "All briefs for Client A" (os-bar-portals: ⋯ holds it until the plate's card does).
+            label: `All ${toolById(docRoute.tool)?.noun[1] ?? 'its documents'} for ${clientName({ id: docClient.id, name: docClient.name })}`,
             run: () => leaveTo(docRoute),
           } : null}
           agency={agency}
@@ -653,6 +702,7 @@ export default function App() {
           onExport={exportCurrent}
           onSpinoff={spinOff}
           onStartFresh={startFresh}
+          onNewFrom={newFrom}
           productionTarget={production && !device}
           // In the studio (or the desktop's files) each change is kept as it
           // is made; on the device it stays in the tab (DeviceBanner says so).
@@ -688,6 +738,7 @@ export default function App() {
               onOpen={path => { setDeskDecisions(false); void openPath(path) }}
               onClose={() => setDeskDecisions(false)}
               onChanged={path => { refreshFacts(path); void landing.reload() }}
+              mayRead={deskMayRead}
             />
           )}
         </StudioShell>
@@ -732,6 +783,9 @@ export default function App() {
           <div className="ch-toast-body">{toast.body}</div>
         </div>
       )}
+
+      {/* Not before the shell has booted, so the session exists before the tours ask for what this person has seen. */}
+      {hasServer && !device && shellUp && <TourHost here={tourHere} mayStart={tourMayStart} tours={tourList} onEvent={w => record('tour', w)} />}
     </>
   )
 }

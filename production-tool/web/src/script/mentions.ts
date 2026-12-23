@@ -32,7 +32,7 @@ export interface MentionHooks {
 }
 
 const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
-export const refreshMentions = new PluginKey('napkinMentionRefresh')
+const refreshMentions = new PluginKey('napkinMentionRefresh')
 /** What may follow a name with no space between: a stop, a closing bracket or quote, or a space already there. */
 const NO_SPACE_BEFORE = /^(?:\s|[.,;:!?)\]'’"”…—-])/
 /** Typed straight after a picked name's space, it takes that space's place. */

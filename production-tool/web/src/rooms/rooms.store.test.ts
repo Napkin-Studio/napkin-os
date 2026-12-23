@@ -15,7 +15,7 @@ import { clipLen, cutLength } from './cut'
 import { appendTake, assembleFirstCut, editCut } from './editOps'
 import { boxKeyOf, roomGens, type Box } from './model'
 import type { RoomData } from './Rooms'
-import { compileFor, endCardFrom, newEndCard, readCut, readyTakes, renderPlan, writeCut } from './timeline'
+import { compileFor, endCardFrom, newEndCard, readCut, readyTakes, renderPlan, writeCut } from './timelineModel'
 import { compileWithEndLine } from './endLine'
 import { linkInput } from '../canvas/nodes/nodes'
 
@@ -97,7 +97,7 @@ describe('the Edit room on the real store', () => {
     expect(currentTake(store.get(), shots[0].id)?.id).toBe(together.id)
   })
 
-  it('Assemble first cut over the film\'s length takes the over-run off the last clip, the end card kept whole (UAT round 4 F22)', async () => {
+  it('Assemble first cut over the film\'s length spreads the over-run over the clips, the end card kept whole (UAT round 4 F22, #95)', async () => {
     const { store, shots, videoId } = await film()
     // 6.5 s of clips and a 2 s card against a 7 s target: 1.5 s over.
     await assembleFirstCut(store, { ...data(store, shots, videoId), targetS: 7 })
@@ -105,7 +105,8 @@ describe('the Edit room on the real store', () => {
     const plan = compileFor(store.get(), videoId)
     expect(plan.lengthS).toBe(7)
     expect(plan.endCard).toMatchObject({ startS: 5, s: 2 })
-    expect(plan.clips.map((c) => [c.startS, c.inS, c.outS])).toEqual([[0, 0, 2], [2, 2, 3.5], [3.5, 0, 1.5]])
+    // 2 s, 1.5 s and 3 s clips: the 1.5 s one is at its minimum; the others share the 1.5 s, each kept at least 1.5 s.
+    expect(plan.clips.map((c) => [c.startS, c.inS, c.outS])).toEqual([[0, 0, 1.5], [1.5, 2, 3.5], [3, 0, 2]])
   })
 
   it('trims, fades, a dissolve, a text and the end card are each one undo step, and undo takes them back', async () => {
@@ -502,6 +503,36 @@ describe('the end card from a planner\'s staged shot (UAT 2026-11-24: "appears, 
     expect(await said('END CARD: the can centred on clean colour, the legal line small beneath.', 'Ferncliff')).toMatchObject({ headline: 'Ferncliff', line: '' })
     // No label: a direction after the words is dropped too.
     expect(await said('Flat out good. The can sits centred on clean colour.')).toMatchObject({ headline: 'Flat out good.' })
+  })
+
+  it('a lone Super label is not on the card, nor what sits on the card (five-tool run 2026-11-26)', async () => {
+    const { store, shots, videoId } = await film()
+    const said = async (action: string) => {
+      await systemUpdate(store, (d) => { d.shots[shots[3].id].action = action }, 'sync')
+      return endCardFrom(store.get(), videoId)!
+    }
+    // It read headline "Super: Still cider", line "Even on a Tuesday. The Lúnasa sunburst and 0.0 badge sit on the card."
+    const card = await said('Super: Still cider. Even on a Tuesday. The L\u00fanasa sunburst and 0.0 badge sit on the card.')
+    expect(card).toMatchObject({ headline: 'Still cider', line: 'Even on a Tuesday.' })
+    expect(JSON.stringify(card)).not.toMatch(/Super:|on the card/)
+    expect(await said('SUPER: WEAR YOUR COLOURS MIDWEEK.')).toMatchObject({ headline: 'WEAR YOUR COLOURS MIDWEEK' })
+    // Two labels stay labelled copy (A54).
+    expect(await said('Super: A little nicer. Beneath it: Refill. Not landfill.')).toMatchObject({ headline: 'A little nicer.', line: 'Refill. Not landfill.' })
+  })
+
+  it('an "On screen:" direction is never set in type (final click-through 2026-12-12: the card read "On screen: KILBEG TEA")', async () => {
+    const { store, shots, videoId } = await film()
+    const said = async (action: string) => {
+      await systemUpdate(store, (d) => { d.shots[shots[3].id].action = action }, 'sync')
+      return endCardFrom(store.get(), videoId)!
+    }
+    expect(await said('On screen: KILBEG TEA. Stay a while.')).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    expect(await said('On-screen text: KILBEG TEA. Stay a while.')).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    expect(await said('Text on screen: "KILBEG TEA. Stay a while."')).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    // A card saved with the label before (the live run's) reads and renders without it.
+    await systemUpdate(store, (d) => { d.videos[videoId].end_card = { headline: 'On screen: KILBEG TEA', line: 'Stay a while.', bg: '#14161B', s: 1 } }, 'sync')
+    expect(readCut(store.get(), videoId).endCard).toMatchObject({ headline: 'KILBEG TEA', line: 'Stay a while.' })
+    expect(JSON.stringify(compileFor(store.get(), videoId))).not.toMatch(/On screen/)
   })
 
   it('puts the linked brief\'s quoted legal line in the card\'s legal (not its call to action), only the quoted words', async () => {

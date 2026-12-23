@@ -75,7 +75,7 @@ describe('the upload is bound to its hash', () => {
       return new Response('', { status: 200 })
     }))
     const blob = new Blob([new TextEncoder().encode('x')], { type: 'image/png' })
-    await new HttpRelay('http://relay.test').upload(blob, 'image/png')
+    await new HttpRelay({ host: '/api', tenant: async () => 't1', doc: () => 'doc-1' }).upload(blob, 'image/png')
     const put = calls.find(([url]) => url.startsWith('https://bucket.test'))!
     expect((put[1]?.headers as Record<string, string>)['x-amz-checksum-sha256']).toBe('LXEWQrcmsEQBYnyp+6wy9chTD7GQPMTbAiWHF5IaSIE=')
   })
@@ -100,12 +100,12 @@ describe('the Data sharing sheet', () => {
     expect(rows.map((r) => r.id)).toEqual(SUBPROCESSORS.map((e) => e.id))
     const on = Object.fromEntries(rows.map((r) => [r.id, r.on]))
     expect(on).toEqual({ aws: true, runway: true, google: false, ideogram: false, magnific: false, kuaishou: false, minimax: false,
-      alibaba: false, bytedance: false, anthropic: true })
+      alibaba: false, bytedance: false, openai: false, anthropic: true })
     expect(rows.find((r) => r.id === 'google')!.through).toBe('Through Runway')
     expect(rows.find((r) => r.id === 'google')!.where).toBe('Where it is processed is not yet confirmed')
   })
 
-  it('says when Claude is off and how to change anything', () => {
+  it('says when the Producer is off and how to change anything', () => {
     const rows = sharingRows({ claude: false, makers: ['runway', 'google'] })
     expect(rows.find((r) => r.id === 'anthropic')).toMatchObject({ on: false })
     expect(ASK_NAPKIN).toContain('ask Napkin')

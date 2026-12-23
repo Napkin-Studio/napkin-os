@@ -5,9 +5,8 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import { RouterContext, ServicesContext, ShellContext, type Services } from '../app/context'
 import { projectRoute, Router, scriptRoute, type HistoryLike } from '../app/route'
@@ -26,7 +25,7 @@ import { FrontButtons, FrontChooser } from './FrontsNeeded'
 
 const makeClan: MakeClan = (persistence, opts = {}) =>
   new ModelStore(new ClanDocumentStore({ wasm: wasm(), persistence, saveDebounceMs: 0, person: opts.person }), { debounceMs: 1, undo: opts.undo })
-const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway'] }, quotas: null, projects: 0 }
+const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway'] }, quotas: null }
 
 /** A browser history in memory: entries, Back, and popstate. */
 function stackRouter(start: string) {
@@ -59,7 +58,7 @@ describe('Back from the front chooser', () => {
     const shell = new Shell({ relay, app, index: new ProjectIndex(storage, () => new Date('2026-11-21T10:00:00Z')), storage, remoteConfig: null, makeClan, summaryDelayMs: 1 })
     await shell.newProject()
     const services: Services = shell.get().session!.services
-    const { router, back, urls } = stackRouter('/p/prj1')
+    const { router, back, urls } = stackRouter('/d/prj1')
     router.push(scriptRoute('prj1', 'scr1'))
     const el = document.createElement('div')
     document.body.appendChild(el)
@@ -74,7 +73,7 @@ describe('Back from the front chooser', () => {
     act(() => { choose.click() })
     // The canvas is a new entry after the script's.
     expect(router.get()).toEqual(projectRoute('prj1'))
-    expect(urls()).toEqual(['/p/prj1', '/p/prj1/script/scr1', '/p/prj1'])
+    expect(urls()).toEqual(['/d/prj1', '/d/prj1/script/scr1', '/d/prj1'])
     expect(services.ui.get().chooseFront).toBe('maya')
     expect(el.querySelector('.fronts-chooser')).not.toBeNull()
     // Back: the script again, and the chooser is done with.

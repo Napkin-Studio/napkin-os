@@ -90,7 +90,11 @@ def test_guard_no_client_slide_holds_a_list_repr_or_a_planners_note():
     st = _stages()
     deck = assemble.build(_uat_inputs(), st, client="Copperell Home Ltd", project="Copperell Refill", production=True)
     assert not client_text_problems(deck), client_text_problems(deck)
-    inv = next(s for s in deck["slides"].values() if s["type"] == "investment")
+    held = [it["slide"] for it in deck.get("reserve") or []]   # the ten-slide reserve holds the investment slide (it waits for the agency's figures)
+    inv = next(s for s in [*deck["slides"].values(), *held] if s["type"] == "investment")
     assert "£200k excluding VAT" in json.dumps(inv["blocks"], ensure_ascii=False) and "not theirs" not in json.dumps(inv["blocks"])
     prop = next(s for s in deck["slides"].values() if s["type"] == "proposition")
-    assert NOTE[1:-1] in prop["notes"]
+    # the planner's words stay for the person, word for word, and off the slide: in the notes, or (show the work: the title is stage b's own
+    # proposition line) kept whole on the slide's brief_smp, the brief's key message as it stood
+    assert NOTE[1:-1] in prop["notes"] or NOTE[1:-1] in prop.get("brief_smp", "")
+    assert NOTE[1:-1] not in prop["title"] and NOTE[1:-1] not in json.dumps(prop["blocks"], ensure_ascii=False)

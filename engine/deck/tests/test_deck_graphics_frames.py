@@ -29,6 +29,12 @@ def gr(monkeypatch):
     monkeypatch.setattr(spec, "GRAPHICS", True)
 
 
+@pytest.fixture
+def gr_off(monkeypatch):
+    """The graphics switch OFF for the test: the shipped default is on, and these tests hold that off changes nothing."""
+    monkeypatch.setattr(spec, "GRAPHICS", False)
+
+
 @pytest.fixture(scope="module")
 def bundle(tmp_path_factory):
     p = tmp_path_factory.mktemp("prod") / "napkin-lumen-water-production.zip"
@@ -98,7 +104,7 @@ def test_frame_of_production_keeps_its_format_and_generated_takes_the_default():
 
 
 # ================================================================================================ binding: Production first
-def test_flag_off_binds_exactly_as_before(prod):
+def test_flag_off_binds_exactly_as_before(gr_off, prod):
     d = _deck()
     images.bind_production(d, prod)
     assert _im(d, "s2")["from"]["key"] == mb.S_SIX and _im(d, "s3")["from"]["key"] == mb.F1
@@ -224,12 +230,16 @@ def test_a_rights_pending_frame_is_not_counted_so_no_strip(gr, prod):
 # ================================================================================================ the subject rule
 def test_the_artwork_rule_changes_only_the_system_text_under_the_flag(monkeypatch):
     from deck import stages
+    monkeypatch.setattr(spec, "GRAPHICS", False)
     off = stages.g_system()
     assert stages.ARTWORK_RULE not in off
     monkeypatch.setattr(spec, "GRAPHICS", True)
     on = stages.g_system()
     assert stages.ARTWORK_RULE in on and on.index(stages.ARTWORK_RULE) < on.index("Inputs are the only source:")
-    assert on.replace(stages.ARTWORK_RULE + "\n", "") == off
+    rules = [stages.ARTWORK_RULE] + ([stages.MOCKUP_RULE] if spec.MOCKUPS and spec.PICTURE_PLAN else [])   # the mock-up rule rides with it under the shipped flags
+    for rule in rules:
+        on = on.replace(rule + "\n", "")
+    assert on == off
 
 
 # ================================================================================================ rendered: pptx, web, checklist
@@ -272,6 +282,7 @@ def test_rendered_frames_carry_mock_up_and_keep_production_whole(gr, tmp_path, p
 
 def test_flag_off_draws_no_frame(monkeypatch, tmp_path, prod_stages, build_demo):
     monkeypatch.setattr(spec, "LOOK_V3", True)
+    monkeypatch.setattr(spec, "GRAPHICS", False)
     run = build_demo(prod_stages, tmp_path / "b", "--pictures", "creative_cover", "--production")
     prs = Presentation(str(run / "deck.pptx"))
     assert not any(v for v in _frames_of(prs).values())

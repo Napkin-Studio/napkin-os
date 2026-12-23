@@ -871,7 +871,10 @@ def research_clan():
 # rebuilds the projection, and writes the person's answers as human writes. It
 # asserts only what the contract and Contract 3 §16-17 say.
 
-STAGES = ["extract", "identify", "select", "research", "synthesise", "report"]
+STAGES = ["extract", "identify", "select", "research", "synthesise", "report", "answer"]
+# answer (features/research-questions): the prompt's questions answered after the report; a backend without
+# it runs the first six, and it posts a message only when the prompt asks something
+OPTIONAL_STAGES = {"answer"}
 NUM = re.compile(r"\d+(?:[.,]\d+)?")
 
 
@@ -1080,8 +1083,8 @@ class Run:
         if self.job_id is None:
             self.job_id = job["id"]
         check(job["id"] == self.job_id, "the reply describes another job")
-        check(job.get("stage") in STAGES, f"job.stage {job.get('stage')!r} is not one of the six")
-        check(job["progress"]["total"] == 6, "start_campaign progress counts the six stages")
+        check(job.get("stage") in STAGES, f"job.stage {job.get('stage')!r} is not one of the stages")
+        check(job["progress"]["total"] in (6, 7), "start_campaign progress counts its stages (six, or seven with answer)")
         if self.stages:
             check(STAGES.index(job["stage"]) >= STAGES.index(self.stages[-1]), "job.stage went backwards")
         self.stages.append(job["stage"])
@@ -1422,7 +1425,7 @@ def intake_cases(suite):
         check(rpt["based_on"]["version"] in {v for v, _ in host.history}, "report.based_on.version is no version the host held")
         check(rpt["handler"].startswith("start_campaign@"), "the report stage's report names start_campaign's handler")
         agent = [m for m in data["intake"]["messages"].values() if m["role"] == "agent" and m.get("job_id") == run.job_id]
-        check({m["stage"] for m in agent} >= set(STAGES), "a stage wrote no agent message")
+        check({m["stage"] for m in agent} >= set(STAGES) - OPTIONAL_STAGES, "a stage wrote no agent message")
         for mid in run.messages:
             check(mid in data["intake"]["messages"], f"result.messages {mid} never landed in intake.messages")
         invariants_ok(host)
@@ -1445,7 +1448,8 @@ def intake_cases(suite):
         for s_ in run.stages:
             if not seen or seen[-1] != s_:
                 seen.append(s_)
-        check(seen[-1] == "report", "the job never reached the report stage")
+        check("report" in seen and set(seen[seen.index("report") + 1:]) <= OPTIONAL_STAGES,
+              "the job never reached the report stage")
         camp = host.data["campaign"]
         b = camp.get("brand")
         check(b and b["origin"] == "extracted" and b["value"]["ref"] == "brand/harbour-tonic",

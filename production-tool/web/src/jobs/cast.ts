@@ -6,12 +6,12 @@
 //   frame 1 went as "the person from shot 1" into every later frame, so a kettle insert and a wall close were
 //   drawn with Maya. That round-2 decision is reversed (features/pt-film-r3.clan).
 // - Then: the shot's own named character when it has one; else the project's character the storyboard offers,
-//   when it is the only one (promoted from optional to required); else a character the person kept from frame 1
+//   when it is the only one (its front asked for: moved from offered to required); else a character the person kept from frame 1
 //   ("Keep a person from this frame"). Frame 1 itself never goes as an unnamed person: it is the anchor already.
 // - "Keep a person from this frame" names frame 1's picture as <name>_front, a character, so every later frame (and
 //   the canvas) has it by name.
 
-import type { Id, JobInputRef, JobShot, NamedRef, ProductionDocument, Sha256, Shot } from '../contracts/types'
+import type { Id, JobInputRef, JobOfferRef, JobShot, NamedRef, ProductionDocument, Sha256, Shot } from '../contracts/types'
 import type { DocumentStore } from '../doc/types'
 import { updateDoc } from '../doc/store'
 import { cleanKey, nameOf, nameProblem } from '../lib/names'
@@ -28,14 +28,36 @@ export function keptFromFirst(d: ProductionDocument, storyboardId: Id | undefine
   return refsList(d).find((r) => r.asset === frame.asset && (keyNamed(d, r.key)?.role ?? r.role) === 'character')
 }
 
-/** Words that mean a person is seen (or heard in the shot): a person word, a body part of one, or a pronoun. */
-const PERSON_WORDS = /\b(?:wom[ae]n|m[ae]n|girls?|boys?|guys?|lad(?:y|ies)|gentlem[ae]n|persons?|people|someone|somebody|anyone|everyone|child(?:ren)?|kids?|bab(?:y|ies)|toddlers?|teens?|teenagers?|adults?|friends?|flatmates?|roommates?|housemates?|neighbou?rs?|couple|family|mum|mom|dad|mother|father|sisters?|brothers?|wife|husband|partner|customers?|shoppers?|workers?|chef|cook|driver|crowd|audience|hero(?:ine)?|she|he|her|his|him|hers|they|them|their|hands?|fingers?|faces?|eyes|lips|mouth|arms?|feet|legs)\b/i
+/** People a shot brings in of their own (PERSON_NOUNS: someone else, unless a character is named). */
+const OTHERS = String.raw`wom[ae]n|m[ae]n|girls?|boys?|guys?|lad(?:y|ies)|gentlem[ae]n|persons?|people|someone|somebody|anyone|everyone|child(?:ren)?|kids?|bab(?:y|ies)|toddlers?|teens?|teenagers?|adults?|friends?|flatmates?|roommates?|housemates?|neighbou?rs?|couple|family|mum|mom|dad|mother|father|sisters?|brothers?|wife|husband|partner|customers?|shoppers?|workers?|chef|cook|driver|crowd|audience|strangers?|passers?-?by|colleagues?|guests?`
+/** People by role or job (UAT 2026-12-11, #54: "a leader and two colleagues" was read as no one, and the frames came out as
+ *  an empty desk). A person is seen; but a role may be the film's own character ("The shopkeeper", #85), so these are not
+ *  "someone else" (PERSON_NOUNS) by themselves. Words that also name things (speakers, trainers, servers, models) are left out. */
+const ROLES = String.raw`individuals?|humans?|silhouettes?|youths?|elders?|pensioners?|seniors?|couples|families|parents?|grand(?:ma|pa|mother|father|parent|son|daughter|child(?:ren)?)s?|grann(?:y|ies)|aunts?|aunties?|uncles?|cousins?|sons?|daughters?|siblings?|wives|husbands|partners|mums|moms|dads|mothers|fathers|`
+  + String.raw`leaders?|co-?workers?|team(?:mates?|s)?|managers?|boss(?:es)?|staff(?:ers?)?|employees?|employers?|owners?|founders?|ceos?|executives?|directors?|supervisors?|interns?|assistants?|receptionists?|secretar(?:y|ies)|clerks?|cashiers?|`
+  + String.raw`shopkeepers?|shop ?owners?|shop ?assistants?|retailers?|vendors?|traders?|merchants?|sellers?|salespe(?:rson|ople)|business(?:m[ae]n|wom[ae]n|people|person)|entrepreneurs?|professionals?|consultants?|advis[eo]rs?|analysts?|accountants?|lawyers?|solicitors?|`
+  + String.raw`clients?|buyers?|visitors?|patrons?|diners?|passengers?|commuters?|travell?ers?|tourists?|patients?|students?|pupils?|teachers?|tutors?|`
+  + String.raw`labourers?|builders?|engineers?|technicians?|mechanics?|electricians?|plumbers?|farmers?|fisherm[ae]n|bakers?|butchers?|chefs|cooks|waiters?|waitress(?:es)?|baristas?|bartenders?|drivers|couriers?|postm[ae]n|cyclists?|joggers?|athletes?|`
+  + String.raw`doctors?|nurses?|carers?|caregivers?|officers?|police(?:m[ae]n|wom[ae]n)?|firefighters?|soldiers?|developers?|designers?|artists?|musicians?|singers?|dancers?|actors?|actress(?:es)?|presenters?|narrators?|crowds|audiences|heroes|hero(?:ine)?|villains?`
+/** Words that mean a person is seen (or heard in the shot): a person word, a role, a body part of one, or a pronoun. */
+const PERSON_WORDS = new RegExp(String.raw`\b(?:${OTHERS}|${ROLES}|she|he|her|his|him|hers|they|them|their|hands?|fingers?|faces?|eyes|lips|mouth|arms?|feet|legs)\b`, 'i')
 
 /** Words that bring in a person of their own: "a flatmate", "the neighbour", "a woman". Unless the shot names a character
  *  too, that person is someone else, never the project's character (UAT round 4, R4-F2: "Behind the thin wall, a flatmate
  *  keeps snoring" drew @maya as the flatmate). Pronouns and body parts ("her hand", "she whispers") are not here: they
  *  carry on with whoever the film is about. */
-const PERSON_NOUNS = /\b(?:wom[ae]n|m[ae]n|girls?|boys?|guys?|lad(?:y|ies)|gentlem[ae]n|persons?|people|someone|somebody|anyone|everyone|child(?:ren)?|kids?|bab(?:y|ies)|toddlers?|teens?|teenagers?|adults?|friends?|flatmates?|roommates?|housemates?|neighbou?rs?|couple|family|mum|mom|dad|mother|father|sisters?|brothers?|wife|husband|partner|customers?|shoppers?|workers?|chef|cook|driver|crowd|audience|strangers?|passers?-?by|colleagues?|guests?)\b/i
+const PERSON_NOUNS = new RegExp(String.raw`\b(?:${OTHERS})\b`, 'i')
+
+/** Verbs only a person does in a shot ("smiles", "nods", "types"): with one of them the words are about someone, named or
+ *  not, so a frame is never told it shows no one (#54: when unsure, the no-one line stays off). */
+const PERSON_VERBS = /\b(?:smil(?:es|ing)|laugh(?:s|ing)|grin(?:s|ning)|nod(?:s|ding)|frown(?:s|ing)|wink(?:s|ing)|sigh(?:s|ing)|shrug(?:s|ging)|talk(?:s|ing)|speak(?:s|ing)|chat(?:s|ting)|whisper(?:s|ing)|shout(?:s|ing)|says|saying|tells|asks|answers|replies|explains|listens|greets|hugs|embraces|shakes hands|high-fives|walks|walking|strides|glances|stares|gazes|blinks|typing|types on|leads|presents|pitches|meets|celebrat(?:es|ing))\b/i
+
+/** The people words in a text, by lower case ("shopkeeper", "leader"): what a continuity sheet person can be matched by when a
+ *  shot names them by their role (jobs/looks.ts, #85). Pure. */
+export function roleWords(text: string): string[] {
+  const re = new RegExp(String.raw`\b(?:${OTHERS}|${ROLES})\b`, 'gi')
+  return [...new Set([...text.matchAll(re)].map((m) => m[0].toLowerCase()))]
+}
 
 /** A shot's words, its @mentions as spaces. */
 const plainWords = (shot: Shot) => [shot.action ?? '', shot.direction ?? ''].join(' ')
@@ -75,18 +97,18 @@ export function unnamedPerson(d: ProductionDocument, shot: Shot): string | undef
 
 /** What the Director agent reads about an unnamed person: someone else, not the project's character (R4-F2). Said in
  *  plain names (no @, so the relay never looks for a picture of it). */
-export function someoneElseLine(person: string, others: readonly string[]): string {
+function someoneElseLine(person: string, others: readonly string[]): string {
   const who = others.map((k) => k.charAt(0).toUpperCase() + k.slice(1)).join(' or ')
   return `Cast: the ${person.toLowerCase()} here is someone else${who ? `, not ${who}` : ''}; draw a different person.`
 }
 
 /** A shot's offered character pictures with an unnamed person: they go, so no character is drawn as someone else, and
- *  the keys they were of. Refs as they are otherwise. */
-export function withoutOfferedCast(d: ProductionDocument, shot: Shot, refs: readonly JobInputRef[]): { refs: JobInputRef[]; person?: string; dropped: string[] } {
+ *  the keys they were of. The candidates as they are otherwise (features/pt-claude-picks.clan: JobInput.offered). */
+export function withoutOfferedCast<T extends JobInputRef>(d: ProductionDocument, shot: Shot, offered: readonly T[]): { offered: T[]; person?: string; dropped: string[] } {
   const person = unnamedPerson(d, shot)
-  if (!person) return { refs: [...refs], dropped: [] }
-  const gone = refs.filter((r) => r.role === 'character' && r.optional)
-  return { refs: refs.filter((r) => !gone.includes(r)), person, dropped: [...new Set(gone.map((r) => (r.name ?? '').split('_')[0]).filter(Boolean))] }
+  if (!person) return { offered: [...offered], dropped: [] }
+  const gone = offered.filter((r) => r.role === 'character')
+  return { offered: offered.filter((r) => !gone.includes(r)), person, dropped: [...new Set(gone.map((r) => (r.name ?? '').split('_')[0]).filter(Boolean))] }
 }
 
 /** The shot as a job sends it, told when its person is someone else: the offered characters' names in a Cast line
@@ -101,7 +123,7 @@ export function castShot(d: ProductionDocument, shot: Shot, js: JobShot, offered
 
 /** What the Director agent reads about a shot that shows no one (UAT round 5, R5-F3: the kettle insert drew Maya, who
  *  came in through @previous). The relay says it in the frame's prompt too (director.py NO_PEOPLE). */
-export const NO_ONE_LINE = 'Cast: no one is seen in this shot; draw no people.'
+const NO_ONE_LINE = 'Cast: no one is seen in this shot; draw no people.'
 
 /** Whether a frame of `shot` goes without the frame before (R5-F3): it shows no one, and the shot before shows someone,
  *  who would come in through @previous. frames.ts sends no @previous then, and stale.ts frameDrift does not miss it. */
@@ -111,44 +133,47 @@ export function skipsPrevious(d: ProductionDocument, shot: Shot, before: Shot | 
 
 /** Whether a shot's picture shows someone: a character it names, or a person in its words. A line alone does not (a
  *  voice may be off screen). */
-export function showsPerson(d: ProductionDocument, shot: Shot): boolean {
+function showsPerson(d: ProductionDocument, shot: Shot): boolean {
   return namedCharacters(d, shot).size > 0 || PERSON_WORDS.test(plainWords(shot).replace(/@[a-z0-9_-]+/gi, ' '))
 }
 
 /** A frame's shot as it goes when it shows no one: the no-one line in its direction (R5-F3). As it is otherwise. */
 export function noOneShot(d: ProductionDocument, shot: Shot, js: JobShot): JobShot {
-  if (namesPerson(d, shot)) return js
+  if (namesPerson(d, shot) || PERSON_VERBS.test(plainWords(shot).replace(/@[a-z0-9_-]+/gi, ' '))) return js
   return { ...js, direction: [js.direction, NO_ONE_LINE].filter(Boolean).join('\n').slice(0, 4000) }
 }
 
 /**
  * The character pictures a frame sends (R3-F1, R4-F2): a character only when the shot names it (an @mention, its name,
- * a speaker who is it), and then all its pictures, required. A shot that brings in an unnamed person ("a flatmate")
- * gets no character picture: that person is someone else. A shot that speaks of a person only by pronoun or body part
- * ("her hand") carries on with the one character the storyboard offers, else, for a later frame, the person kept from
- * frame 1. A shot with no person keeps its refs as they are (offered pictures stay Dex's to leave out). Never frame 1
- * as an unnamed person.
+ * a speaker who is it). A shot that names a character in plain words ("Maya pours") asks for that character's front from
+ * the candidates (its other views stay offered: features/pt-claude-picks.clan). A shot that brings in an unnamed person
+ * ("a flatmate") is offered no character picture: that person is someone else. A shot that speaks of a person only by
+ * pronoun or body part ("her hand") carries on with the one character the storyboard offers (its front asked for), else,
+ * for a later frame, the person kept from frame 1. A shot with no person keeps its pictures as they are (offered pictures
+ * stay Claude's to leave out). Never frame 1 as an unnamed person.
  */
-export async function castRefs(relay: Relay, d: ProductionDocument, storyboardId: Id | undefined, index: number, shot: Shot, refs: readonly JobInputRef[]): Promise<JobInputRef[]> {
-  const offered = refs.filter((r) => r.role === 'character' && r.optional)
+export async function castRefs(relay: Relay, d: ProductionDocument, storyboardId: Id | undefined, index: number, shot: Shot, refs: readonly JobInputRef[], offered: readonly JobOfferRef[]): Promise<{ refs: JobInputRef[]; offered: JobOfferRef[] }> {
+  const chars = offered.filter((r) => r.role === 'character')
   const keyOf = (r: JobInputRef) => (r.name ?? '').split('_')[0].toLowerCase()
+  const asIs = { refs: [...refs], offered: [...offered] }
+  // A key's front (its first picture when no front is offered) moves from offered to asked.
+  const ask = (keys: Set<string>) => {
+    const fronts = [...keys].map((k) => chars.find((r) => keyOf(r) === k && (r.name ?? '').endsWith('_front')) ?? chars.find((r) => keyOf(r) === k)).filter((r): r is JobOfferRef => !!r)
+    return { refs: [...refs, ...fronts.map(({ from: _f, ...r }) => r)], offered: offered.filter((r) => !fronts.includes(r)) }
+  }
   const named = namedCharacters(d, shot)
-  if (offered.some((r) => named.has(keyOf(r)))) return refs.map((r) => (offered.includes(r) && named.has(keyOf(r)) ? withoutOptional(r) : r))
-  if (named.size && refs.some((r) => r.role === 'character' && !r.optional)) return [...refs]
-  if (!namesPerson(d, shot)) return [...refs]
-  if (unnamedPerson(d, shot)) return withoutOfferedCast(d, shot, refs).refs
-  if (refs.some((r) => r.role === 'character' && !r.optional)) return [...refs]
-  const keys = new Set(offered.map(keyOf))
-  if (offered.length && keys.size === 1) return refs.map((r) => (offered.includes(r) ? withoutOptional(r) : r))
-  if (index <= 0) return [...refs]
+  const namedOffered = new Set(chars.map(keyOf).filter((k) => named.has(k) && !refs.some((r) => keyOf(r) === k && r.role === 'character')))
+  if (namedOffered.size) return ask(namedOffered)
+  if (named.size && refs.some((r) => r.role === 'character')) return asIs
+  if (!namesPerson(d, shot)) return asIs
+  if (unnamedPerson(d, shot)) return { refs: [...refs], offered: withoutOfferedCast(d, shot, offered).offered }
+  if (refs.some((r) => r.role === 'character')) return asIs
+  const keys = new Set(chars.map(keyOf))
+  if (chars.length && keys.size === 1) return ask(keys)
+  if (index <= 0) return asIs
   const kept = keptFromFirst(d, storyboardId)
-  if (!kept || refs.some((r) => r.id === kept.id)) return [...refs]
-  return [await namedInput(relay, d, kept), ...refs]
-}
-
-function withoutOptional(r: JobInputRef): JobInputRef {
-  const { optional: _o, ...rest } = r
-  return rest
+  if (!kept || refs.some((r) => r.id === kept.id)) return asIs
+  return { refs: [await namedInput(relay, d, kept), ...refs], offered: offered.filter((r) => r.id !== kept.id) }
 }
 
 /** A name to offer for the person in frame 1: the first capitalised word of the shot's action that is not a stop word. */

@@ -16,7 +16,7 @@ import type { Pt } from './canvasAdapter'
 /** Two shapes are the same when their log ratios differ by no more than this (aspect-cases.json). */
 export const TOLERANCE = 0.005
 /** A sketch area exports with this long side; fitSize's limit, so the export is sent as it is. */
-export const EXPORT_LONG_SIDE = 1536
+const EXPORT_LONG_SIDE = 1536
 
 export interface Rect { x: number; y: number; w: number; h: number }
 
@@ -26,7 +26,7 @@ const DELIVERY: Record<Ratio, Aspect> = { '16:9': { w: 1920, h: 1080 }, '9:16': 
 
 const logShape = (a: Aspect) => Math.log(a.w / a.h)
 
-export function shapeDistance(a: Aspect, b: Aspect): number {
+function shapeDistance(a: Aspect, b: Aspect): number {
   return Math.abs(logShape(a) - logShape(b))
 }
 
@@ -159,7 +159,7 @@ export function intersects(a: Rect, b: Rect): boolean {
 }
 
 /** A stroke or shape the person drew: no tag, and not text, an image, a frame or an arrow (nodes.ts classify's 'stroke'). */
-export function isStroke(e: Boxed): boolean {
+function isStroke(e: Boxed): boolean {
   const c = e.customData
   const tagged = !!c && typeof c === 'object' && 'kind' in c
   return !tagged && !['text', 'image', 'frame', 'magicframe', 'arrow'].includes(e.type)
@@ -189,7 +189,7 @@ export function centreCrop(size: Aspect, aspect: Aspect): Rect {
 
 /** More than this share lost to the crop gets the warning line (open question 7). */
 export const BIG_CROP = 0.25
-export const BIG_CROP_LINE = 'Most of the picture will be cropped. Make all sizes can extend it instead.'
+export const BIG_CROP_LINE = 'Most of the picture will be cropped. Art Director can extend it instead.'
 
 /** The caption of a picture the relay cropped: "1344×756 · cropped to 16:9". */
 export function croppedCaption(out: Aspect, to: Aspect): string {

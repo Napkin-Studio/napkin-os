@@ -5,19 +5,24 @@
 
 import type { ProductionDocument } from '../contracts/types'
 import { spineLines } from './spine'
+import { RouteCard } from './RouteCard'
+import { ResearchCard } from './ResearchCard'
+import { NodePlate } from './NodePlate'
 import './brief.css'
 
 /** The two lines the card shows: the proposition and the tone (what the film must say, and how). */
 const CARD_PARTS = ['proposition', 'tone'] as const
 
-export function BriefCard({ doc, id, openUrl, needs = false }: { doc: ProductionDocument; id: string; openUrl?: string; needs?: boolean }) {
+export function BriefCard({ doc, id, openUrl, needs = false, compact = false }: { doc: ProductionDocument; id: string; openUrl?: string; needs?: boolean; compact?: boolean }) {
   const b = doc.briefs?.[id]
   if (!b) return null
+  if (b.route) return <RouteCard node={b} openUrl={openUrl} needs={needs} compact={compact} />
+  if (b.research) return <ResearchCard node={b} openUrl={openUrl} needs={needs} />
   const v = b.source.version
   const rows = spineLines(b.spine, b.confidential).filter((l) => (CARD_PARTS as readonly string[]).includes(l.part))
   return (
     <div className="bn-card" data-brief={id}>
-      <span className="bn-tab" aria-hidden="true">BRIEF</span>
+      <NodePlate tool="brief" />
       {needs && <span className="bn-needs">Needs your call</span>}
       <div className="bn-head"><b>{b.title || 'Brief'}</b><span title="A copy of the brief as it was at this version: it does not change when the brief does">v{v} · frozen copy</span></div>
       <div className="bn-body">

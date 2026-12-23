@@ -4,7 +4,7 @@
 // checks a provider by name; everything goes through `controlsFor`.
 
 import { CONFIGS, SHEETS, SPEND_POLICY } from './contracts/load'
-import type { Allow, CapabilitySheet, ClipQuality, Config, Flags, ModelChoice, OpAlternate, OpSheet, Op, Provider, QualityEntry } from './contracts/types'
+import type { Allow, CapabilitySheet, ClipQuality, Config, Flags, JobInput, ModelChoice, OpAlternate, OpSheet, Op, Provider, QualityEntry } from './contracts/types'
 import { OPS, QUALITIES } from './contracts/types'
 
 export type Sheets = Partial<Record<Provider, CapabilitySheet>>
@@ -12,24 +12,12 @@ export type Sheets = Partial<Record<Provider, CapabilitySheet>>
 export interface Controls {
   /** Canvas */
   generate: boolean
-  /** How many image inputs one Generate may take on the routed provider (refs.max, at most 14). */
-  generateMax: number
   /** …of which characters (refs.maxCharacter), when the sheet limits them. */
   generateCharacters: number
   views: boolean
-  /** Turnaround by exact camera angle (sheet.angles on the view provider). */
-  angles: boolean
   /** Storyboard */
   storyboard: boolean
-  /** Frames come back as one series call (sheet.series > 0). */
-  series: boolean
-  frameRegenerate: boolean
   regionEditFrames: boolean
-  /** Paint a mask instead of only a box (sheet.mask on region_edit). */
-  maskBrush: boolean
-  /** Click-to-select (sheet.segment on region_edit). The Image editor's Click-select
-   *  runs on the device instead (features/image-editor.clan) and needs only a mask. */
-  clickSelect: boolean
   /** The Image editor's Upscale: a provider routed for upscale (Magnific on Runway). */
   upscale: boolean
   /** Video */
@@ -46,7 +34,6 @@ export interface Controls {
   feelEdit: boolean
   /** The Adhere / Flex / Reimagine control (feelEdit === 'strength'). */
   feelStrength: boolean
-  stitch: boolean
   moreOptions: boolean
 }
 
@@ -79,17 +66,10 @@ export function controlsFor(config: Config, sheets: Sheets = SHEETS): Controls {
   const feelEdit = video && f.feelEdit && !!clipEdit && clipEdit.video.feelEdit !== 'none'
   return {
     generate: !!gen,
-    generateMax: Math.min(14, gen?.refs.max ?? 0),
     generateCharacters: Math.min(14, gen?.refs.maxCharacter ?? gen?.refs.max ?? 0),
     views: !!view,
-    angles: !!view && view.angles,
     storyboard,
-    series: storyboard && frame!.series > 0,
-    frameRegenerate: storyboard,
     regionEditFrames,
-    // The op's own mask over the sheet's: Runway takes none, except region_edit on ideogram_4_5.
-    maskBrush: regionEditFrames && (regionEdit!.ops.region_edit?.mask ?? regionEdit!.mask) !== 'none',
-    clickSelect: regionEditFrames && regionEdit!.segment,
     upscale: storyboard && !!s('upscale'),
     video,
     videoRegionEdit: video && f.videoRegionEdit && !!clipEdit && clipEdit.video.regionEdit !== 'none',
@@ -97,9 +77,6 @@ export function controlsFor(config: Config, sheets: Sheets = SHEETS): Controls {
     fixMoment: video && f.clipPatch && !!s('clip_patch'),
     feelEdit,
     feelStrength: feelEdit && clipEdit!.video.feelEdit === 'strength',
-    // stitch runs inside the relay (the ffmpeg Lambda), not at a provider: no sheet lists it and the
-    // default routing sends it to [], so video alone gates it.
-    stitch: video,
     moreOptions: f.moreOptions && (gen?.outputsPerCall ?? 1) > 1,
   }
 }
@@ -273,11 +250,39 @@ export function withAllow(config: Config, allow: Allow | undefined, sheets: Shee
   return { ...config, routing, allow }
 }
 
-/** The pick to send with a job: none for the routing's first model, which routes as before. */
-export function choiceToSend(op: Op, config: Config, choice: ModelChoice | undefined, sheets: Sheets = SHEETS): ModelChoice | undefined {
+/** The pick to send with a job: the person's pick as it is, even when it is the routing's first model (features/claude-
+ *  layer.clan item 13): with no pick a job goes on Auto, so an explicit default pick must stay explicit. None: no pick. */
+export function choiceToSend(_op: Op, _config: Config, choice: ModelChoice | undefined, _sheets: Sheets = SHEETS): ModelChoice | undefined {
   if (!choice) return undefined
-  const first = modelChoicesFor(op, config, sheets)[0]
-  return first && first.provider === choice.provider && first.model === choice.model && !first.members ? undefined : { provider: choice.provider, model: choice.model }
+  return { provider: choice.provider, model: choice.model }
+}
+
+// ── Auto: Dex picks the model (features/claude-layer.clan item 13) ──
+
+/** What a model menu holds: a model, or Auto. */
+export type ModelPickValue = ModelChoice | 'auto'
+
+/** The value a menu shows: the pick, else Auto where it is offered (undefined: the routed first model). */
+export function shownPick(value: ModelPickValue | undefined, auto: boolean): ModelPickValue | undefined {
+  if (value === 'auto') return auto ? 'auto' : undefined
+  return value ?? (auto ? 'auto' : undefined)
+}
+
+/** The ops Dex may pick the model for: the relay's AUTO_OPS. */
+export const AUTO_OPS: readonly Op[] = ['generate', 'frame', 'region_edit', 'clip']
+
+/** Whether a request can go on Auto: an Auto op, not an edit plan or one of its steps (their models are the plan's), and a
+ *  clip only with no mode or mode frames (a take, its refs or a window keep the rule's model). The relay has the last say. */
+export function autoEligible(op: Op, input: Pick<JobInput, 'mode' | 'editPlan' | 'planned'>): boolean {
+  // A picture check makes nothing: there is no model to pick (features/pt-producer.clan).
+  if (!AUTO_OPS.includes(op) || input.editPlan || input.planned || !!(input as Pick<JobInput, 'check'>).check) return false
+  return op !== 'clip' || !input.mode || input.mode === 'frames'
+}
+
+/** Whether a menu offers Auto (and starts on it): an Auto op with two models or more to pick from, Claude on for the
+ *  agency, and the kill switch (config flags.autoModel) not off. */
+export function autoOffered(op: Op, config: Config, sheets: Sheets = SHEETS): boolean {
+  return AUTO_OPS.includes(op) && config.allow?.claude !== false && config.flags.autoModel !== false && modelChoicesFor(op, config, sheets).length >= 2
 }
 
 /** A model's menu name on any sheet ("Veo 3.1 Fast"), else its id. The provider may be a document's
@@ -319,8 +324,8 @@ export const PROVIDER_CHOICES: { id: ProviderChoice; label: string }[] = [
 ]
 
 const ALL_FLAGS_ON: Flags = {
-  video: true, videoRegionEdit: true, feelEdit: true, moreOptions: true, clipPatch: true, connectedVideo: true, ownCanvas: true,
-  dogfood: false,
+  video: true, videoRegionEdit: true, feelEdit: true, moreOptions: true, clipPatch: true, connectedVideo: true, artDirectorPlan: true,
+  layers: true, dogfood: false, producer: true, stepControls: true, set: true,
 }
 
 function routeAll(provider: Provider, sheets: Sheets): Config['routing'] {
@@ -329,10 +334,22 @@ function routeAll(provider: Provider, sheets: Sheets): Config['routing'] {
   return routing
 }
 
-/** Build the effective config for a dev-switch choice. */
+/** Build the effective config for a dev-switch choice. 'remote' with no answer from GET /config (it failed)
+ *  keeps the live defaults (config.live.json), never the testing sheet, which turns connected video off. */
 export function effectiveConfig(choice: ConfigChoice, providers: ProviderChoice, sheets: Sheets = SHEETS, remote?: Config | null): Config {
-  const from: Config = choice === 'remote' && remote ? remote : choice === 'live' ? CONFIGS.live : CONFIGS.testing
+  const from: Config = choice === 'remote' ? remote ?? CONFIGS.live : choice === 'live' ? CONFIGS.live : CONFIGS.testing
   const flags = choice === 'allon' ? ALL_FLAGS_ON : from.flags
   const routing = providers === 'config' ? from.routing : routeAll(providers, sheets)
   return { ...from, flags: { ...flags }, routing }
 }
+
+/** The model a step of the plan starts on, as the model picker names it: the run's own pick for that kind, else Auto where
+ *  the picker offers it, else the routed first model (as Box starts its picker; "Film all" sends these). */
+export function startModelName(kind: 'frame' | 'clip', config: Config, sent?: ModelChoice): string {
+  const options = modelChoicesFor(kind, config)
+  if (sent) return options.find((o) => o.provider === sent.provider && o.model === sent.model)?.label ?? modelLabel(sent.provider, sent.model) ?? sent.model
+  // Auto: Dex picks per shot when it is sent; its fallback is the routed first model (never a bare "Auto": live round 4).
+  if (autoOffered(kind, config)) return `Auto · Dex picks${options[0] ? `, else ${options[0].label}` : ''}`
+  return options[0]?.label ?? 'the routed model'
+}
+

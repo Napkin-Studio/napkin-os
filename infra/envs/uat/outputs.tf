@@ -87,3 +87,9 @@ output "deploy_role_arn" {
 output "ecr" {
   value = module.services.ecr
 }
+
+output "ses_dkim_records" {
+  description = "The CNAMEs to add at the DNS host so SES may send as napkin.ie (features/welcome-invites.clan)"
+  value = [for t in flatten(aws_sesv2_email_identity.napkin_ie.dkim_signing_attributes[*].tokens) :
+  "${t}._domainkey.napkin.ie CNAME ${t}.dkim.amazonses.com"]
+}

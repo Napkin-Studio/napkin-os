@@ -398,7 +398,7 @@ def test_the_cost_of_an_ad_is_pinned():
     (contracts/cost-model.json, features/runway-sheet-sync.clan)."""
     costs = {c["id"]: (c["credits"], c["usd"]) for c in _script("ad_costs").costs()}
     assert costs == {"typical": (1073, 10.73), "typical_takes": (2753, 27.53), "typical_audio": (1793, 17.93),
-                     "typical_audio_takes": (4913, 49.13), "heavy": (7873, 78.73), "campaign": (1524, 15.24)}
+                     "typical_audio_takes": (4913, 49.13), "heavy": (7553, 75.53), "campaign": (1524, 15.24)}
 
 
 def test_a_price_change_in_the_sheet_moves_the_ad_totals():
@@ -417,21 +417,3 @@ def test_an_unpriced_line_fails_loudly_never_free():
     del sheet["models"]["aleph2"]
     with pytest.raises(ad_costs.pricing().PriceError):
         ad_costs.costs(the_sheet=sheet)
-
-
-def test_the_smoke_script_sends_nothing_without_live(monkeypatch, capsys):
-    def no_network(*a, **k):
-        raise AssertionError("the dry run made a network call")
-    monkeypatch.setattr(httpx.Client, "send", no_network)
-    assert _script("pathway_smoke").main(["--video"], env={"RUNWAY_API_KEY": "secret-x"}) == 0
-    out = capsys.readouterr().out
-    assert "dry run: nothing sent" in out and "RUNWAY_API_KEY: set" in out and "secret-x" not in out
-    assert "needs --mask-url" in out
-    assert _script("pathway_smoke").main([], env={}) == 0
-    assert "no RUNWAY_API_KEY" in capsys.readouterr().out
-
-
-def test_the_smoke_script_runs_only_the_steps_asked_for(capsys):
-    _script("pathway_smoke").main(["--video", "--steps", "frame,clip", "--pathways", "runway"], env={})
-    out = capsys.readouterr().out
-    assert "runway  frame" in out and "runway  clip " in out and "generate" not in out and "view" not in out

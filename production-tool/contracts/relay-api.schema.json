@@ -2,8 +2,33 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://napkin.ie/production-tool/contracts/relay-api.schema.json",
   "title": "Relay HTTP API: request and response bodies",
-  "description": "Every route but GET /config needs an identity: who is asking comes from the relay's identity seam (relay/identity.py). Behind napkin-web (/production/api, features/os-sign-in.clan) that is napkin-web's signed X-Napkin-Identity assertion (docs/contracts/production-tool-identity.md); standalone local development (relay/local.py with no TOKEN_SECRET, the mock relay) names a fixed local person. No identity is a 401. A person whose agency (tenant) is not turned on gets 403 flag_off on every route but GET /health and GET /config. Errors are a non-2xx status with {error} (common error). A 2xx body never carries an error key. Contract 3: a body whose contractVersion is not '3' gets 400 invalid_input 'This build reads contract 3; reload the page.' before anything else is read. Retired 2026-11-23 (features/production-in-library.clan): projects live in the library of Napkin OS, so POST /clan, GET /projects, GET /clan/{projectId} and GET|PUT /clan/{projectId}/canvas answer 410 gone for one release ({error:{code:\"gone\",message:\"Reload the page: projects now live in the library.\"}}) and are then deleted; they have no schema here. Routes: GET /me, POST /uploads, POST /jobs, GET /jobs/{jobId}, DELETE /jobs/{jobId}, POST /jobs/{jobId}/answer, POST /log, GET /library/{shelf}, GET|POST /library/{shelf}/{key}[/{ver}], POST /dogfood/consent, POST /dogfood/events, GET /config (served by CloudFront as config.json).",
+  "description": "Every route but GET /config needs an identity: who is asking comes from the relay's identity seam (relay/identity.py). Behind napkin-web that is napkin-web's service credential (docs/contracts/production-tool-identity.md): header Authorization: Bearer <service key> and header X-Napkin-User: <b64url(claims JSON)>.<b64url(HMAC-SHA256(key, 'napkin-user-v1' LF METHOD LF path-and-query LF sha256-hex(body) LF b64url(claims)))>, claims {u: 'handle@agency', a: agency, t: tenant id, n?: name, doc?: document id, iat, exp (at most 120 s after iat; napkin-web signs 60 s)}; the Deck's read-only assets pass (X-Napkin-Identity v1, aud 'assets', GET /assets/{sha256} only) is the one other credential; standalone local development (relay/local.py with no SERVICE_KEY, the mock relay) names a fixed local person. No credential, a wrong bearer, a bad signature, an expired claim or a claim bound to another request is a 401 unauthorised; a valid credential whose claim names a tenant that is not its agency's is a 403 not_allowed. A person whose agency (tenant) is not turned on gets 403 flag_off on every route but GET /health and GET /config. Errors are a non-2xx status with {error} (common error). A 2xx body never carries an error key. Contract 3: a body whose contractVersion is not '3' gets 400 invalid_input 'This build reads contract 3; reload the page.' before anything else is read. Projects live in the library of Napkin OS (features/production-in-library.clan); the relay has no document routes. Routes: GET /me, POST /uploads, POST /jobs, GET /jobs/{jobId}, DELETE /jobs/{jobId}, POST /jobs/{jobId}/answer, POST /log, GET /library/{shelf}, GET|POST /library/{shelf}/{key}[/{ver}], POST /dogfood/consent, POST /dogfood/events, GET /config (served by CloudFront as config.json).",
   "$defs": {
+    "SetFinding": {
+      "type": "object",
+      "description": "One thing a source says the job needs (set_plan step read; features/producer-reads-all.clan). Places on a picture are fractions of it, across then down (0 to 1): box [left, top, right, bottom], line its points, spots the middle of each of several. The web turns them into ground positions, only for a drawing with a scale. Added 2026-12-22 (additive).",
+      "properties": {
+        "what": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "type": { "enum": ["need", "rule", "cannot"] },
+        "stage": { "$ref": "set.schema.json#/$defs/stage" },
+        "kind": { "type": "string", "maxLength": 40 },
+        "basis": { "enum": ["stated", "measured", "assumed"] },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "w": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "d": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000 },
+        "h": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+        "qty": { "type": "number", "exclusiveMinimum": 0, "maximum": 10000000 },
+        "unit": { "enum": ["m", "m²"] },
+        "where": { "type": "string", "maxLength": 120 },
+        "picture": { "type": "integer", "minimum": 1, "maximum": 8 },
+        "box": { "type": "array", "minItems": 4, "maxItems": 4, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
+        "line": { "type": "array", "minItems": 2, "maxItems": 40, "items": { "$ref": "#/$defs/fraction2" } },
+        "spots": { "type": "array", "minItems": 1, "maxItems": 130, "items": { "$ref": "#/$defs/fraction2" } }
+      },
+      "required": ["what", "type", "stage", "basis"],
+      "additionalProperties": false
+    },
+    "fraction2": { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "minimum": 0, "maximum": 1 } },
     "Me": {
       "type": "object",
       "properties": {
@@ -21,7 +46,7 @@
         "workspace": {
           "type": "string",
           "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
-          "description": "The agency's workspace: the tenant id. The library and the saved projects are kept in it and shared by everyone in the agency (features/os-sign-in.clan)."
+          "description": "The agency's workspace: the tenant id. The library is kept in it and shared by everyone in the agency (features/os-sign-in.clan)."
         },
         "quotas": {
           "type": [
@@ -46,11 +71,6 @@
             "render"
           ],
           "additionalProperties": false
-        },
-        "projects": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "How many projects the agency saved on the relay before they moved to the library (the retired GET /projects); no new one is added."
         },
         "team": {
           "type": "string",
@@ -98,13 +118,12 @@
         "handle",
         "workspace",
         "quotas",
-        "projects",
         "team",
         "tenant",
         "allow"
       ],
       "additionalProperties": false,
-      "description": "GET /me: who the identity seam says is asking, their tenant and its workspace, today's remaining quotas (null while off), its allowlist and the agency's saved projects. 401 when there is no identity; 403 flag_off when the agency is not turned on."
+      "description": "GET /me: who the identity seam says is asking, their tenant and its workspace, today's remaining quotas (null while off), and its allowlist. 401 when there is no identity; 403 flag_off when the agency is not turned on."
     },
     "UploadRequest": {
       "type": "object",
@@ -160,7 +179,7 @@
     },
     "JobRequest": {
       "type": "object",
-      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan).",
+      "description": "POST /jobs. The client makes jobId; sending the same jobId again returns the existing job and never pays twice. The job runs on the first provider of its op's routing (or the pick); Runway, the floor, makes it again once on its default model for the op when that provider fails for a provider or account reason before or after submit (Job.fallbackFrom and fallbackReason say so; features/runway-fallback.clan). Moderated or invalid input never falls back. frame_edit (Change this frame) needs the current frame (input.image), the shot with its camera and the words, may carry a region or mask, and takes no anchorFrame, previousFrame or modelChoice: Dex reads the words against the frame and the relay runs the op it resolves (features/frame-change-edit.clan). A Redo is a new frame_edit job with parentIds [the earlier job]. clip_patch (Fix this moment) needs the parent take (input.video), the note's window and atS in take time and the note's words; it regenerates only the window and splices it back (features/clip-moment-edit.clan). read (Nell reads a document) needs input.document; delayer needs input.delayer, a split of a picture or the read of a split (features/delayering.clan); a region_edit with input.editPlan plans two or more masks in one free call and makes no picture (features/claude-layer.clan). A frame with input.check is a check: one Claude vision call looks at one picture (a reference or a frame) against what it should show and answers Job.check; it makes no picture and is free on the provider, and Claude's spend is the job's agentUsd, as an edit plan's is (relay picturecheck.py, picture_check.v1; features/pt-producer.clan).",
       "properties": {
         "contractVersion": {
           "$ref": "common.schema.json#/$defs/contractVersion"
@@ -237,6 +256,10 @@
         "node": {
           "$ref": "common.schema.json#/$defs/linkEndpoint",
           "description": "The node the job runs for: dedupe is keyed by (node, op, input hashes) while it runs."
+        },
+        "autoModel": {
+          "type": "boolean",
+          "description": "Auto (features/claude-layer.clan): Dex picks this job's model among the agency's allowed models that can make it (generate, frame, region_edit, and a clip with no mode or mode frames). Ignored when modelChoice is given (the person's pick wins), when the agency has Claude off, when config flags.autoModel is false, or when fewer than two models could make it."
         }
       },
       "required": [
@@ -733,6 +756,129 @@
               }
             }
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "read"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "anyOf": [
+                  { "required": ["document"] },
+                  { "required": ["media"], "properties": { "media": { "minItems": 1, "maxItems": 1 } } }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "op": { "const": "set_plan" } }, "required": ["op"] },
+          "then": { "properties": { "input": { "required": ["setPlan"] } } }
+        },
+        {
+          "if": { "properties": { "input": { "required": ["setPlan"] } }, "required": ["input"] },
+          "then": { "properties": { "op": { "const": "set_plan" } } }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "delayer"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "delayer"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "required": [
+                  "delayer"
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "const": "delayer"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "anyOf": [
+                  {
+                    "required": [
+                      "editPlan"
+                    ]
+                  },
+                  {
+                    "required": [
+                      "planned"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "const": "region_edit"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "required": [
+                  "check"
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "const": "frame"
+              }
+            }
+          }
         }
       ]
     },
@@ -827,7 +973,7 @@
         "text": {
           "type": "string",
           "maxLength": 1000,
-          "description": "The user's words: the Generate instruction (with the text of any selected notes), the text box under a frame or clip, the region note, the feel change, the Change this frame words."
+          "description": "The person's own words: the Generate instruction (with the text of any selected notes), the text box under a frame or clip, the region note, the feel change, the Change this frame words. Notes linked into the node go in context (kind note), never here (features/pt-context-budgets.clan)."
         },
         "remove": {
           "const": true,
@@ -844,7 +990,7 @@
         "refs": {
           "type": "array",
           "maxItems": 14,
-          "description": "Every image input, in the order chosen, each with its role: the director writes refRoleTable's prompt_line for it. The relay gives each a wire tag (relay/names.py) before the director sees the job.",
+          "description": "The pictures the job was asked to send, at most 14 (what one provider request takes), in the order chosen, each with its role: the director writes refRoleTable's prompt_line for it. Every one is required: the shot's or the person's words name it (a bare @key is its front), it is linked straight into the shot or node, or it is kept from the take being remade; a frame or a clip may not leave one out or swap it for another picture. Candidates nobody asked for go in `offered` (features/pt-claude-picks.clan; refs[].optional went with it). The relay gives each a wire tag (relay/names.py) before the director sees the job.",
           "items": {
             "type": "object",
             "properties": {
@@ -875,9 +1021,11 @@
                 "maxLength": 60,
                 "description": "The ref's free label ('Maya's beach outfit')."
               },
-              "optional": {
-                "const": true,
-                "description": "Offered, not asked for (owner 2026-10-15, features/canvas-nodes.clan): in the node's scope but not named by the shot's words or linked into the shot. The director may send it only as an addition that gives a definite advantage, listed in its output's `added` with why; the relay strips one sent without a reason. Absent: required, the job sends it (a frame or a clip may not leave it out or swap it for another picture)."
+              "about": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "What the picture shows, in words the web knows and the picture cannot say: a Set view's shot name, its note and the set items in frame, nearest first (features/set-views.clan; UAT 2026-12-21 R50: views went with no words and the Director paired view N with beat N). The Director pairs a view with a shot by these words, never by its number. Added 2026-12-21 (additive)."
               }
             },
             "required": [
@@ -885,6 +1033,61 @@
               "role",
               "kind",
               "asset"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "offered": {
+          "type": "array",
+          "maxItems": 40,
+          "description": "Candidates nobody asked for (features/pt-claude-picks.clan, owner 2026-12-11): every other picture in the job's scope (a named key's other views, references on a board linked into the storyboard or up its chain, a linked Film's frames), each with where it came from, up to the per-op limit (40; config director.offerMax lowers it, 0 turns offering off). Never counted against refs' 14. The relay cards each one (cards.py) and Dex reads the card, never the picture; Dex sends one only with a reason, listed in its output's `added`, within the room the routed model has left after the required refs and the reserved pictures (relay/picks.py room). Without Claude the relay adds, for each required character front, the offered view that matches the shot's camera words (relay/picks.py fallback_picks), and nothing else. Absent or empty: nothing is offered (the send tray's switch is off, or nothing else is in scope).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "$ref": "common.schema.json#/$defs/id",
+                "description": "The ref id for a named image, else the frame's or the scope item's id."
+              },
+              "name": {
+                "$ref": "common.schema.json#/$defs/refName",
+                "description": "key_variant for a named image; absent for an unnamed picture (the relay numbers those in_1, in_2… after the refs)."
+              },
+              "role": {
+                "$ref": "common.schema.json#/$defs/refRole"
+              },
+              "kind": {
+                "enum": [
+                  "drawing",
+                  "picture",
+                  "generated"
+                ]
+              },
+              "asset": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "about": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 300,
+                "description": "What the picture shows, in words the web knows and the picture cannot say: a Set view's shot name, its note and the set items in frame, nearest first (features/set-views.clan; UAT 2026-12-21 R50: views went with no words and the Director paired view N with beat N). The Director pairs a view with a shot by these words, never by its number. Added 2026-12-21 (additive)."
+              },
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80,
+                "description": "Where it came from, in words the person and Claude read: 'view of @maeve', 'on the linked Locations board', 'Film · First Light · shot 2', 'linked into the storyboard'."
+              }
+            },
+            "required": [
+              "id",
+              "role",
+              "kind",
+              "asset",
+              "from"
             ],
             "additionalProperties": false
           }
@@ -914,6 +1117,16 @@
           "minimum": 1,
           "maximum": 600,
           "description": "shot_list: total length."
+        },
+        "shotCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24,
+          "description": "shot_list: exactly this many drawn shots (an end card not counted), from the storyboard's shot_count (features/pt-step-controls.clan). Absent: as many as the script's moments. The relay refuses a count that does not fit targetS (common shotFit) before Dex, with nothing spent, and refuses a plan with any other count."
+        },
+        "addShots": {
+          "type": "boolean",
+          "description": "shot_list: whether the plan may add coverage shots the script does not write (cut-ins, reactions). false (the storyboard's Claude decides is off): only the script's own moments. Absent: true, as before."
         },
         "shot": {
           "$ref": "#/$defs/JobShot",
@@ -1067,7 +1280,22 @@
           "description": "The brief in the node's scope (features/brief-node.clan): its own linked Brief node, else the one its Script (or the Storyboard that drives it) has linked. Its spine only, never the whole brief. Sent on the director-backed ops (write, shot_list, generate, frame, frame_edit, region_edit, clip, clip_edit, clip_patch, cutdown, resize; generate since features/pt-dex-context.clan, reading the project's only brief when its canvas node has none); the director writes it in a brief block cut to that op's budget (relay/brief.py: a Generate its don'ts, tone and feeling, a region_edit its don'ts only, a view none), and reports a cut or size that breaks a mandatory or a don't in briefFlags (it never blocks or asks). Absent: no brief, and the director's input is exactly as before. The relay never records it in the run log.",
           "properties": {
             "title": { "type": "string", "minLength": 1, "maxLength": 200 },
-            "spine": { "$ref": "common.schema.json#/$defs/briefSpine" }
+            "spine": { "$ref": "common.schema.json#/$defs/briefSpine" },
+            "route": {
+              "type": "object",
+              "description": "A job on a Territories node reads the route as well as the brief spine it carries (features/territories-spinoff-out-production.clan): the route's words and palette, and its pictures by hash with their rights (links, never bytes).",
+              "properties": {
+                "name": { "type": "string", "maxLength": 200 },
+                "thought": { "type": "string", "maxLength": 600 },
+                "why": { "type": "string", "maxLength": 600 },
+                "words": { "type": "array", "maxItems": 12, "items": { "type": "string", "maxLength": 200 } },
+                "palette": { "type": "array", "maxItems": 8, "items": { "type": "string" } },
+                "not": { "type": "array", "maxItems": 6, "items": { "type": "string", "maxLength": 300 } },
+                "pictures": { "type": "array", "maxItems": 12, "items": { "type": "object", "properties": { "sha256": { "$ref": "common.schema.json#/$defs/sha256" }, "rights": { "type": "string", "maxLength": 40 } }, "required": ["sha256", "rights"], "additionalProperties": false } }
+              },
+              "required": ["name", "thought"],
+              "additionalProperties": false
+            }
           },
           "required": ["title", "spine"],
           "additionalProperties": false
@@ -1075,7 +1303,7 @@
         "context": {
           "type": "array",
           "maxItems": 16,
-          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; linked notes go in text and the brief in brief, never here. The relay cuts it to each op's kinds and budget before Dex reads it (relay/job_context.py; a view reads none) and keeps it out of the dogfood record.",
+          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; the notes (texts) linked into the node or the shot, as kind note titled 'Linked note' (direction Dex follows and never copies into a picture or video prompt; since features/pt-context-budgets.clan, they no longer join text); the brief goes in brief, never here. The relay cuts it to each op's kinds and budget (common opReads) before Dex reads it (relay/job_context.py; a view reads none), and on an image or video op takes on-screen copy out of its notes and documents (except on an end card) and keeps it out of the dogfood record. imagery: a brand's imagery bans and imagery style (a Brand Clan's bible.imagery), kept apart from its voice so picture ops read them first. media (features/pt-media-inputs.clan): a Video or Audio file linked into the node, as words: its use, length, card and the person's words; Claude cannot hear or watch it. Its rows in common opReads set which ops read it and how much.",
           "items": {
             "type": "object",
             "properties": {
@@ -1085,7 +1313,9 @@
                   "document",
                   "brand_rule",
                   "palette",
-                  "typography"
+                  "typography",
+                  "imagery",
+                  "media"
                 ]
               },
               "title": {
@@ -1213,7 +1443,7 @@
         },
         "resize": {
           "type": "object",
-          "description": "resize (Make all sizes; features/campaign-formats.clan): one size of a format set, made from the master's clean plate (input.image: the picture with no type and no logo). method crop and layout are free: the relay crops (subject-aware: the crop keeps every protected box, as much of the safe area as the shape allows), scales to the preview and draws the type layers itself; no provider, no spend, not counted in a quota. extend and regenerate run on the op's models (phase 4): extend an Ideogram 4.5 mask on the relay's padded canvas of the master, regenerate Gemini 3 Pro with the master as @master at the nearest ratio (and, when input.refs carries a named picture's other views, up to 4 of them as tagged references so a character stays itself; extend and crop ignore input.refs; added 2026-10-16, features/resize-selection.clan); both cropped to the exact shape. reedit, reframe and nearest answer capability_missing. Never carries words for a model: layers are drawn by the relay.",
+          "description": "resize (Make all sizes; features/campaign-formats.clan): one size of a format set, made from the master's clean plate (input.image: the picture with no type and no logo). method crop and layout are free: the relay crops (subject-aware: the crop keeps every protected box, as much of the safe area as the shape allows), scales to the preview and draws the type layers itself; no provider, no spend, not counted in a quota. extend and regenerate run on the op's models (phase 4): extend an Ideogram 4.5 mask on the relay's padded canvas of the master, regenerate Gemini 3 Pro with the master as @master at the nearest ratio (and, when input.refs carries a named picture's other views, up to 4 of them as tagged references so a character stays itself; extend and crop ignore input.refs; added 2026-10-16, features/resize-selection.clan); both cropped to the exact shape. relayout (features/delayering.clan, phase 2c) is free: the relay composes the master's layer stack (stack) as the size places it (placed), on the size's own background, and draws the type layers; a redrawn background is its own paid resize (source background) before it. reedit, reframe and nearest answer capability_missing. Never carries words for a model: layers are drawn by the relay.",
           "properties": {
             "method": {
               "$ref": "common.schema.json#/$defs/sizeMethod"
@@ -1249,8 +1479,8 @@
               "description": "regenerate: another size of the same ad, already made (the clean plate of the nearest-shaped extend or regenerate size of the set), sent as @sibling so the new picture matches its colour, light and style. For the look only. extend and crop ignore it. Added 2026-11-03 (art-director, additive)."
             },
             "source": {
-              "enum": ["picture", "sketch"],
-              "description": "regenerate: what input.image is. sketch (a scamp: a Drawing or a sketch area's picture; features/resize-selection.clan) is drawn as a finished picture at the shape, the sketch as its layout. Absent: picture. Added 2026-10-16 (additive)."
+              "enum": ["picture", "sketch", "background"],
+              "description": "regenerate: what input.image is. sketch (a scamp: a Drawing or a sketch area's picture; features/resize-selection.clan) is drawn as a finished picture at the shape, the sketch as its layout. background (features/delayering.clan, phase 2c): the background layer of a split master, redrawn at the shape with no objects, no people, no words and no shadows of objects that are not there (a relaid size's own background). Absent: picture. Added 2026-10-16 (additive); background added 2026-12-06 (additive)."
             },
             "panel": {
               "$ref": "common.schema.json#/$defs/region",
@@ -1262,11 +1492,107 @@
               "items": {
                 "$ref": "#/$defs/TypeLayer"
               }
+            },
+            "step": {
+              "enum": ["plan", "make"],
+              "description": "plan (features/art-director.clan, slice C): the size planner plans up to 6 sizes of a set from the master (input.image), each size's format, the brief, input.context and the line: per size a method, a model for it, scene words, where the line, the logo and the product go, and the plan in words (Job.sizePlan). Free and unreserved like a cutdown plan; Claude, or the rules when the agency has Claude off, flags.artDirectorPlan is false, or the call fails. Absent or make: one size is made. Added 2026-12-05 (additive)."
+            },
+            "sizes": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 6,
+              "description": "step plan only: the sizes to plan, one channel's at most 6 per job.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sizeId": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" },
+                  "formatId": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "name": { "type": "string", "maxLength": 120 },
+                  "channel": { "enum": ["film", "social", "ooh", "print", "display"] },
+                  "delivery": { "$ref": "common.schema.json#/$defs/deliveryPx" },
+                  "safe": { "$ref": "common.schema.json#/$defs/region", "description": "The format's safe area in 0-1 of the size." },
+                  "readAt": { "$ref": "common.schema.json#/$defs/readAt" },
+                  "methods": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "common.schema.json#/$defs/sizeMethod" }, "description": "The methods that can run for this size (web campaign/fit.ts)." },
+                  "rule": { "$ref": "common.schema.json#/$defs/sizeMethod", "description": "The method the house rules pick (web campaign/rules.ts methodFor): what the rules plan keeps." }
+                },
+                "required": ["sizeId", "formatId", "channel", "delivery", "methods", "rule"],
+                "additionalProperties": false
+              }
+            },
+            "copy": {
+              "type": "object",
+              "description": "step plan only: the words every size lays (drawn by the relay, never sent to the image model), so the planner sizes the line's box.",
+              "properties": {
+                "line": { "type": "string", "maxLength": 300 },
+                "legal": { "type": "string", "maxLength": 600 }
+              },
+              "additionalProperties": false
+            },
+            "notes": {
+              "type": "string",
+              "maxLength": 600,
+              "description": "step plan only, one size: the person's words from Redo with words. Read by the planner only, which rewrites that size's plan; never sent to the image model."
+            },
+            "planner": {
+              "enum": ["opus", "fable"],
+              "description": "step plan only: the planner the person chose for the set (features/art-director.clan, owner 2026-12-06, decision A). opus: Claude Opus 5.5 on Bedrock's EU route; fable: Claude Fable 5.2 on Bedrock's global route (the master, the brief and the linked context may be processed outside the EU; the web warns before it takes effect). The relay maps it to a model through config.json director (an allow-list: any other value is refused before a call); a Fable call that fails falls back to Opus with a plain note in the plan. Absent: config director.sizePlanner, else opus. Added 2026-12-06 (additive)."
+            },
+            "pictures": {
+              "type": "array",
+              "maxItems": 4,
+              "description": "step plan only: the reference pictures linked to the set (or to its master), for the planner to look at besides the master (features/art-director.clan, decision B): a mood, a place, the product's true form, the brand's look. Downscaled by the relay (sizeplan.PICTURE_PX) and labelled with their role and name. For the planner's understanding only: the image model still gets the master as its only reference. Added 2026-12-06 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+                  "role": { "$ref": "common.schema.json#/$defs/refRole" },
+                  "label": { "type": "string", "maxLength": 80 }
+                },
+                "required": ["asset", "role"],
+                "additionalProperties": false
+              }
+            },
+            "scene": {
+              "type": "string",
+              "maxLength": 600,
+              "description": "extend and regenerate: the size planner's scene words for this size. The relay wraps them in its fixed rules (no words or letters in the picture, keep the product and what must stay) and refuses words that ask for type in the picture."
+            },
+            "product": {
+              "$ref": "common.schema.json#/$defs/productPlace",
+              "description": "regenerate: where the size planner put the product; said to the model in the relay's fixed words."
+            },
+            "stack": {
+              "$ref": "layer-stack.schema.json#/$defs/wireStack",
+              "description": "The master's layer stack (features/delayering.clan, phase 2c). step plan: the planner reads its layers (names, kinds, boxes, which are text, their words; assets may be left out) and may plan relayout for a size that lists it. method relayout: what the relay composes, each layer's asset included. Added 2026-12-06 (additive)."
+            },
+            "placed": {
+              "$ref": "layer-stack.schema.json#/$defs/placement",
+              "description": "method relayout: how this size shows the stack (Size.placed: a person's boxes over the plan's; a layer left out goes by the rule) and its own background (placement.background, the plate of the paid background resize; absent: the background layer covers the size). Added 2026-12-06 (additive)."
             }
           },
           "required": [
-            "method",
             "masterSize"
+          ],
+          "if": {
+            "properties": { "step": { "const": "plan" } },
+            "required": ["step"]
+          },
+          "then": {
+            "required": ["sizes"]
+          },
+          "else": {
+            "required": ["method"]
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": { "method": { "const": "relayout" } },
+                "required": ["method"]
+              },
+              "then": {
+                "required": ["stack"]
+              }
+            }
           ],
           "additionalProperties": false
         },
@@ -1325,6 +1651,44 @@
                   "endCard": {
                     "type": "boolean"
                   },
+                  "beats": {
+                    "type": "array",
+                    "maxItems": 24,
+                    "description": "plan: the shot's timed beats in shot time (spoken lines, VO, music, sound), so a cut never lands mid-line.",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "kind": {
+                          "enum": [
+                            "line",
+                            "vo",
+                            "music",
+                            "sound",
+                            "moment"
+                          ]
+                        },
+                        "at_s": {
+                          "type": "number",
+                          "minimum": 0,
+                          "maximum": 30
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 300
+                        },
+                        "speaker": {
+                          "type": "string",
+                          "maxLength": 60
+                        }
+                      },
+                      "required": [
+                        "kind",
+                        "at_s",
+                        "text"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
                   "stills": {
                     "type": "array",
                     "maxItems": 3,
@@ -1337,6 +1701,42 @@
                   "shotId",
                   "inS",
                   "outS"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "supers": {
+              "type": "array",
+              "maxItems": 16,
+              "description": "plan: the film's on-screen words and when they show, in master film time.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "fromS": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "toS": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "role": {
+                    "enum": [
+                      "line",
+                      "legal",
+                      "super",
+                      "end_line"
+                    ]
+                  }
+                },
+                "required": [
+                  "text",
+                  "fromS",
+                  "toS"
                 ],
                 "additionalProperties": false
               }
@@ -1511,6 +1911,260 @@
             }
           ],
           "additionalProperties": false
+        },
+        "planned": {
+          "type": "object",
+          "description": "region_edit: one step of an edit plan (Job.editPlan). Its words are the plan's, so it runs on the passthrough director.",
+          "properties": {
+            "planJobId": {
+              "$ref": "common.schema.json#/$defs/id"
+            },
+            "step": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 8
+            }
+          },
+          "required": [
+            "planJobId",
+            "step"
+          ],
+          "additionalProperties": false
+        },
+        "editPlan": {
+          "type": "object",
+          "description": "region_edit, step plan: two or more masks with their words, planned in one call (relay editplan.py). Free on the provider; Claude's spend is the job's agentUsd.",
+          "properties": {
+            "step": {
+              "const": "plan"
+            },
+            "masks": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 8
+                  },
+                  "mask": {
+                    "$ref": "common.schema.json#/$defs/assetRef"
+                  },
+                  "region": {
+                    "$ref": "common.schema.json#/$defs/region"
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 1000
+                  },
+                  "remove": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "n",
+                  "mask",
+                  "region"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "step",
+            "masks"
+          ],
+          "additionalProperties": false
+        },
+        "check": {
+          "type": "object",
+          "description": "frame, a check (features/pt-producer.clan; relay picturecheck.py, picture_check.v1): one free Claude vision call looks at `picture` and says whether it shows what `expect` says, against the named references. Makes no picture; free on the provider, Claude's spend is the job's agentUsd. The relay never redoes a picture on its own: the web decides the one redo. Added 2026-12-10 (additive).",
+          "properties": {
+            "picture": {
+              "$ref": "common.schema.json#/$defs/assetRef",
+              "description": "The picture to check, from our own store."
+            },
+            "kind": {
+              "enum": [
+                "reference",
+                "frame"
+              ],
+              "description": "reference: a cast or place reference (the right person or place, one subject, a clean reference with no extra people and no text); frame: a storyboard frame (the right people and no others, each on model, the place, the light, what happens)."
+            },
+            "expect": {
+              "type": "string",
+              "maxLength": 4000,
+              "description": "What the picture should show, written by the web: who (by @name), where, what happens, the light."
+            },
+            "refs": {
+              "$ref": "#/$defs/JobInput/properties/refs",
+              "description": "The named references to compare faces and looks against, in JobInput.refs' shape; the relay adds each one's character card (relay cards.py)."
+            },
+            "previous": {
+              "type": "object",
+              "description": "The check after a redo: the first check's problems.",
+              "properties": {
+                "problems": {
+                  "type": "array",
+                  "maxItems": 8,
+                  "items": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                }
+              },
+              "required": [
+                "problems"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "picture",
+            "kind",
+            "expect"
+          ],
+          "additionalProperties": false
+        },
+        "setPlan": {
+          "type": "object",
+          "description": "set_plan (features/set-contracts.clan): what the Set agent is asked. step: site, units or people (the three layout steps of a whole site, each its own proposal, so one call fits the Lambda) or change (a person's ask, or a fix round on the engine's issues). plan: the set as it is (set-plan.schema.json), base_version its v. issues: the last build's findings, capped. views: stills from the set's cameras, uploaded first. refs: the pictures linked into the set, by role; the one under the plan carries sitePlan. The relay validates shapes only and never builds the set; the browser applies the proposal, builds and checks. Added 2026-12-19 (additive).",
+          "properties": {
+            "step": { "enum": ["site", "units", "people", "change", "read", "merge", "check"], "description": "read, merge and check (features/producer-reads-all.clan) change nothing: read turns one linked source (reading, with its pictures in refs) into findings; merge groups the findings of every source (findings) into what the job needs; check judges the lines the web cannot measure (requirements) against the plan. Added 2026-12-22 (additive)." },
+            "stage": { "$ref": "set.schema.json#/$defs/stage", "description": "change: the part of a staged build this call does (features/producer-reads-all.clan). Added 2026-12-22 (additive)." },
+            "reading": {
+              "type": "object",
+              "description": "read: the source, one part at a time. text: its words (a long text goes in parts); file: a PDF read page by page; its pictures go in refs. The words are never kept with the job once it is done, never logged. Added 2026-12-22 (additive).",
+              "properties": {
+                "kind": { "$ref": "set.schema.json#/$defs/sourceKind" },
+                "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "part": { "type": "string", "maxLength": 80 },
+                "text": { "type": "string", "minLength": 1, "maxLength": 40000 },
+                "file": { "$ref": "common.schema.json#/$defs/assetRef" }
+              },
+              "required": ["kind", "name"],
+              "additionalProperties": false
+            },
+            "findings": {
+              "type": "array",
+              "maxItems": 400,
+              "description": "merge: what every source said, each with its id and its source's name. Added 2026-12-22 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "type": "string", "pattern": "^[a-z0-9_.]{1,24}$" },
+                  "source": { "type": "string", "maxLength": 200 },
+                  "what": { "type": "string", "minLength": 1, "maxLength": 200 },
+                  "says": { "type": "string", "maxLength": 200 },
+                  "kind": { "type": "string", "maxLength": 40 },
+                  "type": { "enum": ["need", "rule", "cannot"] },
+                  "stage": { "$ref": "set.schema.json#/$defs/stage" }
+                },
+                "required": ["id", "source", "what"],
+                "additionalProperties": false
+              }
+            },
+            "requirements": {
+              "type": "array",
+              "maxItems": 80,
+              "description": "change and check: the lines of the set's list this call must satisfy or judge (set.schema.json requirement, by id). Added 2026-12-22 (additive).",
+              "items": { "$ref": "set.schema.json#/$defs/needLine" }
+            },
+            "base_version": { "type": "integer", "minimum": 0 },
+            "plan": { "$ref": "set-plan.schema.json" },
+            "issues": { "type": "array", "maxItems": 40, "items": { "$ref": "set-plan.schema.json#/$defs/issue" } },
+            "words": { "type": "string", "minLength": 1, "maxLength": 2000 },
+            "views": { "type": "array", "maxItems": 4, "items": { "$ref": "common.schema.json#/$defs/assetRef" } },
+            "refs": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "role": { "$ref": "common.schema.json#/$defs/refRole" },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+                  "sitePlan": {
+                    "type": "object",
+                    "description": "This picture is the drawing under the set's plan (features/set-underlay.clan; the set's site.underlay): where it lies on the ground. mPerPx: metres of ground per pixel; px: its width and height in pixels; at: its middle on the site [x, z] in metres; yaw: its turn in degrees, as an item's; calibrated: a person set the scale from a known length. At most one ref that is not a part carries it. part: a cut of that drawing, with its own place on the ground (features/producer-reads-all.clan). Added 2026-12-22 (additive).",
+                    "properties": {
+                      "mPerPx": { "type": "number", "exclusiveMinimum": 0, "maximum": 1000 },
+                      "px": { "type": "array", "prefixItems": [{ "type": "integer", "minimum": 1, "maximum": 100000 }, { "type": "integer", "minimum": 1, "maximum": 100000 }], "minItems": 2, "maxItems": 2 },
+                      "at": { "type": "array", "prefixItems": [{ "type": "number", "minimum": -100000, "maximum": 100000 }, { "type": "number", "minimum": -100000, "maximum": 100000 }], "minItems": 2, "maxItems": 2 },
+                      "yaw": { "type": "number", "minimum": -1000000000, "maximum": 1000000000 },
+                      "calibrated": { "type": "boolean" },
+                      "part": { "type": "boolean" }
+                    },
+                    "required": ["mPerPx", "px", "at"],
+                    "additionalProperties": false
+                  }
+                },
+                "required": ["role", "asset"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["step", "base_version", "plan"],
+          "additionalProperties": false
+        },
+        "delayer": {
+          "$ref": "layer-stack.schema.json#/$defs/delayerInput",
+          "description": "delayer (features/delayering.clan): split (the paid Runway call on a picture this agency holds, by its hash) or read (the free Claude step that names a split job's layers). Added 2026-12-06 (additive)."
+        },
+        "media": {
+          "type": "array",
+          "maxItems": 6,
+          "description": "Video and audio files the person brought (features/pt-media-inputs.clan), by their media node. read: exactly one, the file Nell reads (a video: up to 6 stills and a card; an audio file: no model hears it, so its words are the person's). Added 2026-12-11 (additive); a clip's motion and voice go as themselves (window: the part that goes) to a model whose capability sheet `media` block takes them, and as words everywhere else.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
+              "kind": { "enum": ["video", "audio"] },
+              "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+              "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+              "durationS": { "type": "number", "minimum": 0 },
+              "use": { "enum": ["input", "motion", "track", "voice"], "description": "How it is linked into the node the job is made from; absent on a read." },
+              "window": {
+                "type": "object",
+                "description": "The part of the file that goes (part 2): from inS to outS seconds, set in the Shot Booth. The relay cuts it once (stitch cut mode, cached by the file's sha256 and the window) before a job sends it; absent: the whole file.",
+                "properties": { "inS": { "type": "number", "minimum": 0 }, "outS": { "type": "number", "exclusiveMinimum": 0 } },
+                "required": ["inS", "outS"],
+                "additionalProperties": false
+              },
+              "hasSpeech": { "type": "boolean" },
+              "words": { "type": "string", "minLength": 1, "maxLength": 4000, "description": "The words in it that matter, typed by the person." }
+            },
+            "required": ["id", "kind", "asset", "fileName", "durationS"],
+            "additionalProperties": false
+          }
+        },
+        "document": {
+          "type": "object",
+          "description": "read: the file Nell reads (application/pdf or text/plain).",
+          "properties": {
+            "asset": {
+              "$ref": "common.schema.json#/$defs/assetRef"
+            },
+            "fileName": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          },
+          "required": [
+            "asset",
+            "fileName"
+          ],
+          "additionalProperties": false
         }
       },
       "additionalProperties": false
@@ -1677,6 +2331,58 @@
             "$ref": "#/$defs/Write"
           },
           "description": "write only: Skye's drafts, each landing as a suggestion on its target (one job may draft several)."
+        },
+        "sizePlan": {
+          "type": "object",
+          "description": "resize step plan only (features/art-director.clan, slice C): one plan per size asked for. method is one the size can run; model one the agency's sheet has for that method (absent for crop and layout); scene the words the image model gets for extend and regenerate; boxes inside the size's safe area; words the plan in plain words, shown in the Booth. by: claude, or rules. Added 2026-12-05 (additive).",
+          "properties": {
+            "by": { "enum": ["claude", "rules"] },
+            "planner": {
+              "type": "object",
+              "description": "Which planner answered (features/art-director.clan, decision A): asked, the person's choice (input.resize.planner, else the config default); used, the one whose plan this is (absent with by rules); note, said when they differ (a Fable call that failed and fell back to Opus, or to the rules). Added 2026-12-06 (additive).",
+              "properties": {
+                "asked": { "enum": ["opus", "fable"] },
+                "used": { "enum": ["opus", "fable"] },
+                "note": { "type": "string", "maxLength": 300 }
+              },
+              "required": ["asked"],
+              "additionalProperties": false
+            },
+            "masterCopy": {
+              "type": "object",
+              "description": "The master's own words as the planner read them off the picture, present only when the master is a finished design with a headline set as type (owner, UAT 2026-12-06: a poster's type was dropped). The web writes line (and legal) as the set's copy only when the set has none yet, never over the person's words, so our type engine lays the poster's headline on every size; the image model never gets them. Added 2026-12-06 (additive).",
+              "properties": {
+                "line": { "type": "string", "minLength": 1, "maxLength": 200 },
+                "support": { "type": "array", "maxItems": 6, "items": { "type": "string", "minLength": 1, "maxLength": 200 } },
+                "legal": { "type": "string", "minLength": 1, "maxLength": 600 }
+              },
+              "required": ["line"],
+              "additionalProperties": false
+            },
+            "sizes": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "sizeId": { "type": "string", "pattern": "^size_[0-9A-HJKMNP-TV-Z]{26}$" },
+                  "method": { "$ref": "common.schema.json#/$defs/sizeMethod" },
+                  "model": { "type": "string", "maxLength": 120 },
+                  "scene": { "type": "string", "maxLength": 600 },
+                  "words": { "type": "string", "minLength": 1, "maxLength": 600 },
+                  "lineText": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The size's own line, set only when the person's words on this one size (Redo with words) asked for words on it; the web writes it as the size's line text (layers.line.text) and our type engine lays it in the plan's line box, never the image model. Added 2026-12-06 (additive, features/art-director.clan)." },
+                  "legalOff": { "type": "boolean", "description": "true: the plan leaves the set's legal off this size (unreadable at its distance or shape); the web does not lay it unless a person writes it on this size. Added 2026-12-07 (additive)." },
+                  "boxes": { "$ref": "common.schema.json#/$defs/planBoxes" },
+                  "product": { "$ref": "common.schema.json#/$defs/productPlace" },
+                  "relayout": { "$ref": "layer-stack.schema.json#/$defs/relayoutPlan", "description": "method relayout: which layers show, each one's box in the size's delivery pixels, the background's method and the text layers too small to read here (features/delayering.clan, owner Q3 2026-12-06). Added 2026-12-06 (additive)." }
+                },
+                "required": ["sizeId", "method", "words"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["by", "sizes"],
+          "additionalProperties": false
         },
         "cutdownPlan": {
           "type": "object",
@@ -2025,6 +2731,255 @@
         "unchanged": {
           "type": "boolean",
           "description": "frame_edit and region_edit: the picture came back the same as the one sent (almost no pixel moved), so the client offers no Apply. The provider still charged for it (features/frame-edit-or-redraw.clan)."
+        },
+        "autoModel": {
+          "type": "boolean",
+          "description": "The job ran on Auto: model is the one Dex picked."
+        },
+        "continuity": {
+          "$ref": "common.schema.json#/$defs/continuity",
+          "description": "shot_list: the continuity sheet the plan came with."
+        },
+        "editPlan": {
+          "type": "object",
+          "description": "region_edit with input.editPlan: the plan (features/claude-layer.clan). one_pass carries model and prompt; steps carries steps. by: claude, or rules when Claude was off or the call failed.",
+          "properties": {
+            "mode": {
+              "enum": [
+                "one_pass",
+                "steps"
+              ]
+            },
+            "by": {
+              "enum": [
+                "claude",
+                "rules"
+              ]
+            },
+            "model": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "prompt": {
+              "type": "string",
+              "maxLength": 10000
+            },
+            "steps": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "n": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "masks": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 8
+                    }
+                  },
+                  "model": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "prompt": {
+                    "type": "string",
+                    "maxLength": 10000
+                  },
+                  "refs": {
+                    "type": "array",
+                    "maxItems": 5,
+                    "items": {
+                      "type": "string",
+                      "maxLength": 60
+                    }
+                  },
+                  "remove": {
+                    "const": true
+                  }
+                },
+                "required": [
+                  "n",
+                  "masks",
+                  "model",
+                  "prompt"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "words": {
+              "type": "string",
+              "maxLength": 600
+            }
+          },
+          "required": [
+            "mode",
+            "by",
+            "words"
+          ],
+          "additionalProperties": false
+        },
+        "check": {
+          "type": "object",
+          "description": "frame with input.check: the check (features/pt-producer.clan; relay picturecheck.py). pass: it shows what it should (problems empty); fix: it contradicts what it should show or its references, said in problems, with fixWords to send as the redo's words; unverifiable: it cannot be told (the picture could not be read, the expectation is too vague to judge, or no check ran), never a reason to redo. by: claude, or none when Claude was off, the call failed or timed out (then the verdict is unverifiable and problems is empty). The job completes either way. Added 2026-12-10 (additive).",
+          "properties": {
+            "verdict": {
+              "enum": [
+                "pass",
+                "fix",
+                "unverifiable"
+              ]
+            },
+            "problems": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "description": "What contradicts the expectation or the references, one plain sentence each. Empty on pass; on unverifiable by claude, why it could not be told."
+            },
+            "fixWords": {
+              "type": "string",
+              "maxLength": 1000,
+              "description": "fix: the words to send with the redo."
+            },
+            "by": {
+              "enum": [
+                "claude",
+                "none"
+              ]
+            },
+            "why": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "by none only: the call to Claude failed (a usage limit, an outage, a timeout), in its own words. Absent when the picture could not be read or Claude is off for the agency. Added 2026-12-11 (features/pt-producer.clan, additive)."
+            }
+          },
+          "required": [
+            "verdict",
+            "problems",
+            "by"
+          ],
+          "additionalProperties": false
+        },
+        "setPlan": {
+          "type": "object",
+          "description": "set_plan (features/set-contracts.clan): the Set agent's proposal (set-plan.schema.json $defs.proposal: one atomic batch, a why per item), its words to the person, and who made it: claude, or rules when Claude was off or its answer failed a check (then there may be no proposal, and words say why). Added 2026-12-19 (additive).",
+          "properties": {
+            "proposal": { "$ref": "set-plan.schema.json#/$defs/proposal" },
+            "words": { "type": "string", "maxLength": 1200 },
+            "by": { "enum": ["claude", "rules"] },
+            "dropped": {
+              "type": "array",
+              "maxItems": 20,
+              "items": { "type": "string", "maxLength": 300 },
+              "description": "The changes of the answer the relay left out (setplan.settle: a field the item's kind does not have, a value its schema refuses, a pinned item, an item the set does not have), each with its reason, the first 20. The browser sends them back in its next round so the Set agent can propose them again in a form the set takes (features/set-agent.clan). Absent when nothing was left out. Added 2026-12-21 (additive)."
+            },
+            "meets": {
+              "type": "object",
+              "description": "change: the items the answer says stand for each line of the list, by the line's id. A claim of which items, never of a count, a size or a place: the web measures those. Added 2026-12-22 (additive).",
+              "additionalProperties": { "type": "array", "maxItems": 60, "items": { "$ref": "set-plan.schema.json#/$defs/itemId" } },
+              "maxProperties": 80
+            },
+            "read": {
+              "type": "object",
+              "description": "read: what the source is, in a sentence, and what in it could not be read. cached: kept from a read of the same source, for free. Added 2026-12-22 (additive).",
+              "properties": { "about": { "type": "string", "maxLength": 400 }, "unread": { "type": "string", "maxLength": 400 }, "cached": { "type": "boolean" } },
+              "additionalProperties": false
+            },
+            "findings": { "type": "array", "maxItems": 80, "items": { "$ref": "#/$defs/SetFinding" }, "description": "read: what the source says the job needs. Added 2026-12-22 (additive)." },
+            "groups": {
+              "type": "array",
+              "maxItems": 400,
+              "description": "merge: the findings that are one and the same thing, by id. The web makes the line, and finds the conflicts in counts and sizes, from the findings themselves. Added 2026-12-22 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "ids": { "type": "array", "minItems": 1, "maxItems": 60, "items": { "type": "string", "maxLength": 24 } },
+                  "what": { "type": "string", "maxLength": 200 },
+                  "type": { "enum": ["need", "rule", "cannot"] },
+                  "stage": { "$ref": "set.schema.json#/$defs/stage" },
+                  "conflict": { "type": "string", "maxLength": 300 },
+                  "why": { "type": "string", "maxLength": 300 }
+                },
+                "required": ["ids"],
+                "additionalProperties": false
+              }
+            },
+            "questions": { "type": "array", "maxItems": 5, "items": { "type": "string", "maxLength": 300 }, "description": "merge: only what stops the build. Added 2026-12-22 (additive)." },
+            "judged": {
+              "type": "array",
+              "maxItems": 80,
+              "description": "check: the model's judgement of the lines the web cannot measure. Added 2026-12-22 (additive).",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": { "$ref": "set-plan.schema.json#/$defs/itemId" },
+                  "status": { "enum": ["met", "partly", "missing", "unknown"] },
+                  "why": { "type": "string", "maxLength": 300 },
+                  "items": { "type": "array", "maxItems": 60, "items": { "$ref": "set-plan.schema.json#/$defs/itemId" } }
+                },
+                "required": ["id", "status", "why"],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": ["words", "by"],
+          "additionalProperties": false
+        },
+        "layers": {
+          "$ref": "layer-stack.schema.json#/$defs/delayerResult",
+          "description": "delayer: the layers a split landed (bottom first, the background at z 0, each a PNG we hold, boxes in the source picture's pixels), and after the read step their names, kinds and words (read, read_by). outputs carries the same layers' assetRefs, bottom first. Added 2026-12-06 (additive, features/delayering.clan)."
+        },
+        "media": {
+          "type": "object",
+          "description": "read of a media file (features/pt-media-inputs.clan): a video's stills (PNGs we hold, in time order) and card from one Claude look; an audio file's length only (no model hears it). Read once per file: a second read of the same sha256 answers from what was kept, for free. Added 2026-12-11 (additive).",
+          "properties": {
+            "kind": { "enum": ["video", "audio"] },
+            "durationS": { "type": "number", "minimum": 0 },
+            "stills": {
+              "type": "array",
+              "maxItems": 6,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "asset": { "$ref": "common.schema.json#/$defs/output" },
+                  "atS": { "type": "number", "minimum": 0 }
+                },
+                "required": ["asset", "atS"],
+                "additionalProperties": false
+              }
+            },
+            "card": { "type": "string", "minLength": 1, "maxLength": 600 },
+            "cached": { "type": "boolean" }
+          },
+          "required": ["kind", "durationS", "stills"],
+          "additionalProperties": false
+        },
+        "excerpt": {
+          "type": "object",
+          "description": "read: what Nell kept of the document.",
+          "properties": {
+            "text": {
+              "type": "string",
+              "maxLength": 2000
+            },
+            "pages": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "text",
+            "pages"
+          ],
+          "additionalProperties": false
         },
         "remake": {
           "type": "object",
@@ -2497,7 +3452,8 @@
                 "properties": {
                   "name": { "type": "string", "maxLength": 60 },
                   "role": { "$ref": "common.schema.json#/$defs/refRole" },
-                  "label": { "type": "string", "maxLength": 120 }
+                  "label": { "type": "string", "maxLength": 120 },
+                  "asset": { "$ref": "common.schema.json#/$defs/assetRef", "description": "The ref's front picture, sent only for the refs the item's words name (at most 14): its card goes to Skye, and on a draft or a Tell Skye ask the first four characters' pictures too." }
                 },
                 "required": ["name", "role"],
                 "additionalProperties": false
@@ -2744,7 +3700,7 @@
     },
     "TimelinePlan": {
       "type": "object",
-      "description": "stitch in timeline mode (features/make-and-edit.clan): a video's timeline as one compiled plan (clan-store compileTimeline, the same plan the Edit room's preview plays). clips: V1 in start order, each the window inS..outS of its footage at speed, then its last frame held holdS, placed at startS in ad time (a gap before it is black); fades from and to black; transitionIn the join from the clip before (the overlap comes from that clip's footage after its outS, its last frame held when it has none, so every clip keeps its place). texts: words in a style from fromS to toS, drawn by the relay into transparent PNGs (relay/typeset.py) and laid over the film, with alpha fades. endCard: the person's card, drawn by the relay, s seconds after the last clip (its own transitionIn), then the studio's roll-up card as always. lengthS: the film before the roll-up (the last clip's end plus the end card); stitch renders exactly that. Free and internal, like every stitch. Added 2026-10-20 (additive).",
+      "description": "stitch in timeline mode (features/make-and-edit.clan): a video's timeline as one compiled plan (clan-store compileTimeline, the same plan the Edit room's preview plays). clips: V1 in start order, each the window inS..outS of its footage at speed, then its last frame held holdS, placed at startS in ad time (a gap before it is black); fades from and to black; transitionIn the join from the clip before (the overlap comes from that clip's footage after its outS, its last frame held when it has none, so every clip keeps its place). texts: words in a style from fromS to toS, drawn by the relay into transparent PNGs (relay/typeset.py) and laid over the film, with alpha fades. endCard: the person's card, drawn by the relay, s seconds after the last clip (its own transitionIn), then the studio's roll-up card as always. lengthS: the film before the roll-up (the last clip's end plus the end card); stitch renders exactly that. tracks: audio files mixed under the film at a level each (part 3 of features/pt-media-inputs.clan). Free and internal, like every stitch. Added 2026-10-20 (additive).",
       "properties": {
         "clips": {
           "type": "array",
@@ -2936,6 +3892,45 @@
           "type": "number",
           "exclusiveMinimum": 0,
           "maximum": 600
+        },
+        "tracks": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "Audio files under the film (features/pt-media-inputs.clan, part 3): each an Audio file linked into the Film as a track, playing inS..outS of its file from startS in ad time at one level gainDb, mixed with the clips' own sound (no ducking yet; audio-mix's layers use the same names). The web cuts each to the film: startS < lengthS and startS + (outS - inS) <= lengthS. Absent or empty: the clips' own sound only, as before. Added 2026-12-11 (additive).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "asset": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              },
+              "startS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "inS": {
+                "type": "number",
+                "minimum": 0
+              },
+              "outS": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "gainDb": {
+                "type": "number",
+                "minimum": -40,
+                "maximum": 12
+              }
+            },
+            "required": [
+              "asset",
+              "startS",
+              "inS",
+              "outS",
+              "gainDb"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

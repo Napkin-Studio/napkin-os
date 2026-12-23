@@ -45,6 +45,20 @@ describe('pictures on the own engine', () => {
     expect(a.elements().filter((e) => e.type === 'image')).toHaveLength(0)
   })
 
+  it('each dropped file gives its picture its name and a kind, never character; a camera’s name gives none (#552)', async () => {
+    const a = new OwnAdapter()
+    a.resize(1200, 800, 0, 0)
+    const doc = snapshotDoc()
+    const file = (name: string) => new File([name], name, { type: 'image/png' })
+    const els = await placePictures(a, doc, ['site-plan-2026.png', 'pedestrian-bridge-1-drawing.png', 'Food hall render.jpg', 'IMG_4521.jpg'].map(file), { x: 1000, y: 500 })
+    const refs = Object.values((doc.get() as unknown as ProductionDocument).refs)
+    const of = (i: number) => { const r = refs.find((x) => x.node === (els[i].customData as { id: string }).id); return r && [`${r.key}_${r.variant}`, r.role] }
+    expect(els.map((_, i) => of(i))).toEqual([['siteplan2026_main', 'site_map'], ['pedestrianbridge1drawing_main', 'layout'], ['foodhallrender_main', 'other'], undefined])
+    // The same file again is another picture, with a name of its own.
+    await placePictures(a, doc, [file('site-plan-2026.png')], { x: 1000, y: 1500 })
+    expect(Object.values((doc.get() as unknown as ProductionDocument).refs).map((r) => r.key)).toContain('siteplan2026x2')
+  })
+
   // Board sizing (owner decision, Shrey 2026-10-15): a board is a space; what is dropped on it fills its
   // rows, and it grows to hold them, down first, never over a neighbour.
   const characters = (a: OwnAdapter, w = 700, h = 300) => {
@@ -131,6 +145,21 @@ describe('pictures on the own engine', () => {
     expect(logo.frameId).toBe(brand.id)
     // With nothing selected, a picked picture still lands clear of the board, as before.
     a.select([])
+    const [other] = await placePictures(a, snapshotDoc(), [png('other')])
+    expect(other.frameId ?? null).toBeNull()
+  })
+
+  it('a picture picked right after making a board goes on it, though nothing is selected (UAT round 4 A19)', async () => {
+    const a = new OwnAdapter()
+    a.resize(1200, 800, 0, 0)
+    const v = a.visibleBounds()
+    const brand = a.board({ x: v.maxX + 400, y: v.minY, width: 420, height: 300, title: 'Brand', boardId: newId('board'), purpose: 'brand' })
+    a.transact((all) => [brand, ...all], { undoable: false })
+    a.select([])
+    // The board layer holds the new board while its title and purpose are open; the Picture tool passes it on.
+    const [logo] = await placePictures(a, snapshotDoc(), [png('logo')], undefined, brand.id)
+    expect(logo.frameId).toBe(brand.id)
+    // With no board in hand or selected, a picked picture still lands clear of the board.
     const [other] = await placePictures(a, snapshotDoc(), [png('other')])
     expect(other.frameId ?? null).toBeNull()
   })

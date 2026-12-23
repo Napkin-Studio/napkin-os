@@ -11,13 +11,14 @@ import { linkInput, unlinkInput } from '../canvas/nodes/nodes'
 import { rankBetween } from '../../../clan-store/src'
 import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
+import { isLayoutGuide, LAYOUT_NOT_A_FRAME } from '../jobs/layoutGuides'
 import { writeJoins } from '../jobs/runView'
 import { newId } from '../lib/ulid'
 import { shotsOf, storyboardOfVideo } from '../model/selectors'
 import { startPicture } from '../jobs/startFrame'
 
 /** The length a new box's shot starts at. */
-export const NEW_BOX_S = 5
+const NEW_BOX_S = 5
 
 function newShot(storyboardId: Id, rank: string): Shot {
   return { id: newId('shot'), v: 1, field_v: {}, storyboard_id: storyboardId, rank, kind: 'shot', duration_s: NEW_BOX_S, camera: { size: 'medium', movement: 'static' }, status: 'planned', action: '' }
@@ -91,6 +92,7 @@ export { startPicture }
 
 /** A start frame from a Bin picture (a named reference), or none: the shot's one `frame` link. One undo step. */
 export async function setStartFrame(store: DocumentStore, shotId: Id, refId: Id | null) {
+  if (refId && isLayoutGuide(store.get(), refId)) throw new Error(LAYOUT_NOT_A_FRAME)
   await updateDoc(store, (x) => {
     if (!x.shots[shotId]) return
     for (const [id, l] of Object.entries(x.links)) if (l.to.kind === 'shot' && l.to.id === shotId && l.role === 'frame') delete x.links[id]

@@ -1,6 +1,6 @@
 // rank.ts and time.ts against the fixtures relay/rank.py and relay/time_rules.py also pass.
 import { describe, expect, it } from 'vitest'
-import { byRank, isValidRank, noteWindow, rankBetween, ranksBetween, RankError, windowProblem } from '../src/index'
+import { isValidRank, noteWindow, rankBetween, ranksBetween, RankError, windowProblem } from '../src/index'
 import { example } from './fixtures'
 
 const RANKS = example<{ between: { a: string | null; b: string | null; between?: string; error?: boolean }[]; runs: { a: string | null; b: string | null; n: number; keys: string[] }[]; invalid: string[] }>('ranks.json')
@@ -22,7 +22,7 @@ describe('rank (examples/ranks.json)', () => {
   it('a move is one key between its new neighbours', () => {
     const [a, b, c] = ranksBetween(null, null, 3)
     const moved = rankBetween(a, b)
-    expect(byRank([{ id: 'x', rank: c }, { id: 'y', rank: moved }, { id: 'z', rank: a }]).map((i) => i.id)).toEqual(['z', 'y', 'x'])
+    expect([{ id: 'x', rank: c }, { id: 'y', rank: moved }, { id: 'z', rank: a }].sort((p, q) => (p.rank < q.rank ? -1 : 1)).map((i) => i.id)).toEqual(['z', 'y', 'x'])
   })
 })
 

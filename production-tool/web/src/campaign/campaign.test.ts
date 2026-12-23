@@ -13,10 +13,10 @@ import { isFreeRequest } from '../jobs/runner'
 import { boardLayout, MIN_BOARD_W, tileSize } from './board'
 import { cropBox, previewSize, protectedInside, safeFracs, panCrop, zoomCrop } from './crop'
 import { channelOf, PACKS, planChoices, rowsOf } from './formats'
-import { availableMethods, extendFits, extendSteps, methodFor, methodModels, methodWords, SET_REGENERATE_BELOW, filled } from './rules'
+import { availableMethods, extendFits, extendSteps, methodFor, methodModels, methodWords, redrawWords, SET_REGENERATE_BELOW, setMethodFor, filled } from './rules'
 import { deliveryInput, deliveryScale, fullPlan } from './delivery'
 import { checksFor, flagged } from './checks'
-import { applySize, lookSibling, placeBoard, setProtect } from './make'
+import { applySize, placeBoard, setProtect } from './make'
 import { SnapshotDocumentStore } from '../doc/store'
 import { keepsPick, onScreen, tilePick } from './pick'
 import { exportSizes, fileName } from './exportZip'
@@ -101,6 +101,21 @@ describe('the rule table', () => {
     expect(methodFor(by('iab-728x90'), MASTER, SUBJECT).method).toBe('layout')
     expect(methodFor(by('iab-300x250'), MASTER, SUBJECT).method).toBe('crop')
   })
+  it('an Art Director set redraws every still size at its own shape (owner, 2026-12-06); films are unchanged', () => {
+    for (const choice of planChoices()) {
+      for (const row of rowsOf(choice)) {
+        const m = setMethodFor(row, MASTER, SUBJECT)
+        if (row.media === 'video') expect(m).toEqual(methodFor(row, MASTER, SUBJECT))
+        else expect(m).toMatchObject({ method: 'regenerate', now: 'regenerate' })
+      }
+    }
+    // An agency that cannot redraw: the rule table as before, nothing lost.
+    const rows = rowsOf({ kind: 'plan', id: 'campaign-launch' })
+    const banner = rows.find((r) => r.format.id === 'iab-728x90')!
+    expect(setMethodFor(banner, MASTER, SUBJECT, new Set(['crop', 'layout'])).method).toBe('layout')
+    expect(redrawWords(['Gemini 3 Pro'])).toBe('Gemini 3 Pro')
+    expect(redrawWords(['Gemini 3 Pro', 'Seedream 5.5', 'Nano Banana 2.1'])).toBe('best of Gemini 3 Pro, Seedream 5.5 or Nano Banana 2.1')
+  })
   it('reads the paid methods from the sheet: no Flash regenerate, extend and regenerate offered', () => {
     const m = availableMethods()
     expect(m.has('extend') && m.has('regenerate') && m.has('crop')).toBe(true)
@@ -174,21 +189,6 @@ describe('landing and the Review agent', () => {
   })
 })
 
-describe('the look a regenerate matches', () => {
-  const made = (id: string, w: number, h: number, o: Partial<Size> = {}) => size({ id, delivery: { width: w, height: h }, aspect: { w, h }, method: 'extend', plate: `sha256:${id.slice(-1).repeat(64)}`, asset: `sha256:${'8'.repeat(64)}`, status: 'ready', ...o })
-  it('is the nearest-shaped size the model drew, never a crop, a size still making, or itself', () => {
-    const me = made('size_01K7C00000000000000000CSM', 1080, 1920, { method: 'regenerate', plate: undefined })
-    const wide = made('size_01K7C00000000000000000CSA', 1920, 1080)
-    const tall = made('size_01K7C00000000000000000CSB', 1080, 1350)
-    const crop = made('size_01K7C00000000000000000CSC', 1080, 1920, { method: 'crop' })
-    const busy = made('size_01K7C00000000000000000CSD', 1080, 1900, { status: 'making' })
-    const d = doc([me, wide, tall, crop, busy])
-    expect(lookSibling(d, me)?.id).toBe(tall.id)
-    expect(lookSibling(doc([me, crop, busy]), me)).toBeUndefined()
-    expect(lookSibling(doc([me]), me)).toBeUndefined()
-  })
-})
-
 describe('changing what must stay after the sizes exist', () => {
   const sub = (id: string, o: Partial<Size>) => size({ id, asset: `sha256:${'9'.repeat(64)}`, status: 'ready', ...o })
   it('crops follow and go out again; paid sizes are marked out of date; locked and person-cropped sizes stay', async () => {
@@ -203,7 +203,7 @@ describe('changing what must stay after the sizes exist', () => {
     } as unknown as Parameters<typeof setProtect>[0]
     const r = await setProtect(deps, SET.id, { boxes: SUBJECT }, 'human:p_a')
     const d = store.get()
-    expect(r).toEqual({ again: 2, stale: 1 })
+    expect(r).toEqual({ again: 2, stale: 1, kept: 0 })
     expect(d.format_sets[SET.id].protect?.boxes).toEqual(SUBJECT)
     expect(d.sizes[paid.id].status).toBe('stale')
     expect(d.sizes[locked.id].status).toBe('ready')

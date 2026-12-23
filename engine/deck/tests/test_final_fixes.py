@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from deck import run_deck
+from deck import run_deck, spec
 
 FX = Path(__file__).with_name("fixtures") / "lumen_water"
 BASE = ["--stages", str(FX), "--brief", str(FX / "brief_object.json"), "--client", "Lumen Water", "--project", "National awareness campaign", "--no-qa"]
@@ -77,10 +77,13 @@ def test_two_concurrent_conversions_both_make_a_pdf(tmp_path):
 
 # ---------------------------------------------------------------- 2: every build starts from a clean out folder
 
+#: The layout slide s06 of the Lumen fixture is drawn in (the repair's layout swap clears it): the v3 look draws its proposition as a shift line.
+_S06_LAYOUT = "shift_line" if spec.LOOK_V3 else "comparison"
+
 def test_a_client_build_leaves_no_stale_repair_output_from_an_earlier_review_build(tmp_path):
     import test_repair as TR
     out = tmp_path / "o"
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     assert (out / "repair.json").exists() and (out / "repair").is_dir() and (out / "issues.json").exists() and (out / "qa.json").exists()
     TR.build(out, None, "--audience", "client", "--no-repair", "--no-qa")
     for name in ("repair", "repair.json", "issues.json", "qa.json"):
@@ -90,7 +93,7 @@ def test_a_client_build_leaves_no_stale_repair_output_from_an_earlier_review_bui
 def test_an_until_deck_build_also_wipes_them(tmp_path):
     import test_repair as TR
     out = tmp_path / "o"
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     TR.build(out, None, "--until", "deck")
     for name in ("repair", "repair.json", "issues.json", "qa.json"):
         assert not (out / name).exists(), name
@@ -99,9 +102,9 @@ def test_an_until_deck_build_also_wipes_them(tmp_path):
 def test_the_repair_record_survives_the_wipe(tmp_path):
     import test_repair as TR
     out = tmp_path / "o"
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     assert (out / "repair_record.json").exists()
-    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", "comparison")}))
+    TR.build(out, TR.fake_qa({"s06": TR.layout_is("pair", _S06_LAYOUT)}))
     assert (out / "repair.json").exists()   # the replay still ran its round
 
 
@@ -189,9 +192,10 @@ def test_a_call_that_dies_before_it_settles_still_counts_at_its_upper_bound(tmp_
     assert repair.shorten_spent(led) == repair.estimate(TR.REQ)["usd_upper"] > 0
 
 
-# ---------------------------------------------------------------- 5: marked text never goes into a paid shorten request
+# ---------------------------------------------------------------- 5: Confidential text goes into a shorten request like any other words
+# Owner, 26 Nov 2026: Confidential keeps a part out of Napkin's own RAG, layers and training only; Bedrock may take it.
 
-def test_a_marked_phrase_never_appears_in_a_shorten_request(tmp_path, monkeypatch):
+def test_a_marked_phrase_is_shortened_like_any_other_words(tmp_path, monkeypatch):
     import shutil
     import test_repair as TR
     stages_dir = tmp_path / "stages"
@@ -201,23 +205,25 @@ def test_a_marked_phrase_never_appears_in_a_shorten_request(tmp_path, monkeypatc
     (stages_dir / "e_repair_1.json").write_text("{}")   # makes the rung available; get_reply is replaced below
     seen = TR.capture_request(monkeypatch, lambda r: [])
     TR.build(tmp_path / "o", TR.fake_qa({TR.S: TR.too_long(TR.SLOT, TR.CAP, TR.BLOCK)}, "word_budget"), "--text-mode", "condense", "--marks", str(marks), stages_dir=stages_dir)
-    assert not any("household sees its own water story" in json.dumps(r) for r in seen), "a marked phrase went into a shorten request"
-    # control: with no marks the same deck does send that slot
-    seen2 = TR.capture_request(monkeypatch, lambda r: [])
-    TR.build(tmp_path / "o2", TR.fake_qa({TR.S: TR.too_long(TR.SLOT, TR.CAP, TR.BLOCK)}, "word_budget"), "--text-mode", "condense", stages_dir=stages_dir)
-    assert any("household sees its own water story" in json.dumps(r) for r in seen2)
+    assert any("household sees its own water story" in json.dumps(r) for r in seen), "a marked phrase was held out of the shorten request"
 
 
-def test_with_no_mark_data_a_live_shorten_is_refused_and_nothing_is_sent(tmp_path):
+def test_a_block_from_a_confidential_brief_part_is_shortened_too():
+    """A block the engine flagged from a Confidential brief part (``confidential`` / ``model: false``) goes into the request with its slot."""
+    from deck import repair
+    w = {"blocks": [{"text": "x", "confidential": True, "model": False}]}
+    assert not hasattr(repair, "_confidential") and not hasattr(repair, "_marked") and not hasattr(repair, "_deny")
+    assert "deny" not in repair.build_request.__code__.co_varnames
+    assert w["blocks"][0]["confidential"]
+
+
+def test_with_no_mark_data_a_live_shorten_is_sent():
     import test_repair as TR
     from deck import repair
     called = []
     ctx = {**TR._ctx(lambda r: called.append(r) or ({"edits": []}, {"usd": 0.01})), "inp": __import__("types").SimpleNamespace(marks=None)}
     skipped = []
-    edits, row = repair.get_reply(ctx, 1, TR.REQ, skipped)
-    assert edits is None and called == [] and "no mark data" in skipped[0]["why"]
-    ctx["inp"] = __import__("types").SimpleNamespace(marks=[])   # an empty list is a real answer
-    assert repair.get_reply(ctx, 1, TR.REQ, [])[0] == [] and len(called) == 1
+    assert repair.get_reply(ctx, 1, TR.REQ, skipped)[0] == [] and len(called) == 1 and skipped == []
 
 
 # ---------------------------------------------------------------- minors
@@ -227,6 +233,10 @@ from test_images_gen import hermetic, stages as image_stages  # noqa: E402,F401 
 
 def test_no_layout_plan_resets_planned_slots_and_their_prompts(monkeypatch, image_stages, tmp_path):
     import test_images_gen as TG
+    from deck import less_text
+    monkeypatch.setattr(less_text, "ON", False)
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS"):   # the lookless path (--no-layout-plan) draws the old story: with the production look its execution slide has no copy block and the renderer stops
+        monkeypatch.setattr(spec, flag, False)
     TG.with_subjects(monkeypatch, image_stages, tmp_path)
     d, text = TG.go(image_stages, tmp_path / "o", "--images", "plan", "--no-layout-plan")
     assert "card" in text

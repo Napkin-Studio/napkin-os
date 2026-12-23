@@ -34,6 +34,14 @@ rubric_weights:
     - {criterion: commercials_ask, from: 6, to: 10, why: "Missing financials or ask lose: none of the unsuccessful 2022 decks had financials; only two-thirds of 2020 pre-seed decks had an ask (DocSend via TechCrunch)."}
     - {criterion: presentability, from: 10, to: 12, why: "The deck is read in about three minutes and abandoned at 2m13s when failing: it must work as a skim (DocSend 2022)."}
 strict: {}
+core: [problem, traction, founders, ask]   # type-flows: presented even when only the person can fill them (marked to fill), never held back
+# Presented as a 'for you to fill' slide even when only the founders can fill it (an investor always asks who the team is); any other
+# core slide that is only placeholders waits in the reserve with its needs-you line (assemble.fill_presented).
+fill_on_screen: [founders]
+# type-flows (owner, 2026-12-10): the presented line-up, in the arranger's order, and the alternatives written beside it; nothing else is
+# written ahead (the plan and case parts of stage d write only what these use)
+lineup: [title, objective, problem, why_now, solution, traction, market, business_model, competition, founders, ask, close]
+alternatives: [product, gtm, financials, risks]
 prompt_guidance:
   i:
     - "The second slide is the round's objective: how much is being raised and the milestones the money buys, so the ask is known early; the ask slide near the end gives the use of funds."

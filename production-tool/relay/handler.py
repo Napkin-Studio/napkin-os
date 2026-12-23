@@ -5,11 +5,13 @@
 
 Environment (infra/envs/hackathon/relay.tf):
   BUCKET, PUBLIC_BASE_URL (or PUBLIC_BASE_URL_PARAM, an SSM name), JOBS_TABLE, QUOTAS_TABLE, BLOCKED_TABLE,
-  TENANTS_TABLE, STITCH_FUNCTION, SECRET_ARNS, CONFIG_KEY (default config.json)
+  TENANTS_TABLE, STITCH_FUNCTION, STITCH_TIMEOUT_S (the stitch Lambda's timeout, default 600), SECRET_ARNS,
+  CONFIG_KEY (default config.json)
 
-SECRET_ARNS names TOKEN_SECRET too: the key napkin-web's X-Napkin-Identity assertions are signed
-with ("new,old" during a rotation). One EnvSecrets re-reads every secret at most every 5 minutes,
-called before each verification, so a rotation reaches warm instances (features/os-sign-in.clan).
+SECRET_ARNS names SERVICE_KEY too: the key napkin-web's service credential (Authorization: Bearer and
+X-Napkin-User) is signed with, and TOKEN_SECRET, the key of the Deck's read-only assets pass (both
+"new,old" during a rotation). One EnvSecrets re-reads every secret at most every 5 minutes, called before
+each verification, so a rotation reaches warm instances (features/production-jobs-via-host.clan).
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from contracts import Contracts
 from director import load_director
 from providers import load_registry
 from runtime import CachedConfig, EnvSecrets
-from service import Raw, Relay
+from service import Raw, Relay, use_lambda_room
 from store import DynamoStore
 
 logging.getLogger().setLevel(logging.INFO)
@@ -55,7 +57,7 @@ def _build() -> Relay:
 
     secrets = EnvSecrets()
     secrets()  # keys into the environment before the adapters start
-    identity.use_secrets(secrets)  # and again (at most every 5 minutes) before each assertion check
+    identity.use_secrets(secrets)  # and again (at most every 5 minutes) before each credential check
     blobs = S3Blobs(bucket, public_base, client=s3)
     director = load_director()
     return Relay(
@@ -69,6 +71,7 @@ def _build() -> Relay:
         config=CachedConfig(lambda: json.loads(s3.get_object(Bucket=bucket, Key=config_key)["Body"].read()), contracts),
         contracts=contracts,
         stitch=start_stitch if stitch_fn else None,
+        stitch_timeout_s=int(os.environ.get("STITCH_TIMEOUT_S") or 0) or None,  # the stitch Lambda's timeout (lambda.tf)
     )
 
 
@@ -79,7 +82,18 @@ def relay() -> Relay:
     return _relay
 
 
+def _remaining_ms(context) -> int | None:
+    """The invocation's remaining milliseconds, or None with no Lambda context (a local call)."""
+    get = getattr(context, "get_remaining_time_in_millis", None)
+    try:
+        return int(get()) if callable(get) else None
+    except Exception:
+        return None
+
+
 def handler(event, context):
+    # The request's room is the Lambda's own remaining time (service.REQUEST_ROOM): a longer timeout reaches every step.
+    use_lambda_room(_remaining_ms(context))
     if event.get("source") == "aws.events" or event.get("sweep"):
         n = relay().sweep()
         print(json.dumps({"kind": "sweep", "advanced": n}))

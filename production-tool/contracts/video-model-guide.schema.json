@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://napkin.ie/production-tool/contracts/video-model-guide.schema.json",
+  "title": "Video model guide (video-model-guide.json)",
+  "description": "One card per video model Dex may write for (features/claude-layer.clan, 2026-12-06): what it takes in, how to write for it, how it moves, what it does with sound, what it does well and how it fails. relay/model_cards.py sends the card of the job's routed model (and on Auto the cards of the models Dex may pick from) in the capability sheet Dex reads, never the whole guide. Facts in our own words: the sources are listed here and are never sent to a model. A model with no card is offered with its sheet alone. Added 2026-12-06 (additive).",
+  "type": "object",
+  "properties": {
+    "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "sources": {
+      "type": "array",
+      "description": "Where the facts come from (never sent to a model).",
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+      "maxItems": 60
+    },
+    "models": {
+      "type": "object",
+      "description": "Cards by the model id of the capability sheets (contracts/capabilities/*.json).",
+      "propertyNames": { "pattern": "^[a-z0-9][a-zA-Z0-9_.-]{0,63}$" },
+      "additionalProperties": { "$ref": "#/$defs/card" }
+    }
+  },
+  "required": ["version", "models"],
+  "additionalProperties": false,
+  "$defs": {
+    "words": { "type": "string", "minLength": 1, "maxLength": 600 },
+    "card": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "kind": { "enum": ["clip", "clip_edit", "clip_patch", "cutdown"], "description": "The video op the card is written for (a model on several ops is carded for its main one)." },
+        "routed": { "type": "boolean", "description": "false: a card kept for later, for a model no capability sheet routes yet (never sent). Absent: true, and the model must be on a sheet." },
+        "about": { "$ref": "#/$defs/words", "description": "What we know of it, in one short paragraph." },
+        "seenLive": { "type": "boolean", "description": "Whether we have seen it in our own live checks." },
+        "inputs": { "$ref": "#/$defs/words", "description": "What a request takes: the prompt's length, the frames and reference pictures, the lengths and sizes it makes." },
+        "dialect": { "$ref": "#/$defs/words", "description": "How to write for it: length, order, what it listens to, how to name camera moves." },
+        "motion": { "$ref": "#/$defs/words", "description": "How it moves: camera, people, physics, what it keeps steady." },
+        "audio": { "$ref": "#/$defs/words", "description": "What it does with sound: native audio, speech, none." },
+        "takeForm": { "$ref": "#/$defs/words", "description": "For a model that makes takes over several shots: how each shot line is worded (the relay checks the `Shot k [a-b s]` frame itself, connected.py)." },
+        "strengths": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 8 },
+        "failures": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 8, "description": "How it goes wrong, as seen or as documented." },
+        "sources": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "maxItems": 12, "description": "Where this card's facts come from (never sent to a model)." }
+      },
+      "required": ["label", "kind", "about"],
+      "additionalProperties": false
+    }
+  }
+}

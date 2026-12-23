@@ -147,7 +147,9 @@
             "timed_3_8",
             "matrix_sourced",
             "journey_3_5",
-            "points_3_6"
+            "points_3_6",
+            "points_2_8",
+            "one_statement"
           ],
           "$comment": "a named test from spec.LAYOUT_TESTS, implemented in layouts.py"
         },

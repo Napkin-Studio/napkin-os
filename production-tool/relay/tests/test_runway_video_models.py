@@ -334,7 +334,7 @@ def canned(model: str, image: bool, refs: bool) -> dict:
 def direct(model: str, image: bool, refs: bool = True) -> dict:
     sheet = effective_sheet(SHEET, "clip", model)
     d = Director(ModelPort(FakeWire(canned(model, image, refs)), "claude-haiku-4-5", timeout=5), PROMPTS,
-                 {"runway": sheet}, prompt_version="director.v9")
+                 {"runway": sheet}, prompt_version="director.v18")
     return d.run("clip", clip_input(image), "runway").output["providerJob"]
 
 
@@ -389,7 +389,7 @@ def test_the_passthrough_refuses_a_character_with_no_frame_on_a_words_only_model
 
 
 def test_v9_is_v8_with_the_clip_and_edit_rules():
-    d = Director(None, PROMPTS, {}, prompt_version="director.v9")
+    d = Director(None, PROMPTS, {}, prompt_version="director.v18")
     text = d.system_for("clip")
     assert "refsWithoutFrame" in text and "firstFrameWithRefs" in text
     assert "Kling O3" in d.system_for("clip_edit")

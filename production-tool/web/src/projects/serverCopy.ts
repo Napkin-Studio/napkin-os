@@ -18,6 +18,7 @@
 import type { InputMime, ProductionDocument } from '../contracts/types'
 import { sha256Hex } from '../lib/hash'
 import type { ProjectIndex, ServerMark } from './projectIndex'
+import { RelayError } from '../relay'
 import { SaveConflict, type ProjectServer } from './server'
 import { sendAssets } from './serverAssets'
 import { baseKeyFor, type ProjectStorage } from './storage'
@@ -45,6 +46,18 @@ export async function readBase(storage: ProjectStorage, index: ProjectIndex, id:
   return kept ?? { mark: index.get(id)?.server ?? null, unsaved: true }
 }
 
+/** What the bar says when a save is too big for the server (the host's 413 on PUT /save, or a file POST /uploads refuses
+ *  as over its 32 MiB), in place of the server's own words ("Invalid UploadRequest: bytes: 42815609 is greater than
+ *  the maximum of 33554432", UAT 2026-11-30). It follows "Not saved: ". */
+export const TOO_BIG = 'this project is too big to save: the server takes at most 32 MB at once. Delete full-size files, clips or pictures you no longer need, then save again'
+
+/** A refusal for size, in plain words (TOO_BIG); any other error as it is. */
+export function plainSaveError(e: unknown): unknown {
+  if (!(e instanceof RelayError)) return e
+  const tooBig = e.status === 413 || (e.error.code === 'invalid_input' && /greater than the maximum|too large|too big/i.test(e.error.message))
+  return tooBig ? new RelayError({ code: 'invalid_input', message: TOO_BIG, retryable: false }, e.status || 413) : e
+}
+
 export interface Conflict {
   /** The relay's message: when it was saved elsewhere. */
   message: string
@@ -60,9 +73,10 @@ export interface ServerCopyDeps {
   storage: ProjectStorage
   doc: () => ProductionDocument
   upload: (blob: Blob, mime: InputMime) => Promise<unknown>
-  onPosted?: (at: Date) => void
   /** What this tab's document is based on as it opens (readBase). */
   base: LocalBase
+  /** Called on every edit (session.ts posts the project a few seconds later; issue #582). */
+  onEdited?: () => void
 }
 
 export class ServerCopy {
@@ -92,15 +106,51 @@ export class ServerCopy {
   private readonly inherited: Set<string>
 
   get = (): Conflict | null => this.conflict
+  /** Why the last save did not land, in words for the bar, until a save lands: the server refused it (UAT acceptance
+   *  A24: 37 saves were refused and the bar kept "saved 03:57 AM"), or this browser could not make it (A24 re-test: the
+   *  store Worker could not, and the bar kept "saved 09:45 AM"). Unlike a conflict it holds nothing back: the next
+   *  save goes as usual. */
+  refused = (): string | null => this.refusal ?? (this.unreached ? 'The last save did not reach the server. It will be sent again.' : null)
+  private refusal: string | null = null
+  /** The last save did not reach the server (the network, a 5xx), and none has landed since. */
+  private unreached = false
   /** The relay's version this tab's document is based on (null: none known). */
   basedOn = (): ServerMark | null => this.base
+
+  /** How many changes this tab has made (document and canvas): a hidden page saves only when it moved (session.ts). */
+  editCount = (): number => this.edits
 
   /** Something changed in this tab's project (its document or its canvas): this browser's copy now has work the
    *  relay lacks, on top of this tab's base. Written at once, so a reload knows (one small local write, coalesced). */
   edited = () => {
+    const was = this.unsent()
     this.edits++
     for (const u of this.unanswered) u.edited = true
     this.note(true)
+    this.d.onEdited?.()
+    // the bar says Saving… from the first edit the server lacks, until a save that holds it lands
+    if (!was) for (const fn of this.listeners) fn()
+  }
+
+  /** The edit count the server's copy holds: the count when the last save that landed was asked for. */
+  private savedEdits = 0
+  /** This tab has edits the server's copy does not hold yet (issue #582: the bar said Saved while the edit waited for
+   *  the next post). True from an edit until a save asked for after it lands. */
+  unsent = (): boolean => this.edits !== this.savedEdits
+  /** A post ended with nothing left to send for the first `edits` edits (it landed, or the store had nothing new since
+   *  the last one). Not while the last save is refused or held: then the bar says so. */
+  caughtUp(edits: number) {
+    if (this.refusal || this.unreached || this.conflict) return
+    const was = this.unsent()
+    this.savedEdits = Math.max(this.savedEdits, edits)
+    if (was !== this.unsent()) for (const fn of this.listeners) fn()
+  }
+
+  /** A save this browser could not make (clan-store onSaveError): nothing reached the server, so the bar says
+   *  "not saved" with the reason until a save lands. */
+  unsaved(message: string, where: 'browser' | 'server') {
+    this.refusal = where === 'server' ? `This project could not be saved: ${message}` : `This browser could not keep the project: ${message}`
+    for (const fn of this.listeners) fn()
   }
 
   /** A newer version is on the relay and this browser's copy has work of its own (shell.ts `open`, re-test R2):
@@ -122,7 +172,28 @@ export class ServerCopy {
 
   /** The .clan store's MirrorPost. Throws SaveConflict while a choice is waiting. */
   post = (bytes: Uint8Array, meta: { reason: Reason }): Promise<void> => {
-    const run = this.queue.then(() => this.postNow(bytes, meta), () => this.postNow(bytes, meta))
+    // the edits these bytes hold: counted now, as the bytes are made, not when the save's turn comes
+    const edits = this.edits
+    const go = async () => {
+      const signedIn = this.d.server.signedIn
+      try {
+        await this.postNow(bytes, meta)
+      } catch (e) {
+        // A save that did not reach the server (the network, a 5xx) says so until one lands: never an older "Saved"
+        // (a refusal and a conflict have their own words).
+        if (!(e instanceof SaveConflict) && !this.refusal && !this.conflict && !this.unreached) {
+          this.unreached = true
+          for (const fn of this.listeners) fn()
+        }
+        throw e
+      }
+      if (!signedIn) return
+      const was = this.unsent() || this.unreached
+      this.unreached = false
+      this.savedEdits = Math.max(this.savedEdits, edits)
+      if (was !== this.unsent()) for (const fn of this.listeners) fn()
+    }
+    const run = this.queue.then(go, go)
     this.queue = run.catch(() => {})
     return run
   }
@@ -133,7 +204,13 @@ export class ServerCopy {
     if (this.conflict) throw new SaveConflict(this.conflict.message)
     // Pictures first: a project the relay lists must open elsewhere with every one of them.
     const edits = this.edits
-    await sendAssets(this.d.doc(), this.d.upload)
+    try {
+      await sendAssets(this.d.doc(), this.d.upload, (a) => server.has(a))
+    } catch (e) {
+      const plain = plainSaveError(e)
+      if (plain !== e) this.refuse(plain as RelayError)
+      throw plain
+    }
     const etag = await sha256Hex(bytes)
     // The same bytes as the version this tab is based on: nothing new to send (two save moments at once).
     if (this.base?.etag === etag) return
@@ -192,12 +269,28 @@ export class ServerCopy {
           return this.postNow(bytes, meta, true)
         }
         this.set({ message: e.message })
+      } else if (e instanceof RelayError && e.status >= 400 && e.status < 500) {
+        // Refused outright (not a conflict): it did not land, so the bar must not keep an older "saved".
+        this.unanswered = this.unanswered.filter((u) => u !== went)
+        this.note(true)
+        const plain = plainSaveError(e) as RelayError
+        this.refuse(plain)
+        throw plain
       }
       throw e
     }
+    if (this.refusal) {
+      this.refusal = null
+      for (const fn of this.listeners) fn()
+    }
     this.unanswered = []
     await this.based({ etag: saved.etag, savedAt: saved.savedAt }, this.edits !== edits)
-    this.d.onPosted?.(new Date(saved.savedAt))
+  }
+
+  /** The server refused the save outright: the bar says so in its words until a save lands. */
+  private refuse(e: RelayError) {
+    this.refusal = `The server did not take the last save: ${e.message}`
+    for (const fn of this.listeners) fn()
   }
 
   /** The person chose (shell.ts): saves go again, on top of `theirs`, the copy now on the relay

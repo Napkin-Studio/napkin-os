@@ -1,6 +1,6 @@
 {
  "version": 1,
- "items_version": 4,
+ "items_version": 5,
  "decks": {
   "agency_pitch": {
    "run_dir": "agency_pitch",
@@ -307,6 +307,14 @@
     "d_min_items": {
      "answer": "n/a",
      "reason": "no presented slide carries a chart or a diagram drawn by deck-graphics"
+    },
+    "w_no_paragraph": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
+    },
+    "w_title_cap": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
     }
    },
    "summary": {
@@ -629,6 +637,14 @@
     "d_min_items": {
      "answer": "n/a",
      "reason": "no presented slide carries a chart or a diagram drawn by deck-graphics"
+    },
+    "w_no_paragraph": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
+    },
+    "w_title_cap": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
     }
    },
    "summary": {
@@ -932,6 +948,14 @@
     "d_min_items": {
      "answer": "n/a",
      "reason": "no presented slide carries a chart or a diagram drawn by deck-graphics"
+    },
+    "w_no_paragraph": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
+    },
+    "w_title_cap": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
     }
    },
    "summary": {
@@ -1257,6 +1281,14 @@
     "d_min_items": {
      "answer": "n/a",
      "reason": "no presented slide carries a chart or a diagram drawn by deck-graphics"
+    },
+    "w_no_paragraph": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
+    },
+    "w_title_cap": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
     }
    },
    "summary": {
@@ -1633,6 +1665,14 @@
     "d_min_items": {
      "answer": "n/a",
      "reason": "no presented slide carries a chart or a diagram drawn by deck-graphics"
+    },
+    "w_no_paragraph": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
+    },
+    "w_title_cap": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
     }
    },
    "summary": {
@@ -1957,6 +1997,14 @@
     "d_min_items": {
      "answer": "n/a",
      "reason": "no presented slide carries a chart or a diagram drawn by deck-graphics"
+    },
+    "w_no_paragraph": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
+    },
+    "w_title_cap": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
     }
    },
    "summary": {
@@ -2273,6 +2321,14 @@
     "d_min_items": {
      "answer": "n/a",
      "reason": "no presented slide carries a chart or a diagram drawn by deck-graphics"
+    },
+    "w_no_paragraph": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
+    },
+    "w_title_cap": {
+     "answer": "n/a",
+     "reason": "not measured in the checklist v4 baseline"
     }
    },
    "summary": {

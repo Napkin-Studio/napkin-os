@@ -166,3 +166,31 @@ describe('"+ Link input"', () => {
     expect(twice).toEqual({ ok: false, reason: 'These are already linked.' })
   })
 })
+
+// features/pt-link-anything.clan: the Storyboard editor's scope line shows the selected shot's own inputs, and its
+// "+ Link input" links a text or a document into that one shot (a note reaches that shot's frame and clip only).
+describe('a shot\'s own inputs in the Storyboard editor', () => {
+  it('links a text into the selected shot as a note, one undo step; a Film is not offered to a shot', async () => {
+    const { s, sb } = await seeded()
+    const text = id('text')
+    await systemUpdate(s, (d) => { (d.texts ??= {})[text] = { id: text, v: 1, field_v: {}, node: 'el_text', words: 'Low sun, long shadows.' } }, 'sync')
+    await s.flush()
+    const shot = Object.values(s.get().shots).find((x) => x.storyboard_id === sb && x.action === 'Night at @home.')!
+    const el = mount(s, createElement(ScopeLine, { nodeId: sb, shotId: shot.id }))
+    const strips = [...el.querySelectorAll('.in-strip')]
+    expect(strips.map((x) => x.querySelector('.in-label')?.textContent)).toEqual(['Inputs', 'Shot 2 inputs'])
+    await click(strips[1].querySelector('.in-add'))
+    const pop = document.body.querySelector('.in-pop[aria-label="Link input"]')!
+    const heads = [...pop.querySelectorAll('.in-pickhead')].map((h) => h.textContent)
+    expect(heads).toContain('Texts')
+    expect(heads).not.toContain('Films')
+    const row = [...pop.querySelectorAll('.in-choice')].find((b) => b.querySelector('.in-clabel')?.textContent === 'Text: Low sun, long shadows.')!
+    await click(row)
+    await settle(s)
+    expect(Object.values(s.get().links).filter((l) => l.from.id === text).map((l) => [l.to.kind, l.to.id, l.role])).toEqual([['shot', shot.id, 'note']])
+    expect(chips(el)).toContain('Text: Low sun, long shadows.')
+    await act(async () => { await s.undo() })
+    await settle(s)
+    expect(Object.values(s.get().links).filter((l) => l.from.id === text)).toEqual([])
+  })
+})

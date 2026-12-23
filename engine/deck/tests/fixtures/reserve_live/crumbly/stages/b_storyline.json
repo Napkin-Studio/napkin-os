@@ -1,0 +1,212 @@
+{
+ "reframe": {
+  "title": "At the till, bars aren't losing on price; they're losing on sameness.",
+  "line": "Give the grab a flavour worth naming, and the deal stops being the only reason to pick.",
+  "claims": [
+   {
+    "text": "Shoppers trade between brands on promotion, and volume falls off a cliff when a deal ends.",
+    "refs": [
+     "brief:background"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "Single bars at the till, the best-margin line, are down 8 percent as impulse buying slows.",
+    "refs": [
+     "brief:background"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "Every rival now offers a protein bar, a fruit bar and a kids' bar.",
+    "refs": [
+     "brief:background",
+     "brief:competitor_context"
+    ],
+    "basis": "brief"
+   }
+  ]
+ },
+ "gap_chart": {
+  "title": "No measured gap can be charted yet; till and share data must come first.",
+  "series": [],
+  "takeaway": "No numeric evidence was supplied. We need till sales and share data by brand before charting a gap.",
+  "takeaway_refs": []
+ },
+ "barrier": {
+  "title": "Bars look interchangeable, so the till grab defaults to whatever is on deal.",
+  "points": [
+   {
+    "text": "Shoppers switch brands on promotion, and volume drops away once the deal ends.",
+    "refs": [
+     "brief:background"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "Everyone offers the same protein, fruit and kids' bars, so the shelf blurs together.",
+    "refs": [
+     "brief:competitor_context"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "Nothing at the till says why one brand beats another or which flavour is worth trying.",
+    "refs": [
+     "req:r11"
+    ],
+    "basis": "brief"
+   },
+   {
+    "text": "What each rival claims is not yet established; a competitor claims audit is needed.",
+    "refs": [
+     "brief:competitor_context"
+    ],
+    "basis": "proposal"
+   }
+  ]
+ },
+ "insight_candidates": [
+  {
+   "id": "c1",
+   "observation": "At the till, people grab whichever bar is on deal, not a favourite.",
+   "refs": [
+    "brief:background"
+   ],
+   "tension": "They want a treat they chose, yet they let the sticker choose.",
+   "implication": "So the brand should give the till a reason to pick besides price.",
+   "not_in_brief": "The brief says price is the only visible difference; this adds that shoppers hand the choice itself over to the deal.",
+   "from": "Background: brand-switching on promotion and the volume cliff when deals end.",
+   "swap_test": "Fails: any impulse snack at the till, such as crisps or chocolate, could say it.",
+   "confidence": "medium"
+  },
+  {
+   "id": "c2",
+   "observation": "People tell themselves a sweet bar is a little bit good for them.",
+   "refs": [
+    "brief:audience",
+    "brief:desired_response"
+   ],
+   "tension": "They want the treat, yet they need an excuse before they enjoy it.",
+   "implication": "So the brand should lead with flavour and let the oats be the permission.",
+   "not_in_brief": "The brief treats the sensible feeling as the reason to buy; this makes flavour the reason and oats only the permission.",
+   "from": "The audience description and the desired feeling: treated, and fine about it, with no guilt.",
+   "swap_test": "Passes: a chocolate or crisp brand cannot use oats as permission; it belongs to oat bars.",
+   "confidence": "medium"
+  },
+  {
+   "id": "c3",
+   "observation": "Every brand offers protein, fruit and kids' bars, so shoppers just shop price.",
+   "refs": [
+    "brief:background",
+    "brief:competitor_context"
+   ],
+   "tension": "The category promises goodness, yet shoppers no longer believe one bar beats another.",
+   "implication": "So the brand should stop matching the range and sell its flavours instead.",
+   "not_in_brief": "The brief notes the bunching; this says copycat ranges have emptied the category's promise and pushed shoppers to price.",
+   "from": "Background and competitor context: the category is bunching up with identical sub-ranges.",
+   "swap_test": "Passes: specific to the bar category's copycat ranges, though other packaged snacks show similar bunching.",
+   "confidence": "low"
+  }
+ ],
+ "insight": {
+  "chosen_candidate_id": "c2",
+  "why": "It turns the mandatory oats claim into permission and lets flavour persuade, matching the attitudinal goal and the desired no-guilt feeling.",
+  "title": "People want the treat; the oats only need to give them permission.",
+  "evidence": [
+   {
+    "text": "The audience wants something sweet but tells itself it is a little bit good for them.",
+    "refs": [
+     "brief:audience"
+    ]
+   },
+   {
+    "text": "The 28 percent oats claim must appear on every piece of work.",
+    "refs": [
+     "brief:mandatories",
+     "brief:reasons_to_believe"
+    ]
+   },
+   {
+    "text": "When a price deal ends, volume falls off a cliff: price alone builds no loyalty.",
+    "refs": [
+     "brief:background"
+    ]
+   },
+   {
+    "text": "Single bars at the till are down 8 percent as people buy fewer impulse items.",
+    "refs": [
+     "brief:background"
+    ]
+   }
+  ]
+ },
+ "audience": {
+  "title": "Workday grabbers want a sweet lift they don't have to justify twice.",
+  "primary": "Adults 20 to 45 grabbing a sweet bar on the way in, mid-afternoon or home.",
+  "two_halves": "One half wants a proper treat; the other half wants to feel sensible about having it.",
+  "also": "Not the parent buying a kids' bar, nor the committed protein-bar buyer.",
+  "refs": [
+   "brief:audience",
+   "req:r6",
+   "req:r7"
+  ],
+  "voices": []
+ },
+ "objection": {
+  "text": "They're all much the same, so why not just take whichever bar is on offer?",
+  "answer": "Because they don't taste the same. Lead with named flavours like Toffee Apple Crumble, and let 28 percent oats make the choice feel fine."
+ },
+ "from_to": {
+  "from": "Whatever bar happens to be on offer at the till.",
+  "to": "The oat bar I pick because I fancy the flavour.",
+  "refs": [
+   "brief:objectives",
+   "req:r5"
+  ]
+ },
+ "proposition": {
+  "line": "Pick it for the flavour; the oats mean there's nothing to justify.",
+  "rtbs": [
+   {
+    "text": "28 percent oats, a claim carried on every piece of work.",
+    "refs": [
+     "brief:reasons_to_believe",
+     "brief:mandatories"
+    ]
+   },
+   {
+    "text": "Eleven flavours, from salted caramel to orange and ginger.",
+    "refs": [
+     "brief:background"
+    ]
+   },
+   {
+    "text": "Toffee Apple Crumble launches in February as fresh flavour news.",
+    "refs": [
+     "brief:background"
+    ]
+   },
+   {
+    "text": "Family-owned and proudly family-made.",
+    "refs": [
+     "brief:background",
+     "brief:tone_world_assets"
+    ]
+   }
+  ]
+ },
+ "stage": "b_storyline",
+ "produced_by": "live claude-opus-5-5",
+ "usage": {
+  "prompt_tokens": 7960,
+  "completion_tokens": 6727,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-opus-5-5",
+  "secs": 60.1,
+  "calls": 1,
+  "usd": 0.1664,
+  "usd_estimated": true
+ }
+}

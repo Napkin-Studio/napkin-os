@@ -13,7 +13,9 @@ Fable 5.2's review fixes, as applied here:
 * (4) The legacy export (``document.json``, assets never verified) is refused by name. Every picture is re-hashed and must equal its
   sha256 key; a missing or mismatched one is refused item by item, with the reason, and the rest are offered.
 * (5) Images only: a video, a render, a video size or a video master is never offered (counted in ``not_carried``). The master may
-  be absent: the offer then has no key visual.
+  be absent: the offer then has no key visual. A video that carries a still (``poster``, interface I-2, deck-more-pictures) is offered
+  as that still: a video key visual's still as the key visual, and the still of a video made for a shot with no frame as that shot's frame
+  (key ``<shot id>#poster``), each with the video's rights.
 * (6) Protect boxes are in the master's pixels: a size's focal point is their centre mapped through ``size.crop``; extend and
   regenerate sizes (and sizes with no crop) use the centre. A focal point and the boxes' union as fractions (``keep``) are stored,
   never pixels, so the binding can refuse a slot whose crop would cut through a box (not only lose its centre).
@@ -22,8 +24,8 @@ Fable 5.2's review fixes, as applied here:
 * (8) Rights are never assumed upward. A STATED ``assets[sha].rights`` (generated, own or licensed; contract 3 item 25, set by Production
   when a provider made the picture or a person said so) is trusted; ``unknown`` is ``Rights to supply``. With none stated the origin
   decides, and only ever lowers: generated -> generated; drawn -> own; uploaded, extracted, a library ref and an edit of one ->
-  reference_only, ``Rights to supply``; an ``edited`` asset whose frame chain does not reach only generated frames (no chain, or an
-  ``original`` canvas picture at its root) -> reference_only. Mock output (asset origin or frame kind ``mock``) is refused, checked
+  reference_only, ``Rights to supply``; an ``edited`` asset with none stated takes the stated rights of the picture it was edited from (up
+  its frame chain; UAT 2026-12-11 #65), else (no chain, or a source with none stated or unknown) -> reference_only. Mock output (asset origin or frame kind ``mock``) is refused, checked
   first, whatever is stated.
 * (production-spinoff) The same document can arrive carried whole in a Deck document (``data.upstream.<id>``, ``carried()``), not only as
   an export: its ``finals`` (contract 3 item 26) fill slots first (see plan_offer), and its ``briefs`` feed a deck that has no brief.
@@ -181,7 +183,7 @@ SPINE_FIELDS = {"insight": "insight", "proposition": "single_minded_proposition"
 def brief_data(doc: dict) -> tuple | None:
     """``(brief id, title, Brief Maker data)`` of the newest brief a Production project carries (``briefs``, a frozen spine), shaped the way
     ``inputs.brief_from_data`` reads a brief; None when it carries none or its spine is empty. The parts the brief marked Confidential are
-    named in ``confidential_fields`` so the deck's picture step never sends them to a picture model."""
+    named in ``confidential_fields`` as Napkin destination exclusions; they remain eligible for model and picture calls."""
     briefs = doc.get("briefs") or {}
     for bid in sorted(briefs, reverse=True):   # ULIDs sort by the time they were made
         spine = (briefs[bid] or {}).get("spine") or {}
@@ -237,7 +239,8 @@ STATED_RIGHTS = ("generated", "own", "licensed")
 
 def rights_of(doc: dict, sha: str, by_asset: dict | None = None) -> tuple:
     """``(rights, why)`` of one asset, or ``("mock", why)`` for mock output (refused, checked first, whatever is stated). A stated
-    ``rights`` of generated, own or licensed is trusted (Production sets it: a provider made the picture, or a person said so).
+    ``rights`` of generated, own or licensed is trusted (Production sets it: a provider made the picture, or a person said so). An edited
+    picture with none stated takes the stated rights of the picture it was edited from (_edit_source_rights).
     ``unknown`` or none stated is ``reference_only`` (Rights to supply; owner, 2026-11-22: trust what is stated, ask for the rest);
     the origin is read only to refuse mock output, never to raise the rights."""
     a = (doc.get("assets") or {}).get(sha) or {}
@@ -249,9 +252,35 @@ def rights_of(doc: dict, sha: str, by_asset: dict | None = None) -> tuple:
     stated = a.get("rights")
     if stated in STATED_RIGHTS:
         return stated, {"generated": "made in Production", "own": "stated own in Production", "licensed": "stated licensed in Production"}[stated]
+    if stated is None and origin == "edited":   # UAT 2026-12-11/12 (#65, #89): an image-editor version states none; its source picture's stated rights stand
+        src = _edit_source_rights(doc, sha, by_asset if by_asset is not None else _frames_by_asset(doc))
+        if src:
+            return src, f"an edit of a picture {'made in' if src == 'generated' else 'stated ' + src + ' in'} Production"
     if stated == "unknown":
         return "reference_only", f"{origin or 'a picture'} with its rights not yet stated in Production"
     return "reference_only", f"{origin or 'a picture'} with no rights stated in Production"
+
+
+def _edit_source_rights(doc: dict, sha: str, by_asset: dict) -> str | None:
+    """The rights an edited picture that states none takes from the picture it was edited from: up its frame chain (each frame's parent),
+    the first picture that states rights decides; an edit that states none passes the question on. None when the chain ends without a stated
+    generated, own or licensed (no chain, an upload's ``unknown``, a picture with none stated): it stays Rights to supply. Only a stated right
+    is ever inherited, never one read from an origin (owner, 2026-11-22)."""
+    frames, assets = doc.get("frames") or {}, doc.get("assets") or {}
+    chain = by_asset.get(sha) or []
+    f, seen = (chain[-1] if chain else None), set()
+    while f is not None and f.get("id") not in seen:
+        seen.add(f.get("id"))
+        parent = frames.get(f.get("parent_id")) if f.get("parent_id") else None
+        if parent is None:
+            return None
+        a = assets.get(parent.get("asset")) or {}
+        if a.get("rights") in STATED_RIGHTS:
+            return a["rights"]
+        if a.get("rights") is not None or a.get("origin") != "edited":
+            return None
+        f = parent
+    return None
 
 
 def _edit_of_mock(doc: dict, sha: str, by_asset: dict, seen: set | None = None) -> bool:
@@ -351,6 +380,46 @@ def size_focal(size: dict, fset: dict | None) -> tuple:
 
 # ------------------------------------------------------------------------------------------------ the offer
 
+def _clip_name(t: str, n: int) -> str:
+    if len(t) <= n:
+        return t
+    cut = t[:n]
+    sp = cut.rfind(" ")
+    return re.sub(r"[\s,.;:\u2013\u2014-]+$", "", cut[:sp] if sp > n * 0.6 else cut) + "\u2026"
+
+
+def film_name(doc: dict) -> str:
+    """The name a Production project goes by, as Production names it (production-tool/web/src/projects/summary.ts autoName): its own title
+    unless it is still 'Untitled...' (a film that names itself never writes one: pc live walk 2026-11-25), else its newest brief's title,
+    else its script's first line. '' when it goes by none."""
+    own = str(((doc or {}).get("project") or {}).get("title") or "").strip()
+    if own and not re.match(r"untitled", own, re.I):
+        return _clip_name(own, 80)
+    briefs = (doc or {}).get("briefs") or {}
+    for bid in sorted(briefs, reverse=True):
+        bt = str((briefs[bid] or {}).get("title") or "").strip() if isinstance(briefs[bid], dict) else ""
+        if bt:
+            return _clip_name(bt, 60)
+
+    def rank(x: dict) -> str:
+        return str(x.get("rank") or "")
+    shots = [x for x in ((doc or {}).get("shots") or {}).values() if isinstance(x, dict)]
+    for sc in sorted((x for x in ((doc or {}).get("scenes") or {}).values() if isinstance(x, dict)), key=rank):
+        lines = str(sc.get("text") or "").split("\n")
+        for sh in sorted((x for x in shots if x.get("scene_id") == sc.get("id")), key=rank):
+            lines += str(sh.get("action") or "").split("\n")
+        for ln in lines:
+            if ln.strip():
+                return _clip_name(re.sub(r"\s+", " ", ln.strip()), 60)
+    return ""
+
+
+def storyboard_name(doc: dict, sb_id: str | None) -> str:
+    """A storyboard's own title when a person or Production gave it one (a route's, a film's), '' for the default 'Storyboard' or none."""
+    t = str((((doc or {}).get("storyboards") or {}).get(sb_id or "") or {}).get("title") or "").strip()
+    return "" if not t or re.fullmatch(r"(?:storyboard|untitled.*)", t, re.I) else _clip_name(t, 60)
+
+
 def _brief_of(doc: dict, fset_id: str) -> dict | None:
     """The brief linked into a Format set (link role brief): only its source document id and data hash, never its spine."""
     briefs = doc.get("briefs") or {}
@@ -370,6 +439,36 @@ def _aspect(d: dict | None) -> dict | None:
     if isinstance(d, dict) and d.get("w") and d.get("h"):
         return {"w": int(d["w"]), "h": int(d["h"])}
     return None
+
+
+def poster_of(doc: dict, sha: str | None) -> str | None:
+    """The still of a video asset (interface I-2, deck-more-pictures): the key its ``poster`` names when that is an image asset the deck can
+    draw (PNG, JPEG or WEBP), else None. The Production Tool takes it from the video in the browser; the poster carries its video's rights."""
+    assets = doc.get("assets") or {}
+    a = assets.get(sha) or {} if sha else {}
+    p = a.get("poster") if a.get("kind") == "video" else None
+    pa = assets.get(p) if isinstance(p, str) else None
+    if not pa or pa.get("kind") != "image" or pa.get("mime") not in IMAGE_MIMES:
+        return None
+    return p
+
+
+def _shot_videos(doc: dict) -> dict:
+    """shot id -> the newest ready, non-mock generation whose video has a poster and covers the shot (``shot_ids`` or a segment), as
+    ``(generation id, video key, poster key)``."""
+    out = {}
+    for gid in sorted(doc.get("generations") or {}):
+        g = (doc.get("generations") or {})[gid] or {}
+        if g.get("mock") or g.get("state", "ready") != "ready":
+            continue
+        poster = poster_of(doc, g.get("asset"))
+        if not poster:
+            continue
+        shots = list(g.get("shot_ids") or []) + [x.get("shot_id") for x in g.get("segments") or [] if isinstance(x, dict)]
+        for sh in shots:
+            if sh:
+                out[sh] = (gid, g["asset"], poster)   # sorted ids: the newest generation wins
+    return out
 
 
 def finals_of(doc: dict) -> dict:
@@ -443,21 +542,25 @@ def plan_offer(doc: dict, packs: dict) -> tuple:
         same = not mf or mf["asset"] == sha   # protect boxes are in the master's own pixels: only its own picture keeps them
         if mf:
             sha = mf["asset"]   # the exact picture marked, even if the master has moved on
-        if m.get("kind") in ("video", "render"):
+        video = None   # a video key visual with a still (I-2): the still is offered as the key visual, with the video's rights
+        if m.get("kind") == "render" or (m.get("kind") == "video" and not poster_of(doc, sha)):
             not_carried["video_masters"] += 1
         elif sha:
             a = image_asset(sha, f"{fid}#master")
+            if a == "video" and poster_of(doc, sha):
+                video, sha, same = sha, poster_of(doc, sha), False
+                a = image_asset(sha, f"{fid}#master")
             if a == "video":
                 not_carried["video_masters"] += 1
             elif a:
-                rr = rights(f"{fid}#master", sha)
+                rr = rights(f"{fid}#master", sha, video)
                 if rr:
                     w, h = (m.get("w") or a.get("w"), m.get("h") or a.get("h")) if same else (a.get("w"), a.get("h"))
                     focal, by = master_focal(fs, w, h) if same else (dict(CENTRE), "centre")
                     cands.append({"key": f"{fid}#master", "entity": fid, "role": "master", "set": fid, "version": fs.get("v"), "sha": sha,
                                   "origin": a.get("origin"), "rights": rr[0], "rights_why": rr[1], "status": "ready", "focal": focal, "focal_by": by,
                                   "keep": master_keep(fs, w, h) if same else None,
-                                  **({"final": True} if mf else {}),
+                                  **({"final": True} if mf else {}), **({"poster": True} if video else {}),
                                   **({"job_id": a["job_id"]} if a.get("job_id") else {})})
     # A canvas picture marked final that no Format set holds as its master: a key visual of its own.
     standalone = [(f, f["of"]["id"]) for f in (x for lst in fin["picture"].values() for x in lst) if f["of"]["id"] not in master_ids]
@@ -550,17 +653,27 @@ def plan_offer(doc: dict, packs: dict) -> tuple:
                 cur_f = shot_finals.get(fr["shot_id"])
                 if cur_f is None or (str(f.get("at") or ""), str(f.get("id") or "")) > (str(cur_f.get("at") or ""), str(cur_f.get("id") or "")):
                     shot_finals[fr["shot_id"]] = f
+    videos = _shot_videos(doc)
     for shid in sorted(shots):
         sh = shots[shid]
         ff = shot_finals.get(shid)
         cur = ff["of"]["id"] if ff else ((sh.get("pick") or {}).get("current"))
         f = frames.get(cur) if cur else None
-        if not f or f.get("shot_id") != shid:
-            continue   # v1: only the frame a person picked for the shot (or marked final)
-        if f.get("kind") == "mock":
+        row = {"shot": shid, "storyboard": sh.get("storyboard_id"), "shot_rank": sh.get("rank"), "storyboard_title": storyboard_name(doc, sh.get("storyboard_id")),
+               "shot_kind": sh.get("kind") or "shot", "status": "ready", "focal": dict(CENTRE), "focal_by": "centre"}
+        if f and f.get("shot_id") == shid and f.get("kind") == "mock":
             refused.append({"entity": cur, "reason": "mock output is never used as real work"})
             continue
-        if f.get("kind") not in ("generated", "edited"):
+        if not f or f.get("shot_id") != shid or f.get("kind") not in ("generated", "edited"):
+            # v1: only the frame a person picked for the shot (or marked final). A shot with none takes the still of the newest video made
+            # for it, when Production took one (I-2: its poster): offered like a frame, with the video's rights
+            if shid in videos:
+                gid, vsha, psha = videos[shid]
+                a = image_asset(psha, f"{shid}#poster")
+                rr = rights(f"{shid}#poster", psha, vsha) if a and a != "video" else None
+                if rr:
+                    cands.append({"key": f"{shid}#poster", "entity": gid, "role": "frame", **row, "version": 1, "sha": psha, "origin": a.get("origin"),
+                                  "rights": rr[0], "rights_why": rr[1], "poster": True})
             continue
         sha = ff["asset"] if ff else f.get("asset")
         a = image_asset(sha, cur)
@@ -569,10 +682,8 @@ def plan_offer(doc: dict, packs: dict) -> tuple:
         rr = rights(cur, sha)
         if not rr:
             continue
-        cands.append({"key": cur, "entity": cur, "role": "frame", "shot": shid, "storyboard": sh.get("storyboard_id"), "shot_rank": sh.get("rank"),
-                      "shot_kind": sh.get("kind") or "shot", "version": f.get("v"), "sha": sha, "origin": a.get("origin"), "rights": rr[0],
-                      "rights_why": rr[1], "status": "ready", "focal": dict(CENTRE), "focal_by": "centre",
-                      **({"final": True} if ff else {}),
+        cands.append({"key": cur, "entity": cur, "role": "frame", **row, "version": f.get("v"), "sha": sha, "origin": a.get("origin"), "rights": rr[0],
+                      "rights_why": rr[1], **({"final": True} if ff else {}),
                       **({"job_id": f["job_id"]} if f.get("job_id") else {})})
     packs_, crops_ = _made_pictures(doc)
     for c in cands:   # what a picture is, from the job that made it (the deck's "Packshot" and "Size crops" slides take only their own kind)
@@ -588,10 +699,15 @@ def finals_summary(doc: dict) -> dict:
     ooh_formats: [format id, ...], packshots, storyboard_frames, crops}``, counting what the offer would carry (placeable, not mock)."""
     cands, _, _ = plan_offer(doc, load_packs())
     out = {"key_visuals": 0, "ooh_formats": [], "packshots": 0, "storyboard_frames": 0, "crops": 0}
+    # the frames the storyboard strip shows (images.production_storyboard): the newest storyboard's shots, one each (its final, else its
+    # pick, else its video's still), placeable ones only, so stage d is told the number the deck draws (deck-more-pictures)
+    shots = [c for c in cands if c.get("role") == "frame" and (c.get("shot_kind") or "shot") == "shot"]
+    sb = max((str(c.get("storyboard") or "") for c in shots), default="")
+    out["storyboard_frames"] = sum(1 for c in shots if str(c.get("storyboard") or "") == sb and c.get("rights") != "reference_only")
     for c in cands:
         if c.get("role") == "frame":
-            out["storyboard_frames"] += 1
-        elif c.get("subject") == "packshot":
+            continue
+        if c.get("subject") == "packshot":
             out["packshots"] += 1
         elif c.get("role") == "size" and c.get("channel") == "ooh":
             fid = (c.get("format") or {}).get("format_id")
@@ -687,7 +803,8 @@ def make_item(c: dict, info: dict, clan_hex: str) -> dict:
     if c["rights"] == "reference_only":
         it["to_supply"] = "rights"
         it["rights_why"] = c.get("rights_why", "")
-    for k in ("set", "job_id", "channel", "channel_by", "format", "aspect", "delivery", "method", "reason", "shot", "storyboard", "shot_rank", "shot_kind", "keep", "subject"):
+    for k in ("set", "job_id", "channel", "channel_by", "format", "aspect", "delivery", "method", "reason", "shot", "storyboard", "storyboard_title",
+              "shot_rank", "shot_kind", "keep", "subject", "poster"):
         if c.get(k) not in (None, "", {}):
             it[k] = c[k]
     if c["role"] != "size":
@@ -761,7 +878,7 @@ def build(bundle: Path, at: str | None = None, work: Path | None = None) -> tupl
     fsets = format_set_rows(doc, items)
     proj = doc["project"]
     prod = {"stage": "production", "produced_by": "deck.from_production (a Production Tool export, no model call, no network)",
-            "contract_version": CONTRACT, "app": APP_ID, "project": {"id": proj["id"], "title": str(proj.get("title") or "")[:120]},
+            "contract_version": CONTRACT, "app": APP_ID, "project": {"id": proj["id"], "title": film_name(doc) or str(proj.get("title") or "")[:120]},
             "bundle": {"clan": clan_name, "clan_sha256": clan_hex, "assets_from": "+".join(sorted(where)) or "none"},
             "taken_at": at or datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "format_packs": packs_record(), "format_sets": fsets, "items": items, "offer_sha256": offer_sha(items),

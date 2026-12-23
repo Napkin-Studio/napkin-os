@@ -17,6 +17,13 @@
 // an app keeps its steps in its own page, and a tab sent by an older app is
 // dropped like any unknown kind. `status` is the document's state as the app
 // words it ("Draft", "Ready to lock"); the OS bar's slot shows it in its pill.
+//
+// The OS frame (features/os-bar-portals.clan, docs/os-frame/BUILD-PLAN.md §4)
+// adds two kinds and no longer draws app buttons in the bar: an `export` is a
+// way to save the document as a file and goes into Share ▾ (the `primary` one
+// is "Download PDF", the `client` one fills "Send the client copy"); an
+// `action` is something to do to the document and goes into ⋯, under its
+// `group`. A `button` from an older app still works: it is shown in ⋯.
 
 export type BarTone = 'ok' | 'warn' | null
 
@@ -39,6 +46,15 @@ export type BarItem =
   /** Whether the page itself is running its agents. `working: false` is believed over the host's last-heard
    *  run record, which keeps saying "running" for up to ten minutes after a job ended unseen. At most one. */
   | { kind: 'run'; working: boolean }
+  /** A way to save it as a file, for Share ▾. Pressing it tells the app, as a button does. */
+  | { kind: 'export'; id: string; label: string; title: string; primary: boolean; client: boolean; disabled: boolean }
+  /** Something to do to the document, for ⋯, under its group ("Redo"). `stays` keeps ⋯ open for a confirm step. */
+  | { kind: 'action'; id: string; label: string; title: string; group: string; disabled: boolean; stays?: boolean }
+  /** Something the app brought in changed (Deck Maker's agency look): a row in Portals' Made from, "<label> changed",
+   *  `title` under it, and `action` its button (pressing it tells the app, as a button does). `done`: what the app
+   *  says once it was pressed ("Asked: the next build takes it."), in place of the button
+   *  (features/portals-update-feedback.clan). */
+  | { kind: 'portal'; id: string; label: string; title: string; action: string; done: string }
 
 export type BarStatus = Extract<BarItem, { kind: 'status' }>
 
@@ -46,7 +62,7 @@ export type BarStatus = Extract<BarItem, { kind: 'status' }>
 export interface BarMenuItem { id: string; label: string; title: string }
 
 /** What one bar takes. The rest of an app's list is dropped, in order. */
-export const BAR_LIMITS = { button: 10, chip: 4, status: 1, gate: 1, mode: 1, label: 28, gateLabel: 200, id: 64, title: 140, menu: 6 } as const
+export const BAR_LIMITS = { button: 10, chip: 4, status: 1, gate: 1, mode: 1, export: 8, action: 8, portal: 3, label: 28, gateLabel: 200, id: 64, title: 140, menu: 6 } as const
 
 /** The buttons drawn in the bar itself; any more go into More. */
 export const BAR_BUTTONS_SHOWN = 2
@@ -66,12 +82,12 @@ export function barFrom(message: unknown): BarItem[] {
   const m = message as { v?: unknown; items?: unknown } | null
   if (!m || m.v !== 1 || !Array.isArray(m.items)) return []
   const out: BarItem[] = []
-  const count = { button: 0, chip: 0, status: 0, gate: 0, mode: 0 }
+  const count = { button: 0, chip: 0, status: 0, gate: 0, mode: 0, export: 0, action: 0, portal: 0 }
   const ids = new Set<string>()
   for (const raw of m.items) {
     const it = (raw ?? {}) as Record<string, unknown>
     const kind = it.kind
-    if (kind !== 'button' && kind !== 'chip' && kind !== 'status' && kind !== 'gate' && kind !== 'mode' && kind !== 'run') continue // a kind from the future, or a retired tab
+    if (kind !== 'button' && kind !== 'chip' && kind !== 'status' && kind !== 'gate' && kind !== 'mode' && kind !== 'run' && kind !== 'export' && kind !== 'action' && kind !== 'portal') continue // a kind from the future, or a retired tab
     if (kind === 'run') {
       if (typeof it.working === 'boolean' && !out.some(o => o.kind === 'run')) out.push({ kind, working: it.working })
       continue
@@ -108,6 +124,18 @@ export function barFrom(message: unknown): BarItem[] {
     if (idWhy) { console.warn(`app bar: ${kind} ${JSON.stringify(label)} ${idWhy}; left out`); continue }
     ids.add(id)
     count[kind]++
+    if (kind === 'export') {
+      out.push({ kind, id, label, title, primary: it.primary === true, client: it.client === true, disabled: it.disabled === true })
+      continue
+    }
+    if (kind === 'action') {
+      out.push({ kind, id, label, title, group: text(it.group, BAR_LIMITS.label), disabled: it.disabled === true, ...(it.stays === true ? { stays: true } : {}) })
+      continue
+    }
+    if (kind === 'portal') {
+      out.push({ kind, id, label, title, action: text(it.action, BAR_LIMITS.label), done: text(it.done, BAR_LIMITS.title) })
+      continue
+    }
     // A button may open a menu of its own (the research's "Redo ▾", "Save · PDF ▾"): its choices take
     // the same rules as a button (a label, a usable id unique in the whole bar), at most six.
     const menu: BarMenuItem[] = []
@@ -156,6 +184,12 @@ export function believePage<R extends { state: string }, C extends { working?: s
   }
 }
 
+/** The rows the app adds to Portals' Made from (`portal` items), as Portals takes them. */
+export function portalRowsOf(bar: BarItem[]): { id: string; label: string; title: string; action?: string; done?: string }[] {
+  return bar.filter((i): i is Extract<BarItem, { kind: 'portal' }> => i.kind === 'portal')
+    .map(i => ({ id: i.id, label: i.label, title: i.title, ...(i.action ? { action: i.action } : {}), ...(i.done ? { done: i.done } : {}) }))
+}
+
 /** The app's gate line for Continue in, when it sent one. */
 export function gateOf(bar: BarItem[]): Extract<BarItem, { kind: 'gate' }> | null {
   return bar.find((i): i is Extract<BarItem, { kind: 'gate' }> => i.kind === 'gate') ?? null
@@ -174,3 +208,32 @@ export const secondButton = (bar: BarItem[]): Extract<BarItem, { kind: 'button' 
 
 /** A tight bar's Working chip: the step ("4/4") alone, the whole label on its title. */
 export const shortStep = (label: string): string => /\d+\s*(?:\/|of)\s*\d+/i.exec(label)?.[0].replace(/\s*of\s*/i, '/') ?? label
+
+type Export = Extract<BarItem, { kind: 'export' }>
+type Action = Extract<BarItem, { kind: 'action' }>
+
+/** The app's ways to save it as a file, for Share ▾: the primary (Download PDF), the client copy, and the rest. */
+export function exportsOf(bar: BarItem[]): { primary: Export | null; client: Export | null; other: Export[] } {
+  const all = bar.filter((i): i is Export => i.kind === 'export')
+  const primary = all.find(e => e.primary) ?? null
+  const client = all.find(e => e.client && e !== primary) ?? null
+  return { primary, client, other: all.filter(e => e !== primary && e !== client && !e.disabled) }
+}
+
+/**
+ * The app's actions for ⋯, in groups (a group of none first): its `action` items, and the buttons of an app
+ * that still sends them (menus flattened, a disabled one left out, as More did).
+ */
+export function actionsOf(bar: BarItem[]): { group: string; items: Action[] }[] {
+  const legacy: Action[] = bar.filter((i): i is Button => i.kind === 'button' && !i.disabled)
+    .flatMap(b => b.menu
+      ? b.menu.map(m => ({ kind: 'action' as const, id: m.id, label: m.label, title: m.title, group: b.label, disabled: false }))
+      : [{ kind: 'action' as const, id: b.id, label: b.label, title: b.title, group: '', disabled: false, ...(b.stays ? { stays: true } : {}) }])
+  const all = [...bar.filter((i): i is Action => i.kind === 'action'), ...legacy]
+  const groups: { group: string; items: Action[] }[] = []
+  for (const a of all) {
+    const g = groups.find(x => x.group === a.group) ?? (groups.push({ group: a.group, items: [] }), groups[groups.length - 1])
+    g.items.push(a)
+  }
+  return groups.sort((a, b) => (a.group === '' ? -1 : b.group === '' ? 1 : 0))
+}

@@ -31,8 +31,8 @@ describe('what a refusal means', () => {
 describe('Sign in and Sign out', () => {
   it('signs in through Napkin OS and comes back to the same page', () => {
     expect(signInHref({ pathname: '/production/', search: '' })).toBe('/?next=%2Fproduction%2F')
-    expect(signInHref({ pathname: '/production/p/prj_1', search: '?shot=s1&t=3' }))
-      .toBe('/?next=' + encodeURIComponent('/production/p/prj_1?shot=s1&t=3'))
+    expect(signInHref({ pathname: '/production/d/prj_1', search: '?shot=s1&t=3' }))
+      .toBe('/?next=' + encodeURIComponent('/production/d/prj_1?shot=s1&t=3'))
     // A Brief Maker spin-off opened signed out keeps its brief through sign-in (re-test N4).
     expect(signInHref({ pathname: '/production/', search: '?brief=doc-upload-b5274ebb' }))
       .toBe('/?next=' + encodeURIComponent('/production/?brief=doc-upload-b5274ebb'))
@@ -76,7 +76,7 @@ describe('saved projects behind Napkin OS', () => {
   it("reports napkin-web's signed-out 401 on a later call, with a readable error", async () => {
     const fetchFn = vi.fn(async () => new Response(JSON.stringify({ ok: false, signin: true }), { status: 401 }))
     const onUnauthorised = vi.fn()
-    const server = new ProjectServer({ base: '/production/api', signedIn: () => true, fetchFn: fetchFn as unknown as typeof fetch, onUnauthorised })
+    const server = new ProjectServer({ signedIn: () => true, fetchFn: fetchFn as unknown as typeof fetch, onUnauthorised })
     await expect(server.list()).rejects.toMatchObject({ status: 401, error: { code: 'unauthorised' } })
     expect(onUnauthorised).toHaveBeenCalledWith('signed_out')
   })

@@ -8,7 +8,7 @@ import type { AnswerChoice, JobRunner } from '../jobs/runner'
 import { newId } from '../lib/ulid'
 
 /** The ask on a job, if it has one. */
-export function askOfJob(asks: Record<Id, Ask>, jobId: Id): Ask | undefined {
+function askOfJob(asks: Record<Id, Ask>, jobId: Id): Ask | undefined {
   return Object.values(asks).find((a) => a.job_id === jobId)
 }
 

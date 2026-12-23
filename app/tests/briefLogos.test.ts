@@ -98,7 +98,7 @@ class El {
   addEventListener() {}
 }
 
-function logos(o: { layout?: Record<string, unknown>; logos?: unknown[]; client?: string; agency?: string } = {}) {
+function logos(o: { layout?: Record<string, unknown>; logos?: unknown[]; client?: string; agency?: string; kit?: { id: string; logos: { id: string; name: string; asset: string }[] } } = {}) {
   const data: Record<string, unknown> = { client: o.client ?? 'McDonald’s Ireland', layout: o.layout, logos: o.logos }
   const ids: Record<string, El> = { logoList: new El(), logoSum: new El(), sheetLogos: new El(), sheetNames: new El(), sheetMeta: new El(), sheetFoot: new El() }
   ids.logoList.parts['.add input'] = new El()
@@ -110,13 +110,13 @@ function logos(o: { layout?: Record<string, unknown>; logos?: unknown[]; client?
     get: (k: string) => data[k], esc, short: (s: string) => String(s).slice(0, 14),
     LOGO_SLOTS: [['client', 'Client'], ['agency', 'Agency'], ['partner', 'Partner']],
     STAND_INS: ['client', 'agency'],
-    assetUrl: (a: string) => `asset://${a}`, brandAttached: () => null, kitLogos: () => [], kitOffers: () => [],
+    assetUrl: (a: string) => `asset://${a}`, brandAttached: () => (o.kit ? { id: o.kit.id, kit: {} } : null), kitLogos: () => o.kit?.logos ?? [], kitOffers: () => [],
     tileOf: (k: string) => (names[k] ? { name: names[k], txt: names[k].slice(0, 2), bg: '#000', fg: '#fff' } : null),
     clientName: () => names.client, agencyName: () => names.agency, docVersion: () => 'v1', fmtDay: () => '', lastWhen: () => null,
     layoutParts: () => ({}), layoutItems: () => [],
     patch: (k: string, v: unknown, d: { action: string }) => { patches.push([k, v, d]); data[k] = v; return Promise.resolve({ ok: true }) },
   }
-  const fns = ['layoutData', 'logosOf', 'logoSrc', 'slotRank', 'sheetLogos', 'logosHidden', 'standInsApply', 'standIns', 'standInTiles', 'logosOnSheet', 'setStandIn', 'lookSet', 'logoTileHtml', 'renderSheetHead', 'renderLogos']
+  const fns = ['layoutData', 'logosOf', 'logoSrc', 'slotRank', 'kitClientLogo', 'sheetLogos', 'logosHidden', 'standInsApply', 'standIns', 'standInTiles', 'logosOnSheet', 'setStandIn', 'lookSet', 'logoTileHtml', 'renderSheetHead', 'renderLogos']
   const body = `${fns.map(n => fn(BM, n)).join('\n')}\nreturn { ${fns.join(',')} };`
   const T = new Function(...Object.keys(env), body)(...Object.values(env)) as Record<string, (...a: unknown[]) => unknown>
   return { T, ids, patches, data }
@@ -197,4 +197,25 @@ test('the schema knows layout.logosHidden: client or agency, each once', () => {
   assert.equal(p.type, 'array')
   assert.equal(p.uniqueItems, true)
   assert.deepEqual(p.items.enum, ['client', 'agency'])
+})
+
+// UAT golden 2026-11-29 (g32): the Brief header showed the client's initials (LN) although the linked Brand Clan had a published logo.
+test('the attached Brand Clan\'s logo is the client\'s picture on the sheet, not its initials (UAT g32)', () => {
+  const kit = { id: 'bk1', logos: [{ id: 'lg_light', name: 'Original', asset: 'brand/bk1/lunasa.svg' }] }
+  const t = logos({ kit, client: 'Lúnasa Cold Brew' })
+  t.T.renderSheetHead()
+  const h = t.ids.sheetLogos.innerHTML
+  assert.match(h, /asset:\/\/brand\/bk1\/lunasa\.svg/, 'the Brand Clan logo is on the sheet')
+  assert.doesNotMatch(h, />Lú</, 'not the client\'s initials')
+  assert.equal((t.T.sheetLogos() as unknown[]).length, 1)
+  // the Logos fold offers the way off
+  t.T.renderLogos()
+  assert.match(t.ids.logoList.innerHTML, /data-hide="client" aria-label="Take the Brand Clan’s logo off the sheet"/)
+  // a person's own client logo wins; taking the client off hides it; no logo in the kit keeps the initials
+  const own = logos({ kit, logos: [{ slot: 'client', ref: { asset: 'mine.png' }, label: 'mine' }] })
+  assert.equal((own.T.sheetLogos() as { ref: { asset: string } }[]).length, 1)
+  assert.equal((own.T.sheetLogos() as { ref: { asset: string } }[])[0].ref.asset, 'mine.png')
+  assert.deepEqual(logos({ kit, layout: { logosHidden: ['client'] } }).T.sheetLogos(), [])
+  const none = logos({ kit: { id: 'bk1', logos: [] }, client: 'Lúnasa Cold Brew' }); none.T.renderSheetHead()
+  assert.match(none.ids.sheetLogos.innerHTML, />Lú</)
 })

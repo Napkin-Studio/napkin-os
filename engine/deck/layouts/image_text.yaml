@@ -9,6 +9,7 @@ for_types:
 - audience
 - solution
 - product
+- proposition
 when:
   test: image_ready
 priority: 96

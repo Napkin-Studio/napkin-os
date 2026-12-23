@@ -29,11 +29,18 @@ INPUTS = {
 }
 
 
+# A maker listed in the notice but not yet turned on by default: OpenAI (GPT Image, added 2026-12-06 for the Art
+# Director's redraws) waits for the owner's say before every agency sends it pictures (features/art-director.clan,
+# open_questions). Remove it from here when spend-policy.json turns it on.
+NOT_YET_DEFAULT = {"openai"}
+
+
 def every_maker() -> list[str]:
-    """Every maker the catalogue lists, in its order."""
+    """Every maker the catalogue lists, in its order, that is on by default."""
     import json
     from contracts_dir import contracts_dir
-    return [e["id"] for e in json.loads((contracts_dir() / "subprocessors.json").read_text())["entries"] if e.get("control") == "maker"]
+    return [e["id"] for e in json.loads((contracts_dir() / "subprocessors.json").read_text())["entries"]
+            if e.get("control") == "maker" and e["id"] not in NOT_YET_DEFAULT]
 
 
 def test_the_defaults_allow_claude_and_every_maker():

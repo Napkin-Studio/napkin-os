@@ -163,7 +163,8 @@ The reference campaign has a 16:9 key visual at 2K and a 30 s film of 10 shots. 
      anything renders.
    - Edie cuts the 15 s and the 6 s from the same takes. Each cutdown is an edit list of windows,
      on connected-video's in/out shape.
-   - Each length gets its end card from `card_layout(w, h)`. The mix is trimmed with a fade until
+   - Each length gets the person's end card at its size (the studio card was removed
+     2026-12-02, features/pt-cleanup.clan). The mix is trimmed with a fade until
      audio-mix can rebuild it to length.
 5. **Video shapes are crops first.**
    - Claude vision proposes a crop box per shot per aspect from three stills (in, middle, out), with

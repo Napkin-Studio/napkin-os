@@ -1,7 +1,7 @@
 // Undo and Redo for anything a person did to the document, any time (doc/undo.ts): the bordered
 // pair in an editor's bar and the canvas's zoom pill, and Ctrl/Cmd+Z, Shift+Ctrl/Cmd+Z (or Ctrl+Y),
-// registered once by UndoKeys. The shortcuts leave typing alone, and the canvas, whose Excalidraw
-// keeps its own undo.
+// registered once by UndoKeys. The shortcuts leave typing alone, and the canvas, which keeps its own
+// undo ([data-own-canvas], ui/undoKeys.ts).
 
 import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { useDoc, useServices, useUi } from '../app/context'

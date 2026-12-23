@@ -3,7 +3,7 @@
 // each with its Campaign board lane and, for a film, the lengths it is cut to.
 
 import packsFile from '../../../contracts/format-packs.json'
-import type { DeliveryPx, FormatChannel, SafeArea } from '../contracts/types'
+import type { DeliveryPx, FormatChannel, ReadAt, SafeArea } from '../contracts/types'
 
 export interface PackFormat {
   id: string
@@ -19,6 +19,8 @@ export interface PackFormat {
   bleed_mm?: number
   notes?: string
   verified: boolean
+  /** How far away it is read (features/art-director.clan, slice F): the size planner sizes the type for it. */
+  read_at?: ReadAt
 }
 export interface Pack { id: string; name: string; formats: PackFormat[] }
 export interface Plan { id: string; name: string; note?: string; items: { pack_id: string; format_id: string; lengths_s?: number[] }[] }
@@ -27,7 +29,7 @@ interface PacksFile { version: string; packs: Pack[]; plans?: Plan[] }
 const FILE = packsFile as unknown as PacksFile
 export const PACKS_VERSION = FILE.version
 export const PACKS: readonly Pack[] = FILE.packs
-export const PLANS: readonly Plan[] = FILE.plans ?? []
+const PLANS: readonly Plan[] = FILE.plans ?? []
 
 /** The lanes of the Campaign board, in order, with their names. */
 export const LANES: readonly { channel: FormatChannel; label: string }[] = [
@@ -78,7 +80,7 @@ export function choicesFor(media: 'image' | 'video'): ReturnType<typeof planChoi
 /** Said once on the sheet from a picture or a scamp. */
 export const FILMS_FROM_VIDEO = 'Films come from a Film node.'
 
-export function findFormat(packId: string, formatId: string): { pack: Pack; format: PackFormat } | null {
+function findFormat(packId: string, formatId: string): { pack: Pack; format: PackFormat } | null {
   for (const pack of PACKS) {
     if (pack.id !== packId) continue
     const format = pack.formats.find((f) => f.id === formatId)

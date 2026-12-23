@@ -25,9 +25,9 @@ import { nextMomentTime, UNPLANNED_MOMENT } from './moments'
 /** The place the menu works on: the last fragment or heading the caret was in. */
 export type FormatFocus = { key: string; editor: Editor | null } | null
 
-export const FORMAT_SKYE = 'Format as screenplay'
-export const FORMAT_SKYE_WHY = 'The Script agent lays your words out as a screenplay in the Booth. Nothing changes until you keep it.'
-export const FORMAT_TAB = 'cycles the elements as you write a screenplay.'
+const FORMAT_SKYE = 'Format as screenplay'
+const FORMAT_SKYE_WHY = 'The Script agent lays your words out as a screenplay in the Booth. Nothing changes until you keep it.'
+const FORMAT_TAB = 'cycles the elements as you write a screenplay.'
 
 /** What Skye is told for Format as screenplay: the words stay, the layout changes. */
 export const FORMAT_INSTRUCTION = 'Lay these words out as a screenplay: a scene heading line (INT. or EXT. PLACE - TIME) where a scene starts, action lines, CHARACTER cues, parentheticals and dialogue, and transitions. Keep every word and the order; add nothing new and cut nothing.'
@@ -90,7 +90,7 @@ export function FormatButton(p: FormatProps) {
 }
 
 /** The menu's rows (exported for tests). */
-export function FormatItems({ focus, composed, store, chain, onError, say, onSkye, skyeOff, close }: FormatProps & { close: () => void }) {
+function FormatItems({ focus, composed, store, chain, onError, say, onSkye, skyeOff, close }: FormatProps & { close: () => void }) {
   useEditorTick(focus?.editor ?? null)
   const editor = focus?.editor && !focus.editor.isDestroyed ? focus.editor : null
   const [kind, id] = (focus?.key ?? ':').split(':')

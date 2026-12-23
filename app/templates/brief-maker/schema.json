@@ -3,6 +3,16 @@
   "title": "Creative Brief",
   "type": "object",
   "additionalProperties": true,
+  "x-clan-drafted": {
+    "$comment": "Every part draft_brief writes (the middleware's KEYS, less open_questions, which may be empty). A run that stopped before them leaves the brief unfinished and the host refuses the lock (napkin-host ops::decisions::unfinished_draft).",
+    "task": "draft_brief",
+    "parts": [
+      "project_name", "client", "job", "background", "barrier", "objectives.commercial", "objectives.behavioural",
+      "objectives.attitudinal", "audience", "competitor_context", "insight", "single_minded_proposition", "objection",
+      "reasons_to_believe", "desired_response.think", "desired_response.feel", "desired_response.do",
+      "tone_and_world", "budget_and_scope", "media_roles", "measurement", "mandatories"
+    ]
+  },
   "properties": {
     "project_name": { "title": "Project name", "type": "string" },
     "client": { "title": "Client", "type": "string" },
@@ -49,7 +59,9 @@
         "properties": {
           "type": { "type": "string" },
           "name": { "type": "string" },
-          "path": { "type": "string" }
+          "path": { "type": "string" },
+          "caption": { "type": "string", "maxLength": 160, "description": "What the picture is, in a person's words (Your pictures; UAT 2026-12-21 R15). Shown in place of the file name, and read by the Production tool's set planner." },
+          "role": { "type": "string", "maxLength": 40, "description": "What the picture is for (mood, texture, colour, material, arrival, demo zone, site, lighting, signage, artwork, or a person's own word)." }
         }
       }
     },
@@ -132,7 +144,12 @@
     },
     "locked_fields": { "type": "array", "items": { "type": "string" } },
     "confidential_fields": {
-      "description": "Parts a person marked Confidential (owner, 2026-11-13): Napkin's systems never learn from them (no knowledge layer, RAG, harvest, eval, golden set or training). The agency and the client see them in full: the agency copy hatches and tags them, the client copy prints them plain. Keyed by the part's data path. Written by a person only.",
+      "description": "Parts a person marked Confidential: excluded from Napkin RAG, knowledge layers, training, evals and goldens. Bedrock and Runway may process them. The agency copy hatches and tags them; the client copy prints them plain. Keyed by data path. Written by a person only.",
+      "type": "array",
+      "items": { "type": "string" }
+    },
+    "internal_fields": {
+      "description": "Parts a person marked Internal only: the client copy leaves them out entirely. The agency views and exports still show them. Keyed by data path. Written by a person only. Optional: older documents without it stay valid.",
       "type": "array",
       "items": { "type": "string" }
     },

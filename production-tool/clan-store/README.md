@@ -65,6 +65,8 @@ npm run build   # cargo build napkin-wasm (wasm32) + wasm-bindgen --target web â
 npm test        # vitest, node, against the built wasm and the real `clan` CLI on PATH
 npm run lint    # tsc --noEmit
 npm run app     # rebuild src/app-template.gen.ts after a contract change (needs `clan`)
+npm run validators  # rebuild src/validators.gen.js after a contract change; committed, shipped as is,
+                    # and not part of build: npm test fails while it is stale
 ```
 
 As with `app/src/wasm`, the generated glue and `.wasm` are not committed; only
@@ -77,8 +79,8 @@ carries the current contract.
 
 `store.startMirror(post, { everyMs: 300_000 })` calls `post(bytes, {handle, reason})`
 every 5 minutes when something changed, and at once on every accept verdict.
-`postClanMirror({ relay, token })` is a ready `post` for this route, which the
-relay does **not** have yet:
+The relay has no route for it (its old `/clan` route is retired); the route it
+would take:
 
 ```
 POST /clan
@@ -114,5 +116,4 @@ It needs Shrey's decision (contract change by D1 rules: a new relay route in
    (`crates/clan-sdk/src/pack.rs`, `jsonschema::validator_for`) and repacks the
    archive. ajv here is 2 ms and integrity 0.2 ms. The store keeps the merged
    result instead of re-reading data.yaml (that saved about 110 ms a write).
-   Caching the compiled validator in clan-sdk is the follow-up
-   (`spike/write-cost.spike.ts` measures it).
+   Caching the compiled validator in clan-sdk is the follow-up.

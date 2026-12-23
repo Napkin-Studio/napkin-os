@@ -4,7 +4,8 @@
 // - the scene is the spikes' scene (fingerprint f8082c81);
 // - storage bytes, exact: the G3 Y state at most 3.0 MB raw (its zstd checkpoint at most 2.0 MB), a move at most 200 B,
 //   a finished 60-point stroke at most 900 B, at most 16 B left behind per move
-//   (ported from docs/production-tool/canvas-storage-bench 01, storage/ybench2, 03);
+//   (ported from the canvas-storage research's scripts 01, storage/ybench2 and 03, now in git history only;
+//   docs/production-tool/canvas-storage-research.md);
 // - memory caps: a scripted pan keeps the preview bitmap cache under the iPad cap
 //   and the canvases at viewport size and capped ratio;
 // - draw-time CPU at three cameras, as a ratio to a control workload timed in the

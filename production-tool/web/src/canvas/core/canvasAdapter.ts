@@ -107,14 +107,16 @@ export interface CanvasFile {
 /** v1's name for a file; kept as an alias. */
 export type FileDataBase = CanvasFile
 
-export type EngineId = 'excalidraw' | 'own'
+/** The canvas engine: our own is the only one (Excalidraw was removed, features/pt-cleanup.clan). */
+export type EngineId = 'own'
 
 /**
  * The scene as this browser keeps it between visits (under the project's canvasKey) and as the
- * export reads it. Its shape belongs to the engine named by `engine` (absent: Excalidraw).
+ * export reads it. `engine` 'own' is the own engine's; 'excalidraw' or absent is a scene the removed
+ * Excalidraw engine saved, which the own engine converts as it opens (canvas-engine/src/import/excalidraw.ts).
  */
 export interface CanvasSnapshot {
-  engine?: EngineId
+  engine?: EngineId | 'excalidraw'
   elements: CanvasElement[]
   files: Record<string, CanvasFile>
 }
@@ -349,6 +351,11 @@ export interface CanvasAdapter {
   link(intent: LinkIntent): CanvasElement
   /** A board frame (art-boards). */
   board(intent: BoardIntent): CanvasElement
+  /**
+   * Write a text with these words, its first line centred on `at` (a system write, never an undo step): the words a
+   * spin-off brings in. Optional: the engine may not make text from code. Returns the element id, or null when nothing was made.
+   */
+  addText?(at: Pt, words: string): string | null
 
   // ── containers and overlays ──
   /** The live elements whose container is `id`. */
@@ -394,7 +401,8 @@ export interface CanvasAdapter {
   version(els: readonly CanvasElement[]): number
   bounds(els: readonly CanvasElement[]): Bounds
   /** Bring these elements into view, covering `zoomFactor` of the viewport. */
-  fit(els: readonly CanvasElement[], opts: { zoomFactor: number; animate: boolean }): void
+  /** `clear`: screen px on the left and right the fitted box keeps free (the rail, the docked box). */
+  fit(els: readonly CanvasElement[], opts: { zoomFactor: number; animate: boolean; maxZoom?: number; clear?: { left?: number; right?: number } }): void
   /** Re-measure the container (after it was hidden). */
   refresh(): void
   onScroll(cb: () => void): () => void

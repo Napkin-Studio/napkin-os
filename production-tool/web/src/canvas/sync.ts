@@ -9,10 +9,11 @@
 
 import type { CustomData, ProductionDocument } from '../contracts/types'
 import { TERMINAL_STATES } from '../contracts/types'
-import { bareRemoval, deleteFrom, removeBrief, removeGen, removeNode, removeSketch, removeText, restoreTo, type NodeRemovalKind, type Removal } from '../doc/remove'
+import { bareRemoval, deleteFrom, removeBrandClan, removeBrief, removeGen, removeMedia, removeNode, removeSet, removeSketch, removeText, restoreTo, type NodeRemovalKind, type Removal } from '../doc/remove'
 import { newId } from '../lib/ulid'
 import type { DocumentStore } from '../doc/types'
 import { systemUpdate } from '../doc/store'
+import { lineScriptsOf } from '../model/selectors'
 
 export interface SceneEl {
   id: string
@@ -27,7 +28,7 @@ export interface SceneEl {
 }
 
 /** The most words a texts[id] row keeps (document.schema.json). */
-export const TEXT_WORDS_MAX = 4000
+const TEXT_WORDS_MAX = 4000
 
 /** A text written on the canvas (features/canvas-text.clan): a text element of its own, not a shape's label. */
 const isCanvasText = (e: SceneEl) => !e.isDeleted && e.type === 'text' && !e.containerId
@@ -44,7 +45,7 @@ function sketchId(e: SceneEl): string | undefined {
   return c && typeof c === 'object' && c.kind === 'sketch' && e.type === 'rectangle' ? c.id : undefined
 }
 
-const NODE_KINDS: readonly string[] = ['script', 'storyboard', 'video', 'brief']
+const NODE_KINDS: readonly string[] = ['script', 'storyboard', 'video', 'brief', 'brand_clan', 'media', 'set']
 
 /** A node element's document entity (canvas-nodes' tag {kind, id}), as 'kind:id'. */
 function nodeKey(e: SceneEl): string | undefined {
@@ -169,14 +170,32 @@ export class CanvasDocSync {
     const back = [...now].filter((k) => !this.nodesAlive!.has(k) && this.nodesSeen.has(k))
     for (const k of now) this.nodesSeen.add(k)
     this.nodesAlive = now
+    // A storyboard's line-only Script goes with it: read now, while the links the delete takes are still in the document.
+    const before = this.deps.doc.get()
+    const lines = new Map(gone.filter((k) => k.startsWith('storyboard:')).map((k) => [k, lineScriptsOf(before, k.slice('storyboard:'.length))]))
     for (const k of gone) {
-      const [kind, id] = k.split(/:(.*)/s) as [NodeRemovalKind | 'brief', string]
+      const [kind, id] = k.split(/:(.*)/s) as [NodeRemovalKind | 'brief' | 'brand_clan' | 'media' | 'set', string]
       this.queue = this.queue.then(async () => {
         const store = this.deps.doc
         const d = store.get()
         // A Brief node (features/brief-node.clan): its frozen copy goes with its links; undo brings both back.
         if (kind === 'brief') {
           if (d.briefs?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeBrief(doc, id), { system: true }))
+          return
+        }
+        // A Brand Clan node: its frozen copy goes with its links; undo brings both back. The Brand Clan itself is untouched.
+        if (kind === 'brand_clan') {
+          if (d.brand_clans?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeBrandClan(doc, id), { system: true }))
+          return
+        }
+        // A Set node (features/set-node.clan): the set goes with its links; undo brings both back.
+        if (kind === 'set') {
+          if (d.sets?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeSet(doc, id), { system: true }))
+          return
+        }
+        // A Video or Audio file node (features/pt-media-inputs.clan): its row goes with its links; undo brings both back.
+        if (kind === 'media') {
+          if (d.media?.[id]) this.removals.set(k, await deleteFrom(store, (doc) => removeMedia(doc, id), { system: true }))
           return
         }
         const map = kind === 'script' ? d.scripts : kind === 'storyboard' ? d.storyboards : d.videos
@@ -190,7 +209,7 @@ export class CanvasDocSync {
           return
         }
         for (const j of runningOn(d, kind, id)) this.deps.cancel(j)
-        this.removals.set(k, await deleteFrom(store, (doc) => removeNode(doc, kind, id), { system: true }))
+        this.removals.set(k, await deleteFrom(store, (doc) => removeNode(doc, kind, id, lines.get(k)), { system: true }))
       }).catch((e) => console.warn('could not record the delete', e))
     }
     for (const k of back) {

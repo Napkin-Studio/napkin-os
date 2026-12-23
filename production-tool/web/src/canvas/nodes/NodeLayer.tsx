@@ -11,13 +11,15 @@
 // opened, and a double-click picks one view out of its group; on the one picture selected, it opens the
 // picture in the Image editor (dblclick.ts).
 
-import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
-import { RouterContext, useDoc, useServices, useStoredDoc } from '../../app/context'
+import { boardInHand } from '../boards/inHand'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { RouterContext, useDoc, useServices, useStoredDoc, useUi, useConfig } from '../../app/context'
+import { producerBusy } from '../../jobs/producer'
 import { scriptRoute } from '../../app/route'
 import { updateDoc } from '../../doc/store'
 import type { ActiveToolSpec, CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import type { LinkEndpoint } from '../../contracts/types'
-import { canLink, type LinkKind } from '../core/links'
+import { canLink, type LinkKind, type LinkRole } from '../core/links'
 import { canvasActions, toolLetter } from '../chrome/actions'
 import type { CardKind } from './cardChrome'
 import { NodeCard } from './cards'
@@ -32,16 +34,28 @@ import { isInkTool } from '../core/tools'
 import { UndoChip } from '../../ui/Undo'
 import { imageFiles, pickPictureFiles, placePictures } from './pictures'
 import { madeFromNote, makeVideo, newScriptFor, storyboardFor, storyboardFromShots } from './make'
-import { groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
+import { castRowLabels, groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
 import { setStacked } from './stack'
 import { pictureToOpen } from './dblclick'
 import './nodes.css'
 import { keyViews } from '../../lib/names'
 import { liveGet } from '../../model/live'
 import { BriefCard } from '../../brief/BriefCard'
+import { BrandClanCard, BrandClanTip } from '../../brandClan/BrandClanCard'
+import { brandClanOfElement } from '../../brandClan/canvas'
+import { addDocuments, documentFiles, documentOfElement } from '../../doc/documents'
+import { DocumentCard } from './cards'
+import { addMediaFiles, mediaFiles, mediaOfElement, type MediaRefusal } from '../../doc/media'
+import { MediaCard } from './mediaCards'
+import { RolePick, RefusedSheet } from './mediaLink'
+import { ROLE_WORDS } from './mediaWords'
+import { linkedLabel } from '../../brandClan/model'
 import { briefOpenUrl } from '../../brief/feedWords'
+import { useUpstreamPaths } from '../../brief/openPath'
+import { ROUTE_CARD } from '../../brief/routeNode'
 import { briefOfElement } from '../../brief/canvas'
-import { chipLook } from '../../ui/finals/chipLook'
+import { chipUnlinks, labelScale, nodeBoost } from './boost'
+import { measureCard, shownCards, type Drawn } from './shown'
 
 type Local = { x: number; y: number }
 const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video' }
@@ -57,14 +71,37 @@ interface Drag { from: CanvasElement; a: Local; b: Local; at: Pt | null; by: 'po
 /** Motion unless the person asked for less (a stack then opens and folds at once). */
 const motion = () => !(typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
 
+/** A row's or a group's label, one style for both (live round 4: Maeve's was sans, Biscuit's mono): its name, then the rest
+ *  quieter ("Maeve · 4 views"). */
+function LabelWords({ text }: { text: string }) {
+  const at = text.indexOf(' · ')
+  return at < 0 ? <b>{text}</b> : <><b>{text.slice(0, at)}</b><span className="nl-keyrest">{text.slice(at)}</span></>
+}
+
 export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: number }) {
   // The engine's host (this layer's parent): where double-clicks land and what positions are local to.
   const root = useRef<HTMLDivElement>(null)
+  // Each card's drawn height (shown.ts): what places things beside or under a card reads it, so nothing lands under a
+  // card's foot. Measured after every render (a handful of cards); taken away with the layer.
+  useLayoutEffect(() => {
+    const out: Drawn[] = []
+    for (const box of Array.from(root.current?.querySelectorAll<HTMLElement>('.bl-cardbox[data-el]') ?? [])) {
+      const card = box.firstElementChild as HTMLElement | null
+      if (!card) continue
+      out.push({ elId: box.dataset.el!, kind: box.dataset.node ?? '', elHeight: box.offsetHeight, height: measureCard(card) })
+    }
+    shownCards.replace(out)
+  })
+  useEffect(() => () => shownCards.clear(), [])
   // The stored document, dead references too: this layer keeps the canvas and the document in step.
   const doc = useStoredDoc()
   // What the layer draws reads the document as the canvas has it alive (model/live.ts).
   const live = useDoc()
   const services = useServices()
+  // While the Producer works nothing steps back (canvas v2, owner 2026-12-11): its nodes fill in place, all in view.
+  const producing = producerBusy(useUi().producer)
+  // Where a node from another tool opens: its library path, from the host's /upstream (brief/openPath.ts).
+  const upstreamPaths = useUpstreamPaths()
   const router = useContext(RouterContext)
   const mode = useSyncExternalStore(canvasActions.subscribe, () => canvasActions.mode())
   const [drag, setDrag] = useState<Drag | null>(null)
@@ -75,6 +112,14 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   // Dropped on empty canvas: the kinds that can take this link (ui-behaviour 3.4 Dropping a link).
   const [picker, setPicker] = useState<{ from: CanvasElement; at: Local; scene: Pt; kinds: CardKind[] } | null>(null)
   const [fresh, setFresh] = useState<ReadonlySet<string>>(new Set())
+  // A media file linked where it has two uses (features/pt-media-inputs.clan): which one (mock 05: Input or Motion; Track or Voice).
+  const [rolePick, setRolePick] = useState<{ from: CanvasElement; to: CanvasElement; at: Local; roles: LinkRole[]; single: boolean } | null>(null)
+  // Media files a drop could not add, and those it did (mock 09).
+  const [refused, setRefused] = useState<{ at: Local; items: MediaRefusal[]; added: string[] } | null>(null)
+  const { config } = useConfig()
+  const mediaOn = config.flags.mediaInputs === true
+  const mediaOnRef = useRef(mediaOn)
+  mediaOnRef.current = mediaOn
   const seen = useRef(linkMemory())
   void tick
 
@@ -150,17 +195,41 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       if (!files.length) return
       void placePictures(canvas, services.doc, files, at).catch((e) => console.warn('the pictures were not placed', e))
     }
-    const off = canvasActions.register({ picture: () => void pickPictureFiles().then((f) => place(imageFiles(f))) })
+    // The board to fill is read when the tool is pressed: picking a file can take the selection away.
+    const off = canvasActions.register({ picture: () => {
+      const ids = canvas.view().selectedIds
+      const target = boardInHand.get() ?? (ids.length === 1 ? ids[0] : null)
+      void pickPictureFiles().then((f) => { const files = imageFiles(f); if (files.length) void placePictures(canvas, services.doc, files, undefined, target).catch((e) => console.warn('the pictures were not placed', e)) })
+    } })
     const host = root.current?.parentElement
     const onOver = (e: DragEvent) => {
       if ([...(e.dataTransfer?.types ?? [])].includes('Files')) e.preventDefault()
     }
     const onDrop = (e: DragEvent) => {
       const files = imageFiles(e.dataTransfer?.files)
-      if (!files.length) return
+      // A PDF or a text file dropped becomes a Document node there (features/claude-layer.clan item 5).
+      const docs = documentFiles(e.dataTransfer?.files)
+      // An .mp4, .mp3, .wav or .m4a becomes a Video file or Audio file node (features/pt-media-inputs.clan, flags.mediaInputs).
+      const media = mediaOnRef.current ? mediaFiles(e.dataTransfer?.files) : []
+      if (!files.length && !docs.length && !media.length) return
       e.preventDefault()
       e.stopPropagation()
-      place(files, canvas.viewportToScene({ x: e.clientX, y: e.clientY }, canvas.view()))
+      const at = canvas.viewportToScene({ x: e.clientX, y: e.clientY }, canvas.view())
+      place(files, at)
+      if (media.length) {
+        const local = hostLocal(e.clientX, e.clientY)
+        void addMediaFiles({ doc: services.doc, relay: services.relay, runner: services.runner, canvas }, media, at)
+          .then((r) => {
+            for (const el of r.els) markNew(el.id)
+            if (r.refused.length) setRefused({ at: local, items: r.refused, added: r.added })
+          })
+          .catch((err) => console.warn('the media files were not added', err))
+      }
+      if (docs.length) {
+        void addDocuments({ doc: services.doc, relay: services.relay, runner: services.runner, canvas }, docs, at)
+          .then((r) => { for (const why of r.refused) console.warn(why) })
+          .catch((err) => console.warn('the documents were not added', err))
+      }
     }
     const onPaste = (e: ClipboardEvent) => {
       const t = e.target as { closest?: (s: string) => unknown } | null
@@ -180,7 +249,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       host?.removeEventListener('drop', onDrop, true)
       window.removeEventListener('paste', onPaste)
     }
-  }, [canvas, services])
+  }, [canvas, services, markNew])
 
   // Seed the nodes once, on a canvas that has none (a system write, nobody's step).
   useEffect(() => {
@@ -301,7 +370,9 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const word = (e: CanvasElement) => {
     const c = cardOf(e)
     const kind = (e.customData as { kind?: string } | undefined)?.kind
-    return c ? WORD[c.kind] : briefOfElement(e) ? 'brief' : kind === 'format_set' ? 'sizes' : kind === 'board' ? 'board' : e.type === 'image' ? 'picture' : e.type === 'text' ? 'text' : 'sketch area'
+    const m = mediaOfElement(e)
+    if (m) return `${services.doc.get().media?.[m]?.kind ?? 'media'} file`
+    return c ? WORD[c.kind] : briefOfElement(e) ? 'brief' : kind === 'format_set' ? 'sizes' : kind === 'set' ? 'set' : kind === 'board' ? 'board' : e.type === 'image' ? 'picture' : e.type === 'text' ? 'text' : 'sketch area'
   }
 
   const selectedAtPress = useRef<readonly string[]>([])
@@ -371,6 +442,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     setDrag(null)
     setInto(null)
     setPicker(null)
+    setRolePick(null)
     canvasActions.setMode(null)
   }, [])
 
@@ -434,7 +506,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        if (drag || into || picker || canvasActions.mode() === 'link') {
+        if (drag || into || picker || rolePick || canvasActions.mode() === 'link') {
           e.preventDefault()
           cancel()
         }
@@ -452,10 +524,10 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [drag, into, picker, cancel])
+  }, [drag, into, picker, rolePick, cancel])
 
-  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false) =>
-    linkNodes(canvas, services.doc.get(), from, to, (link) => updateDoc(services.doc, (d) => { d.links[link.id] = link }, `link ${link.from.kind} to ${link.to.kind}`).then(() => {}), { single })
+  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false, role?: LinkRole) =>
+    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = link }, before && link.from.kind === 'ref' ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}${role ? ` as ${role}` : ''}`).then(() => {}), { single, ...(role ? { role } : {}) })
       .then((r) => {
         if (!r.ok) setRefusal({ at, text: r.reason })
         return r.ok
@@ -478,6 +550,13 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     const to = endAt(scene)
     if (to) {
       if (to.id === from.id) return
+      // A media file with two uses here asks which (features/pt-media-inputs.clan; mock 05).
+      const check = mediaOfElement(from) ? linkCheck(canvas.elements(), services.doc.get(), from, to) : null
+      if (check?.ok && check.roles.length > 1) {
+        setDrag(null)
+        setRolePick({ from, to, at, roles: check.roles, single })
+        return
+      }
       void writeLink(from, to, at, single).then((ok) => { if (ok) cancel() })
       return
     }
@@ -513,6 +592,11 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     if (into) {
       // Linking into a fixed node: the click picks what feeds it.
       if (!el || el.id === into.el.id) return
+      const check = mediaOfElement(el) ? linkCheck(canvas.elements(), services.doc.get(), el, into.el) : null
+      if (check?.ok && check.roles.length > 1) {
+        setRolePick({ from: el, to: into.el, at: hostLocal(e.clientX, e.clientY), roles: check.roles, single: e.altKey })
+        return
+      }
       void writeLink(el, into.el, hostLocal(e.clientX, e.clientY), e.altKey).then((ok) => { if (ok) cancel() })
       return
     }
@@ -589,12 +673,12 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const saidGroup = saying ? groups.find((g) => g.key === saying.key) : undefined
   // One node selected: what feeds it stays lit, every other node steps back (mock production-new-ui-v2 canvas-node).
   const picked = !source ? nodes.filter((e) => selected.has(e.id)) : []
-  const focus = picked.length === 1 ? cardOf(picked[0]) : undefined
+  const focus = picked.length === 1 && !producing ? cardOf(picked[0]) : undefined
   const docLinks = Object.values(services.doc.get().links ?? {})
   const lit = (c: NonNullable<ReturnType<typeof cardOf>>) => !focus || (c.kind === focus.kind && c.id === focus.id)
     || docLinks.some((l) => l.to.kind === focus.kind && l.to.id === focus.id && l.from.kind === c.kind && l.from.id === c.id)
   return (
-    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''}`} ref={root}>
+    <div className={`node-layer ${source ? 'linking' : ''} ${inking ? 'inking' : ''} ${chipUnlinks(view.zoom) ? '' : 'far'}`} ref={root} style={{ '--boost': String(nodeBoost(view.zoom)) } as CSSProperties}>
       {nodes.map((e) => {
         const c = cardOf(e)!
         const off = moving?.ids.has(e.id) ? moving : null
@@ -603,9 +687,9 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const check = checks.get(e.id)
         const state = !source ? '' : e.id === source.id ? 'source' : check?.ok ? 'target' : 'dim'
         return (
-          <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id}
+          <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
-            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} />
+            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} />
             {fresh.has(e.id) && <span className="nl-new">New</span>}
             {on && !linking && <span className="nl-port" role="button" aria-label={`Link from this ${c.kind}`} title="Drag to link (L)"
               style={{ left: e.width - 16, top: e.height / 2 }}
@@ -628,9 +712,50 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
         const state = !source ? '' : e.id === source.id ? 'source' : 'dim'
         return (
-          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state} ${focus && !docLinks.some((l) => l.from.kind === 'brief' && l.from.id === id && l.to.kind === focus.kind && l.to.id === focus.id) ? 'ctxdim' : ''}`} data-node="brief" data-id={id}
+          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state} ${focus && !docLinks.some((l) => l.from.kind === 'brief' && l.from.id === id && l.to.kind === focus.kind && l.to.id === focus.id) ? 'ctxdim' : ''}`} data-node="brief" data-id={id} data-el={e.id}
+            style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})`, ['--nz' as string]: view.zoom } as CSSProperties}>
+            <BriefCard doc={live} id={id} openUrl={briefOpenUrl(live, id, upstreamPaths)} compact={e.height < ROUTE_CARD.h - 40} />
+          </div>
+        )
+      })}
+      {/* A Document node's card (features/claude-layer.clan item 5): how its read stands, and what linking it does. */}
+      {els.filter((e) => documentOfElement(e)).map((e) => {
+        const id = documentOfElement(e)!
+        const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
+        const state = !source ? '' : e.id === source.id ? 'source' : 'dim'
+        return (
+          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state}`} data-node="document" data-id={id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
-            <BriefCard doc={live} id={id} openUrl={briefOpenUrl(live, id)} />
+            <DocumentCard id={id} />
+          </div>
+        )
+      })}
+      {/* A Video file or Audio file node's card (features/pt-media-inputs.clan; mock pt-media-inputs-v1 02-05). */}
+      {els.filter((e) => mediaOfElement(e)).map((e) => {
+        const id = mediaOfElement(e)!
+        const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
+        const check = checks.get(e.id)
+        const state = !source ? '' : e.id === source.id ? 'source' : check?.ok ? 'target' : 'dim'
+        return (
+          <div key={e.id} className={`bl-cardbox mf-box ${selected.has(e.id) ? 'selected' : ''} ${state} ${fresh.has(e.id) ? 'new' : ''}`} data-node="media" data-id={id} data-el={e.id}
+            style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
+            <MediaCard id={id} />
+            {fresh.has(e.id) && <span className="nl-new">New</span>}
+          </div>
+        )
+      })}
+      {/* The Brand Clan node's card (Brand Clan phase 2; mocks d1-d3), and the tip beside a default one not linked yet. */}
+      {els.filter((e) => brandClanOfElement(e)).map((e) => {
+        const id = brandClanOfElement(e)!
+        const p = toLocal(e.x + (moving?.ids.has(e.id) ? moving.dx : 0), e.y + (moving?.ids.has(e.id) ? moving.dy : 0))
+        const state = !source ? '' : e.id === source.id ? 'source' : 'dim'
+        const n = live.brand_clans?.[id]
+        const tip = n?.source.how === 'default' && !linkedLabel(live, id)
+        return (
+          <div key={e.id} className={`bl-cardbox ${selected.has(e.id) ? 'selected' : ''} ${state}`} data-node="brand_clan" data-id={id} data-el={e.id}
+            style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
+            <BrandClanCard doc={live} id={id} env={{ canvas, doc: services.doc }} />
+            {tip && <div style={{ position: 'absolute', left: 0, top: e.height + 10 }}><BrandClanTip /></div>}
           </div>
         )
       })}
@@ -658,14 +783,24 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const end = !!home && (home.customData as { kind?: string } | undefined)?.kind === 'board' && b.y - home.y < 60
         const at = end ? { x: b.x + b.w, y: b.y } : labelAnchor(g.members)
         const p = toLocal(at.x + (off?.dx ?? 0), at.y + (off?.dy ?? 0))
-        const look = chipLook(view.zoom)
+        // At the canvas's scale, a tiny pill zoomed far out, never a dot (canvas v2; live round 4: dark dots at 26%).
+        const scale = labelScale(view.zoom)
         return (
-          <button key={g.groupId} type="button" className={`nl-keychip ${g.stacked ? 'stacked' : ''} ${end ? 'end' : ''} ${look.dot ? 'dot' : ''}`} data-key={g.key}
-            style={{ left: p.x, top: p.y, '--chip-scale': look.dot ? 1 : look.scale } as CSSProperties} aria-label={groupLabel(g)}
-            title={look.dot ? groupLabel(g) : g.stacked ? 'Click the stack to open it' : 'One character: its views move and link together'}
+          <button key={g.groupId} type="button" className={`nl-keychip ${g.stacked ? 'stacked' : ''} ${end ? 'end' : ''}`} data-key={g.key}
+            style={{ left: p.x, top: p.y, '--chip-scale': scale } as CSSProperties} aria-label={groupLabel(g)}
+            title={g.stacked ? 'Click the stack to open it' : 'One character: its views move and link together'}
             onPointerDown={(ev) => ev.stopPropagation()} onClick={() => canvas.select(g.members.map((m) => m.id))}>
-            {groupLabel(g)}
+            <LabelWords text={groupLabel(g)} />
           </button>
+        )
+      })}
+      {/* A key with one picture on a Characters or Locations board: its row's label (mock producer-v1). */}
+      {castRowLabels(els, live).map((r) => {
+        const off = moving?.ids.has(r.el.id) ? moving : null
+        const p = toLocal((r.end ? r.el.x + r.el.width : r.el.x) + (off?.dx ?? 0), r.el.y + (off?.dy ?? 0))
+        return (
+          <span key={`row-${r.key}`} className={`nl-keychip nl-rowlabel ${r.end ? 'end' : ''}`} data-key={r.key} title={r.label}
+            style={{ left: p.x, top: p.y, '--chip-scale': labelScale(view.zoom) } as CSSProperties}><LabelWords text={r.label} /></span>
         )
       })}
       {groupSel && (() => {
@@ -695,7 +830,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const p = toLocal(pointerAt.x, pointerAt.y)
         return (
           <span className={`nl-tip ${hoverCheck.ok ? 'ok' : ''}`} role="status" style={{ left: p.x, top: p.y }}>
-            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.docRole}` : hoverCheck.reason}
+            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.roles.length > 1 && source && mediaOfElement(source) ? hoverCheck.roles.map((r) => ROLE_WORDS[r] ?? r).join(' or ') : hoverCheck.docRole}` : hoverCheck.reason}
           </span>
         )
       })()}
@@ -718,6 +853,15 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         </div>
       )}
       {refusal && <span className="nl-refusal" role="status" style={{ left: refusal.at.x, top: refusal.at.y }}>{refusal.text}</span>}
+      {rolePick && (
+        <RolePick at={rolePick.at} from={rolePick.from} to={rolePick.to} roles={rolePick.roles} onCancel={cancel}
+          onPick={(role) => {
+            const { from, to, at, single } = rolePick
+            setRolePick(null)
+            return writeLink(from, to, at, single, role).then((ok) => { if (ok) cancel(); return ok })
+          }} />
+      )}
+      {refused && <RefusedSheet at={refused.at} items={refused.items} added={refused.added} onClose={() => setRefused(null)} />}
     </div>
   )
 }

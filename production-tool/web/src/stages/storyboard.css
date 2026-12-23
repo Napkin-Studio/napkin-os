@@ -1,9 +1,5 @@
 /* The Storyboard editor (mock Storyboard.dc.html): the sub bar, then shot cards four across on the
    dot grid, each with its frame, camera chips, words, Direction and Change this frame. */
-.sb-sub {
-  flex-shrink: 0; height: 44px; display: flex; align-items: center; gap: 14px; padding: 0 24px;
-  background: var(--paper); border-bottom: 1px solid var(--line-soft); font-size: 12.5px; white-space: nowrap; overflow: hidden;
-}
 .sb-len { font-size: 12px; color: var(--ink); }
 .sb-target { border: 0; background: transparent; font: inherit; color: inherit; padding: 0; cursor: pointer; }
 .sb-crewline { display: inline-flex; align-items: center; gap: 6px; padding-left: 14px; border-left: 1px solid var(--line-soft); color: var(--ink2); min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -29,12 +25,10 @@
 .sb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 600; }
 .sb-dur { color: var(--ink2); }
 /* The canvas selection bar's menu is also .sb-more (selbar.css: min-width 220px); not here. */
-.sb-cardhead .sb-more { min-width: 0; flex: none; }
-.sb-more { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; color: var(--ink2); font-size: 15px; }
-.sb-more:hover { background: var(--soft); }
 .sb-frame { position: relative; width: 100%; border-radius: 8px; overflow: hidden; background: var(--soft); }
 .sb-frame img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
 .sb-framejob { position: absolute; inset: 0; }
+.sb-frameask { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 8px; text-align: center; font-size: 12.5px; background: var(--soft); color: var(--ink); }
 .sb-noframe { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; border: 1.5px dashed var(--line); border-radius: 8px; font-size: 12px; color: var(--ink2); background: var(--card); }
 .sb-endcard { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px; border-radius: 8px; background: #14161B; color: #F4F1EA; text-align: center; overflow: hidden; }
 .sb-endcard b { font: 700 15px/1.2 var(--font-ui, inherit); }
@@ -76,12 +70,9 @@
 .sb-change .input { flex: 1; min-width: 0; }
 /* Edit parts | Redraw frame (features/frame-edit-or-redraw.clan, mock frame-edit-or-redraw-v2): the house segmented
    look with a dark selected segment; on a narrow card it drops under the title. */
-.sb-headrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.sb-mode-old button { height: 26px; padding: 0 11px; border: 0; border-radius: var(--r-pill); background: transparent; color: var(--ink2); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .sb-mode button:disabled { cursor: default; }
 .sb-mode svg { width: 13px; height: 13px; }
 .sb-modehint { color: var(--ink2); font-size: 12.5px; line-height: 1.45; }
-.sb-cost { font-size: 11.5px; color: var(--ink3); margin-left: 4px; white-space: nowrap; }
 .sb-ask, .sb-nochange, .sb-running { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 10px; background: var(--card); border: 1px solid var(--line-soft); }
 .sb-ask { border-color: var(--ask-line, #F08A6E); box-shadow: 0 0 0 4px var(--ask-glow, rgba(255, 79, 46, .08)); }
 .sb-ask .row, .sb-nochange .row, .sb-running .row, .sb-result .row { align-items: flex-start; flex-wrap: wrap; }
@@ -105,16 +96,10 @@
 .sb-diffrow del { color: var(--danger); background: var(--danger-bg); padding: 0 3px; }
 .sb-diffrow ins { text-decoration: none; color: var(--success); background: var(--ok-bg); padding: 0 3px; }
 .sb-applyline { align-self: stretch; border-radius: 6px; padding: 4px 8px; }
-.sb-cardfoot { display: flex; justify-content: flex-end; margin-top: -6px; }
 
 /* Delete a shot (ui-behaviour 3.11, 3.3 Delete; item 4): × beside More, shown on hover or focus; the card takes Delete. */
-.sb-del { width: 26px; height: 26px; border: 0; border-radius: 50%; background: transparent; cursor: pointer; color: var(--ink3); font-size: 15px; opacity: 0; transition: opacity 120ms; }
-.sb-card:hover .sb-del, .sb-card:focus-within .sb-del, .sb-del:focus-visible { opacity: 1; }
-.sb-del:hover { color: var(--danger); background: var(--danger-bg); }
 .sb-card:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
 .sb-deleted { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; font-size: 13px; }
-@media (hover: none) { .sb-del { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .sb-del { transition: none; } }
 
 /* Drag reorder (ui-behaviour 3.11): the handle is the grip; the card lifts tilted with a blue
    outline and a shadow; its old spot stays dashed; a 4px blue drop line says where it lands. */
@@ -195,17 +180,15 @@ button.sb-handle:disabled { cursor: default; opacity: 0.5; }
 .sb-fit.pt-pill { background: none !important; border: 0 !important; font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
 .sb-fit.ok { color: var(--ok); } .sb-fit.warn { color: var(--warn); }
 .sb-reorder { white-space: nowrap; }
-@media (max-width: 1180px) { .sb-reorder { display: none; } }
+/* Below 1440 the hint goes (the handles say it), and below 1280 the crew lines (the tray and the frames say who is at
+   work), the shot count (the sheet and the Shots picker say it) and "Lengths fit the ad" (over or short still shows): the band keeps Claude decides and Make the storyboard on screen on a laptop (final live test 2026-12-12: cut
+   off at 1280). */
+@media (max-width: 1439px) { .sb-reorder { display: none; } }
+@media (max-width: 1279px) { .band .sb-crewline, .band .sb-count, .band .sb-fit.ok { display: none; } }
 .sb-sheet .sb-addtile:hover:not(:disabled) { background: color-mix(in srgb, #E7D5AC 18%, transparent); }
 .sb-sheet .sb-badge { border-radius: 2px; }
 @media (max-width: 1100px) { .sb-sheet .sb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 10px 20px 30px; } .sb-sheet .sb-card:nth-child(3n) { border-right: 1px solid #E2DACB; } .sb-sheet .sb-card:nth-child(2n) { border-right: 0; } .sb-sheet .sh-head { padding: 26px 28px 18px; } .sb-sheet .sheet-note { margin: 12px 28px 0; } }
 @media (max-width: 720px) { .sb-sheet .sb-grid { grid-template-columns: 1fr; } .sb-sheet .sb-card { border-right: 0 !important; } }
-/* The band (mock .band): the storyboard's own controls in one row under the bar. */
-.sb-sub.band { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-height: 50px; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--desk); }
-.sb-sub.band .sb-len { font: 500 12px var(--font-mono); color: var(--muted); }
-.sb-sub.band .pt-pill.ok { background: none; border: 0; color: var(--ok); font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
-.sb-sub.band .pt-pill.warn { background: none; border: 0; color: var(--warn); font: 600 10.5px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
-.sb-sub.band .hint { font-size: 12.5px; }
 /* On the sheet the film-strip bracket and its gap buttons are in the paper's ink, not the agency colour. */
 .sb-sheet .sb-bracket, .sb-sheet .sb-card.instrip.first .sb-bracket, .sb-sheet .sb-card.instrip.last .sb-bracket { border-color: #141413; }
 .sb-sheet .sb-bracket > span { background: #141413; color: #FBF8F1; }
@@ -240,6 +223,15 @@ button.sb-handle:disabled { cursor: default; opacity: 0.5; }
 .shotbooth .disc-line summary { cursor: pointer; font-weight: 600; color: var(--ink-soft, var(--ink)); list-style: none; }
 .shotbooth .disc-line summary::-webkit-details-marker { display: none; }
 .shotbooth .disc-line summary::before { content: '\25B8  '; }
+/* The pictures a shot sends (features/pt-claude-picks.clan): asked, then what Claude may add, untick or Always send. */
+.shotbooth .sb-pics ul { margin: 6px 0 0; padding-left: 0; list-style: none; display: grid; gap: 4px; }
+.shotbooth .sb-pics-head { margin-top: 8px; font-weight: 600; color: var(--ink-soft, var(--ink)); }
+.shotbooth .sb-pics-off { margin: 6px 0 0; }
+.shotbooth .sb-pics-offer li { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.shotbooth .sb-pics-offer li.off { opacity: .6; }
+.shotbooth .sb-pics-row { display: flex; align-items: flex-start; gap: 6px; cursor: pointer; min-width: 0; }
+.shotbooth .sb-pics-row input { margin-top: 2px; accent-color: var(--accent, currentColor); }
+.shotbooth .sb-pics-why { color: var(--ink-soft, var(--ink)); }
 .shotbooth .disc-line[open] summary::before { content: '\25BE  '; }
 .shotbooth .disc-line ul { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .shotbooth .disc-line li.promise { border-top: 1px solid var(--line); padding-top: 4px; }
@@ -275,3 +267,44 @@ button.sb-handle:disabled { cursor: default; opacity: 0.5; }
 .sb-keepform { gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 4px; font-size: 12px; }
 .sb-keepform .input { width: 110px; }
 .sb-keepnote { flex-basis: 100%; font-size: 11.5px; line-height: 1.35; }
+
+/* ── The storyboard step's controls (features/pt-step-controls.clan; mock pt-step-controls-v1 .pick, .pop, .bsw) ── */
+.sb-fit.bad { color: var(--alert); }
+.pick { display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font: 600 12.5px var(--font-ui); color: var(--ink); white-space: nowrap; cursor: pointer; }
+.pick .lb { color: var(--muted); font-weight: 500; }
+.pick::after { content: '▾'; font-size: .8em; color: var(--muted); }
+.pick.warn { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); }
+.pick.bad { border-color: var(--alert); box-shadow: 0 0 0 2px color-mix(in srgb, var(--alert) 18%, transparent); }
+.pick:disabled { color: var(--faint); background: color-mix(in srgb, var(--line) 40%, var(--card)); cursor: not-allowed; }
+.pick:disabled .lb { color: var(--faint); }
+.pick:disabled::after { content: none; }
+.pick:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
+.shots-pop.pt-menu { width: 372px; min-width: 0; padding: 8px; font-size: 13px; }
+.shots-pop .lbl { font: 600 10px var(--font-mono); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); padding: 4px 8px 6px; }
+.shots-pop .shots-auto { display: flex; gap: 8px; align-items: baseline; width: 100%; padding: 6px 8px; border: 0; border-radius: 7px; background: transparent; font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.shots-pop .shots-auto[aria-pressed='true'] { background: var(--tool-soft); font-weight: 600; }
+.shots-pop .shots-auto:hover { background: var(--soft); }
+.shots-pop .shots-auto small { color: var(--muted); font-size: 11.5px; font-weight: 400; }
+.shots-nums { display: flex; gap: 4px; padding: 4px 8px; }
+.shots-nums > * { min-width: 32px; height: 28px; padding: 0 4px; text-align: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card); font: 600 12.5px var(--font-mono); color: var(--ink); cursor: pointer; }
+.shots-nums > .wide { min-width: 56px; }
+.shots-nums > input.wide { width: 64px; font-family: var(--font-mono); }
+.shots-nums > .on { background: var(--ag-act); color: var(--ag-act-ink); border-color: var(--ag-act); }
+.shots-nums > .bad { border-color: var(--alert); color: var(--alert); }
+.shots-nums > .off { color: var(--faint); border-style: dashed; }
+.shots-nums > button:hover:not(.on) { border-color: var(--ink-soft); }
+.shots-msg { margin: 6px 4px 2px; padding: 8px 10px; border-radius: 8px; font-size: 12.5px; line-height: 1.4; color: var(--ink); background: color-mix(in srgb, var(--ink) 6%, var(--card)); }
+.shots-msg.bad { background: color-mix(in srgb, var(--alert) 13%, var(--card)); }
+.shots-msg.warn { background: color-mix(in srgb, var(--warn) 15%, var(--card)); }
+.shots-msg .actrow { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
+.shots-msg .btn.sm { height: 26px; padding: 0 14px; font-size: 12px; border-radius: 999px; }
+.step-switch { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.step-switch b { font-weight: 600; font-size: 12.5px; }
+.step-switch .pt-switch:disabled { opacity: .45; cursor: not-allowed; }
+.step-switch .pt-switch:focus-visible { outline: 2px solid var(--tool); outline-offset: 2px; }
+.sb-why-row { position: relative; height: 0; z-index: 28; }
+.sb-why { position: absolute; right: 16px; top: 4px; font-size: 12px; line-height: 1.4; padding: 6px 10px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow-pill); color: var(--alert); white-space: nowrap; }
+.band-primary .btn.primary.busy { cursor: progress; }
+.band-primary .btn.primary.busy::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: sb-spin .9s linear infinite; }
+@keyframes sb-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .band-primary .btn.primary.busy::before { animation: none; } }

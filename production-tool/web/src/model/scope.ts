@@ -22,8 +22,9 @@
 import type {
   Board, BoardPurpose, Id, Link, LinkEndpoint, LinkEndpointKind, LinkRole, NamedRef, ProductionDocument, RefRole, Sha256, Shot,
 } from '../contracts/types'
-import { beatsOf, refName, scenesOf, shotsOf } from './selectors'
+import { beatsOf, currentFrame, refName, scenesOf, shotsOf, storyboardOfVideo } from './selectors'
 import { keyViews } from '../lib/names'
+import { routesAppName } from '../brief/routes'
 
 type Doc = ProductionDocument
 
@@ -62,7 +63,49 @@ export interface ScopeItem {
   through?: Id
   /** A linked text's words (features/canvas-text.clan): the node's input words. */
   words?: string
+  /** A Research node (kind brief, features/pt-upstream-node-open.clan): background for jobs, never the node's brief. */
+  research?: true
+  /** A linked Film's (or ad render's) chosen shot frames, in shot order (features/pt-link-anything.clan): offered to
+   *  Claude as pictures it may add, never sent as the video. */
+  frames?: FilmFrame[]
+  /** A linked media file's kind (features/pt-media-inputs.clan). A video linked as an input offers its read's stills as
+   *  `frames` (n: the still's place, atS: its time); motion, voice and track go as words until part 2 sends the file. */
+  mediaKind?: 'video' | 'audio'
 }
+
+/** One chosen shot frame of a Film, as a job may offer it. */
+export interface FilmFrame {
+  /** The frame (frames[id]). */
+  id: Id
+  shotId: Id
+  /** The shot's number on its storyboard, 1-based. */
+  n: number
+  asset: Sha256
+  /** A media file's still: its time in the file (features/pt-media-inputs.clan). */
+  atS?: number
+}
+
+/** A Film's chosen shot frames, in its storyboard's shot order: each shot's current pick, when it has one. */
+export function filmFrames(d: Doc, videoId: Id): FilmFrame[] {
+  const sb = storyboardOfVideo(d, videoId)
+  if (!sb) return []
+  return shotsOf(d, sb.id).flatMap((s, i) => {
+    const f = currentFrame(d, s)
+    return f?.asset ? [{ id: f.id, shotId: s.id, n: i + 1, asset: f.asset }] : []
+  })
+}
+
+/** A media file's stills as offered frames (features/pt-media-inputs.clan): each with an id of its own (the file's id with
+ *  its place in the last character, as the relay's refs need a distinct id) and its time. */
+export function mediaStills(d: Doc, mediaId: Id): FilmFrame[] {
+  const m = d.media?.[mediaId]
+  if (!m || m.kind !== 'video') return []
+  const ulid = mediaId.replace(/^media_/, '')
+  return (m.stills ?? []).slice(0, 6).map((st, i) => ({ id: `still_${ulid.slice(0, 25)}${i}`, shotId: '', n: i + 1, asset: st.asset, atS: st.at_s }))
+}
+
+/** "12.4 s": a media file's length as its card and chips say it. */
+export const secondsWords = (s: number) => `${(Math.round(s * 10) / 10).toFixed(1)} s`
 
 /** A chip's few words of a text: its first line, cut at a word near 28 characters. */
 export function firstWords(words: string, max = 28): string {
@@ -88,7 +131,7 @@ const titled = (kind: string, title: string | undefined) => (title && title.trim
 const values = <T>(m: Record<string, T> | undefined): T[] => Object.values(m ?? {})
 const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
 const UPSTREAM: LinkRole[] = ['drives', 'renders']
-const ORDER: ScopeKind[] = ['brief', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'format_set', 'unknown']
+const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'set', 'unknown']
 const PURPOSE_ROLES: Partial<Record<BoardPurpose, RefRole[]>> = {
   character: ['character'], location: ['location'], product: ['product'],
   reference: ['lighting', 'composition', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'other'],
@@ -100,7 +143,7 @@ export function nodeKindOf(d: Doc, id: Id): LinkEndpointKind | null {
   const maps: [LinkEndpointKind, Record<string, unknown> | undefined][] = [
     ['script', d.scripts], ['storyboard', d.storyboards], ['video', d.videos], ['sketch', d.sketches], ['format_set', d.format_sets],
     ['shot', d.shots], ['board', d.boards], ['ref', d.refs], ['frame', d.frames], ['render', d.renders], ['document', d.documents],
-    ['brief', d.briefs],
+    ['brief', d.briefs], ['brand_clan', d.brand_clans], ['media', d.media], ['set', d.sets],
   ]
   for (const [k, m] of maps) if (m?.[id]) return k
   return null
@@ -156,6 +199,21 @@ function resolve(d: Doc, idOrName: { id?: Id; name?: string }): { kind: 'ref' | 
   return key ? { kind: 'key', id: key.id } : null
 }
 
+/** Whether an @word names a Brand Clan node's logo (it has one): @logo, @brand_logo, or @<name>_logo where <name> is the
+ *  Brand Clan's title or client name, whole or any one of its words, without spaces or marks ("LEGRANT Group": legrant,
+ *  legrantgroup). */
+function namesClanLogo(d: Doc, clanId: Id, word: string): boolean {
+  const clan = d.brand_clans?.[clanId]
+  if (!clan?.logo) return false
+  const w = word.toLowerCase()
+  if (w === 'logo' || w === 'brand_logo') return true
+  const m = /^([a-z0-9]+)_logo$/.exec(w)
+  if (!m) return false
+  const slug = (x: string) => x.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '')
+  const names = [clan.title, clan.client?.name].filter((x): x is string => !!x?.trim())
+  return names.some((n) => slug(n) === m[1] || n.split(/\s+/).some((part) => slug(part).length > 1 && slug(part) === m[1]))
+}
+
 function boardMembers(d: Doc, b: Board): Id[] {
   const refs = values(d.refs)
   const byPrefix = b.name_prefix ? refs.filter((r) => r.key === b.name_prefix) : []
@@ -198,7 +256,10 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       const b = e.kind === 'board' ? d.boards?.[e.id] : undefined
       const members = (opts.members?.(e) ?? (b ? boardMembers(d, b) : [])).filter((id) => d.refs?.[id])
       const title = b?.title ?? (l.label || 'Group')
-      const head: ScopeItem = { ...base, kind: e.kind, id: e.id, label: members.length ? `${title} · ${members.length}` : title, count: members.length }
+      // A Characters or Locations board counts its characters or places, not their pictures (live round 4: "Characters · 6").
+      const cast = b?.purpose === 'character' || b?.purpose === 'location'
+      const shown = cast ? new Set(members.map((id) => d.refs[id].key)).size : members.length
+      const head: ScopeItem = { ...base, kind: e.kind, id: e.id, label: members.length ? `${title} · ${shown}` : title, count: members.length }
       return [head, ...members.map((id) => refItem(d, d.refs[id], via === 'link' ? 'board' : via, d.refs[id].role, l.id, e.id))]
     }
     case 'script': {
@@ -211,7 +272,8 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     }
     case 'video': {
       const v = d.videos?.[e.id]
-      return [{ ...base, kind: 'video', id: e.id, label: titled('Film', v?.title) }]
+      const frames = filmFrames(d, e.id)
+      return [{ ...base, kind: 'video', id: e.id, label: titled('Film', v?.title), ...(frames.length ? { frames } : {}) }]
     }
     case 'document': {
       const doc = d.documents?.[e.id]
@@ -221,13 +283,24 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
       const s = d.sketches?.[e.id]
       return [{ ...base, kind: 'sketch', id: e.id, label: `Sketch${s?.ratio ? ` · ${s.ratio}` : ''}`, drawn: true }]
     }
+    case 'media': {
+      // A Video or Audio file (features/pt-media-inputs.clan): "run-ref.mp4 · motion"; a video linked as an input offers its stills.
+      const m = d.media?.[e.id]
+      if (!m) return []
+      // As an input its stills are offered to Claude (jobs/candidates.ts, with where they came from); every other use goes as
+      // words, or as itself where the clip's model takes it (features/pt-claude-picks.clan: media are words, not pictures).
+      const stills = l.role === 'input' ? mediaStills(d, e.id) : []
+      return [{ ...base, kind: 'media', id: e.id, mediaKind: m.kind, label: `${m.file_name} · ${l.role}`, ...(stills.length ? { frames: stills } : {}) }]
+    }
     case 'frame': {
       const f = d.frames?.[e.id]
       return [{ ...base, kind: 'frame', id: e.id, label: `Frame v${f?.version ?? 1} · ${l.role}`, ...(f ? { asset: f.asset } : {}) }]
     }
     case 'render': {
+      // An ad render is a video file: what a picture job may use of it is its film's frames (features/pt-link-anything.clan).
       const r = d.renders?.[e.id]
-      return [{ ...base, kind: 'render', id: e.id, label: `Ad v${r?.version ?? 1}`, ...(r ? { asset: r.asset } : {}) }]
+      const frames = r?.video_id ? filmFrames(d, r.video_id) : []
+      return [{ ...base, kind: 'render', id: e.id, label: `Ad v${r?.version ?? 1}`, ...(r ? { asset: r.asset } : {}), ...(frames.length ? { frames } : {}) }]
     }
     case 'ink':
       return [{ ...base, kind: 'ink', id: e.id, label: l.label || 'Ink', drawn: true }]
@@ -236,7 +309,26 @@ function linkItems(d: Doc, l: Link, via: ScopeVia, opts: ScopeOptions, through?:
     case 'brief': {
       // A Brief node (features/brief-node.clan): "Brief · First Light brief · v2".
       const b = d.briefs?.[e.id]
-      return b ? [{ ...base, kind: 'brief', id: e.id, label: `Brief · ${b.title} · v${b.source.version}` }] : []
+      if (b?.research) return [{ ...base, kind: 'brief', id: e.id, research: true, label: `Research · ${b.title} · v${b.source.version}` }]
+      return b ? [{ ...base, kind: 'brief', id: e.id, label: b.route ? `${routesAppName(b.source.app_id)} · ${b.route.name} · v${b.route.version ?? 1}` : `Brief · ${b.title} · v${b.source.version}` }] : []
+    }
+    case 'brand_clan': {
+      // A Brand Clan node (Brand Clan phase 2): "Brand Clan · Zero · v2".
+      const b = d.brand_clans?.[e.id]
+      return b ? [{ ...base, kind: 'brand_clan', id: e.id, label: `Brand Clan · ${b.title} · v${b.source.version}` }] : []
+    }
+    case 'set': {
+      // A Set node (features/set-node.clan): "Set · Summer Sound". Its stills go as layout pictures (set-views).
+      const x = d.sets?.[e.id]
+      if (!x) return []
+      // Into a storyboard its views come too, in shot order, each a layout picture (features/set-views.clan); a shot
+      // gets its one view through that still's own layout link.
+      const views = l.to.kind === 'shot' ? [] : Object.entries(x.views ?? {})
+        .filter(([cam]) => x.cameras?.[cam])
+        .sort(([a], [b]) => { const ra = x.cameras?.[a]?.rank ?? '', rb = x.cameras?.[b]?.rank ?? ''; return ra < rb ? -1 : ra > rb ? 1 : a < b ? -1 : 1 })
+        .map(([, v]) => d.refs?.[v.ref]).filter((r): r is NamedRef => !!r)
+      const head: ScopeItem = { ...base, kind: 'set', id: e.id, label: titled('Set', x.name), ...(views.length ? { count: views.length } : {}) }
+      return [head, ...views.map((r) => refItem(d, r, via === 'link' ? 'board' : via, 'layout', l.id, e.id))]
     }
     case 'text': {
       // A text on the canvas (features/canvas-text.clan): its words are the node's input words.
@@ -261,8 +353,9 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
   const add = (it: ScopeItem) => {
     const k = `${it.kind}:${it.id}`
     if (seen.has(k)) return
-    // One brief per node: its own link first, else the nearest upstream; any other is not in scope.
-    if (it.kind === 'brief' && items.some((x) => x.kind === 'brief')) return
+    // One brief per node: its own link first, else the nearest upstream; any other is not in scope. A Research node is not a
+    // brief: it never takes the brief's place, nor is it kept out by one (features/pt-upstream-node-open.clan).
+    if (it.kind === 'brief' && !it.research && items.some((x) => x.kind === 'brief' && !x.research)) return
     seen.add(k)
     items.push(it)
   }
@@ -290,10 +383,10 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
   }
   // A Format set made from a video (its master: the video, or an ad render of it) reads that video's brief, as
   // a Storyboard reads its Script's; an explicit link into the set overrides it (owner 2026-11-18, features/brief-node.clan).
-  if (kind === 'format_set' && !items.some((x) => x.kind === 'brief')) {
+  if (kind === 'format_set' && !items.some((x) => x.kind === 'brief' && !x.research)) {
     const m = d.format_sets?.[nodeId]?.master
     const film = m?.kind === 'video' ? m.id : m?.kind === 'render' ? d.renders?.[m.id]?.video_id : undefined
-    const carried = film && d.videos?.[film] ? scopeOf(d, film, opts).find((x) => x.kind === 'brief') : undefined
+    const carried = film && d.videos?.[film] ? scopeOf(d, film, opts).find((x) => x.kind === 'brief' && !x.research) : undefined
     if (carried) add({ ...carried, via: 'upstream', through: film })
   }
     // The node's own text: its shots (action, direction, beats) and, for a script, its scenes.
@@ -348,7 +441,13 @@ export function scopeOf(d: Doc, nodeId: Id, opts: ScopeOptions = {}): ScopeItem[
     if (kk === 'ref') add({ ...refItem(d, d.refs[id], 'mention', d.refs[id].role), usedBy: used })
     else add({ kind: 'key', id, via: 'mention', role: d.keys[id].role, name: d.keys[id].key, label: `@${d.keys[id].key}`, usedBy: used })
   }
-  for (const [w, used] of unknown) add({ kind: 'unknown', id: w, via: 'mention', role: 'other', name: w, label: `@${w}`, usedBy: used })
+  for (const [w, used] of unknown) {
+    // @logo, @<brand>_logo: the logo of a Brand Clan in scope, never "no ref yet" (UAT 2026-12-11, #18: @legrant_logo with the
+    // LEGRANT Brand Clan linked). The Brand Clan's item counts the shots that name it.
+    const clan = items.find((it) => it.kind === 'brand_clan' && namesClanLogo(d, it.id, w))
+    if (clan) { clan.usedBy = [...new Set([...clan.usedBy, ...used])]; continue }
+    add({ kind: 'unknown', id: w, via: 'mention', role: 'other', name: w, label: `@${w}`, usedBy: used })
+  }
   const rank = (it: ScopeItem) => (it.via === 'mention' ? 100 : 0) + (it.via === 'upstream' ? 50 : 0) + ORDER.indexOf(it.kind)
   return items.map((it, i) => ({ it, i })).sort((a, b) => {
     // A board's references stay right after their board.

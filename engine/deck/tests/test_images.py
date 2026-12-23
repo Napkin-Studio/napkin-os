@@ -21,6 +21,19 @@ DECK_SCHEMA = json.loads((HERE.parent / "deck.schema.json").read_text())
 DEMO = HERE / "fixtures" / "frames_demo"
 
 
+OLD_LOOK = ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS")
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    """The slide set these tests name (s08 = the first territory frame slide, s09 the second, s11 the execution, s12 ...) is the old look's: every
+    production switch is off for the test, as in the flags-off suite. The production look merges and re-orders slides and plans its own picture slots."""
+    from deck import less_text
+    for flag in OLD_LOOK:
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
 def jdeck(run: Path) -> dict:
     """The run's deck.json without the layout plan's keys (``layouts.strip_plan``): these tests are about what slice 3 placed."""
     from deck import layouts
@@ -78,8 +91,9 @@ def test_an_execution_slot_follows_the_channel_frame(title, aspect):
 
 
 def test_an_evidence_slide_takes_no_slot():
-    for t in ("objective", "chart", "insight", "measurement", "timeline", "risks", "credentials"):
+    for t in ("objective", "chart", "measurement", "timeline", "risks", "credentials"):
         assert images.slot_specs({"type": t, "title": "x"}) == []
+    assert images.slot_specs({"type": "insight", "title": "x"}) == [("picture", "4:3")]   # deck-type-flows step 6: the person in their moment
 
 
 # ---------------------------------------------------------------- the build: slots, assets, stamps
@@ -107,6 +121,7 @@ def test_the_cover_follows_the_chosen_territorys_f1_and_the_idea_its_f4(demo_sta
     assert idea["from"]["key"] == "t1-f4-flash" and idea["aspect"] == "4:3"
 
 
+@pytest.mark.usefixtures("old_look")
 def test_creative_alone_leaves_the_cover_and_the_divider_without_a_slot(demo_stages, build_demo, tmp_path):
     d = jdeck(build_demo(demo_stages, tmp_path / "o", "--pictures", "creative"))
     assert "slots" not in d["slides"][d["order"][0]]
@@ -114,6 +129,7 @@ def test_creative_alone_leaves_the_cover_and_the_divider_without_a_slot(demo_sta
     assert any("slots" in s for s in d["slides"].values() if s["type"] == "territory")
 
 
+@pytest.mark.usefixtures("old_look")
 def test_pictures_none_places_nothing_and_conflicts_with_image(demo_stages, build_demo, tmp_path):
     d = jdeck(build_demo(demo_stages, tmp_path / "o", "--pictures", "none"))
     assert not any("slots" in s for s in d["slides"].values()) and "assets" not in d
@@ -147,6 +163,7 @@ def test_assets_are_registered_once_by_sha256_with_the_manifests_guard(demo_stag
     assert flagged["guard"]["checked"] and "readable sign" in flagged["guard"]["reason"]
 
 
+@pytest.mark.usefixtures("old_look")
 def test_one_file_used_twice_is_one_asset(demo_stages, build_demo, tmp_path):
     pic = DEMO / "cover.png"
     d = jdeck(build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover", "--image", f"s12.picture={pic}", "--image-rights", "s12.picture=own",
@@ -167,6 +184,7 @@ def test_empty_slots_carry_a_reason_and_the_preferences_are_stamped(demo_stages,
     assert d2["meta"]["preferences"]["picture_approval"] == {"approver": "named", "user": "human:ann", "label": "Draft only", "source": "person"}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_demo_deck_validates_against_the_deck_schema(demo_stages, build_demo, tmp_path):
     d = jdeck(build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover", "--image", f"s05.picture={DEMO / 'small.png'}",
                          "--image-rights", "s05.picture=own"))
@@ -174,21 +192,25 @@ def test_the_demo_deck_validates_against_the_deck_schema(demo_stages, build_demo
     assert errs == [], errs[:3]
 
 
-def test_a_generated_source_with_no_mark_data_is_refused_with_the_plain_words(demo_stages, build_demo, tmp_path):
-    with pytest.raises(SystemExit) as e:   # deck-image-gen: generation is built; with no mark data it is refused, and nothing was sent
+def test_a_generated_source_with_no_mark_data_is_not_refused_for_it(demo_stages, build_demo, tmp_path):
+    """Owner, 26 Nov 2026: Confidential keeps a part out of Napkin's own knowledge only, so no mark data never refuses generated pictures."""
+    try:
         build_demo(demo_stages, tmp_path / "o", "--pictures", "creative", "--picture-source", "generated")
-    assert "no mark data" in str(e.value)
+    except SystemExit as e:
+        assert "mark" not in str(e.value) and "Confidential" not in str(e.value), str(e.value)
 
 
-def test_generated_is_refused_message(demo_stages, tmp_path, capsys):
+def test_a_generated_source_from_a_prompt_is_not_refused_for_confidential(demo_stages, tmp_path):
     from deck import run_deck
-    with pytest.raises(SystemExit) as e:
-        run_deck.main(["--stages", str(demo_stages), "--client", "x", "--project", "y", "--out", str(tmp_path), "--prompt-text", "p", "--picture-source", "generated"])
-    assert "Confidential" in str(e.value)
+    try:
+        run_deck.main(["--stages", str(demo_stages), "--client", "x", "--project", "y", "--out", str(tmp_path), "--prompt-text", "p", "--picture-source", "generated", "--until", "deck"])
+    except SystemExit as e:
+        assert "Confidential" not in str(e.value) and "mark" not in str(e.value), str(e.value)
 
 
 # ---------------------------------------------------------------- supplied pictures
 
+@pytest.mark.usefixtures("old_look")
 def test_supplied_pictures_need_a_right_or_they_are_reference_only_and_not_placed(demo_stages, build_demo, tmp_path):
     d = jdeck(build_demo(demo_stages, tmp_path / "o", "--pictures", "creative", "--image", f"s05.picture={DEMO / 'small.png'}"))
     im = d["slides"]["s05"]["slots"]["picture"]["image"]
@@ -200,6 +222,11 @@ def test_supplied_pictures_need_a_right_or_they_are_reference_only_and_not_place
 
 @pytest.mark.parametrize("target,why", [("s99.picture", "no slide s99"), ("s02.picture", "evidence slide"), ("s05.sidebar", "has the slots"), ("s12.logo", "meta.theme.logo")])
 def test_a_bad_target_is_refused_before_anything_is_written(demo_stages, build_demo, tmp_path, target, why, capsys):
+    if why == "evidence slide":
+        # the deck's own first evidence slide: s02 (the objective) in the old flow; production presents the agency pitch's show-the-work
+        # line-up (type-flows, owner 2026-12-10), where s02 is the insight, a picture type
+        d = jdeck(build_demo(demo_stages, tmp_path / "plain", "--pictures", "creative"))
+        target = next(f"{x}.picture" for x in d["order"] if spec.picture_of(d["slides"][x])[0] not in spec.PICTURE_SLIDE_TYPES)
     with pytest.raises(SystemExit):
         build_demo(demo_stages, tmp_path / "o", "--pictures", "creative", "--image", f"{target}={DEMO / 'cover.png'}", "--image-rights", f"{target}=own")
     assert not (tmp_path / "o" / "deck.json").exists()
@@ -332,6 +359,7 @@ def _demo(demo_stages, build_demo, tmp_path, *args):
     return jdeck(build_demo(demo_stages, tmp_path, "--pictures", "creative_cover", *args))
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_decision_is_stamped_only_by_the_approver_for_the_slots_own_asset(demo_stages, build_demo, tmp_path):
     d = _demo(demo_stages, build_demo, tmp_path / "o")
     aid = d["slides"]["s08"]["slots"]["frame_1"]["image"]["asset"]
@@ -349,6 +377,7 @@ def test_a_decision_is_stamped_only_by_the_approver_for_the_slots_own_asset(demo
         assert got["approved"] == 0 and c["slides"]["s08"]["slots"]["frame_1"]["image"]["status"] == "made", (review, approver)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_replace_and_remove_mark_the_picture_rejected(demo_stages, build_demo, tmp_path):
     d = _demo(demo_stages, build_demo, tmp_path / "o")
     aid = d["slides"]["s08"]["slots"]["frame_1"]["image"]["asset"]
@@ -358,6 +387,7 @@ def test_replace_and_remove_mark_the_picture_rejected(demo_stages, build_demo, t
         assert c["slides"]["s08"]["slots"]["frame_1"]["image"]["status"] == "rejected"
 
 
+@pytest.mark.usefixtures("old_look")
 def test_changing_the_frame_file_returns_the_slot_to_made(demo_stages, build_demo, tmp_path):
     d = _demo(demo_stages, build_demo, tmp_path / "o")
     aid = d["slides"]["s08"]["slots"]["frame_1"]["image"]["asset"]
@@ -376,6 +406,7 @@ def test_changing_the_frame_file_returns_the_slot_to_made(demo_stages, build_dem
     assert im["status"] == "made" and not im.get("approval") and im["asset"] != aid
 
 
+@pytest.mark.usefixtures("old_look")
 def test_a_frame_shared_by_the_cover_and_a_territory_slide_is_approved_per_slot(demo_stages, build_demo, tmp_path):
     d = _demo(demo_stages, build_demo, tmp_path / "o")
     review = {}
@@ -385,6 +416,7 @@ def test_a_frame_shared_by_the_cover_and_a_territory_slide_is_approved_per_slot(
     assert all(e["decision"] == "approve" and e["by"] == "human:demo-approver" for slots in review["images"].values() for e in slots.values())
 
 
+@pytest.mark.usefixtures("old_look")
 def test_approving_a_territory_needs_a_person_and_skips_flagged_unchecked_and_refused(demo_stages, build_demo, tmp_path):
     d = _demo(demo_stages, build_demo, tmp_path / "o")
     for bad in ("claude", "agent:x", "human:", "", None):
@@ -400,6 +432,7 @@ def test_approving_a_territory_needs_a_person_and_skips_flagged_unchecked_and_re
     assert "empty" in why[("s10", "frame_4")]                                      # refused: nothing to approve
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_flagged_slot_stays_flagged_after_the_review_and_a_territory_approval(demo_stages, build_demo, tmp_path):
     d = _demo(demo_stages, build_demo, tmp_path / "o")
     review = {}
@@ -411,6 +444,7 @@ def test_the_flagged_slot_stays_flagged_after_the_review_and_a_territory_approva
     assert b["slides"]["s09"]["slots"]["frame_1"]["image"]["status"] == "approved"
 
 
+@pytest.mark.usefixtures("old_look")
 def test_the_approve_command_writes_the_review_file(demo_stages, build_demo, tmp_path, capsys):
     run = build_demo(demo_stages, tmp_path / "o", "--pictures", "creative_cover")
     rev = tmp_path / "review.json"
@@ -471,6 +505,7 @@ def test_layout_ids_equal_the_build_without_pictures_and_nothing_falls_back(demo
     assert not any(f["check"] == "image_missing" for f in json.loads((with_p / "validation.json").read_text()))
 
 
+@pytest.mark.usefixtures("old_look")
 def test_frames_json_with_no_pictures_flag_changes_nothing(demo_stages, build_demo, tmp_path):
     """A stray frames.json in a stages folder never changes a deck nobody asked to picture."""
     plain = tmp_path / "plain"

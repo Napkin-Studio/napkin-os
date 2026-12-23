@@ -377,6 +377,96 @@ async fn a_documents_data_reads_as_json_with_the_hash_links_compare() {
     assert_ne!(theirs.status, StatusCode::OK);
 }
 
+#[tokio::test]
+async fn a_documents_attached_files_read_with_their_words_in_its_own_workspace_only() {
+    // features/producer-reads-all.clan: the Set's Producer reads a linked brief's own files.
+    let s = server(40);
+    let b = browser(&s).await;
+    let open = |bytes: Vec<u8>| clan_sdk::ClanFile::from_bytes(bytes).unwrap();
+    let data = serde_json::json!({
+        "reference_assets": [
+            {"type": "file", "name": "schedule.csv", "path": "human/assets/schedule.csv", "label": "Schedule.csv"},
+            {"type": "image", "name": "plan.png", "path": "human/assets/plan.png", "caption": "Site plan", "role": "site"},
+            {"type": "file", "name": "rates.csv", "path": "human/assets/rates.csv", "label": "Our rates.csv"},
+            {"type": "file", "name": "x", "path": "../../manifest.json"},
+        ],
+        "internal_fields": ["reference_assets[2]"],
+        "materials": {"mat_1": {"kind": "prompt", "name": "Ask", "text": "Build the quayside market."}},
+    });
+    let mut clan = clan_sdk::patch_data(&open(a_clan("Quayside brief")), &data, None).unwrap();
+    let files: [(&str, &[u8]); 6] = [
+        ("human/assets/schedule.csv", b"Exit sign,6\n"),
+        ("human/assets/plan.png", b"\x89PNG plan"),
+        ("human/assets/rates.csv", b"Margin,40\n"),
+        (
+            "human/assets/.extracted/schedule.csv.txt",
+            b"Row 1: Exit sign | 6",
+        ),
+        (
+            "human/assets/.extracted/rates.csv.txt",
+            b"Row 1: Margin | 40",
+        ),
+        (
+            "human/assets/.extracted/forgotten.docx.txt",
+            b"The hall is 30 by 15 m.",
+        ),
+    ];
+    for (path, bytes) in files {
+        let name = path.strip_prefix("human/assets/").unwrap();
+        clan = clan_sdk::patch_asset_with(&open(clan), name, bytes.to_vec(), None).unwrap();
+    }
+    let up = post(
+        &s,
+        &format!("/api/t/{}/documents/upload", b.tenant),
+        &b.cookie,
+        clan,
+    )
+    .await;
+    assert_eq!(up.status, StatusCode::OK);
+    let doc = up.json()["path"].as_str().unwrap().to_string();
+    let url = format!("/api/t/{}/d/{}/materials", b.tenant, doc);
+    let reply = get(&s, &url, Some(&b.cookie)).await;
+    assert_eq!(reply.status, StatusCode::OK);
+    let v = reply.json();
+    assert_eq!(v["asked"][0], "Build the quayside market.");
+    let rows = v["materials"].as_array().unwrap();
+    let names: Vec<&str> = rows.iter().map(|m| m["name"].as_str().unwrap()).collect();
+    // every file but the one marked Internal only and the path that leaves the assets
+    assert_eq!(names, ["Schedule.csv", "plan.png", "forgotten.docx"], "{v}");
+    assert_eq!(rows[0]["text"], "Row 1: Exit sign | 6");
+    assert_eq!(rows[1]["caption"], "Site plan");
+    assert!(rows[1].get("text").is_none() && rows[1]["viewed"] == true);
+    assert!(!v.to_string().contains("Margin"), "{v}");
+
+    // The picture itself, and nothing the list does not offer.
+    let id = |k: usize| rows[k]["id"].as_str().unwrap().to_string();
+    let plan = id(1);
+    assert!(
+        !plan.contains("plan"),
+        "an address never carries a client's file name"
+    );
+    let file = get(&s, &format!("{url}/{plan}/file"), Some(&b.cookie)).await;
+    assert_eq!(file.status, StatusCode::OK);
+    assert_eq!(file.headers[header::CONTENT_TYPE], "image/png");
+    assert_eq!(&file.body[..], b"\x89PNG plan");
+    for other in [
+        id(0).as_str(),
+        "plan.png",
+        "..%2F..%2Fshared%2Fdata.yaml",
+        "nope",
+    ] {
+        let r = get(&s, &format!("{url}/{other}/file"), Some(&b.cookie)).await;
+        assert_eq!(r.status, StatusCode::NOT_FOUND, "{other}");
+    }
+
+    // Another workspace reads neither.
+    let other = browser(&s).await;
+    for path in [url.clone(), format!("{url}/{plan}/file")] {
+        let theirs = get(&s, &path, Some(&other.cookie)).await;
+        assert_ne!(theirs.status, StatusCode::OK, "{path}");
+    }
+}
+
 // ── The sandbox ──────────────────────────────────────────────────────────────
 
 #[tokio::test]
@@ -1740,6 +1830,37 @@ async fn a_session_from_before_the_switch_to_the_roster_still_signs_in() {
     .await;
     assert_eq!(r.status, StatusCode::OK);
     assert_eq!(r.json()["user"]["username"], "engineer@napkin");
+}
+
+#[tokio::test]
+async fn a_roster_session_is_no_session_on_a_password_server_with_the_same_key() {
+    // signed in on the roster server, with no password...
+    let before = roster_server("engineer@napkin\tShrey\n");
+    let r = send(
+        &before,
+        json_req(
+            "/api/auth/sign-in",
+            None,
+            serde_json::json!({"username": "engineer@napkin"}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let cookie = session_cookie(&r);
+
+    // ...is asked for a password on the password server with the same key
+    let (after, local) = accounts_server();
+    local
+        .add("engineer@napkin", "Temporary-1234", Some("Shrey"))
+        .unwrap();
+    let r = send(
+        &after,
+        request("GET", "/api/session", Some(&cookie), Body::empty()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::UNAUTHORIZED);
+    assert_eq!(r.json()["signin"], true);
+    assert_eq!(r.json()["password"], true);
 }
 
 // ── The dogfood build (NAPKIN_DOGFOOD=1) ─────────────────────────────────────
@@ -3163,6 +3284,75 @@ async fn a_job_the_middleware_lost_is_no_longer_offered_to_settle() {
     );
 }
 
+async fn doc_text(s: &Server, b: &Browser, path: &str) -> String {
+    let uri = format!("/api/t/{}/d/{}/entry/data", b.tenant, path);
+    String::from_utf8_lossy(&get(s, &uri, Some(&b.cookie)).await.body).to_string()
+}
+
+/// UAT 2026-12-01: one person, two clients' documents open at once, and a settle that named one
+/// document's job under the other. A job the host heard on document A is refused on document B
+/// with a plain 409, nothing is asked of the middleware, B is not written, and A keeps its job.
+#[tokio::test]
+async fn a_job_settled_under_another_document_is_refused_and_changes_nothing() {
+    let (url, now) = settling_middleware().await;
+    let s = server_with(Arc::new(WithMiddleware(url)));
+    let b = browser(&s).await;
+    install_app(&s, &b, "ie.napkin.test", "Test App").await;
+    let halden = new_doc(&s, &b, "ie.napkin.test", "Halden", None)
+        .await
+        .json();
+    let tidewell = new_doc(&s, &b, "ie.napkin.test", "Tidewell", None)
+        .await
+        .json();
+    let (hp, tp) = (
+        halden["path"].as_str().unwrap().to_string(),
+        tidewell["path"].as_str().unwrap().to_string(),
+    );
+    // Halden's page starts the job; it is heard on Halden.
+    let proxy = format!("/s/{}/api-proxy", halden["token"].as_str().unwrap());
+    post(&s, &proxy, &b.cookie, middleware_task("ask_research")).await;
+    *now.lock().unwrap() = "done";
+
+    let wrong = format!("/api/t/{}/d/{}/jobs/job_0abc/settle", b.tenant, tp);
+    let r = post(&s, &wrong, &b.cookie, Body::empty()).await;
+    assert_eq!(r.status, StatusCode::CONFLICT);
+    assert!(
+        r.json()["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("belongs to another document; nothing was changed"),
+        "{}",
+        r.json()
+    );
+    assert!(
+        !doc_text(&s, &b, &tp)
+            .await
+            .contains("Gen Z own the late pint"),
+        "Tidewell is not written"
+    );
+    assert_eq!(settle_count(&s, &b, &tp).await, 0);
+    let lib = library(&s, &b, "").await;
+    let halden_jobs = lib["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|i| i["path"] == hp.as_str())
+        .map(|i| i["jobs"].clone());
+    assert_eq!(
+        halden_jobs,
+        Some(serde_json::json!(["job_0abc"])),
+        "Halden keeps its job"
+    );
+
+    // On its own document the same job still lands.
+    let right = format!("/api/t/{}/d/{}/jobs/job_0abc/settle", b.tenant, hp);
+    let r = post(&s, &right, &b.cookie, Body::empty()).await.json();
+    assert_eq!(r["data"]["change"]["applied"], true, "{r}");
+    assert!(doc_text(&s, &b, &hp)
+        .await
+        .contains("Gen Z own the late pint"));
+}
+
 // ── Opening a document quickly (features/doc-open-speed.clan) ───────────────
 
 fn gunzip(bytes: &[u8]) -> Vec<u8> {
@@ -3223,6 +3413,33 @@ async fn the_frame_page_is_composed_from_the_view_for_the_query() {
     let page = String::from_utf8(r.body.to_vec()).unwrap();
     assert!(!page.contains("data-dogfood-capture"));
     assert!(page.contains("data-color-scheme=\"light\""));
+
+    // With the frame cache on (features/slim-raw-copy.clan), the same page is
+    // composed relative: no token and no host in it, the shim reading its base
+    // from the frame's own address, the query's bridge, listener and theme kept.
+    s.ctx.flags.write().frame_cache = true;
+    let r = send(
+        &s,
+        frame_get(&token, "?model=legacy&capture=1&theme=dark&v=1", &[]),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let page = String::from_utf8(r.body.to_vec()).unwrap();
+    assert!(
+        page.contains("var BASE=\"\";"),
+        "the shim takes its base from location.href"
+    );
+    for gone in [
+        token.as_str(),
+        "uat.example",
+        "clan://localhost",
+        "http://clan.localhost",
+    ] {
+        assert!(!page.contains(gone), "the relative page holds {gone}");
+    }
+    assert!(page.contains("__clan_bridge_listening"));
+    assert!(page.contains("data-dogfood-capture"));
+    assert!(page.contains("data-color-scheme=\"dark\""));
 }
 
 #[tokio::test]
@@ -3431,4 +3648,109 @@ async fn the_shell_page_is_revalidated_and_hashed_assets_are_kept() {
         a.headers.get(header::CACHE_CONTROL).unwrap(),
         "public, max-age=31536000, immutable"
     );
+}
+
+/// A password server keeping the list (NAPKIN_AUTH=local with
+/// NAPKIN_AUTH_ROSTER) that records everything; its accounts file.
+fn listed_dogfood() -> (
+    Server,
+    napkin_web::auth::Local,
+    Arc<napkin_web::dogfood::Dogfood>,
+) {
+    let dir = tempfile::tempdir().unwrap();
+    let roster = dir.path().join("accounts.tsv");
+    std::fs::write(&roster, "engineer@napkin\tShrey\n").unwrap();
+    let dog = napkin_web::dogfood::Dogfood::start(
+        dir.path().join("_dogfood"),
+        Some(dir.path().join("_runlog")),
+        64 * 1024,
+    );
+    let ctx = AppCtx::new(dir.path().to_path_buf(), Arc::new(NoConfig), None, 40)
+        .with_dogfood(Some(dog.clone()));
+    let ctx = Arc::new(ctx);
+    let store = dir.path().join("_people");
+    let people = napkin_web::people::People::open(store, &roster).unwrap();
+    people.open_claims().unwrap();
+    let users = dir.path().join("accounts.json");
+    let local = napkin_web::auth::Local::new(users.clone())
+        .listed(napkin_web::auth::Gate::new(Arc::new(people)));
+    let identity = napkin_web::tenant::Identity {
+        mode: napkin_web::tenant::Mode::Accounts {
+            provider: napkin_web::auth::Provider::Local(local),
+            sessions: napkin_web::auth::Sessions::new(&[9u8; 32]).unwrap(),
+        },
+        secure: false,
+    };
+    let app = napkin_web::router_with(ctx.clone(), None, Arc::new(identity));
+    (
+        Server {
+            _dir: dir,
+            ctx,
+            app,
+        },
+        napkin_web::auth::Local::new(users),
+        dog,
+    )
+}
+
+#[tokio::test]
+async fn passwords_and_the_people_list_stay_out_of_the_dogfood_record() {
+    let (s, local, dog) = listed_dogfood();
+    let pw = "MyOwnPassword9";
+    local
+        .add("engineer@napkin", "Temporary-1234", Some("Shrey"))
+        .unwrap();
+    let r = send(
+        &s,
+        json_req(
+            "/api/auth/sign-in",
+            None,
+            serde_json::json!({"username": "engineer@napkin", "password": "Temporary-1234"}),
+        ),
+    )
+    .await;
+    let c = r.json()["session"].as_str().unwrap().to_string();
+    let r = send(
+        &s,
+        json_req(
+            "/api/auth/new-password",
+            None,
+            serde_json::json!({"username": "engineer@napkin", "session": c, "password": pw}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let me = session_cookie(&r);
+    let r = send(
+        &s,
+        json_req("/api/dogfood/consent", Some(&me), serde_json::json!({})),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+
+    // consenting, and signed in: a sign-in with a password, and the People page
+    let r = send(
+        &s,
+        json_req(
+            "/api/auth/sign-in",
+            Some(&me),
+            serde_json::json!({"username": "engineer@napkin", "password": pw}),
+        ),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    let r = send(
+        &s,
+        request("GET", "/api/admin/people", Some(&me), Body::empty()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::OK);
+    assert_eq!(r.json()["passwords"], true);
+
+    dog.flush();
+    let record = dog.export(None, None, None);
+    assert!(record.contains("/api/admin/people"), "{record}");
+    for kept_out in [pw, "Temporary-1234", "/auth/", "claimable"] {
+        assert!(!record.contains(kept_out), "{kept_out} in {record}");
+    }
 }

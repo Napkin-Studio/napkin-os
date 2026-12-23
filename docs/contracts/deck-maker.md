@@ -56,14 +56,29 @@ The tier is the richest source present: `brief+research`, `brief`, `research`, `
 | `run.error` `{stage, message, retryable}` | the runner | with `state: failed`. Optional |
 | `run.done` `{summary, slides, appendix, to_supply}` | the runner | with `state: done`. Optional |
 | `run.gate.agent`, `run.gate.territories[]` `{id, n, name, thought, why}`, `first_pick`, `picked`, `run.gate.idea` `{line, basis, territory_id, territory_name?, executions[], rests_on[]}` | the runner | gates 2 and 3. Territories, the idea and its executions are proposals. Optional |
-| `run.decisions[]` `{gate, kind, by, at}`, `run.gate_requests[]` `{gate, kind, at, status}` | the app | every approve, edit or retry; an edit or retry ask is recorded like `change_requests` and launches nothing. Optional |
+| `run.storyline_edit` `{base, beats: [{key, title, words}], by, at}` | the app | the person's storyline at gate 1 (deck-beat-editor), saved as they edit; `null` is the agents' version. `base` is the sha256 of the `b_storyline.json` it was made against (`run.gate.base`); `key` a section key, `null` for a beat the person added; `words` `agents\|yours`. The middleware hands it to the engine beside the approvals; the engine applies it when gate 1 is approved, before stage c, with no model call. Optional |
+| `run.gate.editable`, `run.gate.base`, `run.gate.beats[].key\|words\|carries` | the runner | gate 1 from a stage b (not an investor deck's stage i): the beats can be edited; `carries` `[{id, text, to}]` the mandatories a beat cites and where each is still said once it is taken out. Optional |
+| `run.storyline_edit.proposition` | the app | deck-gate-edits: the person's single-minded proposition line at gate 1 (absent while it is the agents'). The engine writes it to `b_storyline.proposition.line` (`person_words`, `edited_by: human:<who>`) with the beats; the proposition slide takes it first. Optional |
+| `run.territories_edit` `{base, territories: [{id, name, thought, why, own?}], by, at}` | the app | deck-gate-edits: the person's routes at gate 2, saved as they edit; `null` is the agents' version. `base` is the sha256 of `c_territories.json` (`run.gate.base`); every agents' route is listed (none can be taken out); an own route has id `t_own_<n>` and `own: true` and can be picked. Applied when gate 2 is approved, before stage d, with no model call (409 `territories_changed` when stale). Optional |
+| `run.idea_edit` `{base, line, idea, by, at}` | the app | deck-gate-edits: the idea line and sentence in the person's words at gate 3; `base` is the sha256 of `d_idea.json`. Applied to `campaign_line` and `idea` when gate 3 is approved, before the final step, with no model call; the brief's stated line never replaces the person's (409 `idea_changed` when stale). Optional |
+| `run.decisions[]` `{gate, kind, by, at}`, `run.gate_requests[]` `{gate, kind, at, status, id?, by?, note?, own?}` | the app | every approve, edit, retry or own idea. Without an `id` an ask is recorded like `change_requests` and launches nothing. With an `id` (deck-gate-edits, an engine connected) a `retry` (with its `note`) or an `own` idea at gate 3 (`own: {line, idea}`) is sent to the engine by the next `build_deck` as `requests`; the engine acts on it once, at the gate it holds. Optional |
+| `run.human` `{requests: {<id>: {gate, kind, status: done\|refused, message}}}` | the engine | deck-gate-edits: what the engine did with each ask that had an id, said under the gate as Done / Not done. Optional |
+| `inputs.stop_at_every_step` `true\|false` | the app | the straight-through switch, sent to the engine as `stop_at_every_step` and passed on unchanged. Absent: not sent, and the engine passes gate 2 (the blind judge's first route) and gate 3 (the idea stage d wrote) by itself. `true`: all three gates wait for the person, as before. Anything but a boolean is a 400 `invalid_input` from `build_deck`, before the engine is asked (the engine's own check says the same) |
+| `inputs.exclude_upstream` `[string]` | the app | deck-simple-page: the sources the person unticked under "Using what is already here" on Start. Each entry is an upstream document's id (`data.upstream` key: a brief, a research report, a Territories document, a Production project, a Brand Clan), `research` (the research the deck carries as its own members: facts, findings, sources), or `<Territories id>#<route id>` (one greenlit route). `build_deck` drops each before the engine body is built (the upstream entry and the host's side copy, `brief_upstream`, `territories_upstream`, `production_upstream`, `brand_upstream`; `research` drops `members`; a route leaves `greenlit` and every send's `territory_ids`, and a Territories document with no route left is dropped whole), then sends the list unchanged as `inputs.exclude_upstream` (the engine keys its run on it and drops the same). The page's own summaries (Using, Built from, Start's client and project) skip them too. Absent or empty: everything brought in is used. Optional |
+| `inputs.fresh_parts` `[story\|idea\|exec\|plan\|case]` | the app | deck-simple-page: the parts the person switched from Reuse to Write fresh under Change on Start: `story` the storyline, `idea` the idea, `exec` the executions, `plan` plan and measurement, `case` competition, risks and the case. Default (absent) is reuse wherever a source has the part. Sent by `build_deck` as `inputs.fresh_parts`, each once, in this order; anything else is dropped. Part of the run key. "Write the rest fresh" on a stopped build writes all five. Optional |
+| `run.auto` `{skipped, approvals, decisions}` | the engine | the gates it passed by itself, copied whole like the other engine keys (`engine/deck/autopick.py` `view`); absent when it passed none. `skipped` is the gate ids passed (`territories`, `idea`); `approvals.<gate>` is shaped like the app's `run.approvals.<gate>` (`by: engine`, `decision: approve`, `at`, `picked`/`line`, `reason`, `said`); `decisions[]` like `run.decisions[]` with the reason. A judge with no clear pick, or a gate the person touched, still stops. A person's pick, edit or ask at a passed gate rebuilds from there. The app never writes it |
+| `run.mode` `replay\|live` | the engine | deck-gate-edits: how the engine runs this deck; on a replay the asks that need the model (retry, own idea) are off. Optional |
 | `deck.appendix_ids[]`, `deck.slides.<id>.appendix` | the runner, or the app via `put` | the appendix; `appendix_count` stays the fallback. Optional |
 | `deck` | the runner | `deck.json` (+ `appendix_count`), with `meta.built_from` |
 | `validation` | the runner | `validation.json`: `errors`, `to_supply`, findings by slide |
 | `evidence.<ref>` `{kind,text}` | the runner | what each cited ref says, resolved from the inputs |
 | `report` | the runner | `report.json`: `seconds`, `tokens`. No cost: costs are for the Napkin team only, never in the product (Sai, 19 Nov 2026); the middleware drops `cost_usd`, `engine_usd_total` and `usd_basis` |
 | `exports.web\|pptx\|anim\|pdf` | the runner | `{file, url?, bytes?}`, once written; the older shapes, `true` and the file name as a string, still read as written. Absent means "Not built yet". The app shows the file name (its last path part), never `url` or `bytes`. The animated deck reads the same way; the engine does not build it yet, so it shows Not built yet until a runner writes it |
-| `change_requests[]` | the app | an Ask-for-a-change click: `{slide, change, at, status}`. Words only; sources stay |
+| `change_requests[]` | the app (earlier versions) | an Ask-for-a-change click: `{slide, change, at, status}`. Nothing ever read it; the app no longer writes it and shows an old one as "Asked for earlier, not made" (package 64) |
+| `review.edits[]` | the app | the person's changes on built slides, append-only: `{id, part, op: words\|rewrite\|slide_again\|undo, before?, after?, base_sha?, note?, undoes?, refs?, asked_by?, by, at}`; part `sNN.title`, `sNN.bK`, `sNN.bK.iM` (from 0), `sNN`, `sNN.notes`; base_sha the first 12 hex of the sha256 of the part's value as shown (canonical JSON), empty for a whole slide or notes; the engine applies them in order before the layout plan and stamps the words `person {edit, at}` (`engine/deck/slide_edit.py`; a Make this slide again is `engine/deck/slide_level.py`'s) |
+| `review.rewrites[]` | the app | Write it again: `{id, part, before, refs, slide, base_sha, note?, by, at}`; the engine writes the line once with Claude, keeping every figure and its refs, and reports `run.human.rewrites`; a done one becomes a `rewrite` entry of `review.edits` |
+| `review.appendix[]` | the app | Move to appendix or Bring back: `{id, slide, title, to: appendix\|story, by, at}`; the latest for a slide wins (`engine/deck/slide_level.py`) |
+| `intake.verified.<part id>` | the app | I vouch for it on a line: `{by, at}`; the middleware carries it as `review.vouched` and the numbers checks take that line's figures on the person's word |
 
 On Build the app writes only the person's own inputs (`inputs.prompt`, `kind`, `format`). The Brief and
 Research cards are **derived** from `data.upstream` on every render (`DeckLogic.upstreamSummary`): a
@@ -132,9 +147,10 @@ The Deck never searches the web and never launches research on its own.
 ## Spin-off
 
 The Deck template declares `app.spinoff { accepts: [ie.napkin.brief-maker, ie.napkin.campaign-research,
-ie.napkin.production], upstream: true }`, no map and no lift, and its version is `0.5.0` (`crates/clan-sdk/examples/make_deck_maker.rs`,
+ie.napkin.production, ie.napkin.ideation], upstream: true }` (Territories was removed 2026-12-06), no map and no lift, and its version is `0.7.0` (`crates/clan-sdk/examples/make_deck_maker.rs`,
 which asserts both; `crates/clan-sdk/tests/spinoff.rs` runs it).
-A deck spun off from a Brief Maker, Research Tool or Production document carries that document whole, frozen, under
+A deck spun off from a Brief Maker, Research Tool, Production, Territories or Ideation document (an Ideation board has Territories'
+shape, `docs/contracts/ideation.md`, and is read the same way) carries that document whole, frozen, under
 `data.upstream.<source document id>`. A deck is a frozen snapshot of its brief and research: on Start and on
 Review the app shows "<title> changed since this deck" when the host reports a source changed since
 (`GET /upstream`, an entry with `status: changed`); the deck keeps the version it has, does not take the
@@ -159,7 +175,41 @@ note?}` and `decisions[]` with `{gate, kind: "approve", by, at}` added, with the
 At gate 2 the pick is view state until Pick this territory writes it as `approvals.territories.picked`;
 a pick that is not one of the territories is refused. Only the open gate can be approved.
 
-Edit and Ask the Deck agent to try again, at any gate, write `{gate, kind: edit|retry, by, at}` to `run.decisions`
+At an editable gate 1 (deck-beat-editor, owner approved 2026-11-25) the person rewords a beat in place (⌘/Ctrl+Enter Done, Esc
+Cancel; an empty beat is refused), moves it (drag, or ↑ ↓), takes it out (a beat that states a mandatory warns first and says where
+the mandatory moves: the guardrails slide), or adds their own; Undo and Reset to the agents' version (asked first) are there too.
+Each change writes only `run.storyline_edit` (`edit storyline: <what>`), so the open gate is never in the patch. Approve carries
+the storyline with the approval ("Approve my storyline and continue" once it changed) and is off, with its reason, while a beat
+is being written. "Ask the agents to rewrite around my edits" (the storyline gate's Edit) queues an edit request with the
+storyline attached, and launches nothing. On approval the engine (`deck/storyline_edit.py`, `Server.apply_storyline`) rewrites
+`b_storyline.json` once, keeping the agents' file as `b_storyline.agents.json`: a reworded section keeps its claims and refs, a
+section taken out has no slide, a beat the person added is a `person_beat` slide titled with their words (a statement in
+their words, with the input lines that say the same thing cited under it when there are any; never a placeholder; the cap never
+moves it), and the presented beat slides take the person's order within the slots beat slides held, so the investment and the ask
+stay last. An approved edit made against another storyline (stage b written again since) is not applied: gate 1 is held again
+with a notice before anything runs (UAT 2026-12-11 #27: it was a 409 `storyline_changed` that every later build repeated). A replay applies it the same way and says its territories and idea were recorded
+from the agents' storyline.
+
+Gates 2 and 3 are edited the same way (deck-gate-edits, Sai for Shrey 2026-11-29: "Extend Shrey's editor"). At an editable gate 1 the
+single-minded proposition is written in place above the beats (`run.storyline_edit.proposition`). At an editable gate 2 each route's
+name, thought and why are written in place (✎), and "+ Bring your own route" adds one (at most 3) that is picked once written; only an
+own route can be taken out; Undo and Reset (asked first) as at gate 1. Each change writes only `run.territories_edit`, and Pick this
+territory carries it with the approval (`approvals.territories.picked` may name an own route). At an editable gate 3 the idea line and
+the sentence are written in place (`run.idea_edit`), and Approve carries them ("Approve my idea and continue" once changed). The engine
+(`deck/gate_edit.py`, `Server.apply_territories`, `Server.apply_idea`) applies each on its gate's approval, keeps the agents' file once
+as `<stage>.agents.json`, and records a `person` block in the stage file; a replay applies them the same way and says the later
+recorded stages came from the agents' version.
+
+With an engine connected, "Ask the Deck agent to try again" (every gate) opens a note and sends `{id, gate, kind: retry, note}`; the next
+step starts. A live run removes that stage's file and everything after it and calls the stage once more with the note after its prompt
+(`Server.with_notes`); a replay refuses it in words ("a replay cannot write a stage again"). "Build the work around my idea" (gate 3,
+once the line or sentence changed) sends `{id, gate: idea, kind: own, own: {line, idea}}`: live, stage d is written again around it and
+the line and sentence are pinned over the new stage d. Both need a live run (owner, 2026-11-29): on a replay (`run.mode: replay`) the
+two buttons are off, with "needs a live run: this deck is a replay" as their reason, and the engine refuses either ask in words and changes
+nothing (Approve still carries the person's line and sentence). An ask for a gate the run has not reached yet waits; one for a gate it has
+passed is refused. What the engine did comes back as `run.human` and is said under the gate.
+
+Without an engine, Edit and Ask the Deck agent to try again, at any gate, write `{gate, kind: edit|retry, by, at}` to `run.decisions`
 and `{gate, kind, at, status: "waiting"}` to `run.gate_requests`, with the decision `edit <gate>` or
 `retry <gate>`, and launch nothing: the engine acts on them once it is connected. The gate then says the
 request waits.
@@ -191,7 +241,9 @@ middleware task `fetch_deck_file@1` (`input {name: "deck.html" | "deck.pptx"}`; 
 `{name, media_type, bytes, data_b64}`; 404 `no_file` before it is built). The web deck and the PDF go to the host's export,
 `clan.exportDoc('html' | 'pdf', name, html)`: the host saves the HTML, or prints the same page to PDF with headless Chromium,
 exactly as a Brief's PDF is printed. So the PDF is ready whenever the web deck is (`DeckLogic.exportRows(exports,
-{hostPdf: true})`), and the cloud engine (`NAPKIN_DECK_RENDER=web`, no LibreOffice) never writes `deck.pdf`. The PowerPoint is
+{hostPdf: true})`). A cloud engine in web render mode (`NAPKIN_DECK_RENDER=web`) never writes `deck.pdf`; the deck image carries
+LibreOffice, and with `NAPKIN_DECK_RENDER=auto` it writes `deck.pdf` too (the repair loop's rendered QA reads it), which changes nothing
+here: the host still prints the PDF it offers from the web deck. The PowerPoint is
 saved by the app from the bytes. The shell's own Export (the OS bar's Save, PDF) is claimed by the app once a deck is built
 (`clan:export`) and prints the deck, not the screen.
 
@@ -309,6 +361,11 @@ slide again. The app's `schema.json` does not yet describe these types.
   `q_token_<field>`: Keep it / Remove it). An untraced figure is still dropped.
 
 ## Cost estimate
+
+The page (deck-simple-page, Sai 2026-12-08) shows two figures: on Start, a line labelled **estimate** (fixed per-part figures from one
+UAT run, `L.estimateOf`: about $0.25 and 95 s for reading, fitting, checks and assembly, plus each part written fresh; never a measurement),
+and while it builds the engine's own `run.cost_usd` as "$x so far". The spend cap (`NAPKIN_DECK_MAX_USD`) stays in the engine; the page
+offers no "Ask for more spend": a cap stop shows Continue where it stopped like any other stop.
 
 Each live stage records `usd`: the transport's figure, else tokens at `spec.PRICE_PER_MTOK`, marked `usd_estimated`.
 `report.json` `usd_total` includes recorded stages priced the same way and `usd_basis` says it is an estimate. A reply that

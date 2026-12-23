@@ -37,7 +37,8 @@ pub use compress::{compress_chain, nlp_compress, CompressionConfig, Compressor};
 pub use container::{ClanBuilder, ClanFile, MANIFEST_PATH};
 pub use create::{create, export_static, CreateOptions};
 pub use decision::{
-    Certainty, Decision, DecisionChain, ReasonPoint, Reasoning, Rejected, TraceRef,
+    Certainty, Decision, DecisionChain, Exclusions, Licence, ReasonPoint, Reasoning, Rejected,
+    Sink, TraceRef,
 };
 pub use error::{Error, Result};
 pub use export::{export_html, ExportOptions};

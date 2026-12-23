@@ -7,9 +7,8 @@
 
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 
-vi.mock('../canvas/adapter/excalidraw/serialize', () => ({ serializeScene: () => '{}' }))
 import { ClanDocumentStore } from '../../../clan-store/src'
 import { RouterContext, ServicesContext, ShellContext, type Services } from '../app/context'
 import { Router, type HistoryLike } from '../app/route'
@@ -29,7 +28,7 @@ import { Storyboard } from './Storyboard'
 
 const makeClan: MakeClan = (persistence, opts = {}) =>
   new ModelStore(new ClanDocumentStore({ wasm: wasm(), persistence, saveDebounceMs: 0, person: opts.person }), { debounceMs: 1, undo: opts.undo })
-const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway'] }, quotas: null, projects: 0 }
+const ME = { participantId: MAYA.id, handle: 'maya', team: 'napkin', workspace: MAYA.tenant_id, tenant: { id: MAYA.tenant_id, agency: 'napkin' }, allow: { claude: true, makers: ['runway'] }, quotas: null }
 
 function memoryRouter(): Router {
   const location = { pathname: '/', search: '' }
@@ -99,6 +98,22 @@ describe('the Storyboard Booth on a selected shot', () => {
     act(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })) })
     await settle()
     expect(el.querySelector('[data-shot-booth]')).toBeNull()
+  })
+
+  it('Delete with a shot selected deletes it, whatever has the focus, and Undo brings it back (UAT round 4 A23)', async () => {
+    const { el, render, services, sb } = await mount()
+    render()
+    await settle()
+    click(cell(el, 2).querySelector('.sb-words')!)
+    await settle()
+    act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })) })
+    await settle()
+    expect(shotsOf(services.doc.get(), sb)).toHaveLength(2)
+    const note = el.querySelector('.sb-deleted') as HTMLElement
+    expect(note.textContent).toContain('Deleted shot 2.')
+    act(() => buttonIn(note, 'Undo').click())
+    await settle()
+    expect(shotsOf(services.doc.get(), sb)).toHaveLength(3)
   })
 
   it('What the Camera agent will send shows all of Your words (re-test N-I)', async () => {

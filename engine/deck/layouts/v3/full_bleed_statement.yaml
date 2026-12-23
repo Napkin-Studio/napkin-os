@@ -7,6 +7,7 @@ slot_summary: title (hero), statement, picture 16:9 (text over, scrim solved)
 for_types:
 - idea
 - real_question
+- proposition
 when:
   test: bleed_ready
 priority: 98

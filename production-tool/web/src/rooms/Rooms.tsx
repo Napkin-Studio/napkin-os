@@ -30,9 +30,10 @@ import { RoomBooth, RoomWaits } from './RoomBooth'
 import { EditorBar } from '../ui/chrome/TopBars'
 import { filmMeta, jobWord, roomBoxes, roomGens, type Box, type Gen } from './model'
 import type { Picked } from './Timeline'
-import { readCut } from './timeline'
+import { readCut } from './timelineModel'
 import { cutLength } from './cut'
 import './rooms.css'
+import { trackTarget } from './tracks'
 
 export type RoomName = 'make' | 'edit'
 
@@ -75,14 +76,15 @@ export function Rooms() {
     // The film's name: the video's own, else the storyboard's that renders it, else the project's.
     title: video.title && video.title !== 'Video' && video.title !== 'Film' ? video.title : isMain && sb && !sb.implicit && sb.title !== 'Storyboard' ? sb.title : nodeTitle(video.title, 'Film', projectName),
     ratio: sb?.ratio ?? video.ratio ?? '16:9',
-    targetS: sb?.target_s ?? video.target_s ?? 15,
+    // A track times the film (features/pt-media-inputs.clan): its length, else the target the person set.
+    targetS: trackTarget(doc, { videoId: video.id }) ?? sb?.target_s ?? video.target_s ?? 15,
     // The cut's length once there is one (its clips and the end card), else the shots' (UAT 2026-11-21: "19 s ·
     // target 15 s" over a 12.5 s cut).
     lengthS: (() => { const cut = readCut(doc, video.id); return cut.v1.length ? cutLength(cut) : shots.reduce((a, s) => a + (s.duration_s ?? 0), 0) })(),
     boxes, gens,
   } : null
 
-  // The room is the route's (/p/:id/video/make, /edit, /sound): reload, Back and Share return to it. It is
+  // The room is the route's (/d/:id/video/make, /edit, /sound): reload, Back and Share return to it. It is
   // written in place as the person switches. Outside a video route (tests) it is kept here.
   const router = useRouter()
   const route = useRoute()

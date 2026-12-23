@@ -6,7 +6,7 @@
 import common from '../../contracts/common.schema.json'
 import { isValidRank } from './rank'
 import { windowProblem } from './time'
-import { MAP_NAMES, type Doc, type Entity } from './types'
+import { LAYER_MAPS, MAP_NAMES, MEDIA_MAPS, SET_MAPS, type Doc, type Entity } from './types'
 
 interface Endpoint { kind: string; id: string }
 interface Rule {
@@ -17,6 +17,8 @@ interface Rule {
   per_source?: 'one'
   system?: boolean
   board_purpose?: string
+  /** The rule holds only for a media file of this kind (features/pt-media-inputs.clan). */
+  media_kind?: 'video' | 'audio'
 }
 export const LINK_RULE = common.$defs.linkRule.const as { generating: string[]; rules: Rule[] }
 type RoleLine = { payload: 'image' | 'swatches' | 'font' | 'rule' | 'document' }
@@ -28,25 +30,29 @@ export const MAX_PROSE_BYTES = 64 * 1024
 /** The map each document-entity endpoint kind lives in. group, note and ink are canvas things; a text is in texts (README item 20). */
 export const ENDPOINT_MAP: Record<string, string | null> = {
   board: 'boards', script: 'scripts', storyboard: 'storyboards', video: 'videos', ref: 'refs', key: 'keys', frame: 'frames', render: 'renders',
-  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', group: null, note: null, ink: null,
+  sketch: 'sketches', document: 'documents', format_set: 'format_sets', shot: 'shots', text: 'texts', brief: 'briefs', brand_clan: 'brand_clans', media: 'media', set: 'sets', group: null, note: null, ink: null,
 }
 
 /** The first rule that allows a link from `from` to `to` as `role`, or why none does (in the canvas's words). */
-export function linkRuleFor(from: string, to: string, role: string, boardPurpose?: string): { rule: Rule } | { refused: string } {
+export function linkRuleFor(from: string, to: string, role: string, boardPurpose?: string, mediaKind?: string): { rule: Rule } | { refused: string } {
   for (const rule of LINK_RULE.rules) {
     if (!rule.from.includes(from) || !rule.to.includes(to) || !rule.roles.includes(role)) continue
     if (rule.board_purpose && boardPurpose !== rule.board_purpose) continue
+    if (rule.media_kind && mediaKind !== rule.media_kind) continue
     return { rule }
   }
-  if (from === 'video' && to !== 'format_set') return { refused: 'A video is an output; it can only be the master of a cut-down set.' }
-  if (['ref', 'document', 'brief'].includes(to)) return { refused: `Nothing feeds a ${to}: it is an input only.` }
+  // A media file (features/pt-media-inputs.clan): nothing feeds one, and each kind has its own uses.
+  if (to === 'media') return { refused: 'Nothing feeds a media file: it is an input only.' }
+  if (from === 'media' && !mediaKind) return { refused: 'its media file is not in the document' }
+  if (from === 'media' && LINK_RULE.rules.some((r) => r.from.includes(from) && r.to.includes(to) && r.media_kind === mediaKind)) {
+    return { refused: `A ${mediaKind ?? 'media'} file does not feed a ${to} as ${role}.` }
+  }
+  if (from === 'media') return { refused: `A ${mediaKind ?? 'media'} file cannot feed a ${to}.` }
+  // A Film feeds a script, a storyboard, a film or a sketch area as an input (features/pt-link-anything.clan), and a set as its master.
+  if (from === 'video' && !['script', 'storyboard', 'video', 'sketch', 'format_set'].includes(to)) return { refused: 'A video feeds only a script, a storyboard, a video or a sketch area, or a cut-down set as its master.' }
+  if (['ref', 'document', 'brief', 'brand_clan'].includes(to)) return { refused: `Nothing feeds a ${to}: it is an input only.` }
   if (!LINK_RULE.rules.some((r) => r.from.includes(from) && r.to.includes(to))) return { refused: `A ${from} cannot feed a ${to}.` }
   return { refused: `A ${from} does not feed a ${to} as ${role}.` }
-}
-
-/** canLink(): whether a link may be made (examples/links.json). */
-export function canLink(from: string, to: string, role: string, boardPurpose?: string): boolean {
-  return 'rule' in linkRuleFor(from, to, role, boardPurpose)
 }
 
 const key = (e: Endpoint) => `${e.kind}:${e.id}`
@@ -95,8 +101,10 @@ export function integrity(doc: Doc): string[] {
   const p: string[] = []
   const say = (s: string) => p.push(s)
 
-  // Keys are ids; no key holds '.', '[', ']' or '#'; ranks are valid; prose fits.
-  for (const map of MAP_NAMES) {
+  // Keys are ids; no key holds '.', '[', ']' or '#'; ranks are valid; prose fits. The layer maps (features/delayering.clan)
+  // and the media and set maps (features/pt-media-inputs.clan, set-contracts.clan) are optional and not made with a new
+  // document, so they are not among MAP_NAMES.
+  for (const map of [...MAP_NAMES, ...LAYER_MAPS, ...MEDIA_MAPS, ...SET_MAPS]) {
     for (const [k, e] of entities(doc, map)) {
       if (/[.[\]#]/.test(k)) say(`${map}: the key ${JSON.stringify(k)} holds '.', '[', ']' or '#'`)
       if (e.id !== k) say(`${map}[${k}]: its id is ${JSON.stringify(e.id)}, not its key`)
@@ -137,11 +145,12 @@ export function integrity(doc: Doc): string[] {
 
   // Links: allowed, endpoints present, within their limits, no loops.
   const boards = Object.fromEntries(entities(doc, 'boards').map(([id, b]) => [id, b.purpose as string]))
+  const mediaKinds = Object.fromEntries(entities(doc, 'media').map(([id, m]) => [id, m.kind as string]))
   const links = entities(doc, 'links').map(([, l]) => l as unknown as Entity & { from: Endpoint; to: Endpoint; role: string })
   const perTarget = new Map<string, number>()
   const perPair = new Map<string, number>()
   for (const l of links) {
-    const found = linkRuleFor(l.from.kind, l.to.kind, l.role, boards[l.from.id])
+    const found = linkRuleFor(l.from.kind, l.to.kind, l.role, boards[l.from.id], mediaKinds[l.from.id])
     if ('refused' in found) {
       say(`links[${l.id}]: ${found.refused}`)
       continue
@@ -149,6 +158,14 @@ export function integrity(doc: Doc): string[] {
     for (const end of [l.from, l.to]) {
       const map = ENDPOINT_MAP[end.kind]
       if (map && !get(doc, map, end.id)) say(`links[${l.id}]: its ${end.kind} ${end.id} is not in the document`)
+    }
+    // A window (features/pt-media-inputs.clan, part 2): only on a media file's link, inside the file, in before out.
+    const w = (l as unknown as { window?: { in_s: number; out_s: number } }).window
+    if (w) {
+      const m = l.from.kind === 'media' ? get(doc, 'media', l.from.id) : undefined
+      if (l.from.kind !== 'media') say(`links[${l.id}]: only a media file's link has a window`)
+      else if (w.out_s <= w.in_s) say(`links[${l.id}]: its window ends before it starts`)
+      else if (m && typeof m.duration_s === 'number' && w.out_s > (m.duration_s as number) + 1e-3) say(`links[${l.id}]: its window runs to ${w.out_s} s, past the file's ${m.duration_s} s`)
     }
     const pair = `${key(l.from)}>${key(l.to)}>${l.role}`
     perPair.set(pair, (perPair.get(pair) ?? 0) + 1)
@@ -207,8 +224,38 @@ export function integrity(doc: Doc): string[] {
     if (why) say(`reviews[${id}]: ${why}`)
   }
 
+  // A set's references resolve (features/set-contracts.clan; check.py set_rules says the same): every ref_ an item
+  // names is in refs, every camera rides an item of the set, and every view is a camera's and its still is in refs.
+  for (const [sid, st] of entities(doc, 'sets')) {
+    const items = (st.items ?? {}) as Record<string, unknown>
+    for (const [iid, item] of Object.entries(items)) {
+      for (const v of strings(item)) if (REF_ID.test(v) && !get(doc, 'refs', v)) say(`sets[${sid}].items[${iid}]: its picture ${v} is not in refs`)
+    }
+    const cameras = (st.cameras ?? {}) as Record<string, { attach?: unknown }>
+    for (const [cid, cam] of Object.entries(cameras)) {
+      const on = typeof cam?.attach === 'string' ? cam.attach.split('.')[0] : undefined
+      if (on !== undefined && !(on in items)) say(`sets[${sid}].cameras[${cid}]: it rides ${String(cam.attach)}, and no item of the set is ${on}`)
+    }
+    for (const [cid, view] of Object.entries((st.views ?? {}) as Record<string, { ref?: unknown }>)) {
+      if (!(cid in cameras)) say(`sets[${sid}].views[${cid}]: no camera of the set is ${cid}`)
+      if (!get(doc, 'refs', view?.ref)) say(`sets[${sid}].views[${cid}]: its still ${String(view?.ref)} is not in refs`)
+    }
+  }
+
   // Sizes belong to a set.
   for (const [id, s] of entities(doc, 'sizes')) if (!get(doc, 'format_sets', s.set_id)) say(`sizes[${id}]: its format set ${String(s.set_id)} is not in the document (an orphan size)`)
+
+  // Layers belong to a stack, and every stack an owner names is there (features/delayering.clan).
+  for (const [id, l] of entities(doc, 'stack_layers')) if (!get(doc, 'layer_stacks', l.stack_id)) say(`stack_layers[${id}]: its stack ${String(l.stack_id)} is not in the document`)
+  for (const [id, f] of entities(doc, 'frames')) if (f.stack_id !== undefined && !get(doc, 'layer_stacks', f.stack_id)) say(`frames[${id}]: its stack ${String(f.stack_id)} is not in the document`)
+  for (const [id, f] of entities(doc, 'format_sets')) {
+    const sid = (f.master as { stack_id?: string } | undefined)?.stack_id
+    if (sid !== undefined && !get(doc, 'layer_stacks', sid)) say(`format_sets[${id}].master: its stack ${sid} is not in the document`)
+  }
+  for (const [id, z] of entities(doc, 'sizes')) {
+    const sid = (z.placed as { stack_id?: string } | undefined)?.stack_id
+    if (sid !== undefined && !get(doc, 'layer_stacks', sid)) say(`sizes[${id}].placed: its stack ${sid} is not in the document`)
+  }
 
   // Asks: keyed by their question, with their job.
   for (const [id, a] of entities(doc, 'asks')) {
@@ -226,4 +273,13 @@ export function integrity(doc: Doc): string[] {
     }
   }
   return p
+}
+
+const REF_ID = /^ref_[0-9A-HJKMNP-TV-Z]{26}$/
+
+/** Every string inside a value, however deep (a set item's pictures sit in its art slots and tiles). */
+function* strings(v: unknown): Generator<string> {
+  if (typeof v === 'string') yield v
+  else if (Array.isArray(v)) for (const x of v) yield* strings(x)
+  else if (v && typeof v === 'object') for (const x of Object.values(v)) yield* strings(x)
 }

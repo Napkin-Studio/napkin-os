@@ -14,7 +14,7 @@ import { tc } from './media'
 import { Poster } from './Poster'
 import { takeName } from './model'
 import type { RoomData } from './Rooms'
-import { notNow } from './timeline'
+import { notNow } from './timelineModel'
 
 export function NewTakeSheet({ data, cut, clip, take, onClose, onError }: {
   data: RoomData; cut: Cut; clip: CutClip; take: Gen; onClose: () => void; onError: (m: string) => void

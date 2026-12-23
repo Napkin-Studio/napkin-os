@@ -1,0 +1,334 @@
+{
+ "campaign_line": "Lúnasa: the slow-made lift for the afternoon.",
+ "idea": "The Cork night shift steeps every batch for 18 hours, then hands it over to you at the afternoon slump.",
+ "how_it_answers": "The objection is price and season. The night shift answers price: 18 hours of minding, so the premium reads as care, not markup. The hand-over lands on any working afternoon, in any month. Sampling puts a can in hand first, so taste decides before price does.",
+ "answers_objection": "The objection is price and season. The night shift answers price: 18 hours of minding, so the premium reads as care, not markup. The hand-over lands on any working afternoon, in any month. Sampling puts a can in hand first, so taste decides before price does.",
+ "executions": [
+  {
+   "id": "E1",
+   "channel": "Storyboard frames: frame 1",
+   "role": "Out-of-home near transport hubs on the way in to work. It tells the night shift's half of the story before the day starts.",
+   "copy": [
+    "While you slept, Cork was steeping.",
+    "Steeped 18 hours in Cork. Minded all night.",
+    "Lúnasa: the slow-made lift for the afternoon."
+   ],
+   "answer": "Dramatises the 'nobody explains why it's worth it' half. The night shift is the explanation: it steeps every batch for 18 hours, so the price reads as care.",
+   "visual": {
+    "kind": "layout_hint",
+    "hint": "Use Production's storyboard frame 1 (the night-shift still) full bleed. Copy sits in the dark space of the frame. The Lúnasa logo lock-up goes bottom right, as the brand supplies it.",
+    "status": "illustrative, not final"
+   }
+  }
+ ],
+ "channel_roles": [
+  {
+   "channel": "Out-of-home near transport hubs",
+   "role": "Tells the story in the order of the day: the night shift on the way in, the hand-over in the afternoon."
+  },
+  {
+   "channel": "Social",
+   "role": "Carries the two-frame swipe from night to afternoon. It explains the drink where category ads push a deal."
+  },
+  {
+   "channel": "Sampling",
+   "role": "Makes the hand-over real: a taste in hand at the slump, so taste decides before price."
+  }
+ ],
+ "measurement_title": "We read trial at the afternoon slump, alongside whether cold brew stops looking like a summer drink.",
+ "measurement": [
+  {
+   "kpi": "Trial of a Lúnasa can in Dublin and Cork",
+   "baseline": null,
+   "how": "Ask target workers in Dublin and Cork whether they have tried a can at the afternoon slump, read over six months. The base for the trial figure is still to agree.",
+   "refs": [
+    "req:R3",
+    "req:R2",
+    "req:R19"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Cold brew share of coffee sales",
+   "baseline": "0.001 proportion",
+   "how": "Track category sales against this baseline. The data source is to agree with the client.",
+   "refs": [
+    "f_4201475E0F89C71C55E0CBE3"
+   ],
+   "basis": "evidence"
+  },
+  {
+   "kpi": "Cold brew seen as an everyday, year-round afternoon option",
+   "baseline": null,
+   "how": "Ask target workers before launch and after it whether 'cold brew isn't just for summer; a can at 3pm makes sense'.",
+   "refs": [
+    "req:R1",
+    "req:R14"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Sampling hand-overs that lead to a purchase",
+   "baseline": null,
+   "how": "Sampling crews record serves at each site. Sales near those sites are compared with sales elsewhere; the method is to agree.",
+   "refs": [
+    "req:R11",
+    "req:R12"
+   ],
+   "basis": "proposal"
+  }
+ ],
+ "measurement_plan_title": "Trial is the number that counts, read over six months, with summer and rival deals allowed for.",
+ "measurement_plan": [
+  {
+   "kpi": "Trial of a Lúnasa can in Dublin and Cork",
+   "baseline": null,
+   "target": "8% trial in Dublin and Cork within the first six months of the spring launch",
+   "lag": "It can start to move in the first weeks of sampling; the full read comes over six months.",
+   "confounders": "Seasonal lift in cold drinks into summer, café and energy-drink deals, and other Lúnasa activity. We would compare sampled and unsampled areas and read again after summer.",
+   "refs": [
+    "req:R3",
+    "req:R19"
+   ],
+   "basis": "brief"
+  }
+ ],
+ "timeline": [
+  {
+   "phase": "Confirm and build: check the night-shift story, the budget terms and compliance; lay the two frames into each channel",
+   "when": "Before the spring launch",
+   "refs": [
+    "req:R19",
+    "req:R18",
+    "req:R9"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Launch: out-of-home near transport hubs, social swipe and sampling start together",
+   "when": "Spring",
+   "refs": [
+    "req:R17",
+    "req:R19"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Run and read: trial and attitude tracked, sampling sites adjusted after the first results",
+   "when": "Across the first six months",
+   "refs": [
+    "req:R3",
+    "req:R19"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Review against the trial objective",
+   "when": "After six months",
+   "refs": [
+    "req:R3",
+    "req:R19"
+   ],
+   "basis": "brief"
+  }
+ ],
+ "process": [
+  {
+   "step": "Confirm the story is true",
+   "text": "Check with Lúnasa that the Cork steep really runs overnight with a crew minding it, before any 'night shift' line runs."
+  },
+  {
+   "step": "Confirm the money",
+   "text": "Agree whether the working media budget includes VAT, and whether production and sampling sit inside it or on top."
+  },
+  {
+   "step": "Lay out the frames",
+   "text": "Place Production's two storyboard frames into out-of-home, the social swipe and the sampling stand, with the Lúnasa logo end card."
+  },
+  {
+   "step": "Compliance check",
+   "text": "No health claims, no caffeine-content boasts, no weather jokes. Serves of 100ml or less, allergen labels on every sample, nothing offered to children."
+  },
+  {
+   "step": "Brief the sampling crews",
+   "text": "Crews hand over, they don't hand out: near transport hubs, at the afternoon slump, to working adults."
+  },
+  {
+   "step": "Read and adjust",
+   "text": "Read trial and attitude after the first results. Move sampling toward the sites that convert."
+  }
+ ],
+ "innovation": {
+  "title": "Four ways the night shift works harder than its media list",
+  "points": [
+   {
+    "text": "Where category ads lead with a deal and 'Shop now' carries 70% of calls to action, every frame explains the drink instead: no discount, no 'Shop now'.",
+    "refs": [
+     "f_B4676B29B7B8714E419C0A8E",
+     "f_BF711129859F81B2675A50C6",
+     "fi_KVFTAGRKDBL3"
+    ],
+    "basis": "evidence"
+   },
+   {
+    "text": "Sampling is not a separate tactic but the last scene of the story: the crew completes the night shift's hand-over, so the media and the taste are one act.",
+    "refs": [
+     "req:R11",
+     "req:R17"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "The two frames follow the commuter's day: the night shift on the way in, the hand-over on the way home, where sites allow the change.",
+    "refs": [
+     "req:R17",
+     "fi_6HPFKYK2QBJB"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "Carousels make up 55% of category creatives; we use that same format to tell a story, not to show a variety pack.",
+    "refs": [
+     "f_B73B9ADE0F63BC25A924009A",
+     "f_B4676B29B7B8714E419C0A8E"
+    ],
+    "basis": "evidence"
+   }
+  ]
+ },
+ "chain": {
+  "because": {
+   "idea_to_proof": "If the hand-over works, people try a can at the afternoon slump, and that is exactly what trial asks.",
+   "insight_to_idea": "The night shift is the long steep explained as people doing it, so the price reads as care."
+  },
+  "idea_phrase": "hands it over to you at the afternoon slump",
+  "insight_phrase": "explain the long steep",
+  "proof_phrase": "at the afternoon slump",
+  "strategy_phrase": "Steeped 18 hours in Cork"
+ },
+ "risks_title": "What could go wrong, and what we would do about it",
+ "risks": [
+  {
+   "risk": "The night-shift crew may not be literally true of how Lúnasa brews.",
+   "mitigation": "Confirm the overnight steep and crew with Lúnasa before launch; if it isn't true, reword to the steep itself.",
+   "refs": [
+    "brief:reasons_to_believe",
+    "req:R9"
+   ],
+   "basis": "proposal"
+  },
+  {
+   "risk": "Sampling demand outruns crews and stock, and the budget doesn't say whether sampling is inside it.",
+   "mitigation": "Agree whether sampling sits inside the roughly EUR 250k or on top; size crews to the sites first.",
+   "refs": [
+    "req:R18",
+    "req:R11"
+   ],
+   "basis": "brief"
+  }
+ ],
+ "competition": {
+  "title": "The real alternative is the category's usual launch: a deal",
+  "alternatives": [
+   {
+    "name": "A deal-led launch: a launch discount, a variety pack or a free can with a café order",
+    "why_chosen": "It is how the category already advertises, and it moves cans quickly.",
+    "how_we_win": "Discounting the priciest coffee type makes the premium look like a markup. Explaining the 18-hour steep makes it read as care, and sampling still gets cans into hands.",
+    "refs": [
+     "f_B4676B29B7B8714E419C0A8E",
+     "fi_KVFTAGRKDBL3",
+     "f_A10259C39B93C24047C0C80F",
+     "fi_LDFMS6QVIT52",
+     "req:R21"
+    ]
+   }
+  ],
+  "plan": "Win on explanation and taste, not on price."
+ },
+ "messages": [
+  {
+   "line": "Where category ads lead with a deal and 'Shop now' carries 70% of calls to action, every frame explains the drink instead: no discount, no 'Shop now'.",
+   "req": "R6"
+  },
+  {
+   "line": "Steeped 18 hours so your 3pm break doesn't have to hurry.",
+   "req": "R7"
+  },
+  {
+   "line": "Lúnasa: the night shift handed you three o'clock.",
+   "req": "R8"
+  },
+  {
+   "line": "Steeped 18 hours in Cork. Minded all night.",
+   "req": "R9"
+  },
+  {
+   "line": "Steeped 18 hours, ready in a 250ml can. No queue, no kettle.",
+   "req": "R10"
+  },
+  {
+   "line": "Try a taste before you pay for one.",
+   "req": "R11"
+  }
+ ],
+ "concept": {
+  "platform": {
+   "name": "The Night Shift Brew",
+   "how_it_lasts": "Every batch has a night shift behind it, so the hand-over can be told again each season."
+  },
+  "key_visual": "In a quiet Cork brewery late at night, a crew member beside the steeping tanks holds a cold can out toward the frame's edge. In a bright Dublin office at mid-afternoon, a worker's hand reaches in to take it.",
+  "manifesto": "Somewhere around the middle of the afternoon, the day starts to sag. The second coffee is poured without a thought, the energy drink is a fix you regret by four. Meanwhile, in Cork, a night shift you never met has been minding a batch for eighteen hours. They steeped it slowly so you would not have to wait. Now it is three o'clock, and the hand-over is yours: a cold can, made slowly, had quickly. No queue. No kettle. No hurry in it at all. Just the long steep, arriving exactly when the day needs it. Lúnasa.",
+  "script": {
+   "length_s": 30,
+   "title": "The hand-over",
+   "scenes": [
+    {
+     "time": "0-6s",
+     "visual": "Cork, 3am: the steeping room, a crew member checks a tank.",
+     "vo": "While you slept, Cork was steeping."
+    },
+    {
+     "time": "6-12s",
+     "visual": "Dawn: cans are packed by hand.",
+     "vo": "Eighteen hours, minded all night."
+    },
+    {
+     "time": "12-18s",
+     "visual": "Dublin, 3pm: a desk, a slump, a sigh.",
+     "vo": "Then the afternoon arrives."
+    },
+    {
+     "time": "18-25s",
+     "visual": "A hand passes the can into frame, as if from Cork.",
+     "vo": "And the night shift hands over."
+    },
+    {
+     "time": "25-30s",
+     "visual": "Lúnasa logo end card.",
+     "super": "Steeped 18 hours in Cork.",
+     "vo": "Lúnasa."
+    }
+   ]
+  },
+  "stretch": {
+   "years": [
+    {
+     "year": "Year 1",
+     "what": "Launch the hand-over: night shift on the way in, can at the afternoon slump, sampling crews."
+    },
+    {
+     "year": "Year 2",
+     "what": "Meet the night shift: the real Cork crew and their batches, in stills, if Lúnasa confirms the story is true."
+    },
+    {
+     "year": "Year 3",
+     "what": "The hand-over reaches more working afternoons, including on-the-road break-times."
+    }
+   ],
+   "channels": [],
+   "where_it_breaks": "If the overnight crew is not literally true, the night shift becomes a metaphor for the steep."
+  }
+ },
+ "stage": "d_idea_and_executions",
+ "produced_by": "recorded: rebuilt from the UAT run of 2026-11-29 (deck.json and screenshots)"
+}

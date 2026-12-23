@@ -210,7 +210,7 @@ def test_the_cut_plan_gets_one_long_try_and_its_cost_is_kept_when_dex_fails():
     # Live (R4-F4): the plan timed out at 20 s twice (41 s); the passthrough then kept shot 5 alone, 2 s of picture.
     port = SlowPort(fail=False)
     cutdowns.ModelCutter(port).plan({"input": {"cutdown": {"shots": round4_master(), "lengths": [6], "aspects": []}}})
-    assert port.seen == [(cutdowns.CUT_PLAN_S, "low")]  # one try of 45 s, effort low
+    assert port.seen == [(cutdowns.CUT_PLAN_S, "medium")]  # one try of 45 s, effort medium (features/claude-layer.clan)
     assert port.timeout == 20.0  # the shared port is untouched
     # Little room left in the Lambda: never past it, never under the port's own seconds.
     assert cutdowns.plan_port(SlowPort(), 30).timeout == 30
@@ -475,3 +475,102 @@ def test_the_cutter_schema_is_one_the_port_accepts():
     schema = cutdowns.output_schema()
     assert schema["required"] == ["lengths", "subjects"] and schema["additionalProperties"] is False
     assert isinstance(Usage(), Usage)
+
+
+# ── features/claude-layer.clan, item 6: the cut plan reads the timing, the supers and the brand ────────────────
+
+def _timed_master():
+    """Two shots in 6 s takes, shown 0-4 s; shot 0 has a line starting at 2 s (6 words, 2.4 s: it ends at 4.4 s, inside the
+    take), shot 1 has a VO from 2 s that runs past its take's end (15 words, 6 s)."""
+    return [{"shotId": SHOT.format(0), "takeId": TAKE.format(0), "words": "She opens the box.", "inS": 0, "outS": 4, "takeS": 6,
+             "takeSize": {"w": 1920, "h": 1080},
+             "beats": [{"kind": "line", "at_s": 2, "text": "Oh, it is perfect, thank you.", "speaker": "MAYA"},
+                       {"kind": "music", "at_s": 0, "text": "Strings swell."}]},
+            {"shotId": SHOT.format(1), "takeId": TAKE.format(1), "words": "The pack.", "inS": 0, "outS": 4, "takeS": 6,
+             "takeSize": {"w": 1920, "h": 1080},
+             "beats": [{"kind": "vo", "at_s": 2, "text": " ".join(["word"] * 15), "speaker": "NARRATOR"}]}]
+
+
+def test_a_window_that_would_end_mid_line_is_held_to_the_lines_end_or_says_it_cuts_in():
+    shots = _timed_master()
+    answer = [{"lengthS": 6, "beats": [{"shotId": SHOT.format(0), "keep": True, "why": "The reaction."},
+                                       {"shotId": SHOT.format(1), "keep": True, "why": "The pack."}]}]
+    [six] = cutdowns.settle_lengths(shots, answer, [6.0])
+    a, b = six["beats"]
+    # fit_windows trims each to 3 s; shot 0's line (2-4.4 s) would be cut, the take holds it: held to 4.4 s.
+    assert a["keep"] and a["outS"] == pytest.approx(4.4, abs=0.01)
+    assert a["why"].startswith("The reaction.") and "Held to the end of the line “Oh, it is perfect, thank you.”" in a["why"]
+    # shot 1's VO runs past its 6 s take: the window stays and the reason says so.
+    assert b["outS"] == pytest.approx(3.0, abs=0.01) and "Cuts into a line" in b["why"] and "runs past the end of the take" in b["why"]
+    assert "Over by 1.4 s" in six["why"]  # the hold is honest about the length
+
+
+def test_music_and_a_line_already_inside_the_window_never_move_it():
+    shots = _timed_master()
+    shots[0]["beats"] = [{"kind": "line", "at_s": 0.5, "text": "Hi.", "speaker": "MAYA"}, {"kind": "music", "at_s": 2.9, "text": "A long swell of strings that goes on."}]
+    windows, held, added = cutdowns.hold_lines(shots, [{"shotId": SHOT.format(0), "inS": 0, "outS": 3.0}])
+    assert windows == [{"shotId": SHOT.format(0), "inS": 0, "outS": 3.0}] and held == {} and added == 0
+
+
+def test_the_passthrough_plan_holds_lines_too():
+    out = cutdowns.PassthroughCutter().plan({"input": {"cutdown": {"shots": _timed_master(), "lengths": [6], "aspects": []}}},
+                                            effort="low")
+    beats = {b["shotId"]: b for b in out["lengths"][0]["beats"]}
+    assert all(not b["keep"] or "line" in b["why"] for b in beats.values())
+
+
+class TimedPort:
+    timeout = 20.0
+
+    def __init__(self):
+        self.calls = []
+
+    def call(self, purpose, system, payload, schema, **kw):
+        self.calls.append({"system": system, "payload": payload, **kw})
+        return {"lengths": [], "subjects": [], "rationale": "ok"}
+
+
+def test_dex_reads_the_beats_the_supers_and_the_brand_rules_cut_to_the_cutdown_budget():
+    import job_context
+
+    port = TimedPort()
+    supers = [{"text": "Made in Cork.", "fromS": 1, "toS": 3, "role": "super"}, {"text": "Lumen. Light, kept.", "fromS": 6, "toS": 8, "role": "end_line"}]
+    context = [{"kind": "palette", "title": "Palette", "text": "#ff0000"},
+               {"kind": "imagery", "title": "Imagery", "text": "Don't: alcohol."},
+               {"kind": "brand_rule", "title": "Tone", "text": "Dry and warm. " * 20}]
+    req = {"input": {"cutdown": {"shots": _timed_master(), "lengths": [6], "aspects": [], "supers": supers}, "context": context}}
+    cutdowns.ModelCutter(port, model=lambda: "eu.anthropic.claude-opus-5-5").plan(req, effort="high")
+    [call] = port.calls
+    p = call["payload"]
+    assert p["supers"] == supers
+    assert p["shots"][0]["beats"][0] == {"kind": "line", "at_s": 2, "text": "Oh, it is perfect, thank you.", "speaker": "MAYA"}
+    assert [c["kind"] for c in p["context"]] == ["brand_rule", "imagery"]  # no palette on a cut plan; the rules first
+    assert sum(len(c.get("title", "")) + len(c["text"]) for c in p["context"]) <= job_context.BUDGET["cutdown"][0]
+    assert call["model"] == "eu.anthropic.claude-opus-5-5" and call["effort"] == "high" and call["max_tokens"] == 10000
+    assert call["system"].startswith("You are Dex") and "Never cut inside a spoken line or a VO" in call["system"]
+
+
+def test_the_cutter_asks_the_directors_per_click_model_at_medium():
+    from director.claude import ClaudeDirector
+
+    port = TimedPort()
+
+    class Inner:
+        per_click_model, shot_list_model, prompt_version = "eu.anthropic.claude-opus-5-5", "m", "v"
+
+    Inner.port = port
+    cutter = cutdowns.make(ClaudeDirector(Inner()))
+    assert isinstance(cutter, cutdowns.ModelCutter) and cutter.model == "eu.anthropic.claude-opus-5-5"
+    cutter.plan({"input": {"cutdown": {"shots": _timed_master(), "lengths": [6], "aspects": []}}})
+    assert port.calls[0]["model"] == "eu.anthropic.claude-opus-5-5" and port.calls[0]["effort"] == "medium"
+    Inner.per_click_model = "eu.anthropic.claude-sonnet-5-5"  # config moves it: read at each plan
+    assert cutter.model == "eu.anthropic.claude-sonnet-5-5"
+
+
+def test_cutter_v3_is_bundled_and_v2_still_loads():
+    assert cutdowns.PROMPT_VERSION == "cutter.v3"
+    old = cutdowns.ModelCutter(TimedPort(), prompt_version="cutter.v2")
+    assert "Never cut inside a spoken line" not in old.system
+    v3 = (contracts_dir().parent / "relay" / "prompts" / "cutter.v3.md").read_text()
+    for needle in ("shots[].beats", "supers", "end_line", "imagery", "4. With context", "5. With brief"):
+        assert needle in v3, needle

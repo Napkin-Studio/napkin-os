@@ -47,11 +47,11 @@
     ]
    },
    "s02": {
-    "layout": "statement_points",
+    "layout": "objective_panel",
     "chosen_by": "rule",
     "alternatives": [
-     "objective_panel",
-     "cards"
+     "cards",
+     "statement_points"
     ],
     "rung": "as_is",
     "moved": []
@@ -123,8 +123,7 @@
     "layout": "close",
     "chosen_by": "rule",
     "alternatives": [
-     "placeholder_card",
-     "placeholder_split"
+     "placeholder_card"
     ],
     "rung": "as_is",
     "moved": []
@@ -233,8 +232,9 @@
    }
   },
   "layout_title_pt": {
-   "statement_points": 36,
+   "objective_panel": 36,
    "reframe": 36,
+   "statement_points": 36,
    "shift_line": 36,
    "rows_aside": 36,
    "cards": 36,

@@ -49,7 +49,11 @@ RUN mkdir -p /out/apps \
  && cargo run --release -p clan-sdk --example make_campaign_research -- \
       /out/apps/campaign-research.app.clan /out/apps/campaign-research.example.clan \
  && cargo run --release -p clan-sdk --example make_deck_maker -- \
-      /out/apps/deck-maker.app.clan /out/apps/deck-maker.example.clan
+      /out/apps/deck-maker.app.clan /out/apps/deck-maker.example.clan \
+ && cargo run --release -p clan-sdk --example make_ideation -- \
+      /out/apps/ideation.app.clan /out/apps/ideation.example.clan \
+ && cargo run --release -p clan-sdk --example make_brand_clan -- \
+      /out/apps/brand-clan.app.clan /tmp/brand-clan.example.clan
 # Production takes part in spin-offs as an app (features/production-spinoff.clan); its documents
 # stay in the relay and open at /production.
 RUN cargo run --release -p clan-sdk --example make_production -- \
@@ -68,7 +72,7 @@ RUN npm run build
 
 # ── the Production Tool ──────────────────────────────────────────────────────
 # The tool's web app (production-tool/web), served by napkin-web at /production
-# and talking to the relay through napkin-web's /production/api proxy
+# and talking to the relay through napkin-web's own routes (/api/t/{tenant}/.../production)
 # (features/os-sign-in.clan). It bundles the CLAN store
 # (production-tool/clan-store), which loads napkin-wasm: the device stage's
 # bindings, so there is no second Rust build. It also bundles our own canvas
@@ -76,7 +80,10 @@ RUN npm run build
 # the app's src/canvas/adapter/own imports. Each package resolves its own
 # node_modules, and the app imports ../contracts. canvas-engine installs its dev
 # dependencies too: the app's `tsc -b` type-checks the engine's sources, which
-# need its @types (rbush). The new UI's shared pieces come from the shell's own
+# need its @types (rbush). The Set engine (production-tool/set-engine,
+# features/set-engine.clan) is installed and copied the same way, dev
+# dependencies included (@types/three, for the same `tsc -b`); its browser
+# acceptance suite stays out (.dockerignore). The new UI's shared pieces come from the shell's own
 # source, imported as @napkin/app (features/production-new-ui.clan): the agency
 # looks, the new-UI tokens, the Deep O mark and the agent spheres; only those
 # folders are copied (../app from /src/production-tool). Only web/dist leaves this stage.
@@ -84,20 +91,28 @@ FROM node:20-bookworm-slim AS production
 WORKDIR /src/production-tool
 COPY production-tool/clan-store/package.json production-tool/clan-store/package-lock.json ./clan-store/
 COPY production-tool/canvas-engine/package.json production-tool/canvas-engine/package-lock.json ./canvas-engine/
+COPY production-tool/set-engine/package.json production-tool/set-engine/package-lock.json ./set-engine/
 COPY production-tool/web/package.json production-tool/web/package-lock.json ./web/
 RUN cd clan-store && npm ci --no-audit --no-fund \
  && cd ../canvas-engine && npm ci --no-audit --no-fund \
+ && cd ../set-engine && npm ci --no-audit --no-fund \
  && cd ../web && npm ci --no-audit --no-fund
 COPY production-tool/contracts/ ./contracts/
 COPY production-tool/clan-store/ ./clan-store/
 COPY production-tool/canvas-engine/ ./canvas-engine/
+COPY production-tool/set-engine/ ./set-engine/
 COPY production-tool/web/ ./web/
 COPY app/src/shell/agency/ ../app/src/shell/agency/
 COPY app/src/shell/agents/ ../app/src/shell/agents/
 COPY app/src/shell/nui/tokens.css ../app/src/shell/nui/tokens.css
 COPY app/src/brand/ ../app/src/brand/
+COPY app/src/frame/ ../app/src/frame/
+COPY app/src/tour/ ../app/src/tour/
 COPY app/src/components/medallionMotion.ts app/src/components/medallionLook.ts ../app/src/components/
 COPY app/templates/shared/agent-sphere/ ../app/templates/shared/agent-sphere/
+# The Set's text art draws in the repo's pinned Geist and Geist Mono (web/src/set/views/fonts.ts; licences/fonts.toml).
+COPY fonts/Geist/ ../fonts/Geist/
+COPY fonts/GeistMono/ ../fonts/GeistMono/
 COPY --from=device /out/wasm/ ./clan-store/src/wasm/
 WORKDIR /src/production-tool/web
 RUN VITE_RELAY_URL=/production/api VITE_BASE=/production/ npm run build:web \
@@ -130,6 +145,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       apt-get install -y --no-install-recommends chromium; \
     fi \
  && rm -rf /var/lib/apt/lists/*
+# The apps' fonts (Geist, Geist Mono, Newsreader; OFL, licences/fonts.toml), where
+# fontconfig finds them by name: the PDF renderer prints offline and never fetches
+# Google Fonts (features/pdf-renders-offline.clan).
+COPY fonts/ /usr/share/fonts/truetype/napkin/
 
 # The knowledge digests are compiled into the binary, so there is nothing to
 # copy but the binary, the shell, and one seed template.

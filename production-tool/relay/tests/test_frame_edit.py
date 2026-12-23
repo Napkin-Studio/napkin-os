@@ -81,7 +81,7 @@ def dex(h: Harness, *replies) -> FakeWire:
     """The relay's director is Claude on a recorded reply (director.v7 from the config)."""
     wire = FakeWire(*replies)
     h.relay.director = ClaudeDirector(Director(ModelPort(wire, "eu.anthropic.claude-sonnet-5-5", timeout=5),
-                                               PROMPTS, {}, prompt_version="director.v7"))
+                                               PROMPTS, {}, prompt_version="director.v18"))
     return wire
 
 
@@ -184,14 +184,14 @@ def test_a_camera_reading_runs_as_frame_with_the_current_frame_and_no_continuity
     (images,) = [t["images"] for t in wire.calls[0]["turns"][:1]]
     assert len(images) == 1 and images[0]["media_type"] == "image/jpeg"
     assert Image.open(io.BytesIO(__import__("base64").b64decode(images[0]["data"]))).size[0] <= 768
-    assert job["director"]["promptVersion"] == "director.v18"  # v18 adds the no-faces rule (harrowgate uat), v17 makes a palette accents (pt-canvas-r3), v16 adds no other brands (pt-canvas-r2), v15 numbers a take's images (pt-dex-context), v14 adds only a redraw's object placement, v13 the brief; the configs name v11 (features/join-or-cut-shots.clan); frame_edit is unchanged from v7
+    assert job["director"]["promptVersion"] == "director.v21"  # v21 reads input.offered (pt-claude-picks), v20 reads linked notes as direction (pt-context-budgets), v19 is the Claude layer (claude-layer), v18 adds the no-faces rule (harrowgate uat), v17 makes a palette accents (pt-canvas-r3), v16 adds no other brands (pt-canvas-r2), v15 numbers a take's images (pt-dex-context), v14 adds only a redraw's object placement, v13 the brief; the configs name v11 (features/join-or-cut-shots.clan); frame_edit is unchanged from v7
 
 
 def test_other_ops_send_the_model_no_image():
     wire = FakeWire({"op": "generate", "providerJob": {"provider": "runway", "model": "gemini_image3_pro",
                                                       "prompt": "a hero", "refs": [], "ratio": "1024:1024"},
                      "question": None, "rationale": "x", "confidence": 0.5})
-    d = Director(ModelPort(wire, "m", timeout=5), PROMPTS, {"runway": load_sheet("runway")}, prompt_version="director.v7")
+    d = Director(ModelPort(wire, "m", timeout=5), PROMPTS, {"runway": load_sheet("runway")}, prompt_version="director.v18")
     d.run("generate", {"text": "a hero", "ratio": "1:1"}, "runway", images=[{"media_type": "image/png", "data": "x"}])
     assert wire.calls[0]["turns"][0]["images"] == []
 

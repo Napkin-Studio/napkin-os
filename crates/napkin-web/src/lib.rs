@@ -18,18 +18,31 @@
 pub mod admin;
 pub mod api;
 pub mod auth;
+pub mod aws;
 pub mod blobs;
+pub mod brand_clan;
+pub mod catalog_change;
+pub mod catalog_store;
+pub mod desk;
 pub mod dogfood;
 pub mod error;
 pub mod etag;
 pub mod events;
 pub mod exports;
+pub mod flags;
+pub mod frame_cache;
+pub mod gen_etag;
+pub mod health;
+pub mod invites;
 pub mod media;
 pub mod meter;
 pub mod people;
+pub mod precompress;
 pub mod production;
+pub mod relay_client;
 pub mod sandbox;
 pub mod save;
+pub mod slim_admin;
 pub mod snapshots;
 pub mod state;
 pub mod store;
@@ -37,7 +50,9 @@ pub mod svg_sanitise;
 pub mod tenant;
 pub mod timing;
 pub mod tokens;
+pub mod tours;
 pub mod trash;
+pub mod usage;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -158,8 +173,10 @@ pub fn router_full(
             tenant::layer,
         ))
         .layer(axum::Extension(identity.clone()));
-    if production.is_some() {
-        api = api.layer(axum::Extension(production::Enabled));
+    if let Some(relay) = &production {
+        api = api
+            .layer(axum::Extension(production::Enabled))
+            .layer(axum::Extension(relay.clone()));
     }
     // The sandbox signs a read-only assets pass for a deck build (sandbox.rs).
     let mut sandbox = sandbox::router().layer(DefaultBodyLimit::max(UPLOAD_MAX));
@@ -173,8 +190,7 @@ pub fn router_full(
         // session layer deliberately does not apply to it.
         .nest("/s", sandbox);
     if let Some(relay) = production {
-        // Not under dogfood::capture_api: the relay keeps the tool's own record.
-        app = app.merge(production::router(relay, identity));
+        app = app.merge(production::router(relay));
     }
     app.merge(shell_service(static_dir))
         // one timing line per routed request, by route template (timing.rs)

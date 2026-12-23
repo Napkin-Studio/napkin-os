@@ -17,6 +17,7 @@ for_types:
 - measurement_plan
 - timeline
 - process
+- approach
 when:
   blocks_only:
   - statement

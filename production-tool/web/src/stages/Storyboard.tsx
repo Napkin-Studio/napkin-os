@@ -7,16 +7,16 @@
 // Contract 3: the script's words are the main script's scenes; the shots are the main storyboard's,
 // in rank order; the ratio and the target length are the storyboard's; the frame in a shot is its pick.
 
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { LinkNotice } from '../LinkNotice'
 import { useConfig, useDoc, useJobsTick, useRouter, useServices, useUi } from '../app/context'
 import type { Ask, ProductionDocument, Ratio, Shot } from '../contracts/types'
 import { isRunning, jobAt, ratioAspect } from '../jobs/select'
 import { croppedCaption } from '../canvas/core/sketch'
 import { drawFrame, drawTheRest, firstUndrawn, needsFrame } from '../jobs/frames'
-import { storyboardEndCard } from '../rooms/timeline'
+import { storyboardCardBg, storyboardEndCard } from '../rooms/timelineModel'
 import { planOrJoin, askedShot } from '../jobs/plan'
-import { checkDurations, drawnCount, MAX_SHOTS } from '../lib/shots'
+import { checkDurations, countFits, drawnCount, MAX_SHOTS, type ClipRange } from '../lib/shots'
 import { lengthChoices } from '../script/length'
 import { useBlobUrl } from '../ui/hooks'
 import { JobSlot } from '../ui/JobSlot'
@@ -27,7 +27,7 @@ import { oldWordsLine } from '../ui/behind'
 import { clipBehind, frameStale } from '../jobs/stale'
 import { useUpdate } from '../ui/useUpdate'
 import { AgentFigure } from '../ui/agents/AgentFigure'
-import { sayer, whoIsWorking, workOf } from '../ui/agents/cast'
+import { castOf, sayer, whoIsWorking, workOf } from '../ui/agents/cast'
 import { Thumbs } from '../dogfood/Dogfood'
 import { errorShown } from '../dogfood/recorder'
 import { useProjectName } from '../ui/useDownload'
@@ -41,9 +41,12 @@ import { useChain } from '../ui/booth/hooks'
 import { currentFrame, currentTake, framesOf, jobsList, mainStoryboard, openAsks, openStoryboard, refsList, scriptOfStoryboard, scriptText, shotNumber, shotsOf, storyboardSeconds, takesOf } from '../model/selectors'
 import { canvasActions } from '../canvas/chrome/actions'
 import { marksNow } from './marksNow'
-import { titleOf } from './shotTitle'
+import { titleAmong } from './shotTitle'
 import { jobCtx, LOCAL_PERSON } from '../jobs/runner'
-import { addShot, answerShotAsk, clipsBehindLine, setRatio, setTarget } from './storyboardEdits'
+import { addShot, answerShotAsk, claudeDecides, clipsBehindLine, setClaudeDecides, setRatio, setShotCount, setTarget } from './storyboardEdits'
+import { ShotsPicker } from './ShotsPicker'
+import { StepSwitch } from '../ui/StepSwitch'
+import { carryOn, openStep, producerBusy, producerDoing, stepBlocked, stepControlsOn } from '../jobs/producer'
 import { frameRoute, scriptRoute } from '../app/route'
 import { insertShot } from '../script/edits'
 import { EditorBar } from '../ui/chrome/TopBars'
@@ -61,15 +64,25 @@ import { moveOnStoryboard, useShotSort } from './shotDrag'
 import { ShotSort } from './ShotSort'
 import { lastWorkedModel, startFollow } from '../jobs/follow'
 import { SendDisclosure } from '../ui/SendDisclosure'
-import { makeClipsRows, sendRows } from '../ui/sendRows'
+import { lookSendRow, makeClipsRows, sendRows } from '../ui/sendRows'
 import { joinHere, missedGuide, splitHere, videoJoin, videoModel, videoPlan, videoShots, videoUnits, type FrameMark } from '../jobs/runView'
 import { canJoin } from '../jobs/runs'
 import { videoOfStoryboard } from '../model/selectors'
 import { FrontButtons } from './FrontsNeeded'
 import { keepCharacter, keptFromFirst, suggestKey } from '../jobs/cast'
 import { RemakeBar } from '../ui/Follow'
+import { trackTarget } from '../rooms/tracks'
+import { STORYBOARD_RATIOS } from './ratios'
 
-const RATIOS: Ratio[] = ['9:16', '1:1', '16:9']
+const RATIOS = STORYBOARD_RATIOS
+
+/** The plan's send row for the number of shots (features/pt-step-controls.clan). */
+function countRow(decides: boolean, count: number | undefined): { key: string; label: string; detail: string } {
+  if (decides) return { key: 'count', label: 'The Producer decides how many shots', detail: 'from the script’s moments, with the coverage the film needs' }
+  return count
+    ? { key: 'count', label: `Exactly ${count} shots`, detail: 'from the script’s own moments: no added shots' }
+    : { key: 'count', label: 'As many shots as the script’s moments', detail: 'no added shots' }
+}
 
 /** With no named picture, frame 1 comes from the words and every frame after follows it (anchorFrame). */
 const NO_PICTURES = 'No pictures yet, so frame 1 is drawn from the words and every frame after follows it. Name a picture on the canvas, like @samurai, to set how someone looks.'
@@ -98,7 +111,8 @@ export function Storyboard() {
   // The storyboard opened on the canvas (ui.openNode), else the main one (features/canvas-nodes.clan).
   const sb = openStoryboard(doc, ui.openNode)
   const shots = shotsOf(doc, sb?.id)
-  const targetS = sb?.target_s ?? 15
+  // A track times the film (features/pt-media-inputs.clan): the shots aim for its length.
+  const targetS = (sb ? trackTarget(doc, { storyboardId: sb.id }) : undefined) ?? sb?.target_s ?? 15
   const ratio = sb?.ratio ?? '16:9'
   const script = scriptOfStoryboard(doc, sb?.id)
   const words = script ? scriptText(doc, script.id) : ''
@@ -127,6 +141,12 @@ export function Storyboard() {
     if (here === 'mid' || here === 'last') return 'split'
     return facts[i - 1] && facts[i] && canJoin(facts[i - 1], facts[i]) ? 'join' : undefined
   }
+  // The storyboard step's choices (features/pt-step-controls.clan): Claude decides (absent: on) and the exact count,
+  // measured against the clip model the plan is sized to (its shortest and longest clip).
+  const decides = claudeDecides(doc, sb?.id)
+  const clipNow = videoModel(doc, linked?.id, config, lastWorkedModel(doc, 'clip', config))
+  const clip: ClipRange = clipNow ? { label: clipNow.label, shortestS: clipNow.durationsS ? Math.min(...clipNow.durationsS) : clipNow.minS, longestS: clipNow.durationsS ? Math.max(...clipNow.durationsS) : clipNow.maxS } : {}
+  const countFit = !decides && sb?.shot_count ? countFits(sb.shot_count, targetS, clip) : undefined
   const mainSb = mainStoryboard(doc)?.id
   const planJob = jobAt(doc, ui, (c) => c.for === 'shot_list' && (c.storyboardId ?? mainSb) === sb?.id)
   const planning = isRunning(doc, planJob)
@@ -183,6 +203,20 @@ export function Storyboard() {
     if (shotNeedsConfirm(docStore.get(), shotId)) setConfirmShot(shotId)
     else void removeNow(shotId)
   }
+  // Delete or Backspace deletes the selected shot wherever the focus is, never while typing (UAT round 4 A23: with the
+  // Booth open it did nothing, as only the focused card listened). Undo is in the note it leaves.
+  const deleteSelected = useEffectEvent((shotId: string) => deleteShot(shotId))
+  useEffect(() => {
+    if (!selected) return
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.key !== 'Delete' && e.key !== 'Backspace') || e.defaultPrevented) return
+      if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable="true"], .pt-menu, [role="dialog"]')) return
+      e.preventDefault()
+      deleteSelected(selected)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [selected])
   // Drag reorder (ui-behaviour 3.11): one rank write with the drift marks, one undo step.
   const moveShot = (shotId: string, place: { beforeId: string | null; afterId: string | null }) => attempt(async () => {
     if (!clan) return
@@ -231,19 +265,40 @@ export function Storyboard() {
   const total = storyboardSeconds(doc, sb?.id)
   const over = Math.round((total - targetS) * 10) / 10
   const working = trayGroups(jobsList(doc), (id) => jobCtx(doc, ui, id), (id) => runner.liveInfo(id)).working
-  const next = !shots.length
-    ? <button className="btn primary" disabled={planning || !words.trim()} onClick={() => void attempt(plan)} title={words.trim() ? undefined : 'Write the script first'}>{planning ? 'Planning…' : 'Plan shots'}</button>
+  const planOff = countFit?.ok === false ? `Plan shots is off: ${sb?.shot_count} shots don’t fit in ${targetS} s. Pick a fix under Shots.` : undefined
+  // The storyboard step with Claude decides on (features/pt-step-controls.clan, flags.stepControls): one button, Make the
+  // storyboard, opens the step's run (the box counts what it will make; nothing until Go). Off: today's buttons.
+  const stepOn = stepControlsOn(config) && decides && !!sb
+  const stepRun = ui.producer?.step === 'storyboard' && ui.producer.storyboardId === sb?.id ? ui.producer : undefined
+  const stepWhy = stepOn && sb && !stepRun ? stepBlocked(doc, ui, 'storyboard', sb.id) : null
+  const stepButton = !stepRun
+    ? <button className="btn primary" disabled={!!stepWhy} title={stepWhy ?? 'The Producer decides how many shots, makes the references they need, draws and checks every frame, then stops'}
+        onClick={() => void attempt(async () => { openStep(deps, 'storyboard', sb!.id) })}>Make the storyboard</button>
+    : stepRun.reviewing
+      ? <button className="btn primary busy" disabled aria-busy="true" title="Waiting for you: check what it will make, then Go">Make the storyboard</button>
+      : producerBusy(stepRun)
+        ? <button className="btn primary busy" disabled aria-busy="true" title={`The Producer is ${producerDoing(doc, stepRun)}`}>Making the storyboard…</button>
+        : stepRun.stopped
+          ? <button className="btn primary" onClick={() => void attempt(() => carryOn(deps))} title={stepRun.stopped.reason ?? 'Carry on from the next picture'}>Carry on</button>
+          : <button className="btn done" disabled>Stopped after the frames</button>
+  const next = stepOn ? stepButton : !shots.length
+    ? <button className={`btn primary${planning ? ' busy' : ''}`} aria-busy={planning || undefined} disabled={planning || !words.trim() || countFit?.ok === false} onClick={() => void attempt(plan)}
+        title={!words.trim() ? 'Write the script first' : planOff}>{planning ? 'Planning…' : 'Plan shots'}</button>
     : noFrames
       ? <button className="btn primary" disabled={!check.ok || anyFrameRunning} onClick={drawFirst} title={!check.ok ? check.reason : anyFrameRunning ? 'A frame is being drawn' : hasRefs ? 'Frame 1 sets the place, the light and the style for every frame after it' : NO_PICTURES}>{anyFrameRunning ? 'Drawing…' : 'Draw frame 1'}</button>
       : !allFramed
         ? <button className="btn primary" disabled={!check.ok || anyFrameRunning || firstUndrawn(doc, sb?.id) < 0} onClick={drawRest} title={!check.ok ? check.reason : anyFrameRunning ? 'A frame is being drawn' : 'Draw each remaining shot in turn, each one following the one before'}>{ui.drawingRest && anyFrameRunning ? 'Drawing the rest…' : anyFrameRunning ? 'Drawing…' : 'Draw the rest'}</button>
-        : <button className="btn primary" disabled={anyFrameRunning} onClick={() => void attempt(lock)} title={anyFrameRunning ? 'A frame is being drawn' : 'Lock the frames and make a clip of each in the Film editor'}>Make clips</button>
+        : <button className="btn primary" data-tour="prod.make-clips" disabled={anyFrameRunning} onClick={() => void attempt(lock)} title={anyFrameRunning ? 'A frame is being drawn' : 'Lock the frames and make a clip of each in the Film editor'}>Make clips</button>
   // The next step's "What the X agent will send" (features/production-new-ui.clan): what goes, the brief, no price.
   const named = refsList(doc).length
-  const sending = !shots.length
-    ? { who: 'the Director agent', action: 'Plan shots', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }] }
+  // The look, place and light lines the next frame carries (#85): shown, so the person sees the look goes with the shot.
+  const looks = noFrames || !allFramed ? lookSendRow(doc, sb?.id, shots[noFrames ? 0 : firstUndrawn(doc, sb?.id)], noFrames ? 'Shot 1’s look, place and light' : 'The next shot’s look, place and light') : undefined
+  const sending = stepOn
+    ? { who: 'the Director agent', action: 'Make the storyboard', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, { key: 'count', label: 'The Producer decides how many shots', detail: 'makes the references they need, then draws and checks every frame' }], promise: 'Nothing is made until Go: the box counts what it will make first. It stops after the frames.' }
+    : !shots.length
+    ? { who: 'the Director agent', action: 'Plan shots', op: 'shot_list' as const, what: [{ key: 'script', label: 'The script’s words', detail: `${words.trim().split(/\s+/).filter(Boolean).length} words` }, { key: 'fit', label: `${targetS} s at ${ratio}`, detail: 'the length and shape to plan to' }, countRow(decides, sb?.shot_count)], ...(decides ? {} : { promise: 'Producer decides is off: it plans only. Nothing is drawn and no picture is made until you press Draw.' }) }
     : noFrames || !allFramed
-      ? { who: 'the Camera agent', action: noFrames ? 'Draw frame 1' : 'Draw the rest', op: 'frame' as const, what: [{ key: 'shots', label: noFrames ? 'Shot 1’s words and camera' : 'Each undrawn shot’s words and camera, one at a time' }, { key: 'refs', label: `${named} named ${named === 1 ? 'picture' : 'pictures'}`, detail: noFrames ? 'frame 1 sets the look for the rest' : 'and the frame before each one' }] }
+      ? { who: 'the Camera agent', action: noFrames ? 'Draw frame 1' : 'Draw the rest', op: 'frame' as const, what: [{ key: 'shots', label: noFrames ? 'Shot 1’s words and camera' : 'Each undrawn shot’s words and camera, one at a time' }, { key: 'refs', label: `${named} named ${named === 1 ? 'picture' : 'pictures'}`, detail: noFrames ? 'frame 1 sets the look for the rest' : 'and the frame before each one' }, ...(looks ? [looks] : [])] }
       : { who: 'the Camera agent', action: 'Make clips', op: 'clip' as const, ...makeClipsRows(shots.filter(needsFrame).length, shots.filter((s) => !needsFrame(s)).length, named) }
   const primary = <SendDisclosure primary={next} who={sending.who} rows={sendRows(doc, sb?.id, sending.what, sending.action, sending.op, 'promise' in sending ? sending.promise : undefined)} />
 
@@ -256,29 +311,40 @@ export function Storyboard() {
         // The band (mock production-new-ui-v2 sbBand): length, fit, shape and who is at work on the left; how to
         // reorder, undo and + Add shot on the right.
         meta={<>
-          <span className="pt-mono sb-len">{shots.length} {shots.length === 1 ? 'shot' : 'shots'} · {total.toFixed(1)} s of{' '}
+          <span className="pt-mono sb-len">{shots.length ? <><span className="sb-count">{`${shots.length} ${shots.length === 1 ? 'shot' : 'shots'} · `}</span>{`${total.toFixed(1)} s`}</> : 'No shots'} of{' '}
             <select className="sb-target" aria-label="The ad's length" value={targetS} onChange={(e) => void updateDoc(docStore, (d) => setTarget(d, Number(e.target.value)), `set the storyboard length to ${e.target.value} s`)}>
               {lengthChoices(targetS).map((t) => <option key={t} value={t}>{t}</option>)}
             </select> s</span>
-          {shots.length > 0 && <span className={`pt-pill sb-fit ${check.ok ? 'ok' : 'warn'}`} title={check.ok ? undefined : check.reason}>{check.ok ? 'Lengths fit the ad' : over > 0 ? `${over.toFixed(1)} s over` : `${(-over).toFixed(1)} s short`}</span>}
+          {sb && <ShotsPicker count={sb.shot_count} targetS={targetS} clip={clip} decides={decides} busy={planning}
+            onPick={(n) => void attempt(() => updateDoc(docStore, (d) => setShotCount(d, sb.id, n), n === null ? 'set the shots to Auto' : `set the shots to ${n}`))}
+            onLength={(s) => void attempt(() => updateDoc(docStore, (d) => setTarget(d, s), `set the storyboard length to ${s} s`))} />}
+          {shots.length > 0
+            ? <span className={`pt-pill sb-fit ${check.ok ? 'ok' : 'warn'}`} title={check.ok ? undefined : check.reason}>{check.ok ? 'Lengths fit the ad' : over > 0 ? `${over.toFixed(1)} s over` : `${(-over).toFixed(1)} s short`}</span>
+            : countFit && (!countFit.ok || countFit.warn) && <span className={`pt-pill sb-fit ${countFit.ok ? 'warn' : 'bad'}`} title={countFit.ok ? countFit.warn!.words : countFit.words}>{countFit.ok ? countFit.warn!.tag : countFit.tag}</span>}
           <RatioPill ratio={ratio} onPick={(r) => void updateDoc(docStore, (d) => setRatio(d, r), `set the storyboard format to ${r}`)} />
           {working.slice(0, 2).map((r) => <CrewLine key={r.job.id} row={r} />)}
         </>}
         right={<>
-          {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ to reorder, or Space and the arrows</span>}
-          {shots.length > 0 && <button className="sp-btn" disabled={drawnCount(shots) >= MAX_SHOTS} title={drawnCount(shots) >= MAX_SHOTS ? `A film has at most ${MAX_SHOTS} drawn shots` : undefined} onClick={() => void attempt(() => updateDoc(docStore, (d) => { addShot(d) }, 'add shot'))}>+ Add shot</button>}
+          {shots.length > 1 && <span className="hint sb-reorder">Drag ⋮⋮ or Space to reorder</span>}
+          {sb && <StepSwitch id="sb-claude-decides" on={decides} busy={planning || (!!stepRun && (!!stepRun.reviewing || producerBusy(stepRun)))}
+            onChange={(on) => void attempt(() => updateDoc(docStore, (d) => setClaudeDecides(d, sb.id, on), on ? 'turn Producer decides on' : 'turn Producer decides off'))} />}
+          {shots.length > 0 && <button className="sp-btn" data-tour="prod.add-shot" disabled={drawnCount(shots) >= MAX_SHOTS} title={drawnCount(shots) >= MAX_SHOTS ? `A film has at most ${MAX_SHOTS} drawn shots` : undefined} onClick={() => void attempt(() => updateDoc(docStore, (d) => { addShot(d) }, 'add shot'))}>+ Add shot</button>}
         </>}
         primary={<span className="ln-anchor">{primary}{sb && <LinkNotice kind="storyboard" id={sb.id} />}</span>} />
+      {/* Why Plan shots is off, under it (mock band-refused .bandwhy): outside the band, which scrolls and would clip it. */}
+      {!shots.length && planOff && <div className="sb-why-row"><span className="sb-why" role="note">{planOff}</span></div>}
       {/* Under the band, not floating over the sheet: the floating bar covered a frame's editor button (Tidewell UAT). */}
-      <div className="sb-remake"><RemakeBar dock="inline" /></div>
+      {/* Updates work on the project's main storyboard (jobs/follow.ts): never its counts on another one (final click-through
+          2026-12-12: Storyboard 2 said "6 clips not made yet" of Storyboard 1's shots). */}
+      {(!sb || sb.id === mainSb) && <div className="sb-remake"><RemakeBar dock="inline" /></div>}
       <div className="booth-row">
       <div className="panel sb-body sb-desk">
-      <article className="sb-sheet" aria-label="Storyboard">
+      <article className="sb-sheet" aria-label="Storyboard" data-tour="prod.storyboard">
         <span className="stab">{(projectName ?? 'Untitled').split(' · ').at(-1)} · storyboard</span>
         <div className="sh-head">
           <div><small>Storyboard · {ratio} · {targetS} seconds</small><h1>{nodeTitle(sb?.title, 'Storyboard', projectName)}</h1></div>
           <div className="r">{shots.length} {shots.length === 1 ? 'shot' : 'shots'} · {total.toFixed(1)} s
-            <div className="sb-inputs"><ScopeLine nodeId={sb?.id} shotNumber={(id) => shotNumber(doc, id)} /></div></div>
+            <div className="sb-inputs"><ScopeLine nodeId={sb?.id} shotNumber={(id) => shotNumber(doc, id)} shotId={selected} /></div></div>
         </div>
         <SheetNote storyboardId={sb?.id} />
         {error && <div role="alert" className="sb-error">{error}<FrontButtons text={error} /></div>}
@@ -425,7 +491,7 @@ function LiftedCard({ shot, index }: { shot: Shot; index: number }) {
       <header className="sb-cardhead">
         <span className="sb-handle">⋮⋮</span>
         <span className="sb-num">{index + 1}</span>
-        <b className="sb-title">{titleOf(shot)}</b>
+        <b className="sb-title">{titleAmong(shot, shotsOf(doc, shot.storyboard_id))}</b>
         <span className="pt-mono sb-dur">{shot.duration_s.toFixed(1)} s</span>
       </header>
       <div className="sb-frame" style={{ aspectRatio: String(aspect) }}>
@@ -480,7 +546,6 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   const { setNodeRef, setActivatorNodeRef, attributes, listeners, lifted, line, dragging, moving } = useShotSort(shot.id, !store || confirming)
   const frames = framesOf(doc, shot.id)
   const current = currentFrame(doc, shot) ?? frames.at(-1)
-  const idx = current ? frames.indexOf(current) : -1
   const url = useBlobUrl(current?.asset)
   const asset = current ? doc.assets[current.asset] : undefined
   const ratio = doc.storyboards[shot.storyboard_id]?.ratio ?? mainStoryboard(doc)?.ratio ?? '16:9'
@@ -499,8 +564,11 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   // shot's Booth (placed here, so the dock under the bar does not show it twice).
   const recast = recastAsk(doc, change)
   const frameAsk = frameJob && doc.jobs[frameJob]?.state === 'needs_input' ? askOf(doc, frameJob) : undefined
-  const waits = (recast ?? (frameAsk?.state === 'open' ? frameAsk : undefined))
-  const waitId = !selected ? waits?.id : undefined
+  const asks = frameAsk?.state === 'open' ? frameAsk : undefined
+  const waits = recast ?? asks
+  // A question about the drawing itself is not placed here: the tile is too small to hold it (#541: its answers were cut off
+  // and the run waited unseen), so the dock under the bar shows it whole until the shot is selected (then its Booth does).
+  const waitId = !selected ? recast?.id : undefined
   useEffect(() => (waitId ? placeAsk(waitId) : undefined), [waitId])
   const [error, setError] = useState<string | null>(null)
   const [gap, setGap] = useState(false)
@@ -518,7 +586,7 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
   const changed = change && !changeRunning ? cameraDiff(shot.camera, frameEditOf(change.job)?.camera) : undefined
   const changedFields = new Set(changed?.rows.map((r) => r.field) ?? [])
   const badge = clipping ? <span className="sb-badge warm"><AgentFigure agent={clipper} state="working" size={20} decorative />Rendering clip</span>
-    : take ? (clipBehind(doc, shot.id) ? <span className="sb-badge warn">Clip out of date · frame changed</span> : <span className="sb-badge ok">Clip ready</span>)
+    : take ? (clipBehind(doc, shot.id) ? <span className="sb-badge warn" data-tour="prod.out-of-date">Clip out of date · frame changed</span> : <span className="sb-badge ok">Clip ready</span>)
     : null
   if (confirming) {
     return (
@@ -570,18 +638,26 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
       <header className="sb-cardhead">
         <button type="button" ref={setActivatorNodeRef} {...attributes} {...listeners} className="sb-handle" aria-label={`Move shot ${index + 1}`} title="Drag to move this shot (or Space, then the arrow keys)" disabled={!store}>⋮⋮</button>
         <span className="sb-num">{index + 1}</span>
-        <b className="sb-title">{titleOf(shot)}</b>
+        <b className="sb-title">{titleAmong(shot, shotsOf(doc, shot.storyboard_id))}</b>
         <span className="pt-mono sb-dur">{shot.duration_s.toFixed(1)} s</span>
       </header>
       {waits && <button type="button" className="tagcall" onClick={onSelect}>Needs your call</button>}
       <div className="sb-frame" style={{ aspectRatio: String(aspect) }}>
         {url && !drawing && <img src={url} alt={`Frame ${index + 1}`} />}
-        {frameJob && drawing && <div className="sb-framejob"><JobSlot jobId={frameJob} compact /></div>}
+        {frameJob && drawing && (asks
+          ? (
+            <div className="sb-framejob sb-frameask" role="group" aria-label={`Shot ${index + 1}: waiting for your answer`}>
+              <AgentFigure agent={castOf(asks.crew)} state="needs-you" size={40} decorative />
+              <b>Waiting for your answer</b>
+              <button type="button" className="btn xs primary" onClick={onSelect}>Answer</button>
+            </div>
+          )
+          : <div className="sb-framejob"><JobSlot jobId={frameJob} compact /></div>)}
         {!current && !drawing && !frameFailed && !needsFrame(shot) && (() => {
           // The end card is typeset in the render from its words, so it needs no picture (jobs/frames.ts needsFrame).
           const card = storyboardEndCard(doc, shot.storyboard_id)
           return (
-            <div className="sb-endcard" style={{ background: card?.bg }}>
+            <div className="sb-endcard" style={{ background: card ? storyboardCardBg(doc, shot.storyboard_id, card.bg) : undefined }}>
               <b>{card?.headline}</b>{card?.line && card.line !== card.headline && <span>{card.line}</span>}
               <small>Set in type when the ad renders · <button type="button" className="linkbtn" onClick={onDraw} disabled={!!frameJob && !frameFailed}>draw a picture instead</button></small>
             </div>
@@ -605,7 +681,7 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
             </span>
           </div>
         )}
-        {current && <span className="sb-vtag">v{idx + 1}</span>}
+        {current && <span className="sb-vtag">v{current.version}</span>}
         {current && mark && <FrameMarkTag mark={mark} />}
         {badge && <span className="sb-badgewrap">{badge}</span>}
         {current && !drawing && <button type="button" className="sb-openie" onClick={onOpen}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>Open in image editor</button>}

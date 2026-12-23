@@ -52,7 +52,11 @@ ACTION_MAP: dict = {
     "text_overflow": {"rungs": _SLOT, "flow": _GEOM},
     "slot_limit": {"rungs": ("switch_layout", "shorten", "overflow_to_notes", "needs_human"), "flow": _GEOM},
     "word_budget": {"rungs": ("shorten", "overflow_to_notes", "needs_human"), "flow": ("needs_human",)},
+    "lean_words": {"rungs": ("overflow_to_notes", "switch_layout", "shorten", "needs_human")},
+    "paragraph": {"rungs": ("overflow_to_notes", "switch_layout", "shorten", "needs_human")},
     "text_overlap": {"rungs": ("shrink", "switch_layout", "needs_human"), "flow": _GEOM},
+    "text_collision": {"rungs": ("shrink", "switch_layout", "needs_human"), "flow": _GEOM},
+    "word_break": {"rungs": ("shrink", "switch_layout", "needs_human"), "flow": _GEOM},
     "off_slide": {"rungs": _GEOM},
     "margin": {"rungs": _GEOM},
     "min_font": {"rungs": ("undo_shrink", "switch_layout", "shorten", "overflow_to_notes", "needs_human"), "flow": _GEOM},
@@ -73,6 +77,7 @@ ACTION_MAP: dict = {
     "layout_repeat": {"rungs": ("switch_layout",)},
     "line_length": {"rungs": ("switch_layout",)},
     "mostly_empty": {"rungs": ("switch_layout", "left_for_person")},
+    "mock_text_overflow": {"rungs": ("shorten", "switch_layout", "left_for_person")},
     "one_corner": {"rungs": ("switch_layout", "left_for_person")},
     "title_drift": {"rungs": ("engine_fault",)},
     "image_style_mixed": {"rungs": _CONTENT},
@@ -88,15 +93,20 @@ for _c in spec.ISSUE_CHECKS:   # content and evidence checks: a fact, a source, 
         ACTION_MAP[_c] = {"rungs": _CONTENT}
 #: The sentences a person reads, never a model's (the report's fixed table).
 SENTENCES = {
-    "text_overflow": "the text ran past its box", "slot_limit": "the text did not fit its slot", "word_budget": "the slide held more words than its budget",
-    "text_overlap": "two pieces of text overlapped", "off_slide": "something ran off the slide", "margin": "text sat too close to the edge",
+    "text_overflow": "the text ran past its box", "mock_text_overflow": "text inside a mock-up ran out of its frame", "slot_limit": "the text did not fit its slot", "word_budget": "the slide held more words than its budget",
+    "text_overlap": "two pieces of text overlapped", "text_collision": "text ran out of its box into other text",
+    "word_break": "a large word broke across two lines", "off_slide": "something ran off the slide", "margin": "text sat too close to the edge",
     "min_font": "the type was under the readable floor", "contrast": "the text was hard to read against its background",
     "text_on_image_contrast": "the text was hard to read over the picture", "picture_stretch": "a picture was stretched",
     "picture_lowres": "a picture is low resolution", "text_on_image_fallback": "no part of the picture was calm enough to carry the words, so they sit beside it", "image_flagged": "a picture was flagged", "image_unapproved": "a picture is not approved",
     "image_rights": "a picture has no clear rights", "image_missing": "a picture is missing",
+    "needs_human": "the slide still says more than one thing: shorten the line or split the slide",
 }
-#: Content findings K4 watches: every validator finding except these (the word budget and the slot checks move with a layout).
-K4_SKIP = ("word_budget",)
+#: Content findings K4 watches: every validator finding except these (the word budget, the lean checks and the slot checks move with a
+#: layout or a shortening: a round that fixes a lean finding must not read as hiding one).
+K4_SKIP = ("word_budget", "lean_words", "paragraph", "title_words")
+#: The lean checks (owner decision 10): on one slide, a fit issue of the same severity is taken before them (select).
+LEAN_CHECKS = ("lean_words", "paragraph", "title_words")
 #: Checklist items the loop's gate treats differently from checklist.json: the run's cost and time, and the words hash (K3 covers the words),
 #: always differ between rounds; a layout swap is the obvious way to break the layout items, so they gate here.
 REPAIR_TIERS_OVERRIDE = {"m_usd": "advisory", "m_seconds": "advisory", "w_words_sha": "advisory", "l_repeat_max2": "gate", "l_variety": "gate"}
@@ -127,6 +137,10 @@ def approval_id(base_deck: dict) -> str:
     rows = sorted((sid, fid, text) for sid in base_deck["order"] for bi in range(len(base_deck["slides"][sid]["blocks"]))
                   for fid, text, _ in eligible_fields(base_deck["slides"][sid], bi))
     return "apv_" + sha(rows)
+
+
+#: The skipped shorten's reason when the run's cap (run_cap) stops it. It can reach the page's notices, so it names no setting.
+RUN_CAP_WHY = "the deck reached its spending limit"
 
 
 def run_cap() -> float:
@@ -165,8 +179,8 @@ def eligible_fields(s: dict, bi: int, moved_items: frozenset = frozenset()) -> l
     ``stages.JUDGED`` a block or item with refs is an evidence carrier and stays on screen (it never reaches a request). These rules are
     code here, not words in the prompt."""
     b = s["blocks"][bi]
-    if b["kind"] not in ("text", "small", "callout", "card", "bullets", "kv") or b.get("human") or b.get("internal") or b.get("basis") == "sourced":
-        return []
+    if b["kind"] not in ("text", "small", "callout", "card", "bullets", "kv") or b.get("human") or b.get("internal") or b.get("basis") == "sourced" or b.get("person"):
+        return []   # a person's own words (slide_edit's ``person`` stamp) stay as written
     if b.get("refs"):
         return []
     out = []
@@ -175,7 +189,7 @@ def eligible_fields(s: dict, bi: int, moved_items: frozenset = frozenset()) -> l
             if ii in moved_items:
                 continue
             if isinstance(it, dict):
-                if it.get("human") or it.get("refs") or it.get("basis") == "sourced" or not str(it.get("text", "")).strip():
+                if it.get("human") or it.get("person") or it.get("refs") or it.get("basis") == "sourced" or not str(it.get("text", "")).strip():
                     continue
                 out.append((f"{bi}.{ii}", str(it["text"]), False))
             elif isinstance(it, list) and len(it) == 2 and b["kind"] == "kv":
@@ -231,11 +245,11 @@ def slide_text(s: dict) -> str:
     return "\n".join([s.get("title", "")] + [t for b in s["blocks"] for t in ledger.block_texts(b)])
 
 
-def build_request(deck_kept: dict, work_base: dict, targets: list, library: dict, policy: dict, audience: str, deny: dict | None = None) -> list:
+def build_request(deck_kept: dict, work_base: dict, targets: list, library: dict, policy: dict, audience: str) -> list:
     """The shorten request, one entry per target slot (at most ``policy.shorten.max_slots_per_round``): ``{slide (title), slot, role, max_chars,
     max_words, fields: [{id, text}]}``. Fields are the slot's eligible fields only (``eligible_fields``), their text the CURRENT words. A slot
-    with nothing eligible, or whose blocks draw on a part marked Confidential with model false, or whose words or title name a marked text
-    (``deny`` is ``lint.deny_list(inp.marks)``), is not sent (the caller lists it).
+    with nothing eligible is not sent (the caller lists it). Words from a part marked Confidential are sent like any other: the shorten model
+    runs on Bedrock (owner, 26 Nov 2026: Confidential keeps a part out of Napkin's own RAG, layers and training only).
     ``targets`` is ``[(slide id, slot, measured, limit)]``."""
     out, cap = [], (policy.get("shorten") or {}).get("max_slots_per_round", 12)
     for sid, slot, measured, limit in targets:
@@ -257,9 +271,7 @@ def build_request(deck_kept: dict, work_base: dict, targets: list, library: dict
             if mv is None:
                 continue
             fields += [{"id": f, "text": _field_text(work_base, sid, f)} for f, _, _ in eligible_fields(w, bi, frozenset(mv) if isinstance(mv, set) else frozenset())]
-        if not fields or any(_confidential(w, int(f["id"].split(".")[0])) for f in fields):
-            continue
-        if deny and _marked(deny, [s.get("title", ""), *(f["text"] for f in fields)]):   # a marked phrase never goes into a paid request
+        if not fields:
             continue
         chars = sum(len(f["text"]) for f in fields)
         cap_chars = min(int(limit) if limit else chars, max(1, int(chars * 0.9)))
@@ -268,19 +280,6 @@ def build_request(deck_kept: dict, work_base: dict, targets: list, library: dict
         out.append({"slide": s["title"], "slot": slot, "role": lay["slots"][slot].get("role", "body"), "max_chars": cap_chars,
                     "max_words": max(1, int(words * cap_chars / max(chars, 1))), "fields": fields})
     return out
-
-
-def _marked(deny: dict, texts) -> bool:
-    """True when any of these texts carries a phrase the person marked Confidential (visuals.lint.confidential_hit against the deny list)."""
-    from visuals import lint   # noqa: PLC0415
-    return any(lint.confidential_hit(str(t), deny) for t in texts if t)
-
-
-def _confidential(s: dict, bi: int) -> bool:
-    """True when a block's refs point into a brief part marked Confidential with model false (the engine marks such a ref
-    ``confidential``; nothing of it ever goes into a request)."""
-    b = s["blocks"][bi]
-    return bool(b.get("confidential") or (b.get("model") is False))
 
 
 def estimate(request: list, system_chars: int = 3200, max_tokens: int = 16000) -> dict:
@@ -492,7 +491,8 @@ def select(m: dict, policy: dict, deck_order: list, state: dict, pinned: set) ->
         if i["slide"] != I.DECK_KEY and i["slide"] not in pres:
             continue
         cand.append(i)
-    cand.sort(key=lambda i: (SEV_RANK[i["severity"]], deck_order.index(i["slide"]) if i["slide"] in deck_order else 10 ** 6, i["check"], i["id"]))
+    cand.sort(key=lambda i: (SEV_RANK[i["severity"]], deck_order.index(i["slide"]) if i["slide"] in deck_order else 10 ** 6, i["check"] in LEAN_CHECKS,
+                             i["check"], i["id"]))   # a slide's fit issue before its lean one of the same severity: it holds the round's one action
     out, seen = [], set()
     for i in cand:
         if i["slide"] in seen:
@@ -579,6 +579,10 @@ def available(rung: str, issue: dict, env: dict) -> tuple:
             return False, "a person chose this layout"
         if env["library"] and (env["library"].get(lid) or {}).get("group", "content") != "content":
             return False, "a cover, divider or closing layout is the deck's furniture and is never swapped for a content layout"
+        if issue.get("check") in LEAN_CHECKS and lid in ((env.get("prefer") or {}).get(s["type"]) or []):
+            # deck-looks round 4: another layout shows the same words, so a word-count finding never takes the deck type's own layout away
+            # (the objective's target panel, the proposition's shift line went to weaker layouts that were just as far over)
+            return False, "the deck type's recipe chose this layout; another layout shows the same words"
         alts = [a for a in lay.get("alternatives") or [] if a not in f.get("avoid", [])]
         return (bool(alts), "no untried alternative layout")
     if rung == "shorten":
@@ -592,12 +596,16 @@ def available(rung: str, issue: dict, env: dict) -> tuple:
             return False, "the words fit at 16:9: a size change is taken by the layout ladder, never by a paid shorten"
         return True, ""
     if rung == "overflow_to_notes":
-        if env["text_mode"] != "condense":
+        if env["text_mode"] != "condense" and not (not env["text_mode"] and issue.get("check") in ("lean_words", "paragraph")):
             return False, "moving text to the notes needs text mode condense"
         if env["density"] == "detailed" or s["type"] in layouts.NEVER_MOVE_TYPES:
             return False, "this density or slide type keeps its points on the slide"
         if _evidence_slide(s):
             return False, "its evidence stays on screen"
+        if issue.get("check") in LEAN_CHECKS and env["density"] == "lean":
+            # package 33: at lean the plan's density step already moved every point it may to the notes, up to this same cap, so a notes
+            # round would change nothing and spend one of the loop's two rounds: the ladder goes on to the layout and the shortening
+            return False, "the plan already moved every point it may to the notes at this density"
         return True, ""
     if rung in ("add_scrim", "crop_image"):
         return (bool(_image_slot(s, issue)), "no picture on the slide")
@@ -682,15 +690,6 @@ def choose(issue: dict, env: dict, skipped: list, defer_shorten: bool = True) ->
 
 
 # ---------------------------------------------------------------------------------------------------- the paid rung
-def _deny(ctx: dict):
-    """The deny list of the deck's marked texts, or None when there are no marks to apply."""
-    marks = getattr(ctx.get("inp"), "marks", None)
-    if not marks:
-        return None
-    from visuals import lint   # noqa: PLC0415
-    return lint.deny_list(marks)
-
-
 def shorten_spent(led) -> float:
     """What this deck's shorten calls have cost in its lifetime ledger: per send, the last row's USD (the card's upper bound until the call settles, then the
     measured figure). A call that died before it settled stays at its upper bound, so a crash never frees budget."""
@@ -709,7 +708,7 @@ def recording_path(stages, n: int, rsha: str) -> Path:
 def get_reply(ctx: dict, n: int, request: list, skipped: list) -> tuple:
     """The shorten reply for round ``n``: ``(edits [{slide, slot, field, text}], row for report.json)``. A recording of this request (its file is named by the
     request's hash and is never overwritten) is read; one made for another request is listed and never applied. With no recording the call is made only
-    with ``--live``, with the marks known, under the caps (policy.max_usd for the deck's whole life, counted in its ledger; NAPKIN_DECK_MAX_USD for the run),
+    with ``--live``, under the caps (policy.max_usd for the deck's whole life, counted in its ledger; NAPKIN_DECK_MAX_USD for the run),
     after printing its cost card. A call that raises (a refusal too) is caught, skipped and listed."""
     import contextlib
     import uuid
@@ -737,11 +736,6 @@ def get_reply(ctx: dict, n: int, request: list, skipped: list) -> tuple:
         skipped.append({"slide": None, "slot": None, "rung": "shorten", "why": "this build was not live and no recording matches"})
         row["why"] = "not live"
         return None, row
-    if getattr(ctx.get("inp"), "marks", None) is None:   # fail closed, as pictures do: with no mark data it cannot be known whether a request carries a marked part
-        why = "no mark data, so a paid shorten request is refused (give the marks, even an empty list)"
-        skipped.append({"slide": None, "slot": None, "rung": "shorten", "why": why})
-        row["why"] = why
-        return None, row
     led = ctx.get("shorten_ledger")
     send = uuid.uuid4().hex[:12]
     with (led.locked() if led else contextlib.nullcontext()):   # the check and the marker are one step under the lock, so two builds cannot both pass it
@@ -750,7 +744,7 @@ def get_reply(ctx: dict, n: int, request: list, skipped: list) -> tuple:
         left_run = ctx["run_cap"] - ctx["spent"]() - ctx["usd"][0]
         card.update(policy_left=round(left_policy, 4), run_left=round(left_run, 4))
         if card["usd_upper"] > left_policy or card["usd_upper"] > left_run:
-            why = "the estimated cost would pass the deck's cap" if card["usd_upper"] > left_policy else "the estimated cost would pass the run's cap (NAPKIN_DECK_MAX_USD)"
+            why = "the estimated cost would pass the deck's cap" if card["usd_upper"] > left_policy else RUN_CAP_WHY   # plain words: the reason can reach the notices
             skipped.append({"slide": None, "slot": None, "rung": "shorten", "why": why})
             row["why"] = why
             return None, row
@@ -849,8 +843,12 @@ def record_sig(rec: dict) -> str:
 
 def _replan(ctx: dict, work_base: dict, fixes: dict, stop: bool = False) -> tuple:
     prefs = {"density": ctx["prefs"].get("density"), "text_mode": ctx["prefs"].get("text_mode"), "repair": stop, "notes": ctx["prefs"].get("notes", True)}
-    prefs.update({k: ctx["prefs"][k] for k in ("prefer", "prefer_type", "roles", "windows") if ctx["prefs"].get(k)})   # deck-types: the recipe's layout preferences and density roles, when on
-    return layouts.plan(work_base, ctx["library"], prefs, ctx["swaps"], {}, fixes)
+    prefs.update({k: ctx["prefs"][k] for k in ("prefer", "prefer_type", "roles", "windows", "lean_caps") if ctx["prefs"].get(k)})   # deck-types: the recipe's layout preferences and density roles, when on
+    got = layouts.plan(work_base, ctx["library"], prefs, ctx["swaps"], {}, fixes)
+    from . import mockup   # noqa: PLC0415
+    mockup.carry_logo(got[0])   # a round's deck is planned again: its logo and audience rows are read again from what it shows,
+    mockup.carry_audience(got[0], ctx.get("audience") or "review")   # as the build's were (run_deck)
+    return got
 
 
 def _slide_score(m: dict, sid: str) -> int:
@@ -945,7 +943,8 @@ def run(ctx: dict, m0: dict) -> dict:
 
     def env_for(m, fixes):
         return {"deck": m["deck"], "fixes": fixes, "policy": policy, "state": state, "library": ctx["library"], "shorten_ok": shorten_ok, "shorten_why": shorten_why,
-                "text_mode": ctx["prefs"].get("text_mode"), "density": ctx["prefs"].get("density") or "detailed"}
+                "text_mode": ctx["prefs"].get("text_mode"), "density": ctx["prefs"].get("density") or "detailed",
+                "prefer": ctx["prefs"].get("prefer") or {}}
 
     if replay:
         # replay: the recorded fixes, edits and verdicts are applied round by round; no model, no clock, and nothing is measured to DECIDE. But nothing recorded is
@@ -1020,7 +1019,7 @@ def run(ctx: dict, m0: dict) -> dict:
             cands = [a for a in actions if a["rung"] == "shorten"]
             if cands:
                 targets = [(a["issue"]["slide"], a["issue"]["slot"], (a["issue"].get("evidence") or {}).get("measured"), (a["issue"].get("evidence") or {}).get("limit")) for a in cands]
-                request = build_request(kept["deck"], work_kept, targets, ctx["library"], policy, ctx["audience"], deny=_deny(ctx))
+                request = build_request(kept["deck"], work_kept, targets, ctx["library"], policy, ctx["audience"])
                 request_sent = request
                 edits, row = (None, None)
                 if request:

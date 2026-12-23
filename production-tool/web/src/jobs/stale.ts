@@ -43,7 +43,7 @@ const SHOT_FIELDS: Record<string, { what: string; on: 'frame' }> = {
  * item and shot: one already there is kept (only its reason follows the latest change), so typing does
  * not pile marks up.
  */
-export function markShotEdit(d: ProductionDocument, shotId: string, fields: readonly string[], now = new Date().toISOString()) {
+function markShotEdit(d: ProductionDocument, shotId: string, fields: readonly string[], now = new Date().toISOString()) {
   if (!d.shots[shotId]) return
   for (const on of ['frame'] as const) {
     const changed = fields.map((f) => SHOT_FIELDS[f]).filter((x) => x?.on === on)

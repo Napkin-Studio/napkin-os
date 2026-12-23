@@ -7,8 +7,6 @@ from __future__ import annotations
 import struct
 from typing import Optional
 
-_CONTAINERS = {b"moov", b"trak", b"mdia"}
-
 
 def _boxes(data: bytes, start: int, end: int):
     i = start

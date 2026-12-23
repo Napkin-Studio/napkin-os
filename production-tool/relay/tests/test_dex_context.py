@@ -1,7 +1,7 @@
 """What Dex receives and sends (features/pt-dex-context.clan, UAT-loop Dex audit 2026-11-21): a joined take's
 "follows image n" is the frame's place in the refs the provider job sends; the project's brand rules and linked
 documents reach Dex as input.context, cut per op; the brief reaches generate and region_edit within small
-budgets and view not at all; the dogfood record keeps neither; director.v15 is v14 plus those lines only.
+budgets and view not at all; the dogfood record keeps neither; the bundled prompts carry those lines (since director.v15).
 No model or provider is called."""
 
 from __future__ import annotations
@@ -92,18 +92,44 @@ def test_each_op_reads_its_kinds_in_order_and_a_view_reads_none():
     inp = {"text": "x", "context": CONTEXT}
     def kinds(op):
         return [c["kind"] for c in job_context.for_op(op, inp).get("context", [])]
-    assert kinds("frame") == ["brand_rule", "palette", "typography", "document"]
-    assert kinds("region_edit") == ["brand_rule", "palette", "typography"]
-    assert kinds("clip") == ["brand_rule", "palette"]
+    # Picture ops read the palette before the brand's rules (features/claude-layer.clan); writing ops the rules first.
+    assert kinds("frame") == ["palette", "brand_rule", "typography", "document"]
+    assert kinds("region_edit") == ["palette", "brand_rule", "typography"]
+    # A clip reads the documents too since features/pt-context-budgets.clan (background, never quoted).
+    assert kinds("clip") == ["brand_rule", "palette", "document"]
     assert kinds("clip_patch") == ["brand_rule"]
     assert kinds("shot_list") == ["brand_rule", "document"]
-    for op in ("view", "upscale", "resize", "cutdown", "write"):
+    assert kinds("write") == ["brand_rule", "document"]
+    assert kinds("cutdown") == ["brand_rule"]
+    # The size planner (art-director, slice C; decision B 2026-12-06): the brand, then the linked notes and documents.
+    assert kinds("resize") == ["brand_rule", "palette", "typography", "document"]
+    assert [c["kind"] for c in job_context.for_op("resize", {"context": [*CONTEXT, {"kind": "note", "text": "Keep it calm"}]})["context"]] == [
+        "brand_rule", "palette", "typography", "note", "document"]
+    for op in ("view", "upscale"):
         assert "context" not in job_context.for_op(op, inp), op
+
+
+def test_an_edit_keeps_the_bans_the_imagery_and_the_palette_past_a_long_tone():
+    """UAT audit (features/claude-layer.clan, item 2): on region_edit a 321-character tone crowded out the rest. The
+    imagery (bans and style) and the palette now come first, the tone after, cut to what is left."""
+    tone = {"kind": "brand_rule", "title": "Lumen", "text": "Tone: " + "calm, practical and a little dry, " * 9}
+    assert len(tone["text"]) >= 300
+    items = [tone,
+             {"kind": "imagery", "title": "Lumen", "text": "Don't: never show the light in a hand"},
+             {"kind": "imagery", "title": "Lumen", "text": "Imagery: night city, wet streets, one warm accent"},
+             {"kind": "palette", "title": "@brand_palette", "text": "Ink #101820, Amber #FFB000"}]
+    cut = job_context.for_op("region_edit", {"text": "x", "context": items})["context"]
+    texts = [c["text"] for c in cut]
+    assert texts[:3] == [items[1]["text"], items[2]["text"], items[3]["text"]]
+    assert sum(len(c.get("title", "")) + len(c["text"]) for c in cut) <= job_context.BUDGET["region_edit"][0]
+    # An edit's notes (the Review flag, the size plan's words) come before the brand.
+    note = {"kind": "note", "title": "Review flag", "text": "The cup shows a rival's logo."}
+    assert job_context.for_op("region_edit", {"context": [*items, note]})["context"][0] == note
 
 
 @pytest.mark.parametrize("op", sorted(job_context.BUDGET))
 def test_every_op_holds_its_budget_with_the_longest_context(op):
-    longest = [{"kind": k, "title": "T" * 200, "text": "word " * 800} for k in ("brand_rule", "palette", "typography", "document")] * 4
+    longest = [{"kind": k, "title": "T" * 200, "text": "word " * 800} for k in ("brand_rule", "imagery", "palette", "typography", "note", "document")] * 2
     cut = job_context.for_op(op, {"context": longest}).get("context", [])
     assert sum(len(c.get("title", "")) + len(c["text"]) for c in cut) <= job_context.BUDGET[op][0]
 
@@ -114,7 +140,7 @@ def test_context_reaches_dex_cut_to_the_op():
     d, wire = make(f["reply"])
     d.run("generate", {**to_wire("generate", f["input"]), "context": CONTEXT}, "runway")
     sent = json.loads(wire.calls[0]["turns"][0]["text"].split("<input>\n", 1)[1].rsplit("\n</input>", 1)[0])
-    assert [c["kind"] for c in sent["input"]["context"]] == ["brand_rule", "palette", "typography", "document"]
+    assert [c["kind"] for c in sent["input"]["context"]] == ["palette", "brand_rule", "typography", "document"]
     assert sum(len(c.get("title", "")) + len(c["text"]) for c in sent["input"]["context"]) <= job_context.BUDGET["generate"][0]
 
 
@@ -134,24 +160,30 @@ SPINE = {"proposition": "Lumen is what the day starts with.", "audience": "Adult
          "feel": "Calm and ready", "mandatories": ["Lumen name first"], "donts": ["Don't show a gym"]}
 
 
-def test_generate_reads_donts_tone_and_feel_and_region_edit_only_the_donts():
+def test_generate_reads_donts_mandatories_tone_and_feel_and_region_edit_only_the_donts():
     gen = briefs.for_op("generate", {"brief": {"title": "B", "spine": SPINE}})["brief"]["spine"]
-    assert list(gen) == ["donts", "tone", "feel"]
+    # Mandatories since features/claude-layer.clan (item 6).
+    assert [p for p in gen if p != "mandatories"] == ["donts", "tone", "feel"]
+    assert list(gen) == [p for p in ("donts", "mandatories", "tone", "feel") if SPINE.get(p)]
     edit = briefs.for_op("region_edit", {"brief": {"title": "B", "spine": SPINE}})["brief"]["spine"]
     assert edit == {"donts": ["Don't show a gym"]}
     assert "brief" not in briefs.for_op("view", {"brief": {"title": "B", "spine": SPINE}})
 
 
-def test_the_web_and_the_relay_send_the_brief_on_the_same_ops():
-    src = (WEB / "src" / "brief" / "model.ts").read_text()
-    web = re.search(r"export const BRIEF_OPS: readonly Op\[\] = \[([^\]]*)\]", src).group(1)
-    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(briefs.BRIEF_OPS) == sorted(briefs.BUDGET)
-
-
-def test_the_web_sends_context_on_the_ops_the_relay_cuts():
-    src = (WEB / "src" / "jobs" / "context.ts").read_text()
-    web = re.search(r"export const CONTEXT_OPS: readonly Op\[\] = \[([^\]]*)\]", src).group(1)
-    assert sorted(re.findall(r"'([a-z_]+)'", web)) == sorted(job_context.BUDGET)
+def test_the_web_reads_the_same_table_as_the_relay():
+    """One table (common opReads, features/pt-context-budgets.clan): the web's BRIEF_OPS, BRIEF_PARTS, CONTEXT_OPS and
+    CONTEXT_BUDGET are read from it (contracts/load.ts OP_READS), never typed again, so they cannot drift."""
+    model = (WEB / "src" / "brief" / "model.ts").read_text()
+    context = (WEB / "src" / "jobs" / "context.ts").read_text()
+    load = (WEB / "src" / "contracts" / "load.ts").read_text()
+    assert "common.$defs.opReads.const" in load
+    for src, names in ((model, ("BRIEF_OPS", "BRIEF_PARTS")), (context, ("CONTEXT_OPS", "CONTEXT_BUDGET"))):
+        assert "OP_READS" in src
+        for name in names:
+            line = next(x for x in src.splitlines() if re.search(rf"\bconst {name}\b", x))
+            assert "OP_READS" in line and not re.search(r"'(?:write|shot_list|frame|clip|generate)'", line), line
+    assert sorted(briefs.BRIEF_OPS) == sorted(set(briefs.BUDGET) - set(briefs.NOT_OPS))
+    assert sorted(set(job_context.BUDGET) - set(job_context.NOT_OPS)) == sorted(briefs.BRIEF_OPS)
 
 
 # ── the record never keeps the client's words ────────────────────────────────
@@ -165,14 +197,13 @@ def test_the_dogfood_record_drops_the_context():
     assert dogfood.without_context(plain) == (plain, False)
 
 
-# ── director.v15 ─────────────────────────────────────────────────────────────
+# ── the take lines (since director.v15) ─────────────────────────────────────────────────────────────
 
-def test_v15_is_v14_with_three_lines_changed():
-    v14 = (PROMPTS / "director.v14.md").read_text().splitlines()
-    v15 = (PROMPTS / "director.v15.md").read_text().splitlines()
-    changed = [b for a, b in zip(v14, v15) if a != b]
-    assert len(v14) == len(v15) and len(changed) == 3
-    roles, drawing, take = changed
-    assert roles.startswith("- Provider roles:") and "An unnamed picture (role `other` and no `name`" in roles
-    assert drawing.startswith("- A drawing with role `character`, or an unnamed drawing")
-    assert take.startswith("  - `take_refs`:") and "its place among the refs you send" in take and "follows image 4 (@in_2)" in take
+@pytest.mark.parametrize("version", ["director.v17", "director.v18"])
+def test_the_prompts_carry_v15s_three_lines(version):
+    lines = (PROMPTS / f"{version}.md").read_text().splitlines()
+    roles = next(line for line in lines if line.startswith("- Provider roles:"))
+    assert "An unnamed picture (role `other` and no `name`" in roles
+    assert any(line.startswith("- A drawing with role `character`, or an unnamed drawing") for line in lines)
+    take = next(line for line in lines if line.startswith("  - `take_refs`:"))
+    assert "its place among the refs you send" in take and "follows image 4 (@in_2)" in take

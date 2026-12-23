@@ -3,8 +3,9 @@
 // into the short tags providers need (relay/names.py), so here a name only has
 // to be valid and unique in the document.
 
-import { KEY_RE, VARIANT_RE, type Key, type NamedRef, type ProductionDocument, type RefName, type Variant } from '../contracts/types'
-import { keysList, refsList } from '../model/selectors'
+import { KEY_RE, VARIANT_RE, type Id, type Key, type NamedRef, type ProductionDocument, type RefName, type RefRole, type Sha256, type Variant } from '../contracts/types'
+import { keyNamed, keysList, refsList } from '../model/selectors'
+import { newId } from './ulid'
 
 /** `@maya_laughing` or a bare `@maya` in someone's words (not inside a word or an address). */
 export const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
@@ -106,6 +107,93 @@ export function nameProblem(key: string, variant: string): string | null {
   return null
 }
 
+/** The view a file's name starts on: a character's or a product's front leads it, a place is seen wide. */
+const baseView = (role: RefRole): Variant => (VIEW_ROLES.has(role) ? 'front' : role === 'location' ? 'wide' : DEFAULT_VIEW)
+
+const STOP = new Set(['a', 'an', 'the', 'of', 'in', 'on', 'at', 'with', 'and', 'for', 'to', 'by', 'from', 'our', 'my', 'some', 'two', 'one'])
+
+/**
+ * A free name for a picture made from words: the first telling word as the key, the role's view, numbered on a clash.
+ * `freshKey` (a picture named as it is linked, features/pt-link-anything.clan): a key no other picture has, numbered
+ * (lighthouse, lighthouse2), so two unnamed frames named from the same words never become one key's two views.
+ */
+export function suggestName(d: ProductionDocument, words: string, role: RefRole, opts: { freshKey?: boolean } = {}): { key: string; variant: string } {
+  const word = (words.toLowerCase().match(/[a-z][a-z0-9]*/g) ?? []).find((w) => w.length > 1 && !STOP.has(w) && !w.startsWith('@')) ?? 'pic'
+  let key = word.slice(0, 16).replace(/^[^a-z]+/, '') || 'pic'
+  if (key.length < 2) key = `${key}x`
+  const refs = refsList(d)
+  if (opts.freshKey) {
+    const used = (k: string) => !!keyNamed(d, k) || refs.some((r) => r.key === k)
+    const stem = key
+    for (let n = 2; used(key); n++) key = `${stem}${n}`
+  }
+  const base = role === 'character' ? 'front' : role === 'location' ? 'wide' : 'main'
+  const taken = new Set(refs.map(nameOf))
+  let variant = base
+  for (let n = 2; taken.has(`${key}_${variant}`); n++) variant = `${base}${n}`
+  return { key, variant }
+}
+
+/** Words a camera, a phone or a browser puts in a file's name: they say nothing of the picture. */
+const FILE_WORDS = new Set(['img', 'image', 'images', 'pic', 'picture', 'photo', 'photograph', 'screenshot', 'screen', 'shot', 'capture', 'scan', 'dsc', 'dscn', 'dscf', 'pxl', 'mvimg',
+  'whatsapp', 'untitled', 'unnamed', 'download', 'pasted', 'clipboard', 'file', 'copy', 'jpg', 'jpeg', 'png', 'webp', 'gif'])
+/** A run of a hash or an id: letters and digits mixed, long, or hex alone. */
+const isCode = (w: string) => /^[0-9a-f]{8,}$/.test(w) || (w.length > 9 && (w.match(/[0-9](?=[a-z])|[a-z](?=[0-9])/g) ?? []).length > 2)
+
+/** A file name's telling words: "01_Site-Plan-2026 (1).png" is site, plan, 2026; none for "IMG_4521.jpg". */
+export function fileWords(fileName: string): string[] {
+  const stem = fileName.replace(/^.*[/\\]/, '').replace(/\.[a-z0-9]{1,5}$/i, '').replace(/\s*\(\d+\)$/, '')
+  const words = (stem.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().match(/[a-z0-9]+/g) ?? [])
+    .filter((w) => !STOP.has(w) && !FILE_WORDS.has(w) && !isCode(w))
+  // A name starts with a letter: a number in front ("01") goes.
+  while (words.length && !/^[a-z]/.test(words[0])) words.shift()
+  return words.some((w) => /[a-z]{3}/.test(w)) ? words : []
+}
+
+/**
+ * A picture's name from the file it came in (UAT 2026-12-21, #552: nine drawings came in as @picture_main to
+ * @picture9_main): site-plan-2026.png is @siteplan2026_main, what does not fit the 24 letters goes into the view. Its key
+ * is its own, numbered when taken, so two files never become two views of one thing. Null for a file name that says
+ * nothing (IMG_4521.jpg, a pasted image.png). `roleFor`: its kind, from the words.
+ */
+export function nameFromFile(d: ProductionDocument, fileName: string, roleFor: (words: string) => RefRole): PictureName | null {
+  const words = fileWords(fileName)
+  if (!words.length) return null
+  const role = roleFor(words.join(' '))
+  let stem = words[0].slice(0, 24)
+  let used = 1
+  while (used < words.length && (stem + words[used]).length <= 24) stem += words[used++]
+  const taken = (k: string) => !!keyNamed(d, k) || refsList(d).some((r) => r.key === k)
+  let key = stem
+  for (let n = 2; taken(key); n++) {
+    // After a digit an x, so the second siteplan2026 never reads as 20262.
+    const end = /\d$/.test(stem) ? `x${n}` : String(n)
+    key = `${stem.slice(0, 24 - end.length)}${end}`
+  }
+  return { key, variant: (VIEW_ROLES.has(role) ? '' : cleanVariant(words.slice(used).join('-'))) || baseView(role), role }
+}
+
+/** A name as nameAsset and a link's naming take it. */
+export interface PictureName { key: string; variant: string; role: RefRole; label?: string }
+
+/**
+ * Write a named reference for a picture into a draft document (Name this picture, and naming on a link): its key (made
+ * with `role` when new; a ref has its key's role) and the ref, on canvas node `nodeId` when given. The caller checks
+ * the name is free (nameAsset refuses a taken one; suggestName picks a free one).
+ */
+export function putNamedRef(x: ProductionDocument, id: Id, asset: Sha256, name: PictureName, nodeId?: string, now = new Date().toISOString()): void {
+  let k = keyNamed(x, name.key)
+  if (!k) {
+    const kid = newId('key')
+    k = x.keys[kid] = { id: kid, v: 1, field_v: {}, key: name.key, role: name.role }
+  }
+  x.refs[id] = {
+    id, v: 1, field_v: {}, key: name.key, variant: name.variant, role: k.role, asset, named_at: now,
+    ...(name.label?.trim() ? { label: name.label.trim().slice(0, 120) } : {}),
+    ...(nodeId ? { node: nodeId } : {}),
+  }
+}
+
 export function refByName(doc: ProductionDocument, name: RefName): NamedRef | undefined {
   return refsList(doc).find((r) => nameOf(r) === name)
 }
@@ -182,4 +270,15 @@ export function checkFronts(live: ProductionDocument, stored: ProductionDocument
 export function frontKeysIn(message: string | null | undefined): Key[] {
   const m = /^Set a front for (.+?) first: /.exec(message ?? '')
   return m ? [...m[1].matchAll(/@([a-z][a-z0-9]{1,23})\b/g)].map((x) => x[1]) : []
+}
+
+/** The roles whose pictures are views of one thing, led by its front: their view is named. */
+export const VIEW_ROLES: ReadonlySet<string> = new Set(['character', 'product'])
+/** A picture of anything else named with no view word is its main one: @logo_main. */
+export const DEFAULT_VIEW = 'main'
+
+/** The view a picture is named with: what was typed (cleaned), else "main" where a view is not needed (UAT round 4 A20:
+ *  a logo could not be saved without "front, laughing…"); empty where it is needed and missing. */
+export function viewFor(role: string, typed: string): string {
+  return cleanVariant(typed) || (VIEW_ROLES.has(role) ? '' : DEFAULT_VIEW)
 }

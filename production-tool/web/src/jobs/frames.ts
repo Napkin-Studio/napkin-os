@@ -9,17 +9,20 @@
 // `continueDrawing`, which starts the next shot that has no frame. Nothing here
 // polls; the chain only moves when a frame completes, on a click, or at boot.
 
-import type { Aspect, AssetRef, Frame, JobInput, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
+import type { Aspect, AssetRef, Frame, JobInput, JobInputRef, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
 import { updateDoc, type DocumentStore } from '../doc/store'
 import type { UiState } from '../doc/ui'
 import type { FrameHow, JobPurpose } from '../model/purpose'
 import { purposeOf } from '../model/purpose'
-import { currentFrame, jobsList, mainStoryboard, openStoryboard, scriptOfStoryboard, scriptText as wholeScript, shotsOf } from '../model/selectors'
+import { currentFrame, jobsList, mainStoryboard, openStoryboard, refNamed, scriptOfStoryboard, scriptText as wholeScript, shotsOf } from '../model/selectors'
+import { MENTION } from '../lib/names'
 import type { UiStore } from '../projects/uiStore'
 import type { Relay } from '../relay'
+import { answeredNote } from './answered'
 import { assetRef } from './assets'
 import { isActive, type JobRunner } from './runner'
 import { jobShot, refsFor } from './select'
+import { inputFields, keptForRemake, REQUIRED_MAX, type CandidateUi } from './candidates'
 import { castRefs, castShot, keptFromFirst, noOneShot, skipsPrevious } from './cast'
 import { lookShot } from './looks'
 import { liveGet } from '../model/live'
@@ -62,9 +65,8 @@ export async function continuity(relay: Relay, d: ProductionDocument, index: num
   return out
 }
 
-/** A script is up to SCRIPT_MAX characters (2026-10-09); a frame request carries only its first
- *  FRAME_SCRIPT_MAX, enough for the setting, so every frame's director call stays small. */
-export const SCRIPT_MAX = 1500
+/** A frame request carries only the script's first FRAME_SCRIPT_MAX characters, enough for the setting, so every frame's
+ *  director call stays small. (The shot list reads the whole script: jobs/plan.ts PLAN_SCRIPT_MAX.) */
 export const FRAME_SCRIPT_MAX = 600
 
 /** The script the shots came from (the words of the script driving the storyboard; the main script's by
@@ -77,7 +79,7 @@ export function scriptText(d: ProductionDocument, storyboardId?: string): string
 }
 
 /** How much of shot 1 a later frame carries as @anchor's place (FRAME_ANCHOR_MAX characters). */
-export const FRAME_ANCHOR_MAX = 300
+const FRAME_ANCHOR_MAX = 300
 
 /**
  * What a frame reads besides its own shot (UAT round 3 R3-12: every frame carried the whole 4-beat note, and frame 4
@@ -85,7 +87,7 @@ export const FRAME_ANCHOR_MAX = 300
  * nothing more; a later one reads shot 1's beat, labelled, so the Director agent keeps @anchor's setting only when this
  * shot is in that place (director.v17). A shot with no words of its own reads the script's opening, as before.
  */
-export function frameScript(d: ProductionDocument, storyboardId: string | undefined, index: number): string | undefined {
+function frameScript(d: ProductionDocument, storyboardId: string | undefined, index: number): string | undefined {
   const shots = shotsOf(d, boardOf(d, storyboardId)?.id)
   const shot = shots[index]
   if (!shot?.action?.trim()) return scriptText(d, storyboardId)
@@ -98,32 +100,81 @@ export function frameScript(d: ProductionDocument, storyboardId: string | undefi
   return line.length <= FRAME_ANCHOR_MAX ? line : `${line.slice(0, FRAME_ANCHOR_MAX - 1).replace(/\s+\S*$/, '')}…`
 }
 
+/**
+ * The layout pictures a shot names (UAT 2026-12-21 R57): its own Set view or layout drawing, by ref id: a layout ref in
+ * its refs, an @key_variant in its words that names one, or a picture linked into it as its layout.
+ */
+export function shotLayouts(d: ProductionDocument, shot: Pick<Shot, 'id' | 'action' | 'direction' | 'refs'> | undefined): Set<string> {
+  const out = new Set<string>()
+  if (!shot) return out
+  for (const id of shot.refs ?? []) if (d.refs?.[id]?.role === 'layout') out.add(id)
+  for (const m of `${shot.action ?? ''} ${shot.direction ?? ''}`.matchAll(MENTION)) {
+    let name = m[1]
+    while (name.includes('_') && !refNamed(d, name) && name.includes('-')) name = name.slice(0, name.lastIndexOf('-'))
+    const r = name.includes('_') ? refNamed(d, name) : undefined
+    if (r?.role === 'layout') out.add(r.id)
+  }
+  for (const l of Object.values(d.links ?? {})) {
+    if (l.to.kind === 'shot' && l.to.id === shot.id && l.role === 'layout' && l.from.kind === 'ref' && d.refs?.[l.from.id]) out.add(l.from.id)
+  }
+  return out
+}
+
+/**
+ * Whether a continuity frame (@anchor, shot 1's; @previous, the shot before's) may go with a shot: always, unless the shot
+ * names its own layout and that frame's shot does not name the same one. A frame drawn from another view carries
+ * another place: frame 4 ("At the hall exit, laid out as @set_shot-6") came back as the arrival arch of frame 1 (UAT
+ * 2026-12-21 R57). The shot's layout sets the composition; the look comes from the pictures, the brief and the palette.
+ */
+export function sameLayout(d: ProductionDocument, shot: Shot, other: Shot | undefined): boolean {
+  const mine = shotLayouts(d, shot)
+  if (!mine.size) return true
+  return [...shotLayouts(d, other)].some((id) => mine.has(id))
+}
+
+/** What a frame request may be told besides its shot: the person's unticked candidates and the switch (`ui`), pictures
+ *  the caller adds (`extra`: the Producer's redo sends the frame it makes again), and the picks Claude made for the take
+ *  being made again (`kept`, jobs/candidates.ts keptForRemake). */
+export interface FrameInputOpts { ui?: CandidateUi; extra?: readonly JobInputRef[]; kept?: readonly string[] }
+
 /** The whole frame request for the shot at `index` of a storyboard (absent: the main one). */
-export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, declined: readonly string[] = []): Promise<JobInput> {
+export async function frameInput(relay: Relay, d: ProductionDocument, index: number, text?: string, strict = true, storyboardId?: string, opts: FrameInputOpts = {}): Promise<JobInput> {
   const sb = boardOf(d, storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
-  // The shot's named and linked refs, required; the storyboard's others, offered (features/canvas-nodes.clan).
-  const own = await refsFor(relay, d, shot, text, { offer: true, declined })
+  // What the shot asks for, and what else is in reach for Claude to pick from (jobs/candidates.ts; features/pt-claude-picks.clan).
+  const own = await refsFor(relay, d, shot, text, { ui: opts.ui, kept: opts.kept })
   // Who is seen: a character only when the shot's words name or imply a person (jobs/cast.ts; UAT round 3 R3-F1).
-  const refs = await castRefs(relay, d, sb?.id, index, shot, own)
-  const script = frameScript(d, sb?.id, index)
+  const cast = await castRefs(relay, d, sb?.id, index, shot, own.refs, own.offered)
+  const refs = [...cast.refs, ...(opts.extra ?? [])].slice(0, REQUIRED_MAX)
   const ratio = sb?.ratio
   // No picture goes twice in one job (R3-F1: frame 5 sent frame 1 as in_1 and as anchor): a ref that is the anchor
   // or the previous frame (a person kept from frame 1 is frame 1's picture) drops that continuity frame.
   const sent = new Set(refs.map((r) => r.asset.sha256))
-  const cont = await continuity(relay, d, index, strict, sb?.id)
+  const all = shotsOf(d, sb?.id)
+  // A shot laid out from its own view needs no frame drawn before it from another view (R57, below).
+  const cont = await continuity(relay, d, index, strict && sameLayout(d, shot, all[index - 1]) && sameLayout(d, shot, all[0]), sb?.id)
   if (cont.anchorFrame && sent.has(cont.anchorFrame.sha256)) delete cont.anchorFrame
   if (cont.previousFrame && sent.has(cont.previousFrame.sha256)) delete cont.previousFrame
   // A shot that shows no one never gets the frame before when that shot shows someone: the person came in through it
   // (UAT round 5, R5-F3: the kettle insert drew Maya from frame 3). @anchor still goes, for the light and the place.
-  const before = index > 0 ? shotsOf(d, sb?.id)[index - 1] : undefined
+  const before = index > 0 ? all[index - 1] : undefined
   if (cont.previousFrame && skipsPrevious(d, shot, before)) delete cont.previousFrame
+  // A shot laid out from its own view never takes a continuity frame drawn from another view (R57): its place would
+  // come back. The shot's layout sets where things sit; the pictures, the brief and the palette set the look.
+  if (cont.previousFrame && !sameLayout(d, shot, before)) delete cont.previousFrame
+  const anchorDropped = !!cont.anchorFrame && !sameLayout(d, shot, all[0])
+  if (anchorDropped) delete cont.anchorFrame
+  const told = frameScript(d, sb?.id, index)
+  const script = anchorDropped && told?.startsWith('Shot 1 (@anchor)') ? undefined : told
+  // A candidate that goes anyway (a continuity frame, a picture the caller added) is not offered too.
+  const going = new Set([...sent, cont.anchorFrame?.sha256, cont.previousFrame?.sha256])
+  const offered = cast.offered.filter((o) => !going.has(o.asset.sha256))
   return {
     // An unnamed person ("a flatmate") is someone else: the offered character's name in a Cast line (R4-F2). A shot that
     // shows no one says so (R5-F3). The look of each person seen, from the script (UAT round 5, S2-A).
-    shot: noOneShot(d, shot, lookShot(d, sb?.id, shot, castShot(d, shot, jobShot(d, shot), own))),
-    ...(refs.length ? { refs } : {}),
+    shot: noOneShot(d, shot, lookShot(d, sb?.id, shot, castShot(d, shot, jobShot(d, shot), own.offered))),
+    ...inputFields({ refs, offered }),
     ...(ratio ? { ratio } : {}),
     ...(script ? { script } : {}),
     ...(text?.trim() ? { text: text.trim() } : {}),
@@ -132,18 +183,23 @@ export async function frameInput(relay: Relay, d: ProductionDocument, index: num
 }
 
 /** Draw the frame for the shot at `index` (of `opts.storyboardId`, else the main storyboard): a first
- *  version, or a new one of `parent`. */
-export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean } = {}): Promise<string> {
+ *  version, or a new one of `parent`. A new version of a frame keeps what Claude added to it last time, unless the shot's
+ *  words or camera changed since (features/pt-claude-picks.clan, owner 2026-12-11). */
+export async function drawFrame(deps: FrameDeps, index: number, how: FrameHow, opts: { text?: string; parent?: Frame; followRun?: string; modelChoice?: ModelChoice; storyboardId?: string; clipAfter?: { videoId?: string; modelChoice?: ModelChoice }; loose?: boolean; jobId?: string; extraRefs?: JobInputRef[] } = {}): Promise<string> {
   const d = liveGet(deps.doc)
   const sb = boardOf(d, opts.storyboardId)
   const shot = shotsOf(d, sb?.id)[index]
   if (!shot) throw new Error('That shot is gone.')
   // `loose`: drawn beside others (Draw the rest in parallel), with the frame before only when it is there already.
-  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, deps.ui.get().declinedAdds?.[shot.id])
+  const kept = opts.parent ? keptForRemake(d, shot.id, opts.parent.job_id) : []
+  const input = await frameInput(deps.relay, d, index, opts.text, !opts.parent && !opts.loose, sb?.id, { ui: deps.ui.get(), extra: opts.extraRefs, kept })
   const purpose: JobPurpose = { for: 'frame', shotId: shot.id, how, ...(opts.parent ? { parentFrameId: opts.parent.id } : {}) }
   const parents = opts.parent?.job_id ? [opts.parent.job_id] : []
   const local = { ...(opts.followRun ? { followRun: opts.followRun } : {}), ...(opts.clipAfter ? { clipAfter: opts.clipAfter } : {}) }
-  return deps.runner.submit('frame', input, parents, purpose, undefined, opts.modelChoice, Object.keys(local).length ? { local } : {})
+  // What the person already answered on this board's frames goes along, so no later frame asks it again (#543).
+  const answered = answeredNote(d, sb?.id)
+  // `jobId`: written down by the caller before it is sent (the Producer's run; features/pt-producer.clan).
+  return deps.runner.submit('frame', input, parents, purpose, opts.jobId, opts.modelChoice, { ...(Object.keys(local).length ? { local } : {}), ...(answered ? { context: [answered] } : {}) })
 }
 
 /** A picture's own shape (its measured size), for a region edit: the relay asks for the nearest size and
@@ -155,7 +211,7 @@ export function ownAspect(d: Pick<ProductionDocument, 'assets'>, sha: string): A
 }
 
 /** Any frame (or frame region edit) job still moving. */
-export function frameJobRunning(d: ProductionDocument): boolean {
+function frameJobRunning(d: ProductionDocument): boolean {
   return jobsList(d).some((j) => isActive(j.state) && purposeOf(j)?.for === 'frame')
 }
 
@@ -216,7 +272,9 @@ export const PARALLEL_FRAMES = 2
  *  apart, both completions saw shot 4 open with no job yet, and shot 4 was started, and paid for, twice in the same
  *  ms). A shot is claimed synchronously, before the first await, and let go once its job is in the document. */
 const claimed = new WeakMap<object, Set<string>>()
-const claimsOf = (runner: object): Set<string> => {
+/** The shots claimed for drawing per runner: Draw the rest's and the Producer's (jobs/producer.ts), so neither starts a
+ *  shot the other has picked. */
+export const claimsOf = (runner: object): Set<string> => {
   let set = claimed.get(runner)
   if (!set) claimed.set(runner, (set = new Set()))
   return set

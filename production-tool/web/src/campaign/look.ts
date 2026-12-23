@@ -43,7 +43,7 @@ export function lookDistance(a: LookStats, b: LookStats): number {
 const THUMB = 48
 
 /** The stats of a picture, from a 48-pixel thumbnail of it (the browser's canvas). Null where it cannot be read. */
-export async function measureBlob(blob: Blob): Promise<LookStats | null> {
+async function measureBlob(blob: Blob): Promise<LookStats | null> {
   try {
     const bmp = await createImageBitmap(blob)
     const k = THUMB / Math.max(bmp.width, bmp.height)

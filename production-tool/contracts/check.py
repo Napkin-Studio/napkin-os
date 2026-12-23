@@ -34,22 +34,27 @@ def validator(name, pointer=""):
 # ── the rules JSON Schema cannot say ────────────────────────────────────────
 # clan-store/src/integrity.ts checks these and more on every write; this is the
 # same subset for the examples, so a bad example is caught without a browser.
-def link_problem(link: dict, kinds_of_board: dict) -> str | None:
-    """None when common linkRule allows the link, else why not (canLink's words)."""
+def link_problem(link: dict, kinds_of_board: dict, media_kinds: dict | None = None) -> str | None:
+    """None when common linkRule allows the link, else why not (canLink's words). A rule with media_kind holds only for
+    a media file of that kind (media_kinds: media id -> video | audio)."""
     fk, tk, role = link["from"]["kind"], link["to"]["kind"], link["role"]
     for rule in LINK_RULE["rules"]:
         if fk in rule["from"] and tk in rule["to"] and role in rule["roles"]:
             purpose = rule.get("board_purpose")
             if purpose and kinds_of_board.get(link["from"]["id"]) != purpose:
                 continue
+            if rule.get("media_kind") and (media_kinds or {}).get(link["from"]["id"]) != rule["media_kind"]:
+                continue
             return None
     return f"no link rule lets a {fk} feed a {tk} as {role}"
 
 
-def document_rules(doc: dict) -> list[str]:
+def document_rules(doc: dict, layers: bool = True) -> list[str]:
     problems = []
     if not isinstance(doc, dict):
         return problems
+    if layers:
+        problems += layer_rules(doc)
     for name, value in doc.items():
         if not isinstance(value, dict) or name in ("project", "upstream"):
             continue
@@ -71,15 +76,69 @@ def document_rules(doc: dict) -> list[str]:
         if shot and w["to_s"] > shot["duration_s"]:
             problems.append(f"reviews[{rid}].window ends at {w['to_s']} s, past its {shot['duration_s']} s shot (across a cut)")
     boards = {k: b.get("purpose") for k, b in (doc.get("boards") or {}).items() if isinstance(b, dict)}
+    media_kinds = {k: m.get("kind") for k, m in (doc.get("media") or {}).items() if isinstance(m, dict)}
     for lid, link in (doc.get("links") or {}).items():
         if isinstance(link, dict) and "from" in link:
-            why = link_problem(link, boards)
+            why = link_problem(link, boards, media_kinds)
             if why:
                 problems.append(f"links[{lid}]: {why}")
+    media = doc.get("media") or {}
+    for lid, link in (doc.get("links") or {}).items():
+        w = link.get("window") if isinstance(link, dict) else None
+        if not w:
+            continue
+        if link["from"]["kind"] != "media":
+            problems.append(f"links[{lid}]: only a media file's link has a window")
+        elif w["out_s"] <= w["in_s"]:
+            problems.append(f"links[{lid}]: its window ends before it starts")
+        elif w["out_s"] > (media.get(link["from"]["id"]) or {}).get("duration_s", float("inf")) + 1e-3:
+            problems.append(f"links[{lid}]: its window runs past the file's length")
     for qid, ask in (doc.get("asks") or {}).items():
         if isinstance(ask, dict) and ask.get("question", {}).get("id") != qid:
             problems.append(f"asks[{qid}]: its question's id is not its key")
     problems += timeline_rules(doc)
+    problems += set_rules(doc)
+    return problems
+
+
+REF_ID = re.compile(r"^ref_[0-9A-HJKMNP-TV-Z]{26}$")
+
+
+def set_rules(doc: dict) -> list[str]:
+    """A set's references resolve (features/set-contracts.clan; clan-store integrity.ts says the same): every ref_ an
+    item names is in refs, every camera's attach names an item of the set, and every view is a camera's and its ref
+    exists."""
+    problems = []
+    refs = doc.get("refs") or {}
+
+    def strings(v):
+        if isinstance(v, str):
+            yield v
+        elif isinstance(v, list):
+            for x in v:
+                yield from strings(x)
+        elif isinstance(v, dict):
+            for x in v.values():
+                yield from strings(x)
+
+    for sid, s in (doc.get("sets") or {}).items():
+        if not isinstance(s, dict):
+            continue
+        items = s.get("items") or {}
+        for iid, item in items.items():
+            for v in strings(item):
+                if REF_ID.match(v) and v not in refs:
+                    problems.append(f"sets[{sid}].items[{iid}]: its picture {v} is not in refs")
+        cameras = s.get("cameras") or {}
+        for cid, cam in cameras.items():
+            attach = cam.get("attach") if isinstance(cam, dict) else None
+            if isinstance(attach, str) and attach.split(".")[0] not in items:
+                problems.append(f"sets[{sid}].cameras[{cid}]: it rides {attach}, and no item of the set is {attach.split('.')[0]}")
+        for cid, view in (s.get("views") or {}).items():
+            if cid not in cameras:
+                problems.append(f"sets[{sid}].views[{cid}]: no camera of the set is {cid}")
+            if isinstance(view, dict) and view.get("ref") not in refs:
+                problems.append(f"sets[{sid}].views[{cid}]: its still {view.get('ref')} is not in refs")
     return problems
 
 
@@ -118,6 +177,41 @@ def timeline_rules(doc: dict) -> list[str]:
         for (_, end, a), (start, _, b) in zip(v1, v1[1:]):
             if start < end - 1e-3:
                 problems.append(f"videos[{vid}].timeline: {b} starts inside {a} (V1 never overlaps)")
+    return problems
+
+
+def layer_stack_rules(doc: dict) -> list[str]:
+    """Layer stacks (features/delayering.clan): each map's keys are ids (document_rules), and layer_rules."""
+    return document_rules(doc, layers=False) + layer_rules(doc)
+
+
+def layer_rules(doc: dict) -> list[str]:
+    """Every layer's stack is there, a stack holds 25 layers at most (the background and 24) and no two of its layers
+    share a rank. In a document, every stack an owner names (Frame.stack_id, format_set.master.stack_id, Size.placed)
+    is there too."""
+    problems = []
+    stacks = doc.get("layer_stacks") or {}
+    seen: dict[str, dict[str, str]] = {}
+    for lid, layer in (doc.get("stack_layers") or {}).items():
+        sid = layer.get("stack_id")
+        if sid not in stacks:
+            problems.append(f"stack_layers[{lid}]: its stack {sid} is not in the document")
+            continue
+        ranks = seen.setdefault(sid, {})
+        if layer.get("rank") in ranks:
+            problems.append(f"stack_layers[{lid}]: rank {layer['rank']} is also {ranks[layer['rank']]}'s")
+        ranks[layer.get("rank")] = lid
+    for sid, ranks in seen.items():
+        if len(ranks) > 25:
+            problems.append(f"layer_stacks[{sid}]: {len(ranks)} layers, over the 25 a stack holds")
+    named = [(f"frames[{k}]", f.get("stack_id")) for k, f in (doc.get("frames") or {}).items() if isinstance(f, dict)]
+    named += [(f"format_sets[{k}].master", (f.get("master") or {}).get("stack_id")) for k, f in (doc.get("format_sets") or {}).items()
+              if isinstance(f, dict)]
+    named += [(f"sizes[{k}].placed", (z.get("placed") or {}).get("stack_id")) for k, z in (doc.get("sizes") or {}).items()
+              if isinstance(z, dict)]
+    for where, sid in named:
+        if sid and sid not in stacks:
+            problems.append(f"{where}: its stack {sid} is not in the document")
     return problems
 
 
@@ -218,9 +312,20 @@ CASES = [
     ("examples/director.*.json", "director.schema.json", "", None),
     ("examples/customdata.*.json", "customdata.schema.json", "", None),
     ("examples/document*.json", "document.schema.json", "", document_rules),
+    ("examples/layer-stack.*.json", "layer-stack.schema.json", "", layer_stack_rules),
+    ("examples/layer-placement.*.json", "layer-stack.schema.json", "#/$defs/placement", None),
+    ("examples/delayer-input.*.json", "layer-stack.schema.json", "#/$defs/delayerInput", None),
+    ("examples/delayer-result.*.json", "layer-stack.schema.json", "#/$defs/delayerResult", None),
     ("examples/patch-batch.*.json", "patch.schema.json", "#/$defs/PatchBatch", None),
     ("examples/patch-result.*.json", "patch.schema.json", "#/$defs/PatchResult", None),
+    # The Set plan (generated from set-engine/src/plan/schema.ts; features/set-contracts.clan)
+    ("examples/set-plan.*.json", "set-plan.schema.json", "", None),
+    ("examples/set-proposal.*.json", "set-plan.schema.json", "#/$defs/proposal", None),
+    ("examples/set-issue.*.json", "set-plan.schema.json", "#/$defs/issue", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
+    ("format-guide.json", "format-guide.schema.json", "", None),
+    ("image-model-guide.json", "image-model-guide.schema.json", "", None),
+    ("video-model-guide.json", "video-model-guide.schema.json", "", None),
 ]
 # Each examples/invalid/<schema stem>.<case>.json must be refused by that schema (or its rules).
 INVALID_TARGETS = {
@@ -233,6 +338,11 @@ INVALID_TARGETS = {
     "question": ("common.schema.json", "#/$defs/question", None),
     "director": ("director.schema.json", "", None),
     "config": ("config.schema.json", "", None),
+    "layer-stack": ("layer-stack.schema.json", "", layer_stack_rules),
+    "layer-placement": ("layer-stack.schema.json", "#/$defs/placement", None),
+    "delayer-input": ("layer-stack.schema.json", "#/$defs/delayerInput", None),
+    "set-plan": ("set-plan.schema.json", "", None),
+    "set-proposal": ("set-plan.schema.json", "#/$defs/proposal", None),
 }
 
 failures = 0
@@ -286,7 +396,7 @@ for f in invalid:
 # links.json: what canLink() says for each pair, from linkRule (vitest asserts the same file).
 for case in json.loads((HERE / "examples" / "links.json").read_text())["cases"]:
     link = {"from": {"kind": case["from"], "id": "x"}, "to": {"kind": case["to"], "id": "y"}, "role": case["role"]}
-    allowed = link_problem(link, {"x": case.get("board_purpose")}) is None
+    allowed = link_problem(link, {"x": case.get("board_purpose")}, {"x": case.get("media_kind")}) is None
     if allowed != case["ok"]:
         fail(f"✗ examples/links.json: {case['from']} → {case['to']} as {case['role']} is {'allowed' if allowed else 'refused'}; the case says {case['ok']}")
 print("✓ examples/links.json")
@@ -342,6 +452,62 @@ for field, enum in (("size", "cameraSize"), ("angle", "cameraAngle"), ("movement
 if set(COMMON["cameraPatch"]["properties"]) != set(COMMON["camera"]["properties"]):
     fail("✗ common cameraPatch must have exactly camera's leaves")
 
+# What each step reads of the words linked to a job (features/pt-context-budgets.clan): one table, read by the relay and
+# the web. Its keys are ops (and edit_plan, the edit planner); its parts are the brief spine's, its kinds JobInput.context's.
+OP_READS = COMMON["opReads"]["const"]
+spine_parts = set(COMMON["briefSpine"]["properties"])
+context_kinds = set(schemas["relay-api.schema.json"]["$defs"]["JobInput"]["properties"]["context"]["items"]["properties"]["kind"]["enum"])
+for op, row in OP_READS.items():
+    if op not in ops and op != "edit_plan":
+        fail(f"✗ common opReads.{op} is not an op")
+    brief, context = row.get("brief"), row.get("context")
+    if not brief or not context:
+        fail(f"✗ common opReads.{op} needs both a brief and a context row")
+        continue
+    parts = [*brief["whole"], *brief["share"]]
+    if not set(parts) <= spine_parts or len(parts) != len(set(parts)) or brief["chars"] <= 0:
+        fail(f"✗ common opReads.{op}.brief: parts must be briefSpine's, each once, in a positive budget ({parts})")
+    if not set(context["kinds"]) <= context_kinds or len(context["kinds"]) != len(set(context["kinds"])) or context["chars"] <= 0:
+        fail(f"✗ common opReads.{op}.context: kinds must be JobInput.context's, each once, in a positive budget ({context['kinds']})")
+    if context["chars"] > 16 * 4000:
+        fail(f"✗ common opReads.{op}.context reads more than JobInput.context can hold")
+print("✓ common opReads")
+
+# On-screen copy (features/pt-context-budgets.clan): the cases the relay's copy_of and the web's endLineOf / legalOf share.
+# A line the web reads as an end line or a legal line is copy; a case that is not copy reads as neither.
+onscreen = json.loads((HERE / "examples" / "onscreen-lines.json").read_text())
+for case in onscreen["mandatories"]:
+    if set(case) != {"line", "copy", "endLineOf", "legalOf"}:
+        fail(f"✗ examples/onscreen-lines.json: {case.get('line')!r} needs exactly line, copy, endLineOf and legalOf")
+    elif (case["endLineOf"] or case["legalOf"]) and not case["copy"]:
+        fail(f"✗ examples/onscreen-lines.json: {case['line']!r} is an end or legal line, so it is copy")
+for case in onscreen["notes"]:
+    if set(case) != {"text", "paints"} or len(case["paints"]) > len(case["text"]):
+        fail("✗ examples/onscreen-lines.json: a note case needs text and paints, paints no longer than text")
+print("✓ examples/onscreen-lines.json")
+
+# Which shot counts fit a length (features/pt-step-controls.clan): the cases the web's countFits and the relay's shotfit
+# share, checked here against the rule as common shotFit states it.
+FIT = COMMON["shotFit"]["const"]
+doc_sb = schemas["document.schema.json"]["$defs"]["storyboard"]["properties"]["shot_count"]
+job_count = schemas["relay-api.schema.json"]["$defs"]["JobInput"]["properties"]["shotCount"]
+if (doc_sb["minimum"], doc_sb["maximum"]) != (FIT["minCount"], FIT["maxCount"]) or job_count["maximum"] != FIT["maxCount"]:
+    fail("✗ common shotFit: minCount and maxCount must be storyboard.shot_count's bounds, and maxCount JobInput.shotCount's maximum")
+for case in json.loads((HERE / "examples" / "shot-fit.json").read_text())["cases"]:
+    n, t = case["count"], case["targetS"]
+    why = "short" if t < n * FIT["minShotS"] else "long" if t > n * FIT["maxShotS"] else None
+    want: dict = {}
+    if why:
+        length = n * (FIT["minShotS"] if why == "short" else FIT["maxShotS"])
+        count = t // FIT["minShotS"] if why == "short" else -(-t // FIT["maxShotS"])
+        if 1 <= length <= 600:
+            want["targetS"] = length
+        if FIT["minCount"] <= count <= FIT["maxCount"]:
+            want["count"] = count
+    if case["fits"] != (why is None) or case.get("why") != why or (case.get("fixes") or {}) != want:
+        fail(f"✗ examples/shot-fit.json: {n} shots in {t} s should be fits {why is None}, why {why}, fixes {want}")
+print("✓ examples/shot-fit.json")
+
 # Every op a sheet claims must be routable, and config must name only known providers. An op a config
 # does not name takes the schema's default routing (features/config-defaults.clan), checked here too.
 sheets = {json.loads(p.read_text())["provider"]: json.loads(p.read_text()) for p in (HERE / "capabilities").glob("*.json")}
@@ -358,17 +524,13 @@ for f in sorted(HERE.glob("examples/config.*.json")):
                 fail(f"✗ {f.relative_to(HERE)}: routes {op} to {p}, whose sheet does not support it")
     if "fallbackOnly" in cfg:  # no longer read (features/runway-fallback.clan)
         fail(f"✗ {f.relative_to(HERE)}: fallbackOnly is no longer read; drop it")
-    # Contract 3 needs the director that asks (director.v6): v5 against v3 is refused by the relay.
-    # director.v6.1 (features/frame-aspect.clan) adds the true-shape crop; director.v7
-    # (features/frame-change-edit.clan) adds Change this frame; director.v8 (features/canvas-nodes.clan)
-    # holds a shot's required references and lists Dex's additions. v6, v6.1 and v7 stay bundled for a rollback.
-    # director.v9 (features/runway-video-models.clan) says which pictures each clip model carries; v10 adds
-    # the finished-artwork lines for a layout drawing; v11 (features/join-or-cut-shots.clan) ties each line
-    # of a take to the frame it follows ("Shot k [a-b s] ..., follows image k"); v15 (features/pt-dex-context.clan)
-    # numbers that image by its place in the refs and sends an unnamed canvas picture as an object. Absent, the relay runs its newest
-    # bundled prompt (relay/director/claude.py PROMPT_VERSION); rolling back is naming one.
-    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in ("director.v6", "director.v6.1", "director.v7", "director.v8", "director.v9", "director.v10", "director.v11", "director.v9.1", "director.v12", "director.v13", "director.v14", "director.v15", "director.v16", "director.v17", "director.v18"):
-        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; contract 3 runs director.v6, v6.1, v7, v8, v9, v10 or v11")
+    # The relay bundles director.v21 (the default, features/pt-claude-picks.clan: v20 plus the offered pictures) and
+    # director.v17, v18, v19 and v20 for a rollback (v19 and v20 do not read input.offered: pin one only with the relay
+    # before v21). Absent, the relay runs its newest bundled prompt (relay/director/claude.py PROMPT_VERSION); rolling
+    # back is naming an older one.
+    BUNDLED = ("director.v17", "director.v18", "director.v19", "director.v20", "director.v21")
+    if "promptVersion" in cfg.get("director", {}) and cfg["director"]["promptVersion"] not in BUNDLED:
+        fail(f"✗ {f.relative_to(HERE)}: promptVersion is {cfg['director']['promptVersion']}; the relay bundles {', '.join(BUNDLED)}")
 
 # Runway is the only paid provider (features/drop-hackathon-extras.clan): the live config routes
 # every op to ['runway'] (or nothing), and no sheet or example names a provider that is gone.
@@ -506,6 +668,64 @@ for plan in packs.get("plans", []):
         if item["format_id"] in seen:
             fail(f"✗ format-packs.json: plan {plan['id']} names {item['format_id']} twice")
         seen.add(item["format_id"])
+# The size planner's format guide (features/art-director.clan, 2026-12-06): every override names a format of the packs
+# that is not a film, and every shape band is a real band.
+guide = json.loads((HERE / "format-guide.json").read_text())
+all_formats = {fmt["id"]: fmt for pack in packs["packs"] for fmt in pack["formats"]}
+for fid in guide["formats"]:
+    if fid not in all_formats:
+        fail(f"✗ format-guide.json: {fid} is not a format of format-packs.json")
+    elif all_formats[fid].get("channel") not in guide["channels"]:
+        fail(f"✗ format-guide.json: {fid} is in the {all_formats[fid].get('channel')} lane, which the guide has no channel for")
+for band in guide["shapes"]:
+    if band["minRatio"] >= band["maxRatio"]:
+        fail(f"✗ format-guide.json: shape {band['id']} has an empty band")
+print("✓ format-guide.json names only formats of the packs")
+# The image model guide (features/art-director.clan, decision C): every card names a model of a capability sheet, and a
+# card's reference syntax is the sheet's own for that model (the provider rewrites @master to it).
+model_guide = json.loads((HERE / "image-model-guide.json").read_text())
+for mid, card in model_guide["models"].items():
+    if card.get("routed") is False:  # a card kept for later: never offered, so on no sheet yet
+        if any(mid in (sh.get("models") or {}) for sh in sheets.values()):
+            fail(f"✗ image-model-guide.json: {mid} is on a sheet, so its card is routed")
+        continue
+    homes = [(p, sh) for p, sh in sheets.items() if mid in (sh.get("models") or {})]
+    if not homes:
+        fail(f"✗ image-model-guide.json: {mid} is not a model of any capability sheet")
+        continue
+    for p, sh in homes:
+        specs = [s for s in [sh["ops"].get("resize") or {}, *((sh["ops"].get("resize") or {}).get("alternates") or [])] if s.get("model") == mid]
+        syntax = (specs[0].get("tagSyntax") if specs else None) or sh.get("tagSyntax")
+        if specs and syntax != card["references"]["syntax"]:
+            fail(f"✗ image-model-guide.json: {mid} reads its pictures as {card['references']['syntax']}, the {p} sheet says {syntax}")
+print("✓ image-model-guide.json names only models of the sheets, with their own reference syntax")
+# The video model guide (features/claude-layer.clan): every card names a model of a video op (clip, clip_edit,
+# clip_patch, cutdown) on a capability sheet, unless it is kept for later (routed false, on no sheet yet).
+VIDEO_OPS = ("clip", "clip_edit", "clip_patch", "cutdown")
+video_guide = json.loads((HERE / "video-model-guide.json").read_text())
+video_models = {s["model"] for sh in sheets.values() for op in VIDEO_OPS if sh["ops"].get(op)
+                for s in [sh["ops"][op], *sh["ops"][op].get("alternates", [])]}
+for mid, card in video_guide["models"].items():
+    if card.get("routed") is False:
+        if mid in video_models:
+            fail(f"✗ video-model-guide.json: {mid} is on a sheet's video op, so its card is routed")
+        continue
+    if mid not in video_models:
+        fail(f"✗ video-model-guide.json: {mid} is not a model of a video op (clip, clip_edit, clip_patch, cutdown) on any sheet")
+print("✓ video-model-guide.json names only models of the sheets' video ops")
+# And the other way (features/claude-layer.clan, lane C): every model a sheet routes on a video op has a card, so Dex
+# always writes for a video model in its own dialect. The mock models (maker napkin) take no prompt worth a card.
+for p, sh in sheets.items():
+    for op in VIDEO_OPS:
+        spec = sh["ops"].get(op)
+        for s in ([spec, *spec.get("alternates", [])] if spec else []):
+            maker = ((sh.get("models") or {}).get(s["model"]) or {}).get("maker")
+            if maker == "napkin":
+                continue
+            card = video_guide["models"].get(s["model"])
+            if not card or card.get("routed") is False:
+                fail(f"✗ video-model-guide.json: capabilities/{p}.json routes {s['model']} on {op}, but it has no card")
+print("✓ every video-op model of the sheets has a card in video-model-guide.json")
 # Make all sizes reads the method each resize and cutdown model serves from the sheet (the method table).
 for provider, sheet in sheets.items():
     for op in ("resize", "cutdown"):
@@ -535,5 +755,26 @@ for p in filter(None, problems):
     fail(f"✗ examples/identity-assertion.vector.json: {p}")
 if not any(problems):
     print("✓ examples/identity-assertion.vector.json")
+
+# The service-credential vector (docs/contracts/production-tool-identity.md): recomputed here without the relay's
+# code, so the contract and the verifier cannot drift together.
+sv = json.loads((HERE / "examples" / "service-credential.vector.json").read_text())
+sc_json = json.dumps(sv["claims"], separators=(",", ":"), ensure_ascii=False)
+sc_b64 = b64(sc_json.encode())
+sc_msg = "\n".join(["napkin-user-v1", sv["method"], sv["pathAndQuery"], hashlib.sha256(sv["body"].encode()).hexdigest(), sc_b64])
+sc_user = sc_b64 + "." + b64(hmac.new(sv["key"].encode(), sc_msg.encode(), hashlib.sha256).digest())
+sc = sv["claims"]
+sc_problems = [
+    sc_json != sv["claimsJson"] and "claimsJson is not the compact claims",
+    sc_user != sv["userHeader"] and "userHeader does not match its claims, key and request",
+    sv["authorization"] != "Bearer " + sv["key"] and "authorization is not the bearer of the key",
+    len(sv["key"]) < 32 and "the key is shorter than the relay's 32-character minimum",
+    sc["t"] != str(uuid.uuid5(uuid.NAMESPACE_URL, "napkin:agency:" + sc["a"])) and "t is not the agency's tenant id",
+    sc["exp"] - sc["iat"] > 120 and "the claim lives longer than the relay allows",
+]
+for p in filter(None, sc_problems):
+    fail(f"✗ examples/service-credential.vector.json: {p}")
+if not any(sc_problems):
+    print("✓ examples/service-credential.vector.json")
 
 sys.exit(1 if failures else 0)

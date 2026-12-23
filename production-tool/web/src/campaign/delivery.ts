@@ -7,10 +7,10 @@
 import type { DeliveryPx, Size } from '../contracts/types'
 import { previewSize } from './crop'
 
-export const UPSCALE_MIN_IN = 300
-export const UPSCALE_MAX_IN = 8000
-export const UPSCALE_MAX_OUT_PX = 25_300_000
-export const DELIVERY_SCALES = [4, 8] as const
+const UPSCALE_MIN_IN = 300
+const UPSCALE_MAX_IN = 8000
+const UPSCALE_MAX_OUT_PX = 25_300_000
+const DELIVERY_SCALES = [4, 8] as const
 export type DeliveryScale = (typeof DELIVERY_SCALES)[number]
 
 type Px = [number, number]
@@ -43,7 +43,7 @@ export function deliveryScale(plate: Px, delivery: Px): DeliveryScale | null {
 }
 
 /** The plate's size: the preview the relay made it at. */
-export function plateSize(size: Pick<Size, 'delivery'>): DeliveryPx {
+function plateSize(size: Pick<Size, 'delivery'>): DeliveryPx {
   return previewSize(size.delivery)
 }
 

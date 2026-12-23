@@ -18,7 +18,8 @@ import { diffMergePatch, mergePatch } from './merge-patch'
 import { migrateToGenerations, needsGenerations } from './migrate'
 import { indexedDbPersistence, type Persistence } from './persist'
 import { MAP_NAMES, type Doc, type DocumentStore, type Person, type Why } from './types'
-import { assertValid, InvalidDocument } from './validate'
+import { assertValid, InvalidDocument, problems } from './validate'
+import { allowing, newProblems, unexpectedNames } from './schemaUnion'
 
 export interface ClanStoreOptions {
   /** Where napkin_wasm_bg.wasm comes from. Browser default: beside the glue. */
@@ -79,6 +80,11 @@ export interface SpunOffFrom {
   /** The parent's version as its app says it: its approve decisions carried in this project's chain, at least 1
    *  (Brief Maker's "v2": the same count its docVersion() makes, the parent's own address being `<id>#…`). */
   version: number
+  /** The findings the parent carried as its member (shared/findings.yaml: a research's, which data.upstream does not hold),
+   *  in its order; absent when it carried none (features/pt-upstream-node-open.clan). */
+  findings?: Record<string, unknown>[]
+  /** How many facts it carried pinned (shared/facts.yaml); absent when none. */
+  facts?: number
 }
 
 /**
@@ -102,11 +108,15 @@ export interface ClanStoreApi {
   /** What this project was spun off from (the manifest's lineage.carried), or null when it was not. */
   spunOffFrom(): Promise<SpunOffFrom | null>
   onChange(cb: (d: Doc) => void): () => void
+  /** A save that could not be made: this browser's copy, or the server's before anything was posted (its bytes could
+   *  not be made). A post the server answers goes to startMirror's post, not here. (UAT acceptance A24 re-test: the
+   *  store Worker logged "could not save the document" and the bar kept "saved 09:45 AM".) */
+  onSaveError(cb: (e: unknown, where: SaveWhere) => void): () => void
   chain(): Promise<ChainEntry[]>
   flush(): Promise<void>
   startMirror(post: MirrorPost, opts?: { everyMs?: number; onError?: (e: unknown) => void }): () => void
   stopMirror(): void
-  mirrorNow(reason?: Exclude<MirrorReason, 'interval'>): Promise<void>
+  mirrorNow(reason?: MirrorReason): Promise<void>
   /** Store a binary under human/assets/<name> with no decision entry (a quiet write). */
   writeAsset(name: string, bytes: Uint8Array): Promise<void>
   /** The bytes of human/assets/<name>, or null. */
@@ -114,6 +124,9 @@ export interface ClanStoreApi {
   setBeforeBytes(fn: BeforeBytes | null): void
   dispose(): void
 }
+
+/** Which copy a save could not make: this browser's, or the one bound for the server. */
+export type SaveWhere = 'browser' | 'server'
 
 /** The contract this build reads. */
 export const CONTRACT = '3'
@@ -129,6 +142,9 @@ export class UnsupportedContract extends Error {
     this.found = found
   }
 }
+
+/** What a build with an older napkin-wasm (no keptBytes) says on every save. */
+export const STALE_WASM = 'This build\'s napkin-wasm is older than its clan-store (no keptBytes), so nothing can be saved: run `npm run wasm` in production-tool/clan-store, then build the web app again.'
 
 /** Who records the move to generations, and its decision (features/make-and-edit.clan). */
 export const MIGRATION_AGENT = 'clan-store'
@@ -235,6 +251,7 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
   /** `agent action` of every entry in the chain, built on first need. */
   private recorded: Set<string> | null = null
   private beforeBytes: BeforeBytes | null = null
+  private readonly saveErrors = new Set<(e: unknown, where: SaveWhere) => void>()
 
   constructor(opts: ClanStoreOptions = {}) {
     this.wasm = opts.wasm
@@ -371,7 +388,13 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
       if ('upstream' in mergePatchBody) throw new InvalidDocument(['/upstream is read-only: the host writes it at spin-off'], 'the patch')
       const before = this.get()
       const next = mergePatch(before, mergePatchBody)
-      assertValid(next, 'the patched document')
+      // Refused only for what this write brings: a field another build left in the document (UAT 2026-12-06: a
+      // video's `poster`) is not this write's problem, or every write to that document would be refused.
+      const wrong = problems(next)
+      if (wrong.length) {
+        const brought = newProblems(wrong, problems(before))
+        if (brought.length) throw new InvalidDocument(brought, 'the patched document')
+      }
       assertIntegrity(before, next)
       // A body without `agent` writes the data and no decision (the host's
       // rule), which is what a quiet write is.
@@ -447,13 +470,23 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     if (!c?.document_id || !c.data_sha256) return null
     const chain = (parseYaml(this.need().entry('agent/decision-chain.yaml')) ?? {}) as { decisions?: ChainEntry[] }
     const approvals = approvalsCarried(chain.decisions ?? [], c.document_id)
-    return { document_id: c.document_id, data_sha256: c.data_sha256, title: m.title ?? '', version: Math.max(1, approvals) }
+    // A spin-off carries the parent's members beside its data: a research's findings and pinned facts live there, not in
+    // data.upstream, and its Research node reads them (web brief/research.ts). An entry that is not there is none.
+    const member = (path: string, key: string): Record<string, unknown>[] => {
+      try {
+        const v = ((parseYaml(this.need().entry(path)) ?? {}) as Record<string, unknown>)[key]
+        return Array.isArray(v) ? v.filter((x): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)) : []
+      } catch { return [] }
+    }
+    const findings = member('shared/findings.yaml', 'findings')
+    const facts = member('shared/facts.yaml', 'facts').length
+    return { document_id: c.document_id, data_sha256: c.data_sha256, title: m.title ?? '', version: Math.max(1, approvals), ...(findings.length ? { findings } : {}), ...(facts ? { facts } : {}) }
   }
 
   async exportClan(): Promise<Uint8Array> {
     await this.runBeforeBytes('export')
     await this.queue.catch(() => {})
-    return this.bytes()
+    return this.wholeBytes()
   }
 
   /**
@@ -498,6 +531,22 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     return () => this.listeners.delete(cb)
   }
 
+  onSaveError(cb: (e: unknown, where: SaveWhere) => void): () => void {
+    this.saveErrors.add(cb)
+    return () => this.saveErrors.delete(cb)
+  }
+
+  private saveFailed(e: unknown, where: SaveWhere) {
+    console.warn(`could not save the document (${where})`, e)
+    for (const cb of this.saveErrors) {
+      try {
+        cb(e, where)
+      } catch (err) {
+        console.error('onSaveError listener failed', err)
+      }
+    }
+  }
+
   // ── Beyond the interface ──────────────────────────────────────────────────
 
   /** The decision chain, newest first. */
@@ -533,8 +582,9 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     this.mirror = null
   }
 
-  /** Post the bytes now, whatever changed (e.g. on a lock: reason 'accept'). */
-  mirrorNow(reason: Exclude<MirrorReason, 'interval'> = 'manual'): Promise<void> {
+  /** Post the bytes now, whatever changed (e.g. on a lock: reason 'accept'). With 'interval' it is the timed post made
+   *  early: only when something changed since the last post (the web posts one a few seconds after an edit, #582). */
+  mirrorNow(reason: MirrorReason = 'manual'): Promise<void> {
     return this.postMirror(reason)
   }
 
@@ -669,11 +719,24 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     }
     // A document keeps the schema it was made with; one made under an older
     // contract-3 schema moves to the app's when it opens (loosening only).
+    // One saved by another build carries fields this build does not know: it moves to the app's schema with exactly
+    // those names allowed (schemaUnion.ts), rather than keeping its own, which would refuse this build's new fields.
     let upgraded = moved
-    try {
-      upgraded = !!route<{ changed?: boolean }>(h, '/patch-schema', APP_SCHEMA)?.changed || moved
-    } catch (e) {
-      console.warn('kept the document\'s own schema: it did not move to the app\'s', e)
+    let names: string[] = []
+    for (let round = 0; round < 4; round++) {
+      try {
+        const target = names.length ? allowing(APP_SCHEMA, names) : APP_SCHEMA
+        upgraded = !!route<{ changed?: boolean }>(h, '/patch-schema', target)?.changed || moved
+        if (names.length) console.warn(`moved to the app's schema, keeping fields this build does not know: ${names.join(', ')}`)
+        break
+      } catch (e) {
+        const more = unexpectedNames(e).filter((n) => !names.includes(n))
+        if (!more.length || round === 3) {
+          console.warn('kept the document\'s own schema: it did not move to the app\'s', e)
+          break
+        }
+        names = [...names, ...more]
+      }
     }
     this.swapHost(h)
     this.doc = data
@@ -707,7 +770,21 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     return readData(this.host!)
   }
 
+  /** The document as it is kept, for this browser's store and for sending back to the workspace: its files that are
+   *  links stay links (UAT round 4 A15: a project spun off from a brief with an uploaded file could never be saved, as
+   *  `download` makes links whole and this host has no file store, so it reopened blank). */
   private bytes(): Uint8Array {
+    const h = this.need() as NapkinHost & { keptBytes?: () => Uint8Array | number[] }
+    // Never a quiet fallback to download(): with a link in the document it throws, and a build whose napkin-wasm is
+    // older than this store saved nothing while looking fine (UAT acceptance re-test: the web app was rebuilt, the wasm
+    // was not). Say what to rebuild instead.
+    if (typeof h.keptBytes !== 'function') throw new Error(STALE_WASM)
+    const b = h.keptBytes()
+    return b instanceof Uint8Array ? b : Uint8Array.from(b)
+  }
+
+  /** The document whole, for what leaves the workspace (an export): links made back into their files. */
+  private wholeBytes(): Uint8Array {
     const b = this.need().download() as Uint8Array | number[]
     return b instanceof Uint8Array ? b : Uint8Array.from(b)
   }
@@ -746,7 +823,7 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
       })
     } catch (e) {
       this.dirty = true
-      console.warn('could not save the document', e)
+      this.saveFailed(e, 'browser')
     }
   }
 
@@ -773,8 +850,18 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
     if (reason === 'interval' && m?.lastPosted === rev) return
     const post = m?.post
     if (!post) throw new Error('no mirror: call startMirror() first')
+    let bytes: Uint8Array
     try {
-      await post(this.bytes(), { handle: this.person?.handle ?? this.doc.project.created_by, reason })
+      bytes = this.bytes()
+    } catch (e) {
+      // Nothing went: the server's copy is behind, and the person must see it (never an older "saved").
+      this.saveFailed(e, 'server')
+      m?.onError(e)
+      if (reason === 'manual') throw e
+      return
+    }
+    try {
+      await post(bytes, { handle: this.person?.handle ?? this.doc.project.created_by, reason })
       if (m) m.lastPosted = rev
     } catch (e) {
       m?.onError(e)

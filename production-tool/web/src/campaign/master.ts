@@ -22,7 +22,7 @@ export interface MasterInfo {
 }
 
 /** A canvas picture element's own id (its customData id) and asset, when it is a picture. */
-export function pictureOf(el: CanvasElement | undefined): { id: string; asset: string } | null {
+function pictureOf(el: CanvasElement | undefined): { id: string; asset: string } | null {
   const c = el?.customData as { kind?: string; id?: string; asset?: string } | undefined
   if (!el || el.isDeleted || !c || !['pic', 'gen', 'drawn'].includes(c.kind ?? '') || !c.id) return null
   const asset = c.asset ?? (el as CanvasElement & { assetSha?: string | null }).assetSha ?? undefined
@@ -46,6 +46,13 @@ export async function pictureMaster(doc: ProductionDocument, pic: { id: string; 
   if (!dims) throw new Error('This picture is not in this browser. Add it again.')
   const named = refsList(doc).find((r) => r.node === pic.id)
   return { kind: 'picture', id: pic.id, asset: pic.asset, ...dims, media: 'image', label: named ? `@${nameOf(named)}` : 'Key visual' }
+}
+
+/** What a set's master is called now (the Art Director card's title): as the board was named when made. */
+export function masterLabel(doc: ProductionDocument, master: FormatSet['master']): string {
+  if (master.kind === 'video') return doc.videos?.[master.id]?.title || 'The ad'
+  const named = refsList(doc).find((r) => r.node === master.id)
+  return named ? `@${nameOf(named)}` : 'Key visual'
 }
 
 /** The master for a Film node: its current render (the ad). Null when it has none yet. */

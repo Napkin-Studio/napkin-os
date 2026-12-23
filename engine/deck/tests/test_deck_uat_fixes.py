@@ -40,6 +40,7 @@ def test_the_key_visual_slide_takes_a_key_visual_final(tmp_path, monkeypatch):
 
 def test_a_production_deck_keeps_its_out_of_home_execution_on_its_own_slide(monkeypatch):
     monkeypatch.setattr(spec, "LOOK_V3", True)
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # show the work keeps every hero execution on its own slide anyway; the fold is the case this guards
     S = lambda: _slides(("title", "Lumen"), ("idea", "Every drop"), ("execution", "Out of home"), ("channel_roles", "Each channel has one job"))   # noqa: E731
     merged = assemble._arrange_pitch(S(), set(), 1, [], None, target=None)
     assert not any(x["type"] == "execution" for x in merged)   # the old way: it folds into the channel slide, whose layout draws none of its frames
@@ -137,9 +138,12 @@ def test_a_clean_render_has_no_draft_mark_or_check_banner(tmp_path):
         h = tmp_path / f"d{clean}.html"
         render_web.render(deck, inp, h, findings, clean=clean)
         outs[(clean, "html")] = h.read_text()
-    assert "DRAFT" in outs[False] and "CHECK FAILED" in outs[False]
-    assert "DRAFT" not in outs[True] and "CHECK FAILED" not in outs[True]
-    assert "CHECK FAILED" in outs[(False, "html")] and "CHECK FAILED" not in outs[(True, "html")].split("</style>")[-1] and "DRAFT ·" not in outs[(True, "html")].split("</style>")[-1]
+    # pitch-ready draws the mark as a quiet footer tag ("Draft") and finish fixes keep the check ids off every slide (the notes say it)
+    assert "draft" in outs[False].lower() and (spec.FINISH or "CHECK FAILED" in outs[False])
+    assert "draft" not in outs[True].lower() and "CHECK FAILED" not in outs[True]
+    body = {k: outs[(k, "html")].split("</style>")[-1] for k in (False, True)}
+    assert (spec.FINISH or "CHECK FAILED" in body[False]) and "CHECK FAILED" not in body[True] and "DRAFT ·" not in body[True] and 'draft-tag' not in body[True]
+    assert not spec.PITCH_READY or 'draft-tag' in body[False]   # the review file carries the quiet tag, the clean one none
 
 
 def test_the_carried_research_is_the_decks_evidence():
@@ -325,3 +329,27 @@ def test_the_web_deck_draws_no_empty_copy_panel_on_a_slide_whose_copy_is_all_cap
         if deck["slides"][sid].get("strip"):
             sec = html.split(f'id="{sid}"', 1)[1].split("</section>", 1)[0]
             assert 'class="col"><div class="frame copy"></div>' not in sec
+
+
+def test_the_exported_notes_carry_no_insight_pick_or_removed_figure_line():
+    """UAT 2026-12-10: the client copy's PowerPoint notes said "Insight IC4 of 3" and "Figure removed: '1.5' ... Source it before you put it
+    back." Both are the build's (the needs-you list carries the figure); the speaker's own words stay."""
+    pick = "Why it works:\n- One adult leads.\n\nInsight IC4 of 3, chosen by the blind judge. Writer's pick: IC2."
+    assert export_clean.notes_of(pick) == "Why it works:\n- One adult leads."
+    gone = "Evidence:\n\nFigure removed: '1.5' in \"We raise 1.5m\" is in none of the inputs, so it was taken off the slide. Source it before you put it back."
+    assert export_clean.notes_of(gone) == ""
+    assert export_clean.notes_of("Insights from 3 interviews shape this.") == "Insights from 3 interviews shape this.", "a sentence of the room's stays"
+
+
+def test_a_bracketed_blank_with_a_to_confirm_clause_leaves_whole_and_a_fill_in_line_leaves_the_slide():
+    """G4 UAT: slide 11 read '[One water action' (the clause rule cut inside the bracket, listing 'To settle: with Lumen Water]') and
+    'Signed: ____________' (a form's blank on a client slide)."""
+    out, found = export_clean.clean_text("[One water action, to confirm with Lumen Water]")
+    assert out == "" and found == ["[One water action, to confirm with Lumen Water]"]
+    out, found = export_clean.clean_text("New house rule: [One water action, to confirm with Lumen Water]. Signed: ____________. Pass it on.")
+    assert out == "New house rule. Pass it on."
+    assert "Signed: ____________." in found and not any(x.endswith("]") and not x.startswith("[") for x in found)
+    assert export_clean.clean_text("Signed: ____________") == ("", ["Signed: ____________"])
+    # the clause rule is as it was outside a bracket; a single underscore or a short ellipsis is copy
+    assert export_clean.clean_text("Launch in May, to confirm: the date with the retailer.") == ("Launch in May.", ["To settle: the date with the retailer"])
+    assert export_clean.clean_text("snake_case stays... as written.")[0] == "snake_case stays... as written."

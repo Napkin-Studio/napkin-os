@@ -7,7 +7,7 @@ Invoked asynchronously by the relay with
 It writes outKey, then resultKey = {"ok": true, "sha256", "bytes", "w", "h",
 "durationS", "seams"?} or {"ok": false, "error"}, with "code":
 "bad_clip" and "clip" (its index) when one clip cannot be read; the relay polls
-for resultKey. The card draws no text of the job's own.
+for resultKey.
 
 Every clip is scaled and padded to one size (the first clip's, even, at most
 1280 on the long side), one fps (24), trimmed to trimS seconds when given and
@@ -33,14 +33,7 @@ frame: the outgoing window ends one frame early, so the shared frame shows once.
 clips may be windows of one take (the same key, other inS/outS): it is fetched once. With two clips or more, "seams" scores each join
 for Jude (seam_scores): scores only, relative to the clips' own neighbouring frames.
 
-The end card (features/ad-end-card.clan): "Roll Up Reveals Crew". The studio mark
-rolls in from the right along the wordmark's line, two turns, uncovering "Napkin
-Studio" and resting beside it; below, a hairline draws in its wake and six
-agents pop up as the disc passes above each. Two versions, white and ink,
-picked per job from the jobId (card_version). The pieces are PNGs in
-endcard/<version>/ (drawn by endcard/render_assets.py), composited here by
-ffmpeg, so the Lambda needs no browser and no font. ffmpeg and ffprobe come
-from the layer (/opt/bin, see build-layer.sh).
+ffmpeg and ffprobe come from the layer (/opt/bin, see build-layer.sh).
 """
 
 from __future__ import annotations
@@ -48,20 +41,23 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import struct
 import subprocess
 import tempfile
 from pathlib import Path
 
 FPS = 24
 MAX_SIDE = 1280
-CARD_S = 2.5  # web: production-tool/web/src/jobs/clips.ts END_CARD_S
 STILL_S = 5.0  # a still with no trimS (the mock's PNG clips) is held this long
 TRANSITION_S = 0.5  # a dissolve's or dip's length when the request names none
 MAX_TRANSITION_S = 2.0
 MAX_SPEED = 1.33  # fit "speed": the most a window is sped up (or slowed down) to fill its slot
 XFADE = {"dissolve": "fade", "dip": "fadeblack"}  # ffmpeg xfade's name for each transition
 SEAM_PAD = 4  # neighbouring frame pairs each side of a seam: each clip's own baseline
+# ffmpeg's own limit, under the Lambda's (UAT 2026-12-11, #105): a render that runs long is stopped by ffmpeg's timeout
+# and its error written, instead of the Lambda being killed first with no result. With the Lambda context it is the
+# function's remaining time less REPORT_S (the upload and the result); without one (tests, local) FFMPEG_TIMEOUT_S.
+FFMPEG_TIMEOUT_S = 540
+REPORT_S = 30
 
 # Pictures among the clips: the mock makes a still for a clip (2026-10-09).
 STILL_MAGIC = ((b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"))
@@ -84,40 +80,6 @@ def still_ext(path: str) -> str | None:
         return ".webp"
     return next((ext for magic, ext in STILL_MAGIC if head.startswith(magic)), None)
 
-ENDCARD_DIR = Path(__file__).resolve().parent / "endcard"
-VERSIONS = ("roll-up", "roll-up-ink")
-GROUND = {"roll-up": (0xFF, 0xFF, 0xFF), "roll-up-ink": (0x0F, 0x11, 0x14)}
-INK = {"roll-up": (0x14, 0x16, 0x1B), "roll-up-ink": (0xF2, 0xF3, 0xF5)}
-LINE_ALPHA = 0.16
-CREW = ("extract", "market_structure", "culture", "positioning", "codes", "judge")  # Ellis … Jude
-
-# The layout, as fractions of the frame's short side (the examples' vmin / 100).
-REF_SHORT = 1440   # the PNGs are drawn for this short side; ffmpeg scales them down
-MARK = 0.096       # the disc
-GAP = 0.026        # disc to word
-WORD_FS = 0.076    # the wordmark's font size = its line box (line-height 1)
-MADE_GAP = 0.011   # "Made with" sits this far above the word's line box
-MADE_RISE = 0.010  # and rises this far as it fades in
-ROW_TOP = 0.064    # lockup to the crew row
-ROW_H = 0.086      # the crew row; the hairline is its bottom edge
-FIG_H = 0.082      # an agent's height
-LINE_OUT = 0.015   # the hairline runs past the lockup by this on each side
-CENTRE_Y = 0.47    # the block's centre, as a share of the height
-
-# The timeline, in seconds.
-ROLL_AT, ROLL_S = 0.08, 1.5
-TURNS = 2
-FADE_S = 0.22
-POP_S = 0.44
-MADE_AT, MADE_S = 1.33, 0.52
-
-# The examples' CSS curves as polynomials E(p) = c1·p + … + c9·p⁹ (E(0)=0, E(1)=1),
-# because ffmpeg expressions can't invert a cubic-bezier. Fitted by least squares;
-# test_stitch.py holds each within 0.5 % of its bezier.
-ROLL_EASE = (0.504575, -12.240498, 156.019425, -598.808403, 1131.804461, -1167.847152, 637.687455, -150.478947, 4.359084)  # cubic-bezier(.33,0,.2,1), fitted with E'(1)=0 so the disc never overshoots
-POP_EASE = (4.671018, -5.109387, -0.796997, -14.014476, 70.405428, -120.991089, 105.697527, -47.791837, 8.929811)  # cubic-bezier(.3,1.4,.5,1)
-STUDIO_EASE = (3.723516, 11.836316, -130.507593, 457.400174, -880.641207, 1016.806320, -699.377116, 263.276241, -41.516650)  # --ease (.2,.8,.2,1)
-
 
 def even(n: float) -> int:
     return max(2, int(n) // 2 * 2)
@@ -128,160 +90,19 @@ def target_size(w: int, h: int, max_side: int = MAX_SIDE) -> tuple[int, int]:
     return even(w * scale), even(h * scale)
 
 
-def card_version(job_id: str) -> str:
-    """The end card for a job: the same jobId always gets the same one."""
-    return VERSIONS[hashlib.sha256((job_id or "").encode()).digest()[0] % len(VERSIONS)]
+def ffmpeg_timeout(time_left=None) -> float:
+    """Seconds ffmpeg may run: the function's remaining time (time_left() in ms, the Lambda context's
+    get_remaining_time_in_millis) less REPORT_S, never under 10 s; FFMPEG_TIMEOUT_S with no context."""
+    if time_left is None:
+        return float(FFMPEG_TIMEOUT_S)
+    return max(10.0, time_left() / 1000 - REPORT_S)
 
 
-def ease(coef: tuple[float, ...], p: float) -> float:
-    p = min(1.0, max(0.0, p))
-    acc = 0.0
-    for c in reversed(coef):
-        acc = (acc + c) * p
-    return acc
-
-
-def ease_expr(coef: tuple[float, ...], start: float, dur: float) -> str:
-    """ffmpeg expression for ease(coef, (t - start) / dur); it uses register 0."""
-    horner = f"{coef[-1]:.6f}"
-    for c in reversed(coef[:-1]):
-        horner = f"{c:.6f}+ld(0)*({horner})"
-    return f"(st(0,clip((t-{start:g})/{dur:g},0,1));ld(0)*({horner}))"
-
-
-def png_size(path: str | Path) -> tuple[int, int]:
-    with open(path, "rb") as f:
-        head = f.read(24)
-    if head[:8] != b"\x89PNG\r\n\x1a\n":
-        raise ValueError(f"not a PNG: {path}")
-    return struct.unpack(">II", head[16:24])
-
-
-def load_assets(version: str, root: Path = ENDCARD_DIR) -> dict:
-    """{piece: {"path", "w", "h"}} for mark, made, word and fig-<agent>."""
-    out = {}
-    for name in ("mark", "made", "word", *(f"fig-{k}" for k in CREW)):
-        p = root / version / f"{name}.png"
-        w, h = png_size(p)
-        out[name] = {"path": str(p), "w": w, "h": h}
-    return out
-
-
-def _hex(rgb: tuple[int, int, int]) -> str:
-    return "0x" + "".join(f"{round(c):02X}" for c in rgb)
-
-
-def card_layout(w: int, h: int, assets: dict) -> dict:
-    """Where every piece goes on a w×h card, and when each agent appears."""
-    s = min(w, h)
-    k = s / REF_SHORT
-    m = even(MARK * s)
-    gap = GAP * s
-    word_w, word_h = max(1, round(assets["word"]["w"] * k)), max(1, round(assets["word"]["h"] * k))
-    made_w, made_h = max(1, round(assets["made"]["w"] * k)), max(1, round(assets["made"]["h"] * k))
-    lock_w = m + gap + word_w
-    xl = (w - lock_w) / 2
-    block_h = m + (ROW_TOP + ROW_H) * s          # the lockup is as tall as the disc
-    top = CENTRE_Y * h - block_h / 2
-    word_x = xl + m + gap
-    word_y = top + m / 2 - word_h / 2             # the PNG is centred on its line box
-    made_y = top + m / 2 - WORD_FS * s / 2 - MADE_GAP * s - made_h
-    line_y = top + m + (ROW_TOP + ROW_H) * s      # the row's bottom edge
-    line_t = max(1, round(s / 720))
-    line_x, line_w = xl - LINE_OUT * s, lock_w + 2 * LINE_OUT * s
-    fig_h = max(2, round(FIG_H * s))
-    figs = []
-    sizes = [(max(2, round(assets[f"fig-{a}"]["w"] * fig_h / assets[f"fig-{a}"]["h"])), fig_h) for a in CREW]
-    spare = (lock_w - sum(fw for fw, _ in sizes)) / (len(CREW) - 1)   # justify-content: space-between
-    lead0, lead1 = xl + lock_w, xl              # the disc's leading edge, at the start and at rest
-    x = xl
-    for agent, (fw, fh) in zip(CREW, sizes):
-        cx = x + fw / 2
-        figs.append({"agent": agent, "x": x, "w": fw, "h": fh,
-                     "at": ROLL_AT + ROLL_S * _time_for((lead0 - cx) / (lead0 - lead1))})
-        x += fw + spare
-    return {"w": w, "h": h, "s": s, "mark": m, "xl": xl, "lock_w": lock_w, "top": top,
-            "mark_y": top, "word": (word_x, word_y, word_w, word_h), "made": (word_x, made_y, made_w, made_h),
-            "line": (line_x, line_y - line_t, line_w, line_t), "line_y": line_y, "figs": figs,
-            "lead0": lead0, "lead1": lead1}
-
-
-def _time_for(share: float) -> float:
-    """The roll's time fraction at which it has covered `share` of its travel."""
-    share = min(1.0, max(0.0, share))
-    lo, hi = 0.0, 1.0
-    for _ in range(50):
-        mid = (lo + hi) / 2
-        if ease(ROLL_EASE, mid) < share:
-            lo = mid
-        else:
-            hi = mid
-    return (lo + hi) / 2
-
-
-def card_graph(first: int, version: str, layout: dict, fps: int = FPS, card_s: float = CARD_S) -> tuple[list[str], list[str]]:
-    """(extra ffmpeg inputs, filter chains ending in [card]). Input `first` is the
-    ground; the PNGs and the two moving covers follow it in input order. card_s: how long the card holds; a
-    shorter card (a short cutdown, UAT round 3 R3-F12) plays its whole roll sped up by card_s / CARD_S."""
-    L = layout
-    w, h, m = L["w"], L["h"], L["mark"]
-    k = min(1.0, card_s / CARD_S)
-    roll_at, roll_s, fade_s, pop_s, made_at, made_s = (x * k for x in (ROLL_AT, ROLL_S, FADE_S, POP_S, MADE_AT, MADE_S))
-    ground = _hex(GROUND[version])
-    line_rgb = tuple(g * (1 - LINE_ALPHA) + i * LINE_ALPHA for g, i in zip(GROUND[version], INK[version]))
-    roll = ease_expr(ROLL_EASE, roll_at, roll_s)
-    disc_x = f"{L['xl']:.2f}+{L['lock_w']:.2f}*(1-{roll})"
-    wx, wy, ww, wh = L["word"]
-    _, my, mw, mh = L["made"]
-    lx, ly, lw, lt = L["line"]
-
-    assets = ["mark", "word", "made", *(f"fig-{f['agent']}" for f in L["figs"])]
-    inputs = ["-f", "lavfi", "-t", f"{card_s:g}", "-i", f"color=c={ground}:s={w}x{h}:r={fps}"]
-    for name in assets:
-        inputs += ["-loop", "1", "-framerate", str(fps), "-t", f"{card_s:g}", "-i", L["paths"][name]]
-    cover_w = round(L["lock_w"] + m + 4)
-    line_cover_w = round(lw + 4)
-    # overlay snaps y to even rows on yuv420, so the cover is taller than the line and
-    # starts 2 rows above it (the crew is drawn after it, so it hides nothing else).
-    line_cover_h = lt + 4
-    inputs += ["-f", "lavfi", "-t", f"{card_s:g}", "-i", f"color=c={ground}:s={cover_w}x{wh}:r={fps}"]
-    inputs += ["-f", "lavfi", "-t", f"{card_s:g}", "-i", f"color=c={ground}:s={line_cover_w}x{line_cover_h}:r={fps}"]
-    i_mark, i_word, i_made = first + 1, first + 2, first + 3
-    i_figs = range(first + 4, first + 4 + len(L["figs"]))
-    i_cover, i_line_cover = first + 4 + len(L["figs"]), first + 5 + len(L["figs"])
-
-    angle = f"-{2 * TURNS}*PI*(1-{roll})"
-    p = [f"[{i_mark}:v]scale={m}:{m}:flags=lanczos,format=rgba,rotate=a='{angle}':c=none:ow={m}:oh={m},"
-         f"fade=t=in:st={roll_at:g}:d={fade_s:g}:alpha=1[mk]",
-         f"[{i_word}:v]scale={ww}:{wh}:flags=lanczos,format=rgba[wd]",
-         f"[{i_made}:v]scale={mw}:{mh}:flags=lanczos,format=rgba,fade=t=in:st={made_at:g}:d={made_s:g}:alpha=1[md]"]
-    for j, (i, f) in enumerate(zip(i_figs, L["figs"])):
-        p.append(f"[{i}:v]scale={f['w']}:{f['h']}:flags=lanczos,format=rgba[f{j}]")
-    # The hairline, hidden left of the disc's wake.
-    vis = f"{lx:.2f}+{L['lead0'] - lx:.2f}*(1-{roll})"
-    p.append(f"[{first}:v]drawbox=x={round(lx)}:y={round(ly)}:w={round(lw)}:h={lt}:color={_hex(line_rgb)}:t=fill[c0]")
-    p.append(f"[c0][{i_line_cover}:v]overlay=x='{vis}-{line_cover_w}':y={round(ly) - 2}[c1]")
-    # The crew pops up out of the row; anything below the hairline is covered.
-    c = 1
-    for j, f in enumerate(L["figs"]):
-        pop = ease_expr(POP_EASE, f["at"] * k, pop_s)
-        y = f"{L['line_y'] - f['h']:.2f}+{1.05 * f['h']:.2f}*(1-{pop})"
-        p.append(f"[c{c}][f{j}]overlay=x={round(f['x'])}:y='{y}'[c{c + 1}]")
-        c += 1
-    below = round(L["line_y"])
-    p.append(f"[c{c}]drawbox=x={round(lx) - 2}:y={below}:w={round(lw) + 4}:h={round(1.2 * L['figs'][0]['h']) + 4}:"
-             f"color={ground}:t=fill[c{c + 1}]")
-    c += 1
-    # The word, uncovered behind the disc's trailing edge; then "Made with"; then the disc.
-    p.append(f"[c{c}][wd]overlay=x={round(wx)}:y={round(wy)}[c{c + 1}]")
-    c += 1
-    p.append(f"[c{c}][{i_cover}:v]overlay=x='{disc_x}+{m}-{cover_w}':y={round(wy)}[c{c + 1}]")
-    c += 1
-    made_y = f"{my:.2f}+{MADE_RISE * L['s']:.2f}*(1-{ease_expr(STUDIO_EASE, made_at, made_s)})"
-    p.append(f"[c{c}][md]overlay=x={round(wx)}:y='{made_y}'[c{c + 1}]")
-    c += 1
-    p.append(f"[c{c}][mk]overlay=x='{disc_x}':y={round(L['mark_y'])},setsar=1,format=yuv420p[card]")
-    return inputs, p
+def too_long(e: subprocess.TimeoutExpired, what: str = "The ad", fix: str = "shorten the cut") -> RuntimeError:
+    """ffmpeg ran past its limit: said in the person's words, ffmpeg's command (temp paths) left out."""
+    minutes = max(1, round(float(e.timeout) / 60))
+    return RuntimeError(f"{what} took longer than {minutes} minutes to render and was stopped. Try again; "
+                        f"if it stops again, {fix}.")
 
 
 def _secs(x: float) -> str:
@@ -351,7 +172,7 @@ def fit_windows(clips: list[dict], probes: list[dict], job_id: str | None = None
 def build_command(ffmpeg: str, clips: list[dict], size: tuple[int, int],
                   out: str, fps: int = FPS) -> list[str]:
     """clips: [{"path", "trimS"?, "still"?, "inS"?, "outS"?, "transition"?}].
-    A still is looped for its trimS (or STILL_S): one frame made the mock's ads only the end card
+    A still is looped for its trimS (or STILL_S): one frame made the mock's ads all but empty
     (2026-10-09). With no inS, outS or transition, the command is exactly what it was before them."""
     w, h = size
     js = joins(clips, fps)
@@ -392,13 +213,16 @@ def build_command(ffmpeg: str, clips: list[dict], size: tuple[int, int],
         # trimS, so the ad is as long as planned (2026-10-09).
         hold = "" if holds[i] is None else (
             f",tpad=stop_mode=clone:stop_duration={_secs(holds[i])},trim=duration={_secs(holds[i])},setpts=PTS-STARTPTS")
-        if js[i][0] != "cut" or (i + 1 < n and js[i + 1][0] != "cut"):
-            hold += f",fps={fps}"  # xfade needs a constant frame rate and one time base; tpad leaves neither
+        # xfade and concat need a constant frame rate, one time base and a duration on every frame; tpad and
+        # trim leave none (ffmpeg 7: a concat then stacks its pieces' frames on one another, and the last
+        # frame of a retimed clip is lost).
+        hold += f",fps={fps}"
         retime = f"setpts=(PTS-STARTPTS)/{c['speed']:.6f}," if c.get("speed") else ""
-        parts.append(f"[{i}:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
-                     f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,{retime}fps={fps},format=yuv420p{hold}[v{i}]")
+        # fps comes first: ffmpeg 7.1 drops a clip's last frame when a scale filter sits before it.
+        parts.append(f"[{i}:v]{retime}fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease,"
+                     f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color=black,setsar=1,format=yuv420p{hold}[v{i}]")
     # Clips joined by transitions form one piece (xfade, the offset counted from the piece's start);
-    # pieces and the card are concatenated, so with only cuts this is the one concat it always was.
+    # pieces are concatenated, so with only cuts this is the one concat it always was.
     labels = []
     for i in range(n):
         kind, s = js[i]
@@ -412,7 +236,7 @@ def build_command(ffmpeg: str, clips: list[dict], size: tuple[int, int],
         acc = offset + lengths[i]
     parts.append(f"{''.join(f'[{lab}]' for lab in labels)}concat=n={len(labels)}:v=1:a=0[out]")
     cmd += ["-filter_complex", ";".join(parts), "-map", "[out]", "-an",
-            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+            "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", str(fps),
             "-movflags", "+faststart", out]
     return cmd
 
@@ -488,8 +312,9 @@ def seam_scores(ffmpeg: str, ffprobe: str, path: str, seams: list[dict], tmp: st
     return out
 
 
-def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
-    """get(key, dest_path); put(key, src_path, mime); put_json(key, dict).
+def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left=None) -> dict:
+    """get(key, dest_path); put(key, src_path, mime); put_json(key, dict); time_left() the function's remaining ms
+    (the Lambda context's), which bounds ffmpeg (ffmpeg_timeout).
     An event with `mode` "cut" or "splice" is Fix this moment's (splice.py, features/clip-moment-edit.clan);
     "cutdown" is a length or a shape of the ad (cutdown.py, features/campaign-formats.clan); "timeline" is
     the ad from a video's timeline (timeline.py, features/make-and-edit.clan); one with no mode is the ad,
@@ -497,11 +322,11 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
     if event.get("mode") == "timeline":  # the ad from the Edit room's compiled plan (timeline.py)
         import timeline  # beside this file, in the Lambda zip too
 
-        return timeline.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe)
+        return timeline.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe, time_left=time_left)
     if event.get("mode") == "cutdown":  # a length or a shape of the ad (cutdown.py, features/campaign-formats.clan)
         import cutdown  # beside this file, in the Lambda zip too
 
-        return cutdown.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe)
+        return cutdown.run(event, get=get, put=put, put_json=put_json, ffmpeg=ffmpeg, ffprobe=ffprobe, time_left=time_left)
     if event.get("mode"):
         import splice  # beside this file, in the Lambda zip too
 
@@ -534,7 +359,10 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str) -> dict:
             size = target_size(probes[0]["w"], probes[0]["h"])
             out = os.path.join(tmp, "ad.mp4")
             cmd = build_command(ffmpeg, clips, size, out)
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=600)
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=ffmpeg_timeout(time_left))
+            except subprocess.TimeoutExpired as e:
+                raise too_long(e) from None
             if r.returncode != 0:  # ffmpeg's own words (temp paths) go to the log, not to the participant
                 print(json.dumps({"kind": "stitch_ffmpeg", "jobId": event.get("jobId"), "stderr": r.stderr.strip()[-2000:]}))
                 raise RuntimeError("The ad could not be rendered. Try again.")
@@ -578,4 +406,5 @@ def handler(event, context):
         put_json=lambda key, data: s3.put_object(Bucket=bucket, Key=key, Body=json.dumps(data).encode(),
                                                  ContentType="application/json"),
         ffmpeg=os.path.join(bin_dir, "ffmpeg"), ffprobe=os.path.join(bin_dir, "ffprobe"),
+        time_left=getattr(context, "get_remaining_time_in_millis", None),
     )

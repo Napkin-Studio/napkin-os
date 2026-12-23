@@ -1,0 +1,74 @@
+{
+ "edits": [
+  {
+   "slide": "What has to change, by how much and by when",
+   "field": "b0.i0",
+   "text": "Get people to pick up a Crumbly Jack's bar on the way, at full price not just on deal, and try a new flavour, starting with Toffee Apple Crumble in February. Lift single-bar sales in convenience 15 percent and value share from 7 to 9 percent by end June 2027."
+  },
+  {
+   "slide": "People want the treat; the oats only need to give them permission.",
+   "field": "b0",
+   "text": "People want the treat but need an excuse. Lead with flavour and let the oats be the permission."
+  },
+  {
+   "slide": "People want the treat; the oats only need to give them permission.",
+   "field": "b1",
+   "text": "Our insight."
+  },
+  {
+   "slide": "People want the treat; the oats only need to give them permission.",
+   "field": "b2",
+   "text": "Wants something sweet, tells itself it is a little bit good."
+  },
+  {
+   "slide": "People want the treat; the oats only need to give them permission.",
+   "field": "b3",
+   "text": "The 28 percent oats claim must appear on every piece of work."
+  },
+  {
+   "slide": "People want the treat; the oats only need to give them permission.",
+   "field": "b4",
+   "text": "When a deal ends, volume falls off a cliff; price alone builds no loyalty."
+  },
+  {
+   "slide": "People want the treat; the oats only need to give them permission.",
+   "field": "b5",
+   "text": "Single bars at the till are down 8 percent: fewer impulse buys."
+  },
+  {
+   "slide": "A sweet treat you can feel good about choosing, with 28 percent oats.",
+   "field": "b0",
+   "text": "Serve each flavour like a dish on a menu at the till, oats as the sign-off."
+  },
+  {
+   "slide": "A sweet treat you can feel good about choosing, with 28 percent oats.",
+   "field": "b1",
+   "text": "They don't all taste the same, and nothing at the till says so. It names each flavour like a dish, shoppers pick a taste, not a sticker. The oats line makes full price feel fine. The deal stops being the only reason to choose."
+  }
+ ],
+ "narrowed": [
+  {
+   "slide": "People want the treat; the oats only need to give them permission.",
+   "headline": "The audience wants something sweet; the oats only need to give them permission.",
+   "reason": "Tied the claim to the brief's audience wording instead of all people; the deal-cliff and 8 percent claims are not in the headline."
+  },
+  {
+   "slide": "Pick it for the flavour; the oats mean there's nothing to justify.",
+   "headline": "Pick it for the flavour, with 28 percent oats behind it.",
+   "reason": "Kept the flavour-led tone and the 28 percent oats; dropped the unsupported 'nothing to justify' framing."
+  }
+ ],
+ "stage": "e_copy",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 5071,
+  "completion_tokens": 5213,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 36.0,
+  "calls": 1,
+  "usd": 0.0623,
+  "usd_estimated": true
+ }
+}

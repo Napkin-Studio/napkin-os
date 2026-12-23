@@ -4,7 +4,7 @@
 //
 // A job's result lands as one batch: one decision, agent the crew member,
 // citing <doc>#jobs[<id>], whose rationale says what the director decided and
-// what the provider made (landingWhy). A job that ends without a result (failed,
+// what the provider made. A job that ends without a result (failed,
 // cancelled) is one decision of its own (recordJobOutcome), written once.
 
 /** The document's job entry (document.schema.json#/$defs/job), as far as attribution reads it. */
@@ -48,24 +48,19 @@ export interface SeenCard {
 }
 
 export const TERMINAL = new Set(['completed', 'failed', 'cancelled'])
-export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude'] as const
-
-/** The kind of author an entry's agent names (for avatars and filters). */
-export function agentKind(agent: string): 'person' | 'crew' | 'other' {
-  if (agent.startsWith('human:')) return 'person'
-  if ((CREW as readonly string[]).includes(agent)) return 'crew'
-  return 'other'
-}
+export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude', 'set'] as const
 
 /** The collab.md verb a job's landing records, by op. */
 export function opVerb(op: string): string {
   switch (op) {
-    case 'shot_list': return 'plan'
+    // The Set agent plans a set's layout (features/set-contracts.clan).
+    case 'shot_list': case 'set_plan': return 'plan'
     case 'write': return 'write'
-    case 'read': case 'transcribe': return 'read'
-    case 'check': return 'check'
-    case 'cutout': case 'upscale': case 'region_edit': return 'retouch'
+    // Rhea splits a picture into layers (features/delayering.clan): a retouch, like a cut-out.
+    case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'retouch'
     case 'clip_patch': case 'stitch': return 'edit'
+    // Nell reads a document once and keeps its excerpt (features/claude-layer.clan).
+    case 'read': return 'read'
     default: return 'render'
   }
 }
@@ -73,12 +68,13 @@ export function opVerb(op: string): string {
 /** Who works an op (ui-behaviour 5.1). */
 export function crewFor(op: string): (typeof CREW)[number] {
   switch (op) {
-    case 'shot_list': case 'frame_edit': case 'bridge': return 'dex'
+    case 'shot_list': case 'frame_edit': return 'dex'
     case 'write': return 'skye'
-    case 'cutout': case 'upscale': case 'region_edit': return 'rhea'
+    case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'rhea'
     case 'clip_patch': case 'stitch': case 'cutdown': return 'edie'
-    case 'read': case 'transcribe': return 'ellis'
-    case 'check': return 'jude'
+    case 'read': return 'ellis'
+    // The Set agent, a new cast member (features/set-contracts.clan, owner O5).
+    case 'set_plan': return 'set'
     default: return 'wren'
   }
 }
@@ -142,8 +138,16 @@ export function jobRationale(job: JobEntry, cards?: DirectorCard[]): string {
     if (given) parts.push(given)
     const pj = out.providerJob
     if (pj?.refs?.length) parts.push(`refs: ${pj.refs.map((r) => `${r.name} as ${r.role} (${short(r.sha256)})`).join(', ')}`)
-    // What Dex sent beyond what the shot asked for, and why (owner 2026-10-15, features/canvas-nodes.clan).
-    for (const a of out.added ?? []) parts.push(`Added by Dex: @${a.name}, ${clip(a.why, 120)}`)
+    // What Dex sent beyond what the shot asked for, and why (owner 2026-10-15, features/canvas-nodes.clan), with the label
+    // of what it was ("Film · First Light · shot 2"), and how many offered pictures it left out (features/pt-link-anything.clan).
+    const inRefs = Array.isArray(a.input?.refs) ? (a.input!.refs as { tag?: string; name?: string; label?: string; optional?: boolean }[]) : []
+    for (const x of out.added ?? []) {
+      const label = inRefs.find((g) => g && (g.tag === x.name || g.name === x.name))?.label
+      parts.push(`Added by Dex: @${x.name}${label ? ` (${clip(label, 60)})` : ''}, ${clip(x.why, 120)}`)
+    }
+    const offered = inRefs.filter((g) => g && typeof g === 'object' && g.optional).length
+    const left = offered - (out.added?.length ?? 0)
+    if (left > 0) parts.push(`left out ${left} of ${offered} offered ${offered === 1 ? 'picture' : 'pictures'}`)
     if (pj?.firstFrame) parts.push(`first frame ${short(pj.firstFrame)}`)
     if (pj?.prompt) parts.push(`prompt: "${clip(pj.prompt, 240)}"`)
     if (Array.isArray(out.shots)) parts.push(`${out.shots.length} shots`)
@@ -184,11 +188,6 @@ export function givenPart(input: Record<string, unknown> | undefined): string {
 
 /** patch.schema.json Why.rationale maxLength. */
 const RATIONALE_MAX = 2000
-
-/** The why of a job's landing: the verb of its op, agent its crew, citing the job. */
-export function landingWhy(docId: string, job: JobEntry, what: string, cards?: DirectorCard[]): { action: string; agent: string; rationale: string; cites: string[] } {
-  return { action: `${opVerb(job.op)} ${what}`.slice(0, 300), agent: job.crew, rationale: jobRationale(job, cards), cites: [`${docId}#jobs[${job.id}]`] }
-}
 
 /** What a store needs to write a job's own entry. */
 export interface Recorder {

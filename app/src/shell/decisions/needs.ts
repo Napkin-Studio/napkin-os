@@ -10,14 +10,15 @@ import type { BarTone } from '../appBar'
 
 /**
  * What blocks the lock, one item per place. The one needs-your-call selector: the Decisions drawer lists these, the OS
- * bar counts them and the medallion lights on them. Never worked out twice.
+ * bar counts them and the medallion lights on them. Never worked out twice. A draft that is not finished is nobody's
+ * call while the agents are at work on it (`running`): the host sees only the empty parts.
  */
-export function needsOf(view: DecisionsView | null): Need[] {
+export function needsOf(view: DecisionsView | null, running = false): Need[] {
   if (!view) return []
   const seen = new Set<string>()
   const by = new Map(view.decisions.map(b => [b.decision.id, b.who.kind] as const))
   return view.attention.filter(a => {
-    if (!a.blocks_lock) return false
+    if (!a.blocks_lock || (running && a.code === 'unfinished_draft')) return false
     const k = needKey(a)
     if (seen.has(k)) return false
     seen.add(k)
@@ -43,7 +44,7 @@ export function verdictWords(by: 'person' | 'agent' | undefined): string {
 export interface DocStateWords { label: string; tone: BarTone; locked: boolean }
 
 /**
- * Draft / Ready to lock / Locked / Reopened, from the
+ * Draft / Incomplete / Ready to lock / Locked / Reopened, from the
  * decision view (DecisionsView.lock). An app's own `clan:bar` status wins over
  * this where it sends one. Null until the view is read, or when it has a problem.
  */
@@ -52,6 +53,7 @@ export function docStateOf(view: DecisionsView | null): DocStateWords | null {
   const { lock } = view
   if (lock.locked && lock.reopened?.length) return { label: 'Reopened', tone: 'warn', locked: false }
   if (lock.locked) return { label: 'Locked', tone: 'ok', locked: true }
+  if (view.attention.some(a => a.code === 'unfinished_draft')) return { label: 'Incomplete', tone: 'warn', locked: false }
   // What needs a call is counted once, on the Decisions button (owner, 9 Nov
   // 2026: one needs indicator); the pill says only where the document is.
   // The host's can_lock is true for a document with nothing in it yet (no

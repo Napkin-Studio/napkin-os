@@ -158,8 +158,3 @@ export function ranksBetween(a: string | null, b: string | null, n: number): str
   const c = rankBetween(a, b)
   return [...ranksBetween(a, c, mid), c, ...ranksBetween(c, b, n - mid - 1)]
 }
-
-/** Sort by rank (then id, so ties from a concurrent insert still have one order). */
-export function byRank<T extends { rank: string; id: string }>(items: Iterable<T>): T[] {
-  return [...items].sort((x, y) => (x.rank < y.rank ? -1 : x.rank > y.rank ? 1 : x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
-}

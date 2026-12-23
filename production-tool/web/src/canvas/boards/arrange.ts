@@ -23,7 +23,7 @@ const follows = (e: CanvasElement) => e.type === 'arrow' || e.type === 'line' ||
 const isFrame = (e: CanvasElement) => !e.isDeleted && kindOf(e) === 'board'
 
 /** The named ref a picture shows, if any. */
-export function refOfElement(doc: ProductionDocument, e: CanvasElement): NamedRef | undefined {
+function refOfElement(doc: ProductionDocument, e: CanvasElement): NamedRef | undefined {
   if (e.type !== 'image') return undefined
   return refsList(doc).find((r) => !!r.node && elementOfRef([e], r) === e)
 }
@@ -53,7 +53,7 @@ export function unitsOf(els: readonly CanvasElement[]): Unit[] {
 }
 
 /** Which lane a unit is in on a board of this purpose: its key, its role, or the rest. */
-export function laneOf(purpose: BoardPurpose, u: Unit, els: readonly CanvasElement[], doc: ProductionDocument): string {
+function laneOf(purpose: BoardPurpose, u: Unit, els: readonly CanvasElement[], doc: ProductionDocument): string {
   const byId = new Map(els.map((e) => [e.id, e]))
   const r = u.ids.map((id) => byId.get(id)).map((e) => (e ? refOfElement(doc, e) : undefined)).find(Boolean)
   if (!r) return 'rest'

@@ -21,6 +21,7 @@ Stdlib only.
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass, field, replace
 
 HEX = re.compile(r"^[0-9A-Fa-f]{6}$")
@@ -276,6 +277,99 @@ def fit_wf(font: str, bold: bool = False, caps: bool = False) -> float | None:
     fb = _widths()["fonts"][font].get("fallback")
     fb_w = measured_wf(fb, bold, caps) if fb else None
     return round(max(own, fb_w or 0.0) * WIDTH_MARGIN, 4)
+
+
+_CHARS: dict = {}
+#: deck-looks: the margin over a font's own advance widths a word is measured at (kerning and the renderer's rounding).
+WORD_MARGIN = 1.04
+#: deck-looks: the margin a whole line is wrapped at, letter by letter (``wrap_em``): rounding only, over many glyphs.
+LINE_MARGIN = 1.02
+
+
+def _char_table(font: str, bold: bool) -> dict:
+    """The advance widths (em) of ``font`` (fonts/chars.json: Arial, Archivo, Source Sans 3), read once; Arial for any other font."""
+    if not _CHARS:
+        import json
+        from pathlib import Path
+        _CHARS.update(json.loads((Path(__file__).resolve().parent / "fonts" / "chars.json").read_text(encoding="utf-8"))["fonts"])
+    row = _CHARS.get(font) or _CHARS[FALLBACK_FONT]
+    return row["bold" if bold else "regular"]
+
+
+def text_em(text: str, font: str = FALLBACK_FONT, bold: bool = False, caps: bool = False) -> float:
+    """The width of ``text`` in em as ``font`` sets it, letter by letter (``caps``: as capitals). A character the table lacks counts as
+    the font's capital M, a wide East Asian one as 1 em."""
+    tab = _char_table(font, bold)
+    m = tab["M"]
+    t = str(text).upper() if caps else str(text)
+    return sum(tab[c] if c in tab else (1.0 if unicodedata.east_asian_width(c) in "WF" else m) for c in t)
+
+
+def word_em(word: str, bold: bool = False, caps: bool = False) -> float:
+    """The width of ``word`` in em as Arial sets it (``caps``: as capitals), times WORD_MARGIN. deck-looks (owner, 10 Dec 2026): a
+    machine without our fonts draws Arial, so a word that fits here never splits there."""
+    return text_em(word, FALLBACK_FONT, bold, caps) * WORD_MARGIN
+
+
+def fit_fonts(font: str) -> tuple:
+    """The fonts a text in ``font`` is wrapped in: the look's fonts in themselves and in Arial (the wider wrap wins), others in Arial."""
+    return (font, FALLBACK_FONT) if font in (LOOK_HEAD, LOOK_BODY) else (FALLBACK_FONT,)
+
+
+def wrap_em(text, per_em: float, font: str, bold: bool = False, caps: bool = False, fonts=None) -> list:
+    """The lines ``text`` wraps to in a line ``per_em`` em long, as lists of words: greedy word wrap, letter by letter, in each of
+    ``fonts`` (default ``fit_fonts(font)``), the wrap with the most lines (deck-looks: fitted on the real widths, no average and no blanket
+    margin, so text fills its room where our fonts are present and still never runs over where Arial draws it). A no-break space glues
+    two words, as in PowerPoint; a word longer than the line breaks over the lines it needs (each an empty row after it)."""
+    best = None
+    for f in fonts or fit_fonts(font):
+        sp = text_em(" ", f, bold)
+        lines = []
+        for para in str(text).split("\n"):
+            cur, row = 0.0, []
+            for word in para.split(" "):
+                L = text_em(word, f, bold, caps) * LINE_MARGIN
+                if not row:
+                    cur, row = L, [word]
+                elif cur + sp + L <= per_em:
+                    cur += sp + L
+                    row.append(word)
+                else:
+                    lines.append(row)
+                    cur, row = L, [word]
+                while cur > per_em:
+                    lines.append([])
+                    cur -= per_em
+            lines.append(row)
+        if best is None or len(lines) > len(best):
+            best = lines
+    return best
+
+
+#: The unit a display figure may end in: '€1.2bn', '12m', '40k', '+12pp', '3.4x' are figures, measured as one (a word after it is not).
+FIGURE_UNIT = r"(?:bn|mn|m|k|pp|pts?|bps|x|\u00d7)?"
+
+
+def is_figure(text) -> bool:
+    """A display figure ('20,000', '15%', '€1.5', '€1.2bn', '+12pp', '3.4x'): at least two digits and nothing but digits, separators, signs
+    and currency symbols, with at most one unit at the end (FIGURE_UNIT; a figure with words, 'EUR 120,000' or '12 months', keeps the
+    running-text estimate its layouts were tuned on). Digits are set wider than a running text's average glyph (Archivo bold: 0.60 em
+    against 0.48 mixed), so a figure is fitted on the capitals' widths (the wider of the two), never the mixed-case average: the hero
+    '20,000' that wrapped onto 'By when' (19 Nov 2026) was fitted on it."""
+    t = re.sub(r"\s", "", str(text or ""))
+    return sum(c.isdigit() for c in t) >= 2 and re.fullmatch(r"[\d.,%+\-\u2212\u2013€$£¥]+" + FIGURE_UNIT, t, re.I) is not None
+
+
+def char_units(text, k: float):
+    """The length of ``text`` in average glyphs of ``k`` em (the estimators' unit): one per character, except an East Asian wide or full-width
+    character (unicodedata.east_asian_width W or F), which is set about 1.0 em wide and so counts ``1 / k``. Text with none (all Latin)
+    gives exactly ``len(text)``, an int, so every Latin estimate stays what it was."""
+    t = str(text)
+    n = len(t)
+    if t.isascii():
+        return n
+    wide = sum(1 for c in t if unicodedata.east_asian_width(c) in "WF")
+    return n + wide * (1.0 / k - 1.0) if wide and k else n
 
 
 @dataclass(frozen=True)

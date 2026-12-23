@@ -144,7 +144,7 @@ describe('nameOf', () => {
     const text = el('p', {}, 'Write what happens in your ad, a secret client line')
     el('div', { 'data-dogfood-area': 'canvas' }, el('div', {}, text))
     expect(nameOf(asEl(text))).toBe('in canvas: background')
-    expect(nameOf(asEl(el('div', { class: 'excalidraw' }, 'x')))).toBe('in canvas: background')
+    expect(nameOf(asEl(el('div', { 'data-own-canvas': '' }, 'x')))).toBe('in canvas: background')
   })
 
   it('never names a key field by its value', () => {

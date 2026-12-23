@@ -99,7 +99,7 @@ const CUE = /^[A-Z][A-Z0-9 .'’-]*(?:\s*\([A-Z0-9 .'’-]+\))*$/
 
 /**
  * A rough length before shots exist (open question 8), labelled 'rough, from the words'. The same rule
- * the Script agent sizes a draft by (relay prompts/skye.v6.md rule 10, writer.rough_seconds), so a draft
+ * the Script agent sizes a draft by (relay prompts/skye.v8.md rule 10, writer.rough_seconds), so a draft
  * written to the target reads as on target here:
  * - an action line is one beat: about 2 s, and 1 s for every 6 words past 12 (words / 6);
  * - spoken words (the line under a character cue) run 2.5 a second;

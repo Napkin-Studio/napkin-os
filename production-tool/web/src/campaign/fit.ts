@@ -7,12 +7,14 @@
 import type { Aspect, FormatSet, ProtectBox, Size, SizeMethod } from '../contracts/types'
 import { cropBox, unionOf, type Fracs, NO_INSET } from './crop'
 import { formatById } from './formats'
-import { extendFits, extendSteps, EXTEND_STEPS_MAX, filled, rowFracs } from './rules'
+import { extendFits, extendSteps, EXTEND_STEPS_MAX, rowFracs } from './rules'
 
 /** The most extreme shape a Redraw (Gemini) reaches, as a ratio either way (resizeSelection.ts MAX_RATIO is this). */
 export const REDRAW_MAX_RATIO = 8
+/** A shape a hair past 8:1 (728x90 is 8.09:1) is still redrawn: the relay draws at 8:1 and crops the ~1% left over. */
+export const REDRAW_RATIO_SLACK = 1.02
 /** A redraw puts the master whole inside the shape; the product must then show at least this share of the shape's long side. */
-export const PRODUCT_MIN_SHARE = 0.08
+const PRODUCT_MIN_SHARE = 0.08
 
 export type Fittable = Extract<SizeMethod, 'crop' | 'extend' | 'regenerate'>
 export interface Verdict { ok: boolean; why?: string }
@@ -34,7 +36,7 @@ const ratioWord = (a: Aspect) => {
 }
 
 /** The union of the marked product boxes (role product), else null. */
-export function productBox(boxes: readonly ProtectBox[] | undefined) {
+function productBox(boxes: readonly ProtectBox[] | undefined) {
   return unionOf((boxes ?? []).filter((b) => b.role === 'product'))
 }
 
@@ -61,7 +63,7 @@ export function fitFor(master: Aspect, target: Aspect, boxes: readonly ProtectBo
   if (!available.has('extend')) out.extend = { ok: false, why: 'Extend is off for your agency.' }
   else if (!extendFits(master, target)) out.extend = { ok: false, why: `${shape} is too far from this picture's shape to extend: it takes ${extendSteps(master, target)} steps and Extend makes at most ${EXTEND_STEPS_MAX}.` }
   if (!available.has('regenerate')) out.regenerate = { ok: false, why: 'Redraw is off for your agency.' }
-  else if (Math.max(target.w / target.h, target.h / target.w) > REDRAW_MAX_RATIO) out.regenerate = { ok: false, why: `${shape} is past the ${REDRAW_MAX_RATIO}:1 a redraw reaches.` }
+  else if (Math.max(target.w / target.h, target.h / target.w) > REDRAW_MAX_RATIO * REDRAW_RATIO_SLACK) out.regenerate = { ok: false, why: `${shape} is past the ${REDRAW_MAX_RATIO}:1 a redraw reaches.` }
   else if (product) {
     // The master laid whole in the shape, as large as it goes: how much of the shape's long side the product is.
     const k = Math.min(target.w / master.w, target.h / master.h)
@@ -87,9 +89,6 @@ export function methodOffered(fit: Fit, method: SizeMethod): boolean {
 export function methodWhy(fit: Fit, method: SizeMethod): string | undefined {
   return method === 'crop' || method === 'extend' || method === 'regenerate' ? fit.methods[method].why : undefined
 }
-
-/** How far a master is from a shape: 1 is the same shape, below 0.25 an extend leaves it small (rules.SET_REGENERATE_BELOW). */
-export const closeness = (master: Aspect, target: Aspect): number => filled(master, target)
 
 /** The fit of one size of a Campaign board: its set's master and marked boxes against the size's shape. `available`: the
  *  methods the agency can run (default: all, for a check that does not know the agency). */

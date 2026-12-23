@@ -56,8 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // 1. Base document, seeded with the schema; its view is the default one.
     let base = create(CreateOptions {
         title: "Style Pack".into(),
-        brief: "Template app: the look of the pictures, shared by the Territory tool and the Deck"
-            .into(),
+        brief: "Template app: the look of the pictures, shared by Ideation and the Deck".into(),
         document_type: None,
         no_render: false,
         schema: Some(schema),

@@ -3,7 +3,7 @@
 import { expect, test } from '../fixtures'
 
 test('the film Make clips made opens again from its canvas node', async ({ page }) => {
-  await page.goto('/?engine=own')
+  await page.goto('/')
   await page.waitForFunction(() => !!(window as unknown as { __seed?: unknown }).__seed, null, { timeout: 30_000 })
   const png = await page.evaluate(async () => {
     const c = document.createElement('canvas'); c.width = 64; c.height = 36
@@ -30,7 +30,7 @@ test('the film Make clips made opens again from its canvas node', async ({ page 
 })
 
 test('a Film node whose film is gone from the document does not dead-end', async ({ page }) => {
-  await page.goto('/?engine=own')
+  await page.goto('/')
   await page.waitForFunction(() => !!(window as unknown as { __seed?: unknown }).__seed, null, { timeout: 30_000 })
   const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 64; c.height = 36; c.getContext('2d')!.fillRect(0, 0, 64, 36); return c.toDataURL('image/png') })
   const seed = (fn: string, arg?: unknown) => page.evaluate(([f, a]) => (window as unknown as { __seed: Record<string, (x?: unknown) => Promise<void>> }).__seed[f as string](a), [fn, arg] as const)

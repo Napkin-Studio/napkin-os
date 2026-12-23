@@ -2,7 +2,7 @@
  "loop2_golden": {
   "fields": {
    "background": {
-    "value": "Lumen Water is a regional water utility. Customers rarely think about water until a bill arrives.",
+    "value": "Lumen Water is thought of only at bill time.",
     "source": "brief"
    },
    "objectives": {
@@ -18,7 +18,7 @@
     "value": null
    },
    "insight": {
-    "value": "People care about water in the abstract but never connect it to the tap they use."
+    "value": "People care about water, not their tap."
    },
    "smp": {
     "value": "Every drop has a story."

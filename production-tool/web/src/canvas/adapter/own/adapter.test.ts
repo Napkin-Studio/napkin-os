@@ -5,7 +5,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import type { PointerSample, SceneStep } from '../../core/canvasAdapter'
-import { converting, engineChoice, engineOf, engineToMount, loadEngine, mountPlan } from '../index'
+import { converting, loadEngine, savedByExcalidraw } from '../index'
 import * as Y from 'yjs'
 import { SceneStore } from '../../../../../canvas-engine/src'
 import { OwnAdapter } from './adapter'
@@ -174,62 +174,30 @@ describe('the own engine mount', () => {
   })
 })
 
-describe('choosing the engine', () => {
-  it('the own engine by default; ?engine= wins for one person; ownCanvas false is the kill switch', () => {
-    expect(engineChoice('', null, null)).toBe('own')
-    expect(engineChoice('', {}, null)).toBe('own')
-    expect(engineChoice('', { ownCanvas: true }, null)).toBe('own')
-    expect(engineChoice('', { ownCanvas: false }, null)).toBe('excalidraw')
-    expect(engineChoice('?engine=own', { ownCanvas: false }, null)).toBe('own')
-    expect(engineChoice('?engine=excalidraw', null, null)).toBe('excalidraw')
-    expect(engineChoice('?engine=excalidraw', { ownCanvas: true }, null)).toBe('excalidraw')
-    expect(engineChoice('?engine=other', null, null)).toBe('own')
+describe('the own engine is the only one (features/pt-cleanup.clan)', () => {
+  const ex = { elements: [{ id: 'a', type: 'rectangle', x: 0, y: 0, width: 1, height: 1 }], files: {} }
+
+  it('a scene the Excalidraw engine saved (engine excalidraw, or no marker) converts as it opens, its original kept', () => {
+    expect(savedByExcalidraw(ex)).toBe(true) // no marker: saved before the own engine
+    expect(savedByExcalidraw({ ...ex, engine: 'excalidraw' as const })).toBe(true)
+    expect(savedByExcalidraw({ ...ex, engine: 'own' as const })).toBe(false)
+    expect(converting(ex)).toBe(true) // CanvasMount keeps the original before it mounts
+    expect(converting({ ...ex, engine: 'excalidraw' as const })).toBe(true)
+    expect(converting({ ...ex, engine: 'own' as const })).toBe(false)
+    expect(converting({ elements: [], files: {} })).toBe(false) // nothing to convert
+    expect(converting(null)).toBe(false)
   })
 
-  it('remembers ?engine= in this browser, since the app’s routes drop the query', () => {
-    const kv = new Map<string, string>()
-    const store = { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => void kv.set(k, v) }
-    expect(engineChoice('?engine=excalidraw', null, store)).toBe('excalidraw')
-    expect(engineChoice('', null, store)).toBe('excalidraw') // remembered beats the default
-    expect(engineChoice('', { ownCanvas: true }, store)).toBe('excalidraw')
-    expect(engineChoice('?engine=own', null, store)).toBe('own')
-    expect(engineChoice('', { ownCanvas: false }, store)).toBe('own') // remembered beats the kill switch
-  })
-
-  it('every project opens on the own engine; an Excalidraw scene converts, its original kept', () => {
-    const ex = { elements: [{ id: 'a', type: 'rectangle', x: 0, y: 0, width: 1, height: 1 }], files: {} }
-    const own = { ...ex, engine: 'own' as const }
-    expect(engineOf(ex)).toBe('excalidraw')
-    expect(engineToMount('own', ex)).toBe('own')
-    expect(converting('own', ex)).toBe(true) // CanvasMount keeps the original before it mounts
-    expect(engineToMount('own', own)).toBe('own')
-    expect(converting('own', own)).toBe(false)
-    expect(engineToMount('own', { elements: [], files: {} })).toBe('own')
-    expect(engineToMount('own', null)).toBe('own')
-  })
-
-  it('on the Excalidraw fallback an Excalidraw scene stays, and an own scene still opens on the own engine', () => {
-    const ex = { elements: [{ id: 'a', type: 'rectangle', x: 0, y: 0, width: 1, height: 1 }], files: {} }
-    const own = { ...ex, engine: 'own' as const }
-    expect(engineToMount('excalidraw', ex)).toBe('excalidraw')
-    expect(engineToMount('excalidraw', own)).toBe('own')
-    expect(engineToMount('excalidraw', null)).toBe('excalidraw')
-    expect(converting('excalidraw', ex)).toBe(false)
-  })
-
-  it('on the Excalidraw fallback a converted project opens its kept original; nothing else changes', () => {
-    const ex = { elements: [{ id: 'a', type: 'rectangle', x: 0, y: 0, width: 1, height: 1 }], files: {} }
-    const own = { elements: [{ id: 'o', type: 'rectangle', x: 5, y: 5, width: 1, height: 1 }], files: {}, engine: 'own' as const }
-    expect(mountPlan('excalidraw', own, ex)).toEqual({ id: 'excalidraw', initial: ex })
-    expect(mountPlan('excalidraw', own, null)).toEqual({ id: 'own', initial: own }) // nothing kept: the own scene
-    expect(mountPlan('excalidraw', own, own)).toEqual({ id: 'own', initial: own }) // only an Excalidraw original counts
-    expect(mountPlan('own', own, ex)).toEqual({ id: 'own', initial: own })
-    expect(mountPlan('own', ex, undefined)).toEqual({ id: 'own', initial: ex }) // the default converts
-    expect(mountPlan('excalidraw', ex, undefined)).toEqual({ id: 'excalidraw', initial: ex })
-    expect(mountPlan('own', null)).toEqual({ id: 'own', initial: null })
+  it('an old Excalidraw snapshot opens converted on the own engine, with or without its marker', () => {
+    for (const initial of [{ ...ex, engine: 'excalidraw' as const }, ex]) {
+      const a = new OwnAdapter(initial)
+      expect(a.engine).toBe('own')
+      expect(a.elements().map((e) => [e.id, e.x, e.y, e.width, e.height])).toEqual([['a', 0, 0, 1, 1]])
+      expect(a.serialize().engine).toBe('own')
+    }
   })
 
   it('loads the own engine by dynamic import', async () => {
-    expect((await loadEngine('own')).id).toBe('own')
+    expect((await loadEngine()).id).toBe('own')
   })
 })

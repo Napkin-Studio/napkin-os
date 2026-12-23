@@ -11,10 +11,10 @@ import { MAYA, modelStore } from '../test/model'
 import { canLink } from '../canvas/core/links'
 import { scopeOf, inputChips } from '../model/scope'
 import { removeBrief } from '../doc/remove'
-import { BRIEF_SPINE, cutAtWord, isDont, projectSpine, spineLines, spineSummary } from './spine'
+import { BRIEF_SPINE, cutAtWord, isDont, projectSpine, spineLines, spineSummary, withoutInternal } from './spine'
 import {
   BRIEF_OPS, briefFeeds, briefFlagsOn, briefForJob, briefNotice, briefOf, briefSendRow, freshness, ignoreBriefFlag, keepVersion, newBrief,
-  endLineOf, legalOf, recordBriefFlags, sizesBrief, sizesBriefOf, takeNewer, withBrief,
+  ctaOf, endLineOf, legalOf, recordBriefFlags, sizesBrief, sizesBriefOf, takeNewer, withBrief, wholeMandatories,
 } from './model'
 import { osBriefSource, type OsBriefRead } from './os'
 import { newId } from '../lib/ulid'
@@ -63,10 +63,39 @@ describe('the spine', () => {
       mandatories: ['Lumen name first', 'Morning moment'],
       donts: ['Don’t show a gym', 'Never use a sports-drink cliché'],
       format: 'Film: 30 s hero, 6 s cut-downs',
+      scope: '£200k',
     })
-    // The budget is not part of the spine; the audience was marked Confidential in Brief Maker.
-    expect(JSON.stringify(spine)).not.toContain('200k')
+    // Budget & scope is a spine part since UAT 2026-12-21 (R13), read by the set planner only (opReads); the audience
+    // was marked Confidential in Brief Maker.
+    expect(withBrief(withBrief_(ex, newBrief(read(), 'link'), link('x', { kind: 'script', id: SCRIPT })), 'write', { kind: 'script', id: SCRIPT }, {}).input.brief?.spine.scope).toBeUndefined()
     expect(confidential).toEqual(['audience'])
+  })
+
+  it('keeps every mandatory and don’t whole (UAT 2026-12-21 R25: 6 of 16 kept, each cut at 120 characters)', () => {
+    const lines = Array.from({ length: 16 }, (_, i) => `Line ${i}: the structure is designed, built and dismantled by the agency, certified for heat and to French public-venue rules, not a brand space with a meeting room bolted on; C-level guests met at the door.`)
+    const { spine } = projectSpine({ mandatories: [...lines, 'Don’t use neon anywhere on the build, inside or out, and never a light box.'] })
+    expect(lines[0]!.length).toBeGreaterThan(120)
+    expect(spine.mandatories).toEqual(lines)
+    expect(spine.donts).toEqual(['Don’t use neon anywhere on the build, inside or out, and never a light box.'])
+    expect(spine.mandatories!.some((l) => l.endsWith('…'))).toBe(false)
+  })
+
+  it('reads the open questions, the scope and the pictures a person named or gave a role (R13, R15)', () => {
+    const { spine } = projectSpine({
+      budget_and_scope: 'Design, build and dismantle one cooled structure on the beach.',
+      open_questions: ['Footprint of the plot: ask the client.', 'AC power on site?'],
+      reference_assets: [
+        { type: 'image', name: 'a1.png', label: 'cat-004.png', caption: 'Bamboo slat wall', role: 'texture' },
+        { type: 'image', name: 'a2.png', label: 'cat-005.png', role: 'arrival' },
+        { type: 'image', name: 'a3.png', label: 'cat-006.png', caption: 'The room at dusk' },
+        { type: 'image', name: 'a4.png', label: 'cat-007.png' },
+        { type: 'document', name: 'rfp.pdf', label: 'rfp.pdf', caption: 'The RFP' },
+      ],
+    })
+    expect(spine.scope).toBe('Design, build and dismantle one cooled structure on the beach.')
+    expect(spine.open_questions).toEqual(['Footprint of the plot: ask the client.', 'AC power on site?'])
+    expect(spine.pictures).toEqual(['texture: Bamboo slat wall', 'arrival: cat-005.png', 'The room at dusk'])
+    expect(spineSummary(spine)).toBe('scope, 2 open questions, 3 named pictures')
   })
 
   it('leaves out what the brief does not have, skips unknown fields, reads filled-in fields ({value}) and cuts at a word', () => {
@@ -87,23 +116,26 @@ describe('the spine', () => {
   it('reads as the Booth’s lines and the card’s few words', () => {
     const { spine, confidential } = projectSpine(BRIEF_DATA)
     const lines = spineLines(spine, confidential)
-    expect(lines.map((l) => l.label)).toEqual(['Insight', 'Proposition', 'Audience', 'Tone', 'What they should feel', 'Mandatories', 'Don’ts', 'Format'])
+    expect(lines.map((l) => l.label)).toEqual(['Insight', 'Proposition', 'Audience', 'Tone', 'What they should feel', 'Mandatories', 'Don’ts', 'Format', 'Budget & scope'])
     expect(lines.find((l) => l.part === 'audience')!.confidential).toBe(true)
-    expect(spineSummary(spine)).toBe('insight, proposition, audience, tone, feel, 2 mandatories, 2 don’ts, format')
+    expect(spineSummary(spine)).toBe('insight, proposition, audience, tone, feel, 2 mandatories, 2 don’ts, format, scope')
   })
 })
 
-describe('canLink: brief → script, storyboard, video or format set only', () => {
-  it.each(['script', 'storyboard', 'video', 'format_set'] as const)('brief → %s', (to) => {
+describe('canLink: brief → script, storyboard, video, format set or sketch area only', () => {
+  // A sketch area since features/pt-link-anything.clan (owner 2026-12-11).
+  it.each(['script', 'storyboard', 'video', 'format_set', 'sketch'] as const)('brief → %s', (to) => {
     expect(canLink('brief', to)).toEqual({ ok: true, roles: ['brief'] })
   })
-  it.each(['sketch', 'shot', 'generated', 'picture', 'note', 'document', 'brief'] as const)('brief → %s is refused', (to) => {
+  it.each(['shot', 'generated', 'picture', 'note', 'document', 'brief'] as const)('brief → %s is refused', (to) => {
     expect(canLink('brief', to).ok).toBe(false)
   })
 })
 
 describe('scope', () => {
   const b1 = { ...newBrief(read(), 'link'), id: 'brief_01K7A0000000000000000000B1' }
+  // What a job on a film op carries: the spine without the set planner's own parts (its budget and scope).
+  const { scope: _scope, ...jobSpine } = b1.spine
   const b2 = { ...newBrief(read(BRIEF_DATA, SHA('c'), 'First Light DE'), 'link'), id: 'brief_01K7A0000000000000000000B2' }
 
   it('the chip says the brief\'s own version, as the Brief node does, not Production\'s copy counter (UAT round 4)', () => {
@@ -223,18 +255,18 @@ describe('scope', () => {
   it('a job on a director-backed op carries the spine (title and spine only) and an inputs row; other ops do not', () => {
     const d = withBrief_(ex, b1, link(b1.id, { kind: 'script', id: SCRIPT }))
     const out = withBrief(d, 'frame', { kind: 'shot', id: S15 }, { text: 'wide' })
-    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: b1.spine })
+    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: jobSpine })
     expect(Object.keys(out.input.brief!)).toEqual(['title', 'spine'])
     expect(out.rows).toEqual([{ kind: 'brief', ref: b1.id, link_id: expect.any(String), used_as: 'brief (from its script)', included: true, text: 'First Light brief v1' }])
     for (const op of BRIEF_OPS) expect(withBrief(d, op, { kind: 'shot', id: S15 }, {}).input.brief).toBeTruthy()
-    for (const op of ['view', 'stitch', 'upscale', 'cutout', 'transcribe'] as const) expect(withBrief(d, op, { kind: 'shot', id: S15 }, {}).input.brief).toBeUndefined()
+    for (const op of ['view', 'stitch', 'upscale', 'cutout'] as const) expect(withBrief(d, op, { kind: 'shot', id: S15 }, {}).input.brief).toBeUndefined()
   })
 
   it('a canvas Generate reads the project\'s only brief; with two it reads none; a frame edit inside a picture reads its shot\'s (pt-dex-context)', () => {
     const GROUP = { kind: 'group', id: 'node_01K7A0000000000000000000G1' } as const
     const one = withBrief_(ex, b1)
     const out = withBrief(one, 'generate', GROUP, { text: 'a lamp' })
-    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: b1.spine })
+    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: jobSpine })
     expect(out.rows).toEqual([{ kind: 'brief', ref: b1.id, used_as: "brief (the project's)", included: true, text: 'First Light brief v1' }])
     // Only Generate falls back to it: a view on the same canvas reads none.
     expect(withBrief(one, 'view', GROUP, {}).input.brief).toBeUndefined()
@@ -243,6 +275,17 @@ describe('scope', () => {
     // A region_edit on a storyboard frame reads the brief its shot reads (the relay keeps its don'ts only).
     const linked = withBrief_(ex, b1, link(b1.id, { kind: 'script', id: SCRIPT }))
     expect(withBrief(linked, 'region_edit', { kind: 'shot', id: S15 }, {}).input.brief?.title).toBe('First Light brief')
+  })
+
+  // features/pt-link-anything.clan: a Brief linked into a sketch area goes with that area's Generate, as a Script's jobs
+  // carry theirs, even with a second brief in the project (no "project's only brief" guess).
+  it('a sketch area\'s Generate carries the brief linked into it', () => {
+    const SKETCH = 'sketch_01K7A000000000000000000021'
+    const d = withBrief_(withBrief_(ex, b2), b1, link(b1.id, { kind: 'sketch', id: SKETCH }))
+    const out = withBrief(d, 'generate', { kind: 'sketch', id: SKETCH }, { text: 'a lamp' }, [{ kind: 'sketch', id: SKETCH }])
+    expect(out.input.brief).toEqual({ title: 'First Light brief', spine: jobSpine })
+    expect(out.rows[0]).toMatchObject({ kind: 'brief', ref: b1.id, included: true })
+    expect(withBrief(d, 'generate', { kind: 'sketch', id: SKETCH }, {}).input.brief?.title).toBe('First Light brief')
   })
 
   it('"What Dex will send" lists it, with where it comes from', () => {
@@ -276,6 +319,17 @@ describe('Brief changed: update?', () => {
     const notice = briefNotice(b, read(newer, SHA('e'), 'First Light brief', 2))!
     expect(notice).toMatchObject({ text: 'Brief changed: update?', changes: ['proposition', 'tone'], detail: 'Proposition and tone changed in Brief Maker (now v2).' })
     expect(freshness({ ...b, source: { ...b.source, kept: SHA('e') as never } }, read(newer, SHA('e')))).toBe('kept')
+  })
+
+  it('a copy frozen when the spine was cut is offered the same brief read more fully, until the person keeps it (R25)', () => {
+    const data = { ...BRIEF_DATA, mandatories: [...BRIEF_DATA.mandatories, ...Array.from({ length: 8 }, (_, i) => `Build rule ${i}`)] }
+    const b = newBrief(read(data), 'link')
+    const cut = { ...b, spine: { ...b.spine, mandatories: b.spine.mandatories!.slice(0, 6) } }
+    expect(freshness(b, read(data))).toBe('same')
+    expect(freshness(cut, { dataSha256: SHA('b') })).toBe('same') // without the brief's words, nothing to compare
+    expect(freshness(cut, read(data))).toBe('changed')
+    expect(briefNotice(cut, read(data))).toMatchObject({ text: 'More of this brief can be read: update?', changes: ['mandatories'] })
+    expect(freshness({ ...cut, source: { ...cut.source, kept: SHA('b') as never } }, read(data))).toBe('same')
   })
 
   it('updating is the person’s decision: one update_from_brief decision, then what it feeds is marked out of date; keeping is one decision too', async () => {
@@ -403,7 +457,15 @@ describe('Start from a brief: the data path', () => {
     // nothing carried under the parent's id: nothing to bring (the hoisted research of the brief is not the brief)
     expect(carriedBrief(from, { 'doc-research': BRIEF_DATA })).toBeNull()
     expect(carriedBrief(from, undefined)).toBeNull()
-    expect(carriedBrief({ ...from, title: '' }, { 'doc-first-light': BRIEF_DATA })?.title).toBe('Brief')
+    expect(carriedBrief({ ...from, title: '' }, { 'doc-first-light': {} })?.title).toBe('Brief')
+  })
+  it('a spun-off Brief node is titled with the brief’s own name, not the Production project’s (features/pt-upstream-node-open.clan)', () => {
+    // The OS names the project '<brief> · Production' (app/src/shell/docTitle.ts spinoffTitle).
+    const from = { document_id: 'doc-first-light', data_sha256: SHA('b'), title: 'Dawn launch · Production', version: 1 }
+    expect(carriedBrief(from, { 'doc-first-light': BRIEF_DATA })?.title).toBe('First Light')
+    expect(carriedBrief(from, { 'doc-first-light': { ...BRIEF_DATA, project_name: { value: 'First Light, boxed' } } })?.title).toBe('First Light, boxed')
+    // a brief with no name of its own: the project's title without the word the OS added
+    expect(carriedBrief(from, { 'doc-first-light': { insight: 'x' } })?.title).toBe('Dawn launch')
   })
   it('the ?brief= arrival hop is gone', () => {
     const files = ['../main.tsx', './start.ts', '../stages/Character.tsx']
@@ -453,5 +515,49 @@ describe('the legal line a brief carries (UAT 2026-11-24: the Ferncliff caffeine
     expect(legalOf(spine('Terms apply. See hollowoak.example'))).toBe('Terms apply. See hollowoak.example')
     expect(legalOf(spine("Include 'Flat out good.' as the end line", 'Include the can on every poster', 'No caffeine hype in the tone'))).toBeUndefined()
     expect(legalOf(undefined)).toBeUndefined()
+  })
+})
+
+describe('a route\'s brief whose quoted lines were cut at their full stops (UAT acceptance A54)', () => {
+  // As the Territories route carried them: each quoted line split into two items.
+  const route = ['The bottle is the hero', 'COPPERELL wordmark, always top right', "'Keep out of reach of children.", "Read the label before use.'", "'Refill.", "Not landfill.' used word for word"]
+  it('puts each quoted line back together, and leaves the rest as it is', () => {
+    expect(wholeMandatories(route)).toEqual(['The bottle is the hero', 'COPPERELL wordmark, always top right', "'Keep out of reach of children. Read the label before use.'", "'Refill. Not landfill.' used word for word"])
+    expect(wholeMandatories(["Keep it out of children's reach", 'Show the can'])).toEqual(["Keep it out of children's reach", 'Show the can'])
+    expect(wholeMandatories(undefined)).toEqual([])
+  })
+  it('so the end line and the legal line are found', () => {
+    expect(endLineOf({ mandatories: route })).toBe('Refill. Not landfill.')
+    expect(legalOf({ mandatories: route })).toBe('Keep out of reach of children. Read the label before use.')
+  })
+})
+
+describe('a part marked Internal only', () => {
+  const SECRET = 'ZZ-INTERNAL-PRICE-FLOOR'
+  const data = { ...BRIEF_DATA, insight: SECRET, mandatories: ['Lumen name first', `${SECRET} m`], internal_fields: ['insight', 'mandatories[1]'] }
+
+  it('never reaches the spine, and the rest of the brief still does', () => {
+    const { spine, confidential } = projectSpine(data)
+    expect(JSON.stringify(spine)).not.toContain(SECRET)
+    expect(spine.insight).toBeUndefined()
+    expect(spine.mandatories).toEqual(['Lumen name first'])
+    expect(spine.audience).toBe(BRIEF_DATA.audience)
+    expect(confidential).toEqual(['audience'])
+    expect(data.insight).toBe(SECRET)
+  })
+
+  it('leaves a brief without internal_fields exactly as it was', () => {
+    expect(withoutInternal(BRIEF_DATA)).toBe(BRIEF_DATA)
+    expect(projectSpine(BRIEF_DATA).spine.insight).toBe(BRIEF_DATA.insight)
+  })
+})
+
+describe('a brief\'s call to action (#548)', () => {
+  it('is read by its label only', () => {
+    expect(ctaOf({ mandatories: ['No apples', 'Call to action: Book your table'] })).toBe('Book your table')
+    expect(ctaOf({ mandatories: ["CTA: 'Find a shop near you.'"] })).toBe('Find a shop near you.')
+    expect(ctaOf({ mandatories: ['The call to action is "Come and see"'] })).toBe('Come and see')
+    expect(ctaOf({ mandatories: ['End line: Refill.', 'Every piece carries a call to action', 'Legal: 18+ only.'] })).toBeUndefined()
+    expect(ctaOf(undefined)).toBeUndefined()
   })
 })

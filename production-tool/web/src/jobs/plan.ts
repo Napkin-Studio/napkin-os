@@ -19,7 +19,7 @@
 
 import { EMPTY_PROSE, landPlan, newUlidId, ranksBetween, type Patch, type PlanLanding, type Prose } from '../../../clan-store/src'
 import type { Ask, BeatKind, Camera, DirectorCard, Job, JobInput, PlannedShot, ProductionDocument, Shot, StaleMark } from '../contracts/types'
-import { landUpdate } from '../doc/store'
+import { landUpdate, systemUpdate } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import type { JobCtx } from '../doc/ui'
 import { proseFromText } from '../model/diff'
@@ -27,14 +27,16 @@ import { ModelStore } from '../model/store'
 import { answeredElsewhere, videoOfStoryboard, beatsOf, currentFrame, framesOf, keyNamed, mainStoryboard, openAsks, refNamed, scenesOf, scriptOfStoryboard, scriptText, shotNumber, shotsOf, staleList, takesOf } from '../model/selectors'
 import type { Relay } from '../relay'
 import type { FrameDeps } from './frames'
-import { SCRIPT_MAX } from './frames'
 import { landingWhy } from './landing'
 import { allNamed, jobShot } from './select'
 import { castFor } from './briefBrand'
 import { checkFronts } from '../lib/names'
+import { countFits, countRefusal } from '../lib/shots'
 export { checkFronts }
 import { isActive } from './runner'
 import { liveGet } from '../model/live'
+import { trackTarget } from '../rooms/tracks'
+import { personSetLength, setScriptTarget, statedSeconds } from '../script/length'
 
 // ── the request ─────────────────────────────────────────────────────────────
 
@@ -42,7 +44,50 @@ import { liveGet } from '../model/live'
  *  script/length.ts), else the storyboard's own (UAT round 4 gate: the script said 6 s and the plan made 15 s, because the
  *  length was set before the script drove a storyboard and the storyboard kept its default). */
 export function filmTarget(d: ProductionDocument, storyboardId: string): number {
-  return scriptOfStoryboard(d, storyboardId)?.target_s ?? d.storyboards[storyboardId]?.target_s ?? 15
+  // A track linked into the script, the storyboard or its film times it (features/pt-media-inputs.clan): its length.
+  return trackTarget(d, { storyboardId }) ?? scriptOfStoryboard(d, storyboardId)?.target_s ?? d.storyboards[storyboardId]?.target_s ?? 15
+}
+
+/** How much of the words' opening a stated length is read from (followStatedLength). */
+const STATED_HEAD = 240
+
+/**
+ * The film's length the script's words state, put on the chain before a plan (UAT 2026-12-21 R49: the line said "45-second
+ * walkthrough", the target was the default 15 s, and the Director cut the film to 15 s). The words win over a length
+ * nobody chose; a length the person set (the Script's length picker, an ask) or a linked track's stands, and the plan is
+ * told the words differ. Returns the words the plan carries about it, if any.
+ */
+export async function followStatedLength(deps: Pick<FrameDeps, 'doc'>, storyboardId: string, words: string): Promise<string | undefined> {
+  const d = liveGet(deps.doc)
+  // Only the words' opening, where a line or a script says what the film is ("45-second walkthrough of…", "A 20-second
+  // film."): a length deep in a script is a moment in it ("she watches a 10-second video on her phone").
+  const said = statedSeconds(words.trim().slice(0, STATED_HEAD))
+  if (!said || !d.storyboards[storyboardId]) return undefined
+  const now = Math.round(filmTarget(d, storyboardId))
+  if (said === now) return undefined
+  const script = scriptOfStoryboard(d, storyboardId)
+  const track = trackTarget(d, { storyboardId }) !== undefined
+  const chain = !track && deps.doc instanceof ModelStore ? await deps.doc.chain().catch(() => []) : []
+  if (track || personSetLength(chain, d, { scriptId: script?.id, storyboardId, videoId: videoOfStoryboard(d, storyboardId)?.id })) {
+    return `The words say ${said} s; the film's length is set to ${now} s${track ? ' by its music track' : ' by the person'}: plan ${now} s.`
+  }
+  await systemUpdate(deps.doc, (x) => setScriptTarget(x, script?.id ?? '', storyboardId, said), `set the film length to ${said} s, as the script says`)
+  return undefined
+}
+
+/** The script's words a storyboard is planned from (empty when it has none). */
+const scriptOf = (d: ProductionDocument, storyboardId: string) => { const sc = scriptOfStoryboard(d, storyboardId); return sc ? scriptText(d, sc.id) : '' }
+
+/** The shot list reads the whole script up to this many characters (about 3k tokens: a 3-minute script with dialogue;
+ *  features/claude-layer.clan item 3). The contract allows 20,000. Before, it read only the first 1,500. */
+export const PLAN_SCRIPT_MAX = 12000
+
+/** The script as the shot list reads it: whole up to PLAN_SCRIPT_MAX, else cut at the last line end before the limit. */
+export function planScript(whole: string): string {
+  if (whole.length <= PLAN_SCRIPT_MAX) return whole
+  const head = whole.slice(0, PLAN_SCRIPT_MAX)
+  const end = head.lastIndexOf('\n')
+  return (end > 0 ? head.slice(0, end) : head).trimEnd()
 }
 
 /** The storyboard a plan is for: this one when it is in the document, else the main one. */
@@ -54,25 +99,64 @@ export async function planInput(relay: Relay, d: ProductionDocument, text?: stri
   const sb = boardToPlan(d, storyboardId)
   if (!sb) throw new Error('This project has no storyboard.')
   const script = scriptOfStoryboard(d, sb.id)
-  const words = (script ? scriptText(d, script.id) : '').slice(0, SCRIPT_MAX)
+  const whole = script ? scriptText(d, script.id) : ''
+  const words = planScript(whole)
+  // A plan from part of a long script says so, in the words Dex reads (features/claude-layer.clan item 3).
+  const cutNote = words.length < whole.length ? `Planned from the first ${words.length} of ${whole.length} characters of the script.` : ''
+  // The person's words keep their place first; the note fits within the 1,000 characters input.text allows.
+  if (cutNote) text = [text?.trim().slice(0, 1000 - cutNote.length - 1), cutNote].filter(Boolean).join('\n')
   // A bare @key with no front stops here, before anything is uploaded or sent.
   checkFronts(d, stored, `${words}\n${text ?? ''}`)
   // A brief's storyboard casts only what is linked into it or named (UAT round 4 S2-6: @ruby and @mia from other tests).
-  const refs = await allNamed(relay, d, castFor(d, sb.id, `${words}\n${text ?? ''}`))
   const shots = shotsOf(d, sb.id)
+  const targetS = Math.min(600, Math.max(1, Math.round(filmTarget(d, sb.id))))
+  const count = planCount(d, sb.id, targetS, shots)
+  const refs = await allNamed(relay, d, castFor(d, sb.id, `${words}\n${text ?? ''}`))
   return {
     script: words,
-    targetS: Math.min(600, Math.max(1, Math.round(filmTarget(d, sb.id)))),
+    targetS,
+    // The storyboard step's choice (features/pt-step-controls.clan): with Claude decides off, the script's own moments
+    // only, and the exact count when one is set; on, as before (Claude decides how many and may add coverage).
+    ...(count.off ? { addShots: false } : {}),
+    ...(count.shotCount ? { shotCount: count.shotCount } : {}),
     ...(refs.length ? { refs } : {}),
     ...(shots.length ? { shots: shots.map((s) => jobShot(d, s, false)) } : {}),
     ...(text?.trim() ? { text: text.trim().slice(0, 1000) } : {}),
   }
 }
 
+/** What a plan of this storyboard sends for the number of shots (features/pt-step-controls.clan): off when Claude decides
+ *  is off, and the exact count then when one is set. A count that cannot fit the length, or that the shots a person wrote
+ *  (which a plan never removes) already pass, is refused here, before anything is uploaded or sent. */
+export function planCount(d: ProductionDocument, sbId: string, targetS: number, shots: Shot[] = shotsOf(d, sbId)): { off: boolean; shotCount?: number } {
+  const sb = d.storyboards[sbId]
+  if (!sb || sb.claude_decides !== false) return { off: false }
+  const n = sb.shot_count
+  if (!n) return { off: true }
+  const fit = countFits(n, targetS)
+  if (!fit.ok) throw new Error(countRefusal(fit))
+  const written = shots.filter((s) => s.kind !== 'end_card' && isPerson(s.last_writer)).length
+  if (written > n) throw new Error(`${written} shots were written by a person, and a plan keeps them: set Shots to ${written} or more, or to Auto.`)
+  return { off: true, shotCount: n }
+}
+
+/** Why a plan of this storyboard cannot go for its number of shots (planCount's refusal), or undefined. */
+export function countBlocked(d: ProductionDocument, sbId: string): string | undefined {
+  try {
+    planCount(d, sbId, Math.min(600, Math.max(1, Math.round(filmTarget(d, sbId)))))
+    return undefined
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e)
+  }
+}
+
 /** Ask Dex for a plan (or a re-plan) of a storyboard (absent: the main one). */
 export async function planShots(deps: FrameDeps, opts: { text?: string; storyboardId?: string } = {}): Promise<string> {
+  const board = boardToPlan(liveGet(deps.doc), opts.storyboardId)
+  const told = board ? await followStatedLength(deps, board.id, `${scriptOf(liveGet(deps.doc), board.id)}\n${opts.text ?? ''}`) : undefined
+  const text = [opts.text?.trim(), told].filter(Boolean).join('\n') || undefined
   const d = liveGet(deps.doc)
-  const input = await planInput(deps.relay, d, opts.text, opts.storyboardId, deps.doc.get())
+  const input = await planInput(deps.relay, d, text, opts.storyboardId, deps.doc.get())
   const sb = boardToPlan(d, opts.storyboardId)
   return deps.runner.submit('shot_list', input, [], sb && sb.id !== mainStoryboard(d)?.id ? { for: 'shot_list', storyboardId: sb.id } : { for: 'shot_list' })
 }
@@ -129,8 +213,8 @@ export interface ShotListPlan {
 /** The reason on the marks a re-plan leaves. */
 export const SCRIPT_CHANGED = 'Script changed'
 /** The routes of the Keep / Remove options of a left-out shot's ask (answered by keepOrRemove, stages/storyboardEdits.ts). */
-export const KEEP_SHOT = 'keep_shot'
-export const REMOVE_SHOT = 'remove_shot'
+const KEEP_SHOT = 'keep_shot'
+const REMOVE_SHOT = 'remove_shot'
 
 /** The shot a left-out shot's ask is about, if it is one. */
 export function askedShot(a: Ask): string | undefined {
@@ -199,7 +283,7 @@ function beatRows(shotId: string, p: PlannedShot): BeatRow[] {
 }
 
 /** The plan a shot_list job's result makes of the document as it is now (see the top of this file). */
-export function planOf(d: ProductionDocument, job: Pick<Job, 'shots'>, storyboardId?: string): ShotListPlan {
+function planOf(d: ProductionDocument, job: Pick<Job, 'shots'>, storyboardId?: string): ShotListPlan {
   const sb = boardToPlan(d, storyboardId)
   const out: ShotListPlan = { shots: [], beats: [], dropShots: [], dropBeats: [], stale: [], asks: [] }
   if (!sb) return out
@@ -283,7 +367,7 @@ export function earlierPlanAsks(d: ProductionDocument, sbId: string | undefined,
 }
 
 /** The plan written into a draft with its words as flat text (the snapshot store, and tests). */
-export function applyShotList(d: ProductionDocument, job: Pick<Job, 'shots'>, ctx?: { storyboardId?: string; jobId?: string }): ShotListPlan {
+export function applyShotList(d: ProductionDocument, job: Pick<Job, 'shots'> & Partial<Pick<Job, 'continuity'>>, ctx?: { storyboardId?: string; jobId?: string }): ShotListPlan {
   const sbId = boardToPlan(d, ctx?.storyboardId)?.id
   const plan = planOf(d, job, sbId)
   for (const id of plan.dropBeats) delete d.beats[id]
@@ -304,6 +388,11 @@ export function applyShotList(d: ProductionDocument, job: Pick<Job, 'shots'>, ct
   for (const m of plan.stale) d.stale[m.id] = m
   for (const id of earlierPlanAsks(d, sbId, ctx?.jobId)) d.asks[id].state = 'withdrawn'
   if (sbId) syncTarget(d, sbId)
+  // The continuity sheet the plan came with (features/claude-layer.clan item 12): frames and clips read it as Look lines.
+  if (sbId && job.continuity && d.storyboards[sbId]) {
+    d.storyboards[sbId].continuity = job.continuity
+    if (ctx?.jobId) d.storyboards[sbId].continuity_job = ctx.jobId
+  }
   for (const a of plan.asks) d.asks[a.id] = a
   // The words moved into the shots: nothing stays in the scenes (one owner per span).
   for (const sc of scenesOf(d, scriptOfStoryboard(d, sbId)?.id)) if (sc.text) sc.text = ''
@@ -338,8 +427,7 @@ export async function landShotList(store: DocumentStore, job: Job, ctx?: Extract
   const d = store.get()
   const sbId = boardToPlan(d, ctx?.storyboardId)?.id
   const plan = planOf(d, job, sbId)
-  const n = plan.shots.length
-  const why = landingWhy(store, job.jobId, `${n} ${n === 1 ? 'shot' : 'shots'} for the storyboard`, cards)
+  const why = landingWhy(store, job.jobId, `${plannedWords(plan.shots.map((r) => ({ kind: r.fields.kind ?? r.existing?.kind })))} for the storyboard`, cards)
   const patches: Patch[] = []
   for (const row of plan.shots.filter((r) => r.existing)) {
     const s = row.existing!
@@ -358,6 +446,12 @@ export async function landShotList(store: DocumentStore, job: Job, ctx?: Extract
     if (d.storyboards[sbId] && d.storyboards[sbId].target_s !== want) patches.push({ op: 'set', entity: 'storyboards', id: sbId, path: 'target_s', value: want, base_version: d.storyboards[sbId].v })
     const v = videoOfStoryboard(d, sbId)
     if (v && v.target_s !== want) patches.push({ op: 'set', entity: 'videos', id: v.id, path: 'target_s', value: want, base_version: v.v })
+    // The continuity sheet the plan came with, in the same undo step (features/claude-layer.clan item 12).
+    if (job.continuity && d.storyboards[sbId]) {
+      const sb = d.storyboards[sbId]
+      patches.push({ op: 'set', entity: 'storyboards', id: sbId, path: 'continuity', value: job.continuity as unknown as Patch['value'], base_version: sb.v })
+      patches.push({ op: 'set', entity: 'storyboards', id: sbId, path: 'continuity_job', value: job.jobId, base_version: sb.v })
+    }
   }
   const landing: PlanLanding = {
     scenes: scenesOf(d, scriptOfStoryboard(d, sbId)?.id).map((s) => ({ id: s.id, remainder: EMPTY_PROSE })),
@@ -377,6 +471,14 @@ export async function landShotList(store: DocumentStore, job: Job, ctx?: Extract
   }
   await store.flush() // the store shows what the buses hold now
   return plan
+}
+
+/** A plan's shots in words, the end card apart: the Shots count is of drawn shots (final click-through 2026-12-12: "Planned 4
+ *  shots" for Shots 3), so "3 shots and an end card". Pure. */
+export function plannedWords(shots: readonly { kind?: unknown }[]): string {
+  const n = shots.filter((s) => s.kind !== 'end_card').length
+  const cards = shots.length - n
+  return `${n} ${n === 1 ? 'shot' : 'shots'}${cards ? ' and an end card' : ''}`
 }
 
 /** The storyboard and its film at the length of the script that drives them (a draft write). */

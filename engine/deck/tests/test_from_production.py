@@ -34,6 +34,16 @@ def no_socket(monkeypatch):
     monkeypatch.setattr(socket.socket, "connect_ex", refuse)
 
 
+LEGACY_DRAW = () if spec.LOOK_V3 else ("--no-layout-plan",)
+
+
+@pytest.fixture
+def no_strip(monkeypatch):
+    """Graphics OFF for the test: these assertions count one picture per execution. Under the shipped look (spec.GRAPHICS) a film execution
+    also gets one slot per storyboard shot, and a sized picture is held for a frame fit; test_deck_graphics_frames covers both."""
+    monkeypatch.setattr(spec, "GRAPHICS", False)
+
+
 @pytest.fixture(scope="module")
 def bundle(tmp_path_factory):
     p = tmp_path_factory.mktemp("prod") / "napkin-lumen-water-production.zip"
@@ -306,7 +316,7 @@ def _im(deck, sid, slot="picture"):
     return ((deck["slides"][sid].get("slots") or {}).get(slot) or {}).get("image")
 
 
-def test_bind_production_slots(prod):
+def test_bind_production_slots(no_strip, prod):
     d = _deck()
     got = images.bind_production(d, prod, "creative_cover")
     master = f"{mb.FSET_NEW}#master"
@@ -343,7 +353,7 @@ def test_a_persons_own_picture_is_kept_and_a_territory_frame_gives_way(prod):
     assert _im(d, "s2")["from"]["kind"] == "production"
 
 
-def test_a_flagged_size_is_flagged_with_its_reason_and_a_stale_one_is_never_placed(prod):
+def test_a_flagged_size_is_flagged_with_its_reason_and_a_stale_one_is_never_placed(no_strip, prod):
     p = copy.deepcopy(prod)
     p["items"][mb.S_STORY]["status"] = "stale"
     d = _deck()
@@ -412,7 +422,7 @@ def test_a_size_whose_crop_would_cut_its_protect_box_is_never_placed():
     assert images.keeps_protected({"keep": off, "width": 1920, "height": 1080, "focal": {"x": 0.06, "y": 0.5}}, "4:5")
 
 
-def test_an_unfit_execution_slot_is_left_empty_with_its_reason(prod):
+def test_an_unfit_execution_slot_is_left_empty_with_its_reason(no_strip, prod):
     p = copy.deepcopy(prod)
     for k in (mb.S_SIX, mb.S_CLIENT):
         p["items"][k]["aspect"] = {"w": 78, "h": 10}
@@ -506,11 +516,18 @@ def prod_stages(tmp_path, demo_stages, bundle):
 
 def test_run_deck_production_places_pictures_spends_nothing_and_keeps_the_words(tmp_path, prod_stages, build_demo):
     # --no-layout-plan: the words as written (the plan's fit moves to the notes depend on the layout, which a picture can change)
-    with_p = json.loads((build_demo(prod_stages, tmp_path / "a", "--pictures", "creative_cover", "--production", "--no-layout-plan") / "deck.json").read_text())
-    without = json.loads((build_demo(prod_stages, tmp_path / "b", "--pictures", "creative_cover", "--no-layout-plan") / "deck.json").read_text())
+    # (the shipped look says each sentence once, which leaves a poster with no copy block that the plan-less drawing cannot draw: it keeps the plan)
+    with_p = json.loads((build_demo(prod_stages, tmp_path / "a", "--pictures", "creative_cover", "--production", *LEGACY_DRAW) / "deck.json").read_text())
+    without = json.loads((build_demo(prod_stages, tmp_path / "b", "--pictures", "creative_cover", *LEGACY_DRAW) / "deck.json").read_text())
     kinds = {(sid, n): (im.get("from") or {}).get("kind") for sid, n, im in images.image_slots(with_p)}
     assert "production" in kinds.values() and "production" not in {(im.get("from") or {}).get("kind") for _, _, im in images.image_slots(without)}
-    assert len(with_p["order"]) == len(without["order"])                     # pulling never adds a slide
+    # pulling adds no story slide; under the shipped look (spec.GRAPHICS) it may add the one execution slide for Production's OOH finals and the one
+    # for a storyboard no execution shows (images.add_ooh_slide / add_storyboard_slide), and those two carry no words of the deck's own
+    kept = {without["slides"][s].get("title") for s in without["order"]}
+    added = [s for s in with_p["order"] if with_p["slides"][s].get("title") not in kept]
+    assert len(with_p["order"]) == len(without["order"]) + len(added) and len(added) <= (2 if spec.GRAPHICS else 0)
+    assert all(with_p["slides"][s]["type"] == "execution" for s in added)
+    with_p = {**with_p, "order": [s for s in with_p["order"] if s not in added], "slides": {k: v for k, v in with_p["slides"].items() if k not in added}}
     assert imagegen.words_sha(with_p) == imagegen.words_sha(without)         # words never depend on pictures
     assert [with_p["slides"][s].get("title") for s in with_p["order"]] == [without["slides"][s].get("title") for s in without["order"]]
     rep = json.loads((tmp_path / "a" / "report.json").read_text())

@@ -79,13 +79,6 @@ export function flatText(nodes: PMNode[] | undefined, refs: RefNames): string {
   return inlineText(nodes, refs, [], [])
 }
 
-/** The flat length of a block, or of the given block type's blocks joined by newlines (as a shot's direction). */
-export function flatLength(of: PMNode | Prose, refs: RefNames, type?: string): number {
-  if (of.type !== 'doc') return flatText((of as PMNode).content, refs).length
-  const blocks = ((of as Prose).content ?? []).filter((b) => !type || b.type === type)
-  return blocks.map((b) => flatText(b.content, refs)).join('\n').length
-}
-
 /** The names a prose mentions that match no ref, as checkpoint finds them (in order, repeated). */
 export function unknownNames(prose: Prose, refs: RefNames): string[] {
   const unknown: string[] = []

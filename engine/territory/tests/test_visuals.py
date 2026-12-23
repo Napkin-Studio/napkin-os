@@ -12,10 +12,10 @@ import urllib.error
 
 import pytest
 
-from territory import cards, pipeline
+from territory import cards
 from territory.llm import FakeLLM
 from territory.visuals import board, plan as plan_mod
-from visuals import guard, policy, runway, safety, style as style_mod
+from visuals import guard, runway, safety, style as style_mod
 from territory.visuals.cli import main
 
 KEY = "rwy-test-secret-0123456789"
@@ -98,7 +98,6 @@ def ollama_down(url, body):
 def env(tmp_path, monkeypatch):
     monkeypatch.setenv(runway.KEY_ENV, KEY)
     monkeypatch.delenv("BRIEF_CLAUDE_TRANSPORT", raising=False)
-    monkeypatch.setenv(policy.ENV, "allow")                  # most tests send client-derived shots: the testers' override, not whatever this shell has set (the default is refuse)
     run_path = tmp_path / "runs" / "jam.json"
     run_path.parent.mkdir()
     run_path.write_text(json.dumps(make_run(), indent=1))
@@ -145,10 +144,7 @@ LIVE = ("--live", "--yes-cost")
 
 # ------------------------------------------------------------------------------------------------- the text is frozen
 
-def test_text_is_frozen_and_the_pipeline_never_runs(env, monkeypatch, tmp_path):
-    def boom(*a, **k):
-        raise AssertionError("the text pipeline must not run")
-    monkeypatch.setattr(pipeline, "run", boom)
+def test_text_is_frozen_and_only_the_plan_is_asked(env, tmp_path):
     before = env.read_bytes()
     code, rw, llm = go(env, *LIVE)
     assert code == 0

@@ -35,6 +35,15 @@ def v3(monkeypatch):
     monkeypatch.setattr(spec, "LOOK_V3", True)
 
 
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test: it asserts the pre-19 Nov look (the same as the suite's default flags-off run)."""
+    from deck import less_text
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
 def _words(sl):
     txt = " ".join(" ".join(p.text for p in sh.text_frame.paragraphs) for sh in sl.shapes if sh.has_text_frame)
     return Counter(re.findall(r"[A-Za-z0-9%€]+", txt.lower()))
@@ -57,10 +66,10 @@ def test_flag_default_is_on_and_0_turns_it_off(monkeypatch):
     finally:
         monkeypatch.undo()   # the suite's explicit DECK_LOOK_V3=0 back before the reload, so later tests keep the old look
         importlib.reload(spec)
-    assert spec.LOOK_V3 is False
+    assert spec.LOOK_V3 is spec.flag_on("DECK_LOOK_V3")   # back to what the environment says (off in the default run, on in the DECK_FLAGS=prod run)
 
 
-def test_flag_off_keeps_the_old_look(tmp_path):
+def test_flag_off_keeps_the_old_look(old_look, tmp_path):
     assert not spec.LOOK_V3
     r, prs = _render(tmp_path)
     names = {sh.name for sl in prs.slides for sh in sl.shapes}
@@ -166,6 +175,8 @@ def test_no_edge_stripes_or_ticks(v3, tmp_path):
                 assert sh.line.width == (Pt(3.8) if sh.name == "StopLine" else Pt(0.75)), sh.name
                 hair += 1
                 continue
+            if sh.name == "Accent bar":   # deck-looks (owner, 10 Dec): the designed statement / figure layouts' own accent bar beside the
+                continue                  # words (layouts/graphics/statement_quote.yaml), not an edge stripe or the old tick
             if sh.shape_type == 1 and sh.fill.type == 1:   # an autoshape with a solid fill
                 fill = str(sh.fill.fore_color.rgb)
                 thin = min(sh.width, sh.height) / 914400 <= 0.12
@@ -174,7 +185,7 @@ def test_no_edge_stripes_or_ticks(v3, tmp_path):
     assert hair > 20
 
 
-def test_flag_off_still_draws_the_stripes(tmp_path):
+def test_flag_off_still_draws_the_stripes(old_look, tmp_path):
     r, prs = _render(tmp_path)
     accents = r._accent_fills()
     assert any(sh.shape_type == 1 and sh.fill.type == 1 and str(sh.fill.fore_color.rgb) in accents and min(sh.width, sh.height) / 914400 <= 0.12
@@ -231,8 +242,47 @@ def test_web_band_and_fonts(v3, tmp_path):
     assert (tmp_path / "fonts" / "Archivo" / "OFL.txt").exists()
 
 
-def test_web_flag_off_is_unchanged(tmp_path):
+def test_web_deck_carries_its_fonts_inline(v3, tmp_path):
+    """The host prints the PDF from deck.html sent as text (clan.exportDoc), so a fonts/ folder beside the page is never there:
+    the UAT 5-tool run's PDF came out in DejaVu. The page carries its OFL faces inline; nothing it needs is beside it."""
+    import base64
+    out = tmp_path / "deck.html"
+    render_web.render(_deck(), Inputs(brief={}), out)
+    html = out.read_text()
+    faces = re.findall(r"@font-face\{font-family:'([^']+)'[^}]*src:[^}]*url\(data:font/ttf;base64,([A-Za-z0-9+/=]+)\)", html)
+    assert sorted(f for f, _ in faces) == ["Archivo", "Source Sans 3"], [f for f, _ in faces]
+    for _, b64 in faces:
+        assert base64.b64decode(b64)[:4] in (b"\x00\x01\x00\x00", b"true"), "a TrueType face"
+    assert "url('fonts/" not in html, "no font is read from beside the page"
+
+
+def test_web_flag_off_is_unchanged(old_look, tmp_path):
     out = tmp_path / "deck.html"
     render_web.render(_deck(), Inputs(brief={}), out)
     html = out.read_text()
     assert 'class="band"' not in html and "Archivo" not in html and not (tmp_path / "fonts").exists()
+
+
+def test_brand_font_falls_back_to_the_embedded_face_not_the_renderer_default(v3):
+    """Minors hand-off 2026-11-29: a Brand Clan face the PDF renderer lacks (Georgia) fell to DejaVu. The stack ends in the embedded
+    Archivo (titles) and Source Sans 3 (text), which the page carries inline."""
+    css = render_web.theme_css(head="Georgia", body="Gill Sans")
+    assert "Georgia, 'Archivo'" in css, css[:600]
+    assert "'Gill Sans', 'Source Sans 3'" in css
+    again = render_web.theme_css(head="'Archivo', Arial")
+    assert "--head:Archivo, Arial;" in again and "Archivo, Arial, 'Archivo'" not in again
+
+
+def test_brand_font_cannot_break_out_of_font_family(v3):
+    """A brand font value is checked per family: nothing but letters, digits, spaces and hyphens reaches the stylesheet."""
+    css = render_web.theme_css(head="X';} body{display:none}/*", body="'Gill Sans', Evil}")
+    assert "body{display:none}" not in css and "X';}" not in css
+    assert "'Gill Sans', 'Source Sans 3'" in css, "the valid family stays, the bad one is dropped"
+    assert render_web._with_fallback("};{", render_web.LOOK_V3_FONTS) == render_web.LOOK_V3_FONTS, "nothing valid left: our faces"
+    assert render_web._with_fallback("'Georgia'", "'Archivo', Arial") == "Georgia, 'Archivo', Arial"
+
+
+def test_archivo_narrow_is_not_archivo(v3):
+    """Families are compared whole: a brand's Archivo Narrow still gets the embedded Archivo behind it."""
+    assert render_web._with_fallback("Archivo Narrow", render_web.LOOK_V3_FONTS) == "'Archivo Narrow', " + render_web.LOOK_V3_FONTS
+    assert render_web._with_fallback("archivo, Arial", render_web.LOOK_V3_FONTS) == "archivo, Arial"

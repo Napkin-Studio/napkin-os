@@ -135,8 +135,9 @@ def test_objections_are_stored_capped_and_one_wording_change_applied():
     assert deck["slides"][_sid(deck, new)]["title"] == new and all(not d["applied"] and d["why"] == "left for the person" for d in dec[1:])
 
 
-def test_an_order_change_moves_one_presented_slide_and_never_the_cover_or_objective():
+def test_an_order_change_moves_one_presented_slide_and_never_the_cover_or_objective(monkeypatch):
     """Order: the slide moves after the named slide; the cover and the objective are refused."""
+    monkeypatch.setattr(spec, "SHOW_WORK", False)   # with show the work on, the presented story keeps the agency order (next test)
     deck, _ = _deck()
     ins, rq, tp = "Water is loved and ignored in the same breath", REAL_Q, "Lumen Water: National awareness campaign"
     cover = next(s["title"] for s in deck["slides"].values() if s["type"] == "title")
@@ -152,12 +153,37 @@ def test_an_order_change_moves_one_presented_slide_and_never_the_cover_or_object
     assert dec[0]["applied"] is True and pos.index(ins) == pos.index("Each channel has one job") + 1 and dec[0]["from"] != dec[0]["to"]
 
 
-def test_a_change_is_never_applied_to_a_placeholder_a_number_or_a_non_claim():
+def test_with_show_the_work_on_the_presented_story_keeps_the_agency_order(monkeypatch):
+    """Production look: the red team's order change is left for the person (the story keeps the agency order), and nothing moves."""
+    monkeypatch.setattr(spec, "SHOW_WORK", True)
+    deck, _ = _deck()
+    deck["meta"]["show_work"] = {"mode": "pitch"}
+    before = list(deck["order"])
+    dec = assemble.apply_red_team(deck, {"objections": [_o("Water is loved and ignored in the same breath", "order", after="Each channel has one job")]})
+    assert dec[0]["applied"] is False and "keeps the agency order" in dec[0]["why"] and deck["order"] == before
+
+
+def test_a_reserve_slide_is_not_named_by_an_objection_and_nothing_changes(monkeypatch):
+    """Production look (reserve on): the team and the investment wait in the reserve, behind the presented story. An objection naming one is
+    left for the person, and the deck is untouched."""
+    monkeypatch.setattr(spec, "RESERVE", True)
+    deck, _ = _deck()
+    held = {r["slide"]["type"]: r["slide"]["title"] for r in deck.get("reserve") or []}
+    if "team" not in held:
+        return   # reserve off by the build: the placeholder test below covers the slides in the story
+    before = {x: s["title"] for x, s in deck["slides"].items()}
+    dec = assemble.apply_red_team(deck, {"objections": [_o(held["team"], "wording", kind="price_unclear", text="A team of 12 experts")]})
+    assert dec[0]["applied"] is False and {x: s["title"] for x, s in deck["slides"].items()} == before
+
+
+def test_a_change_is_never_applied_to_a_placeholder_a_number_or_a_non_claim(monkeypatch):
     """A needs_human slide, a headline that adds a number, a fixed-label slide and a placeholder/ask suggestion are all left for the person."""
+    monkeypatch.setattr(spec, "RESERVE", False)   # the reserve holds team, investment and guardrails out of the story (test above)
     deck, _ = _deck({REAL_Q: ("supported", "ok")})
     team = next(s["title"] for s in deck["slides"].values() if s["type"] == "team")
     inv = next(s["title"] for s in deck["slides"].values() if s["type"] == "investment")
-    guard = next(s["title"] for s in deck["slides"].values() if s["type"] == "guardrails")
+    # a fixed-label slide (a type no headline is judged on): the guardrails slide in the old look; look v3 folds it away, so the next step stands in
+    guard = next(s["title"] for t in ("guardrails", "next_step") for s in deck["slides"].values() if s["type"] == t and t not in stages.JUDGED)
     before = {x: s["title"] for x, s in deck["slides"].items()}
     dec = assemble.apply_red_team(deck, {"objections": [
         _o(team, "wording", kind="price_unclear", text="A team of 12 experts"),
@@ -231,3 +257,28 @@ def test_evaluate_counts_a_narrowed_headline_by_its_old_verdict(tmp_path):
     (tmp_path / "validation.json").write_text("[]")
     r = evaluate.score(tmp_path)
     assert r["fit"]["not"] == 1 and r["fit_narrowed"] == 1 and r["fit_pct"] == 0
+
+
+# ---------------------------------------------------------------- a fit verdict with no title (UAT round 4: "KeyError: 'title'" in the Copy step)
+
+def test_a_fit_verdict_with_no_title_is_left_out_and_never_stops_the_build():
+    """The fit judge is a model: a verdict it returns without a title (or under 'slide'/'headline'), or not as an object, must not stop the
+    Copy step (UAT round 4, doc-ie-napkin-deck-maker-07c26c27: 'The engine stopped: KeyError: 'title''). A verdict under another key is read
+    by that key; one with no title at all is left out; the deck builds, checks and narrows as before."""
+    st = {k: json.loads((FIX / f).read_text()) for k, f in FILES.items()}
+    inp = inputs.load(FIX / "brief_object.json")
+    fit = {"verdicts": [{"verdict": "supported", "reason": "no title"}, "not a verdict", {"slide": REAL_Q, "verdict": "not", "reason": "other market"},
+                        {"title": "Nothing like it", "reason": "no verdict"}]}
+    deck = assemble.build(inp, st, client="Lumen Water", project="National awareness campaign", fit=fit)
+    assert [v["title"] for v in deck["fit"]["verdicts"]] == [REAL_Q, "Nothing like it"]
+    assert deck["fit"]["verdicts"][1]["verdict"] == ""   # kept, judged nothing: it neither presents nor flags a slide
+    checks = validate.run(deck, inp)
+    assert any(c["check"] == "claim_fit" and "other market" in c["message"] for c in checks)
+    assert stages._narrow_candidates(deck, inp)[0]["slide"] == REAL_Q
+
+
+def test_the_fit_stage_cleans_what_the_judge_returns(monkeypatch):
+    deck, inp = _deck()
+    monkeypatch.setattr(stages, "_call", lambda *a, **k: ({"verdicts": [{"headline": REAL_Q, "verdict": "partly"}, {"verdict": "supported"}]}, {"usd": 0}))
+    fit, _ = stages.fit(deck, inp)
+    assert fit["verdicts"] == [{"title": REAL_Q, "verdict": "partly", "reason": ""}]

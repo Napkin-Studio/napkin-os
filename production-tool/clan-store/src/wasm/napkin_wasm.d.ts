@@ -12,6 +12,11 @@ export class NapkinHost {
      */
     adoptClients(names: string): any;
     /**
+     * One Brand Clan operation (docs/contracts/brand-clan.md section 5): `op`
+     * by name, `input` JSON, `body` a file's bytes for `asset.put`.
+     */
+    brandClan(op: string, input: string, body?: Uint8Array | null): any;
+    /**
      * Compose a standalone document from the open `.clan` — bindings
      * resolved, assets inlined, scripts stripped, brand chrome. The same SDK
      * call every other shell makes; only the delivery differs, because there
@@ -47,6 +52,12 @@ export class NapkinHost {
      * site publishes them.
      */
     installApp(bytes: Uint8Array): any;
+    /**
+     * The packed archive as it is kept, links and all (Session::kept_bytes):
+     * what the browser saves and sends back to the workspace. `download`
+     * materialises links, which needs a file store this host does not have.
+     */
+    keptBytes(): Uint8Array;
     /**
      * The free-text client names no client has yet, with their document counts.
      */
@@ -102,6 +113,7 @@ export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly __wbg_napkinhost_free: (a: number, b: number) => void;
     readonly napkinhost_adoptClients: (a: number, b: number, c: number) => [number, number, number];
+    readonly napkinhost_brandClan: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly napkinhost_composeExport: (a: number, b: number, c: number) => [number, number, number];
     readonly napkinhost_createClient: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly napkinhost_download: (a: number) => [number, number, number, number];
@@ -109,6 +121,7 @@ export interface InitOutput {
     readonly napkinhost_framePage: (a: number, b: number, c: number) => [number, number, number, number];
     readonly napkinhost_handle: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => any;
     readonly napkinhost_installApp: (a: number, b: number, c: number) => [number, number, number];
+    readonly napkinhost_keptBytes: (a: number) => [number, number, number, number];
     readonly napkinhost_legacyClientNames: (a: number) => [number, number, number];
     readonly napkinhost_listApps: (a: number) => any;
     readonly napkinhost_listClients: (a: number, b: number) => [number, number, number];

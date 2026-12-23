@@ -18,11 +18,12 @@ import {
   linkInto, nameMadePicture, pictureFromWords, pictureJob, ROLE_MORE, ROLE_PILLS, scriptFromLine, scriptHasWords, scriptOf, storyboardFromLine,
   suggestName, videoFromWords, videoSeconds, frameFromWords,
 } from '../../jobs/prompt'
-import { planOrJoin } from '../../jobs/plan'
+import { countBlocked, planOrJoin } from '../../jobs/plan'
 import { isActive, LOCAL_PERSON } from '../../jobs/runner'
 import { answerScriptVideo, PLAN_FIRST, scriptVideoAsk, scriptVideoQuestion, shotCount } from '../../jobs/scriptVideo'
 import { nameOf } from '../../lib/names'
 import { mainStoryboard, refsList, scriptText } from '../../model/selectors'
+import { editStoryboardLine, saveStoryboardLine, storyboardLine } from '../../jobs/scriptFirst'
 import { AgentFigure } from '../agents/AgentFigure'
 import { sayer, type CastKey } from '../agents/cast'
 import { AskOptions } from '../AskCard'
@@ -80,7 +81,7 @@ function Signed({ agent, state = 'idle', children }: { agent: CastKey; state?: '
 }
 
 /** The box: Enter sends (Shift+Enter a new line), @ lists the references to pull in. */
-function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, multiline = false, initial = '' }: {
+function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, multiline = false, initial = '', onBlur }: {
   placeholder: string
   hint?: string
   submit: (words: string) => Promise<void> | void
@@ -90,6 +91,7 @@ function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, 
   multiline?: boolean
   /** Seed the box (e.g. an idea the writer already typed), still editable. */
   initial?: string
+  onBlur?: (words: string) => void
 }) {
   const doc = useDoc()
   const [text, setText] = useState(initial)
@@ -113,6 +115,7 @@ function PromptBox({ placeholder, hint, submit, busy, label, autoFocus = false, 
       <textarea ref={area} id={id} className="input pstart-input" rows={multiline ? 3 : 2} value={text} placeholder={placeholder} title={label}
         autoFocus={autoFocus} disabled={busy}
         onChange={(e) => { setText(e.target.value); setCaret(e.target.selectionStart); setPick(0) }}
+        onBlur={() => onBlur?.(text)}
         onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart)}
         onKeyDown={(e) => {
           if (names.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); setPick((p) => (p + (e.key === 'ArrowDown' ? 1 : names.length - 1)) % names.length); return }
@@ -140,12 +143,13 @@ function AtWork({ agent, line }: { agent: CastKey; line: string }) {
 
 // ── script ──────────────────────────────────────────────────────────────────
 
-function ScriptStart({ scriptId, place, seed, onClose }: { scriptId: Id; place: 'card' | 'editor'; seed?: string; onClose?: () => void }) {
+function ScriptStart({ scriptId, place }: { scriptId: Id; place: 'card' | 'editor' }) {
   const services = useServices()
   const router = useContext(RouterContext)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
   const store = services.clan
   const submit = async (words: string) => {
     if (!store) { setError('The Script editor needs this browser to keep the project, and it could not load here.'); return }
@@ -154,10 +158,9 @@ function ScriptStart({ scriptId, place, seed, onClose }: { scriptId: Id; place: 
     try {
       const r = await scriptFromLine(services, store, scriptId, words)
       if ('pasted' in r) setNote(`Pasted ${r.pasted} ${r.pasted === 1 ? 'scene' : 'scenes'}.${r.dropped ? ` ${r.dropped}` : ''}`)
-      // On the canvas the draft is read and kept in the Script editor, where it lands.
-      if (place === 'card') router?.push(scriptRoute(services.project.id, scriptId))
-      // Skye's draft lands as a suggestion in the editor; close the write panel so it is visible.
-      else if (onClose && !('pasted' in r)) onClose()
+      // On the canvas the draft waits in the Script: the person stays where they are and opens it when they choose
+      // (UAT round 4 A16: a draft landing pulled them into the Script page mid-task).
+      if (place === 'card' && !('pasted' in r)) setReady(true)
     } catch (e) {
       setError(message(e))
     } finally {
@@ -166,29 +169,18 @@ function ScriptStart({ scriptId, place, seed, onClose }: { scriptId: Id; place: 
   }
   return (
     <section className="pstart-card" aria-label="Write with the Script agent">
-      <Signed agent="skye">
-        {onClose && <button type="button" className="askcard-latr pstart-close" onClick={onClose} aria-label="Close">Cancel</button>}
-      </Signed>
+      <Signed agent="skye" />
       <PromptBox placeholder={PROMPT_COPY.script.placeholder} hint={PROMPT_COPY.script.hint} label="The script, or the idea in a line"
-        submit={submit} busy={busy} autoFocus={place === 'editor'} multiline={place === 'editor'} initial={seed} />
+        submit={submit} busy={busy} autoFocus={place === 'editor'} multiline={place === 'editor'} />
       {busy && <AtWork agent="skye" line={PROMPT_COPY.script.busy} />}
       {note && <div className="pstart-note" role="status">{note}</div>}
+      {ready && (
+        <div className="pstart-note" role="status">The Script agent&rsquo;s draft is in the Script, to keep or change.{' '}
+          <button type="button" className="linkbtn" onClick={() => router?.push(scriptRoute(services.project.id, scriptId))}>Open</button>
+        </div>
+      )}
       {error && <div className="pstart-error" role="alert">{error}<FrontButtons text={error} /></div>}
     </section>
-  )
-}
-
-/**
- * 'Write with Skye' in the Script editor, reachable whether the script is empty or has content (the
- * empty-only PromptStart is gone once there is content). Seeded with the idea the writer already typed.
- * Skye drafts a short script from the brief; it lands as a Keep / Discard suggestion in the editor.
- */
-export function ScriptWritePrompt({ scriptId, seed, onClose }: { scriptId: Id; seed?: string; onClose?: () => void }) {
-  const guard = { onKeyDown: (e: React.KeyboardEvent) => e.stopPropagation(), onPointerDown: (e: React.PointerEvent) => e.stopPropagation() }
-  return (
-    <div className="pstart pstart-editor" data-prompt-start="script" data-write-skye="" {...guard}>
-      <ScriptStart scriptId={scriptId} place="editor" seed={seed} onClose={onClose} />
-    </div>
   )
 }
 
@@ -212,7 +204,19 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
       setBusy(false)
     }
   }
-  const plan = (words: string) => attempt(() => storyboardFromLine(services, storyboardId, words, scopeNode))
+  // The canvas prompt is also the Script's first line. Keep that line in the document as soon as the
+  // person leaves the box, so opening Storyboard (or its Plan shots button) cannot lose unsent text.
+  // It goes to the script this storyboard's page and plan read: a storyboard added on the canvas gets its own
+  // (UAT golden re-test 2026-11-30: the line went nowhere, as it has none and the project had no script).
+  // This is a local text write; planning remains an explicit action.
+  const saveLine = (words: string) => saveStoryboardLine(services.doc, storyboardId, words).catch((e) => setError(message(e)))
+  // Enter leaves the box without a blur (the box goes, the options come), so "Plan shots from the line" saves the line
+  // first: the hint says the line is the script's, and the send preview read "The script's words: 0 words" (UAT
+  // 2026-12-21 R51). A script that has words already keeps them (saveStoryboardLine).
+  const plan = (words: string) => attempt(async () => {
+    await saveStoryboardLine(services.doc, storyboardId, words)
+    return storyboardFromLine(services, storyboardId, words, scopeNode)
+  })
   const scriptFirst = (words: string) => attempt(async () => {
     const scriptId = scriptOf(doc, storyboardId)
     if (!scriptId) throw new Error('This project has no script.')
@@ -226,13 +230,21 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
     const sid = fromBrief ? undefined : scriptOf(doc, storyboardId)
     const fronts = sid ? keysWithoutFront(doc, services.doc.get(), scriptText(doc, sid)) : []
     const blocked = fronts.length ? new FrontsMissingError(fronts).message : null
+    // A number of shots that cannot be planned (features/pt-step-controls.clan): Plan shots is off, and says why.
+    const counted = countBlocked(doc, storyboardId)
+    const line1 = fromBrief ? undefined : storyboardLine(doc, storyboardId)
     return (
       <section className="pstart-card" aria-label="Plan the shots">
         <Signed agent="dex" />
         <p className="pstart-line">{fromBrief ? PROMPT_COPY.storyboard.fromBrief : PROMPT_COPY.storyboard.fromScript}</p>
+        {/* The line typed here is the script: it stays in the box, to read and change (no job on Enter or leaving). */}
+        {line1 !== undefined && <PromptBox key={sid} placeholder={PROMPT_COPY.storyboard.placeholder} label="The ad in a line" initial={line1}
+          submit={(w) => void editStoryboardLine(services.doc, storyboardId, w).catch((e) => setError(message(e)))}
+          onBlur={(w) => { void editStoryboardLine(services.doc, storyboardId, w).catch((e) => setError(message(e))) }} busy={busy} />}
         {blocked && !error && <div className="pstart-error" role="alert">{blocked}<FrontButtons text={blocked} /></div>}
+        {counted && !error && <div className="pstart-error" role="note">{counted}</div>}
         <div className="pstart-actions">
-          <button className="btn sm primary" disabled={busy} onClick={() => void attempt(() => planOrJoin(services, { storyboardId }))}>Plan shots</button>
+          <button className="btn sm primary" disabled={busy || !!counted} title={counted} onClick={() => void attempt(() => planOrJoin(services, { storyboardId }))}>Plan shots</button>
         </div>
         {busy && <AtWork agent="dex" line={PROMPT_COPY.storyboard.busy} />}
         {error && <div className="pstart-error" role="alert">{error}<FrontButtons text={error} /></div>}
@@ -262,8 +274,8 @@ function StoryboardStart({ storyboardId, fromScript, fromBrief = false, place, s
   return (
     <section className="pstart-card" aria-label="Start the storyboard">
       <Signed agent="dex" />
-      <PromptBox placeholder={PROMPT_COPY.storyboard.placeholder} hint={PROMPT_COPY.storyboard.hint} label="The ad in a line"
-        submit={(w) => setLine(w.trim())} busy={busy} autoFocus={place === 'editor'} />
+      <PromptBox placeholder={PROMPT_COPY.storyboard.placeholder} hint={`${PROMPT_COPY.storyboard.hint} Press Enter for options; leaving the box saves this line to the script.`} label="The ad in a line"
+        submit={(w) => setLine(w.trim())} onBlur={(w) => { void saveLine(w) }} busy={busy} autoFocus={place === 'editor'} />
       {error && <div className="pstart-error" role="alert">{error}<FrontButtons text={error} /></div>}
     </section>
   )

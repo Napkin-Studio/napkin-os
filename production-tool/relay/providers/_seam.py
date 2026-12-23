@@ -12,7 +12,7 @@ adapter builds.
         (base.asset_url / asset_mime), and remembers it for status() calls
   out   types.Status -> base.Status (done -> succeeded, a failed status whose
         error is "moderated" -> moderated, ProviderOutput -> {url, mime, w, h,
-        durationS}; inline bytes become a data: URL the relay's fetch reads)
+        durationS, layer}; inline bytes become a data: URL the relay's fetch reads)
   err   types.CapabilityMissing -> base.CapabilityMissing; a types.ProviderError
         "moderated" -> base.Moderated, else base.ProviderError with the same
         code. accepted=True only when the request may have reached the
@@ -121,6 +121,8 @@ def _output(o: types.ProviderOutput) -> dict:
         out["h"] = o.h
     if o.duration_s is not None:
         out["durationS"] = o.duration_s
+    if o.layer is not None:  # a split's layer, as the decomposer described it (features/delayering.clan)
+        out["layer"] = o.layer
     return out
 
 

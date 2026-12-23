@@ -1,7 +1,7 @@
 """The references a shot sends (owner 2026-10-15, features/canvas-nodes.clan): "The script — instead of
 just using '@samurai' — used different references for the frames, unless it offers a definite advantage
 (then it's fine)." A frame or clip sends the refs its shot's words mention and those linked into it
-(required); any other ref comes `optional`, and goes only with a reason in `added`. A plan and Skye keep
+(required); any other picture comes in `offered`, and goes only with a reason in `added` (features/pt-claude-picks.clan). A plan and Skye keep
 the script's @names. Director contract tests on a fake model, no network."""
 
 import copy
@@ -36,13 +36,14 @@ class FakeWire:
 
 
 def offered(payload):
-    """The fixture's frame input with one more picture in scope, offered (not named by the shot)."""
-    payload["refs"].append({"id": "ref_01K6XA6Z0000000000000013VW", "name": "hero_back", "role": "character",
-                            "kind": "generated", "optional": True,
-                            "asset": {"sha256": EXTRA, "url": f"https://hack.napkin.ie/in/{EXTRA}", "mime": "image/png"}})
+    """The fixture's frame input with one more picture in scope, offered (not named by the shot: JobInput.offered,
+    features/pt-claude-picks.clan)."""
+    payload["offered"] = [{"id": "ref_01K6XA6Z0000000000000013VW", "name": "hero_back", "role": "character",
+                           "kind": "generated", "from": "view of @hero",
+                           "asset": {"sha256": EXTRA, "url": f"https://hack.napkin.ie/in/{EXTRA}", "mime": "image/png"}}]
 
 
-def run(edit_reply=lambda r: None, edit_input=lambda i: None, op="frame", version="director.v8"):
+def run(edit_reply=lambda r: None, edit_input=lambda i: None, op="frame", version="director.v18"):
     reply, payload = copy.deepcopy(FIXTURE["reply"]), copy.deepcopy(FIXTURE["input"])
     edit_input(payload), edit_reply(reply)
     reply["op"] = op
@@ -127,25 +128,27 @@ def test_the_fallback_after_a_refusal_sends_exactly_the_required_refs():
     payload = copy.deepcopy(FIXTURE["input"])
     offered(payload)
     d = ClaudeDirector(Director(ModelPort(FakeWire(reply, reply), "claude-haiku-4-5", timeout=5), PROMPTS,
-                                {"runway": load_sheet("runway")}, prompt_version="director.v8"))
+                                {"runway": load_sheet("runway")}, prompt_version="director.v18"))
     out = d.direct({"jobId": "job_x", "op": "frame", "input": to_wire("frame", payload)}, load_sheet("runway"))
     assert "left out @hero_front" in out["rationale"]
     sent = {r["sha256"] for r in out["providerJob"]["refs"]}
     assert {SIDE, FRONT} <= sent and EXTRA not in sent
 
 
-def test_the_passthrough_never_adds_an_offered_ref():
+def test_the_passthrough_adds_an_offered_view_only_when_the_camera_words_ask_for_it():
+    """Without Claude only the fixed rule adds (picks.fallback_picks): no camera words, nothing offered goes."""
     payload = copy.deepcopy(FIXTURE["input"])
     offered(payload)
     out = PassthroughDirector().direct({"op": "frame", "input": to_wire("frame", payload)}, load_sheet("runway"))
-    assert EXTRA not in {r["sha256"] for r in out["providerJob"]["refs"]}
+    assert EXTRA not in {r["sha256"] for r in out["providerJob"]["refs"]} and "added" not in out
 
 
-def test_over_the_character_limit_an_offered_ref_goes_first():
+def test_fit_refs_never_cuts_the_candidates():
+    """The cut to the model's limits runs on the required refs only; Dex chooses among the candidates within the room."""
     payload = copy.deepcopy(FIXTURE["input"])
     offered(payload)
     fitted, dropped = fit_refs("frame", payload, {"refs": {"max": 14, "maxCharacter": 2}})
-    assert dropped == ["hero_back"] and [r["name"] for r in fitted["refs"]] == ["hero_front", "hero_side"]
+    assert dropped == [] and [r["name"] for r in fitted["refs"]] == ["hero_front", "hero_side"] and fitted["offered"] == payload["offered"]
 
 
 # ── a plan keeps the script's names ────────────────────────────────────────────
@@ -172,16 +175,16 @@ def test_a_plan_puts_a_swapped_view_back_to_the_bare_key_the_script_names():
     reply = plan_reply([shot("@samurai_side sweeps the hall.", ["samurai_side"]),
                         shot("@samurai_three-quarter folds the laundry.", ["samurai_three-quarter"]),
                         shot("@samurai_back looks out.", ["samurai_back"])])
-    d = Director(ModelPort(FakeWire(reply), "claude-haiku-4-5", timeout=5), PROMPTS, {}, prompt_version="director.v8")
+    d = Director(ModelPort(FakeWire(reply), "claude-haiku-4-5", timeout=5), PROMPTS, {}, prompt_version="director.v18")
     shots = d.run("shot_list", payload).output["shots"]
     assert [s["action"] for s in shots] == ["@samurai sweeps the hall.", "@samurai folds the laundry.", "@samurai_back looks out."]
     assert [s["refs"] for s in shots] == [["samurai"], ["samurai"], ["samurai_back"]]
     assert shots[0]["beats"][0]["text"] == "@samurai sweeps the hall."
 
 
-def test_v8_says_required_refs_stay_and_additions_carry_why_and_v7_still_loads():
-    d = Director(None, PROMPTS, {}, prompt_version="director.v8")
+def test_the_prompt_says_required_refs_stay_and_additions_carry_why():
+    d = Director(None, PROMPTS, {}, prompt_version="director.v18")
     frame, plan = d.system_for("frame"), d.system_for("shot_list")
     assert "Never leave one out, and never swap it for another picture" in frame and "`added`" in frame
     assert "A bare `@samurai` stays `@samurai`" in plan
-    assert Director(None, PROMPTS, {}, prompt_version="director.v7").prompt_version == "director.v7"
+    assert Director(None, PROMPTS, {}, prompt_version="director.v17").prompt_version == "director.v17"

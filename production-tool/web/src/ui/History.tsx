@@ -64,9 +64,9 @@ export function DecisionsDrawer({ store, onClose, focus }: { store: ModelStore |
   }), [entries, pinned, whoOnly, me])
   const counts = useMemo(() => {
     const c: Record<Kind, number> = { decision: 0, check: 0, ask: 0, pick: 0 }
-    for (const e of entries ?? []) c[entryKind(e)]++
+    for (const e of entries ?? []) c[entryKind(e, doc)]++
     return c
-  }, [entries])
+  }, [entries, doc])
 
   // Escape closes it. An open menu takes Escape first (ui/Float.tsx stops it).
   useEffect(() => {

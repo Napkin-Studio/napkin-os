@@ -46,7 +46,6 @@ export function castFor(d: Doc, storyboardId: Id, words: string): ((r: NamedRef)
 
 // ── the brand question on a brief's storyboard ──
 
-export const BRAND_ASK = 'ask brand'
 export const NO_BRAND = 'no_brand'
 
 /** The Brand boards a brief's storyboard could use, when it should ask: it has a brief, no Brand board linked, and the
@@ -60,14 +59,14 @@ export function brandQuestion(d: Doc, storyboardId: Id | undefined): { boards: {
   return boards.length ? { boards } : undefined
 }
 
-export const BRAND_QUESTION = 'This brief has no Brand board. Which brand goes on its pictures?'
+const BRAND_QUESTION = 'This brief has no Brand board. Which brand goes on its pictures?'
 
 /** At most this many Brand boards are offered (a question has at most 6 options; No brand is one). */
 export const BRAND_OPTIONS_MAX = 5
 
 /** The option id of the n-th Brand board offered (an option id is ^[a-z][a-z0-9_]{0,31}$, so never the board's id;
  *  UAT round 5 S2-B: board_01M… ids were refused by the store and the answer was undone). */
-export const brandOption = (n: number) => `brand_${n + 1}`
+const brandOption = (n: number) => `brand_${n + 1}`
 
 /** The question as the store keeps it (common.schema.json question): each Brand board an option whose value is the
  *  board's id, and No brand; every option has a value, so no text box. */
