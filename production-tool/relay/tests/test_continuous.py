@@ -133,6 +133,7 @@ def test_a_three_shot_box_runs_two_segments_a_redraw_and_a_join():
     assert rec["windows"][1]["in_s"] == round(4.958 / 2, 3)
     assert [s["jobId"] for s in rec["segments"]] == [s1, s2] and rec["start"] == "pin"
     assert [f["shot_id"] for f in rec["filmed"]] == [SHOTS[1]["id"], SHOTS[2]["id"]]
+    assert [o["sha256"] for o in done["outputs"][1:]] == [f["asset"]["sha256"] for f in rec["filmed"]]
     assert done["cost"]["confirmed"] == round(0.5 + 0.07 + 0.5, 4)
     assert round(h.relay.ledger.total(), 4) == round(0.5 + 0.07 + 0.5, 4)  # each step settled its own; the box adds nothing
 
@@ -213,35 +214,57 @@ def test_segments_share_the_box_length_at_lengths_the_model_makes():
     assert continuous.steps(3) == 4 and continuous.steps(2) == 2
 
 
+def run_whole(h, inp=None) -> dict:
+    """A three-shot box made to the end."""
+    job = post(h, inp or box())
+    pid = job["jobId"]
+    segment_lands(h, continuous.child_id(pid, "s1"))
+    end_read(h, h.poll(h.token, pid), 1)
+    h.poll(h.token, pid)
+    finish_provider(h, 0.07, "image/png")
+    h.poll(h.token, continuous.child_id(pid, "r1"))
+    h.poll(h.token, pid)
+    segment_lands(h, continuous.child_id(pid, "s2"))
+    end_read(h, h.poll(h.token, pid), 2)
+    h.poll(h.token, pid)
+    scratch(h, pid, "chain.json", {"ok": True, "sha256": asset(200)["sha256"], "bytes": 99, "w": 1280, "h": 720, "fps": 24,
+                                   "durationS": 9.875, "joins": [4.958],
+                                   "segments": [{"fromS": 0.0, "toS": 4.958}, {"fromS": 4.917, "toS": 9.875}]})
+    done = h.poll(h.token, pid)
+    assert done["state"] == "completed"
+    return done
+
+
 def test_a_remake_keeps_the_first_segments_and_starts_from_where_the_last_ended():
     h = harness()
-    seg1 = {"jobId": "job_01K7B0000000000000000SEG01", "video": {**asset(300, "video/mp4"), "url": f"{CDN}/out/seg1.mp4"},
-            "endFrame": 118, "still": {**asset(301), "url": f"{CDN}/ads/scratch/old/end1.png"}, "trimmedFrames": 1}
+    old = run_whole(h)
+    seg1 = h.store.get_job(old["jobId"])["_cont"]["ends"][0]
     inp = box()
-    inp["continuous"]["keep"] = [seg1]
+    inp["continuous"]["remake"] = {"jobId": old["jobId"], "from": 2}
     job = post(h, inp)
     pid = job["jobId"]
     assert job["progress"] == {"step": 1, "steps": 3}  # the redraw, segment 2, the join
     first = h.store.get_job(continuous.child_id(pid, "r1"))
-    assert first["op"] == "frame_edit" and first["_req"]["input"]["image"]["sha256"] == asset(301)["sha256"]
+    assert first["op"] == "frame_edit" and first["_req"]["input"]["image"]["sha256"] == seg1["still"]["sha256"]
     finish_provider(h, 0.07, "image/png")
     drawn = h.poll(h.token, first["jobId"])
     h.poll(h.token, pid)
     pj = runway(h).submits[-1]
-    assert (pj["firstFrame"], pj["lastFrame"]) == (asset(301)["sha256"], drawn["outputs"][0]["sha256"])
+    assert (pj["firstFrame"], pj["lastFrame"]) == (seg1["still"]["sha256"], drawn["outputs"][0]["sha256"])
     segment_lands(h, continuous.child_id(pid, "s2"))
     end_read(h, h.poll(h.token, pid), 2)
     h.poll(h.token, pid)
     chain = h.stitched[-1]
-    assert chain["segments"] == [{"key": "out/seg1.mp4", "endFrame": 118}, {"key": chain["segments"][1]["key"], "endFrame": 118}]
+    assert chain["segments"][0] == {"key": seg1["key"], "endFrame": seg1["endFrame"]} and len(chain["segments"]) == 2
 
 
-def test_a_remake_cannot_keep_every_segment():
+def test_only_a_finished_move_of_the_agency_can_be_remade_from_a_segment():
     h = harness()
-    inp = box(shots=SHOTS[:2], frames=[F1, F2])
-    inp["continuous"]["keep"] = [{"jobId": "job_01K7B0000000000000000SEG01", "video": asset(300, "video/mp4"),
-                                  "endFrame": 118, "still": asset(301)}]
-    assert "fewer segments" in post(h, inp, expect=400)["error"]["message"]
+    inp = box()
+    inp["continuous"]["remake"] = {"jobId": new_id("job"), "from": 2}
+    assert "make it again whole" in post(h, inp, expect=400)["error"]["message"]
+    inp["continuous"]["remake"] = {"jobId": new_id("job"), "from": 3}
+    assert "segment 2 to 2" in post(h, inp, expect=400)["error"]["message"]
 
 
 def test_segments_are_made_silent():

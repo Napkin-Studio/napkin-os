@@ -51,9 +51,9 @@ def start_of(inp: dict) -> str:
     return (inp.get("continuous") or {}).get("start") or "pin"
 
 
-def kept(inp: dict) -> list[dict]:
-    """The segments a remake keeps (Remake from segment N: segments 1 to N - 1 as they were made)."""
-    return list((inp.get("continuous") or {}).get("keep") or [])
+def remake_of(inp: dict) -> dict | None:
+    """Remake from segment N: {jobId: the earlier move, from: N}. Segments 1 to N - 1 are kept as that move made them."""
+    return (inp.get("continuous") or {}).get("remake")
 
 
 def action(shot: dict, n: int) -> str:
@@ -76,11 +76,9 @@ def problems(inp: dict, sheet: dict, spec: dict) -> str | None:
     if len(frames) != len(shots) or not all(connected.is_picture(f) and str(f.get("mime", "image/")).startswith("image/")
                                             for f in frames):
         return "A continuous move needs every shot's storyboard frame."
-    keep = kept(inp)
-    if len(keep) >= len(shots) - 1:
-        return "A remake keeps fewer segments than the move has."
-    if not all(connected.is_picture(k.get("still") or {}) and (k.get("video") or {}).get("url") for k in keep):
-        return "A kept segment needs its clip and the frame it ended on."
+    remake = remake_of(inp)
+    if remake and not 2 <= int(remake.get("from") or 0) <= len(shots) - 1:
+        return f"A remake starts again at segment 2 to {len(shots) - 1}; from segment 1 is a new move."
     if start_of(inp) not in STARTS:
         return "A continuous move starts on the first frame (pin) or from the frames as references (refs)."
     video = sheet.get("video") or {}
@@ -221,10 +219,8 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
     seconds = segment_seconds(inp, spec)
     n = len(shots_of(inp))
     level = req.get("quality")
-    m = len(kept(inp))
-    for k in kept(inp):
-        if relay.blobs.key_for_url(k["video"]["url"]) is None or relay.blobs.key_for_url(k["still"]["url"]) is None:
-            raise ApiError("invalid_input", "A kept segment is not one of ours.")
+    kept_ends = _kept(relay, inp, tenant=who["tenant"]["id"], n=len(shots_of(inp)))
+    m = len(kept_ends)
     clip_usd = [relay._estimate("clip", provider, model, {**inp, "mode": "frames", "shot": {**shots_of(inp)[0], "duration_s": s}},
                                 seconds=s, level=level) for s in seconds[m:]]
     edit = relay._chain(cfg, "frame_edit", None, allow, {"mode": "edit"})
@@ -249,9 +245,7 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
         "_tried": [], "_month": month, "_free": True, "_stage": "cont", "_stageAt": now,
         "_who": {"pid": who["pid"], "h": who.get("h"), "t": who.get("t"), "tenant": {"id": tenant}},
         "_cont": {"k": m + 1, "phase": "segment", "seconds": seconds, "steps": [], "child": None, "remade": False,
-                  "ends": [{"jobId": k["jobId"], "key": relay.blobs.key_for_url(k["video"]["url"]), "url": k["video"]["url"],
-                            "endFrame": k["endFrame"], "trimmed": k.get("trimmedFrames", 0), "spike": k.get("spike"),
-                            "still": copy.deepcopy(k["still"])} for k in kept(inp)]},
+                  "kept": m, "ends": kept_ends},
     }
     if not relay.store.create_job(job):
         return relay._existing(who, relay.store.get_job(req["jobId"]))
@@ -262,10 +256,26 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
 def _first(relay, job: dict, cfg: dict, now: float) -> dict:
     """The box's first step: segment 1, or for a remake the frame its first new segment lands on, redrawn from
     where the last kept segment ended."""
-    m = len(kept(job["_req"]["input"]))
+    m = job["_cont"].get("kept", 0)
     if m:
         return _start(relay, job, cfg, now, redraw_request(job, m, job["_cont"]["ends"][-1]["still"]), "redraw", k=m)
     return _next(relay, job, cfg, now)
+
+
+def _kept(relay, inp: dict, *, tenant: str, n: int) -> list[dict]:
+    """The segments a remake keeps, from the earlier move's own record: only a completed move of this agency, of as
+    many shots."""
+    from service import ApiError
+
+    remake = remake_of(inp)
+    if not remake:
+        return []
+    old = relay.store.get_job(remake.get("jobId") or "")
+    ok = (old and old.get("_tenant") == tenant and old.get("op") == "clip" and old.get("_stage") == "cont"
+          and old.get("state") == "completed" and len(shots_of(old["_req"]["input"])) == n)
+    if not ok:
+        raise ApiError("invalid_input", "That move cannot be remade from a segment: make it again whole.")
+    return copy.deepcopy(old["_cont"]["ends"][: int(remake["from"]) - 1])
 
 
 def _child(relay, job: dict, req: dict) -> dict:
@@ -292,8 +302,7 @@ def _start(relay, job: dict, cfg: dict, now: float, req: dict, phase: str, **con
 
 
 def _steps(job: dict, state: dict) -> int:
-    inp = job["_req"]["input"]
-    return steps(len(shots_of(inp)), len(kept(inp))) + (1 if state.get("remade") else 0)
+    return steps(len(shots_of(job["_req"]["input"])), state.get("kept", 0)) + (1 if state.get("remade") else 0)
 
 
 def _next(relay, job: dict, cfg: dict, now: float) -> dict:
@@ -435,7 +444,10 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
     spent = cost_of([relay.store.get_job(j) or {} for j in st["steps"]])
     job = {**job, "cost": {**job["cost"], "confirmed": spent if spent is not None else 0.0, "unknown": spent is None}}
     kind = "mock" if any((relay.store.get_job(j) or {}).get("provider") == "mock" for j in st["steps"]) else "generated"
-    return relay._finish(job, "completed", outputs=[output], kind=kind, continuous=record)
+    # The frames the film reached go after the clip, so the page keeps them as it keeps every output (the storyboard's
+    # "From the film"); record.filmed says which shot each is.
+    stills = [{**e["still"], "mime": "image/png"} for e in st["ends"]]
+    return relay._finish(job, "completed", outputs=[output, *stills], kind=kind, continuous=record)
 
 
 def cancel(relay, job: dict) -> dict:

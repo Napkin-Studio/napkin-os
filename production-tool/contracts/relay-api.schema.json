@@ -1415,45 +1415,25 @@
                 "refs"
               ]
             },
-            "keep": {
-              "type": "array",
-              "maxItems": 4,
-              "description": "Remake from segment N: segments 1 to N - 1 as they were made (from the job's continuous record and outputs), kept; the move starts again at segment N.",
-              "items": {
-                "type": "object",
-                "properties": {
-                  "jobId": {
-                    "type": "string"
-                  },
-                  "video": {
-                    "$ref": "common.schema.json#/$defs/assetRef"
-                  },
-                  "endFrame": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "still": {
-                    "$ref": "common.schema.json#/$defs/assetRef"
-                  },
-                  "trimmedFrames": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "spike": {
-                    "type": [
-                      "number",
-                      "null"
-                    ]
-                  }
+            "remake": {
+              "type": "object",
+              "description": "Remake from segment N: the earlier move (a completed continuous clip of the same agency, of as many shots) and N (2 or more); segments 1 to N - 1 are kept as it made them and the move starts again at segment N.",
+              "properties": {
+                "jobId": {
+                  "type": "string",
+                  "pattern": "^job_[0-9A-HJKMNP-TV-Z]{26}$"
                 },
-                "required": [
-                  "jobId",
-                  "video",
-                  "endFrame",
-                  "still"
-                ],
-                "additionalProperties": false
-              }
+                "from": {
+                  "type": "integer",
+                  "minimum": 2,
+                  "maximum": 5
+                }
+              },
+              "required": [
+                "jobId",
+                "from"
+              ],
+              "additionalProperties": false
             }
           },
           "required": [
