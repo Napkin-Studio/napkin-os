@@ -33,11 +33,13 @@ START_MIN = 0.45        # seg_end's SSIM (grey, composition) of a reference-made
 MAX_SHOTS = 6
 STEP_TIMEOUT_S = 120    # stitch's seg_end and chain
 STARTS = ("pin", "refs")
-# The frame the next segment lands on: the next shot as the storyboard frames it (its camera), a moment later than
-# where the camera really stopped. A redraw, not an edit: an edit keeps the picture's framing, so a box that goes
-# from a medium shot to a close-up landed on a medium shot and the camera pulled back out (live check 2026-12-23).
-REDRAW = ("A moment later in the same scene: {action} The same people in the same clothes, the same place, light and "
-          "objects as in the picture, as they are now; framed as this shot is.")
+# The frame the next segment lands on: where the camera really stopped, a moment later. An edit, which keeps the
+# picture's framing, not a redraw at the next shot's own camera: the redraw made the clip rush to a framing far from
+# where it was, a jump in and a label popping in, and the owner chose the smooth move over the storyboard's framing
+# (live check 2026-12-23). The storyboard's later frames guide; the film is not held to their framing.
+REDRAW = ("The same photograph, from the same camera position with the same framing and lens, a moment later: {action} "
+          "Keep the people, their clothes, the place, the light and every object exactly as they are; change only "
+          "what this moment changes.")
 MOVE = "One continuous shot, with no cuts. {now} The camera keeps moving, into the next moment: {next}"
 
 
@@ -148,11 +150,10 @@ def segment_request(job: dict, k: int, start: dict | None, land: dict | None, se
 
 
 def redraw_request(job: dict, k: int, last: dict) -> dict:
-    """The frame segment k + 1 lands on: shot k + 2 at its own camera, drawn again from segment k's real last frame
-    (shot k + 1 as filmed) for its people, place and light."""
+    """The frame segment k + 1 lands on (shot k + 2's) drawn again from segment k's real last frame (shot k + 1 as filmed)."""
     inp = job["_req"]["input"]
     shots = shots_of(inp)
-    body = {"mode": "redraw", "image": copy.deepcopy(last), "text": REDRAW.format(action=action(shots[k + 1], k + 2))[:1000],
+    body = {"mode": "edit", "image": copy.deepcopy(last), "text": REDRAW.format(action=action(shots[k + 1], k + 2))[:1000],
             "shot": copy.deepcopy(shots[k + 1])}
     if inp.get("ratio"):
         body["ratio"] = inp["ratio"]
