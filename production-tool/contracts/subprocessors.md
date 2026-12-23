@@ -1,12 +1,13 @@
 # Who receives an agency's material
 
-Generated from `subprocessors.json` (updated 2026-10-15) by `subprocessors.py`; do not edit by hand.
+Generated from `subprocessors.json` (updated 2026-12-23) by `subprocessors.py`; do not edit by hand.
 The Production Tool's Data sharing sheet shows the same entries with the agency's own allowlist.
 
 | Company | What it does | What it receives | Through | Where | Turned on |
 |---|---|---|---|---|---|
 | Amazon Web Services | Hosts the tool: the relay, the job ledger, saved projects, the library and every uploaded or generated file. | Everything the tool keeps for the agency. |  | Ireland (eu-west-1); source: infra/envs/hackathon, the region of every resource | Always: every agency |
-| Runway | Generates pictures and video. Every model the tool runs is reached through Runway's API. | The words, reference pictures, frames and clips a job sends. |  | Not yet confirmed | On while the agency allows this maker (on by default) |
+| Runway | Generates pictures and video. Every picture and video model the tool runs is reached through Runway's API. | The words, reference pictures, frames and clips a job sends. |  | Not yet confirmed | On while the agency allows this maker (on by default) |
+| ElevenLabs | Makes spoken lines, sound effects and music, checks the words in a recording, and re-voices a recording. Reached directly. | The words, voice directions, sound and music descriptions, voice searches, and any recording sent to be checked or re-voiced. |  | Not yet confirmed | On while the agency allows this maker (off unless the agency asks) |
 | Google | Makes the Gemini picture models and the Veo video models. | What a job sends to a Gemini or Veo model. | Runway | Not yet confirmed | On while the agency allows this maker (on by default) |
 | Ideogram | Makes the Ideogram picture-editing model. | What a job sends to an Ideogram model. | Runway | Not yet confirmed | On while the agency allows this maker (on by default) |
 | Magnific | Makes the Magnific upscalers. | The picture or clip a job upscales. | Runway | Not yet confirmed | On while the agency allows this maker (on by default) |

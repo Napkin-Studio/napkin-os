@@ -3,6 +3,7 @@
 // serves GET /config. The tables contract 3 keeps in common.schema.json (the
 // role lines, the link rule, each op's quota class) are read from it, never
 // copied, so the UI, the prompt and the checks cannot differ.
+import elevenlabs from '../../../contracts/capabilities/elevenlabs.json'
 import mock from '../../../contracts/capabilities/mock.json'
 import runway from '../../../contracts/capabilities/runway.json'
 import testing from '../../../contracts/examples/config.testing.json'
@@ -14,10 +15,11 @@ import subprocessors from '../../../contracts/subprocessors.json'
 import type { Allow, CameraWords, CapabilitySheet, Config, ConfigFile, Flags, LinkRule, Op, OpReads, Provider, QuotaClass, RefRole, RefRoleLine } from './types'
 import { OPS } from './types'
 
-/** ElevenLabs (sound only) has no sheet here yet; every reader already takes a provider without one. */
-export const SHEETS: Record<Exclude<Provider, 'elevenlabs'>, CapabilitySheet> = {
+/** elevenlabs makes sound only: its sheet has no picture or video op (features/audio-elevenlabs.clan). */
+export const SHEETS: Record<Provider, CapabilitySheet> = {
   mock: mock as CapabilitySheet,
   runway: runway as CapabilitySheet,
+  elevenlabs: elevenlabs as CapabilitySheet,
 }
 
 // config.json names only what differs from the schema's defaults (features/config-defaults.clan); the relay
