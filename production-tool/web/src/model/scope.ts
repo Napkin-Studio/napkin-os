@@ -131,7 +131,7 @@ const titled = (kind: string, title: string | undefined) => (title && title.trim
 const values = <T>(m: Record<string, T> | undefined): T[] => Object.values(m ?? {})
 const MENTION = /(?<![\w@])@([a-z][a-z0-9]{1,23}(?:_[a-z0-9][a-z0-9-]{0,31})?)/g
 const UPSTREAM: LinkRole[] = ['drives', 'renders']
-const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'unknown']
+const ORDER: ScopeKind[] = ['brief', 'brand_clan', 'script', 'storyboard', 'video', 'board', 'group', 'ref', 'key', 'sketch', 'ink', 'frame', 'render', 'shot', 'note', 'text', 'document', 'media', 'format_set', 'radio', 'unknown']
 const PURPOSE_ROLES: Partial<Record<BoardPurpose, RefRole[]>> = {
   character: ['character'], location: ['location'], product: ['product'],
   reference: ['lighting', 'composition', 'style', 'wardrobe', 'pose', 'prop', 'texture', 'colour', 'layout', 'other'],

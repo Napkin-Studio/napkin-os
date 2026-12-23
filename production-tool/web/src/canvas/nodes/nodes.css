@@ -341,3 +341,19 @@ html[data-theme='dark'] .wave i.p { background: var(--ag-acc, var(--tool)); }
 .step-making { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 .step-foot .film-pro { gap: 4px; }
 .node-layer .bl-ready { border: 1px dashed var(--line); border-radius: 4px; padding: 14px 10px; text-align: center; margin: 0; }
+
+/* ── The Radio ad's card (features/audio-studio.clan; mock Canvas) ─────── */
+.rad-strip { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rad-strip .rad-play { position: static; transform: none; flex: none; width: 26px; height: 26px; background: var(--ink); color: var(--paper); backdrop-filter: none; }
+.rad-strip .rad-play.playing { opacity: 1; }
+.rad-bars { position: relative; flex: 1; min-width: 0; height: 22px; display: flex; align-items: center; gap: 2px; }
+.rad-bars i { flex-basis: 0; min-width: 3px; height: 14px; border-radius: 3px; border: 1px dashed color-mix(in srgb, var(--ink) 40%, transparent); }
+.rad-bars i.made { border-style: solid; border-color: transparent; background: color-mix(in srgb, var(--ink) 30%, transparent); }
+.rad-bars i.k-line { height: 22px; }
+.rad-bars i.k-line.made { background: var(--ag-base, var(--tool)); }
+html[data-theme='dark'] .rad-bars i.k-line.made { background: var(--ag-acc, var(--tool)); }
+.rad-bars i.k-pause { height: 2px; border: 0; background: var(--line); }
+.rad-bars b { position: absolute; top: -2px; bottom: -2px; width: 1.5px; background: var(--alert); }
+.rad-warn { font: 500 11px/1.4 var(--font-ui); color: var(--warn); }
+.rad-failed { font: 500 11px/1.4 var(--font-ui); color: var(--alert); }
+.rad-name { flex: 1 1 auto; min-width: 0; height: 22px; padding: 0 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink); font: 500 12px var(--font-ui); pointer-events: auto; }

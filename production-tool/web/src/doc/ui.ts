@@ -11,7 +11,7 @@
 // script's words into the document (features/contract-v3.clan).
 
 import type { SerializedUndo } from '../../../clan-store/src'
-import type { ClipQuality, DelayerResult, DirectorCard, EditPlan, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
+import type { ClipQuality, DelayerResult, DirectorCard, EditPlan, Job, JobMix, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
 import type { ConfigChoice, ProviderChoice } from '../capabilities'
 import type { JobPurpose } from '../model/purpose'
 import type { EditSession } from '../stages/imageEditor/edits'
@@ -19,7 +19,7 @@ import type { EditSession } from '../stages/imageEditor/edits'
 export type { JobPurpose } from '../model/purpose'
 
 /** Today's three panels. Which one is open is the person's, not the project's. */
-export type StageName = 'character' | 'storyboard' | 'video'
+export type StageName = 'character' | 'storyboard' | 'video' | 'radio'
 
 /** What only this browser keeps about a job. What the job is for (its purpose, node and inputs) is in
  *  the document (model/purpose.ts); this is the rest: the request to send again or retry, and notices. */
@@ -55,6 +55,11 @@ export interface JobLocal {
   /** A delayer job's layers (Job.layers; features/delayering.clan): a split's, then its read's names. The editor
    *  ingests them as the picture's working layers. */
   layers?: DelayerResult
+  /** A sound mix's files and what was measured on it, or the report of a render that carried one (Job.mix;
+   *  features/audio-studio.clan): the mix check reads it. */
+  mix?: JobMix
+  /** A voices job's list (Job.voices): the voice picker reads it. */
+  voices?: Job['voices']
 }
 
 /** A job's purpose (from the document) with what this browser keeps about it: what handlers get. */
@@ -86,7 +91,7 @@ export interface ProjectUi {
   stage: StageName
   /** Which storyboard and which video the Storyboard and Video panels show, when the project has more
    *  than one (the node opened on the canvas; features/canvas-nodes.clan). Absent: the main ones. */
-  openNode?: { storyboard?: string; video?: string }
+  openNode?: { storyboard?: string; video?: string; radio?: string }
   /** Region drawn on each frame (by frame id) before Regenerate. */
   frameRegions: Record<string, Region | undefined>
   /** The Image editor's edits not applied yet, by frame id (stages/imageEditor/edits.ts): kept for later

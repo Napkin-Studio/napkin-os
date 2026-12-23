@@ -107,7 +107,12 @@ function play(el: HTMLVideoElement) {
   })
 }
 
-export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, muted = false }: {
+/** How loud the clips' own sound and the tracks are at a moment, 0 to 1, over their own levels: a film with sound of its
+ *  own lowers them under a voice (features/audio-studio.clan). Absent: 1 throughout. */
+export interface ViewerGains { native: (atS: number) => number; track: (atS: number) => number }
+
+export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, muted = false, gains }: {
+  gains?: ViewerGains
   /** Said on the picture: Preview. */
   label: string
   /** The band's mute: no sound at all. */
@@ -129,6 +134,8 @@ export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, mute
   const [size, setSize] = useState({ w: 640, h: 360 })
   const [rw, rh] = ratio.split(':').map(Number)
   const tRef = useRef(t)
+  const gainsRef = useRef(gains)
+  useEffect(() => { gainsRef.current = gains })
   useEffect(() => { tRef.current = t })
   const mutedRef = useRef(muted)
   useEffect(() => {
@@ -169,7 +176,7 @@ export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, mute
     const drive = (el: HTMLVideoElement, id: string, srcS: number, speed: number, plays: boolean) => {
       el.playbackRate = speed
       const s = sound.get(id)
-      el.volume = s ? s.gain : 0
+      el.volume = s ? s.gain * (gainsRef.current?.native(at) ?? 1) : 0
       el.muted = mutedRef.current || !s
       const drift = Math.abs(el.currentTime - srcS)
       if (plays) {
@@ -198,7 +205,7 @@ export function Viewer({ plan, t, onTime, ratio, playing, onPlaying, label, mute
       if (!el) continue
       const into = at - tr.startS
       const on = running && into >= 0 && into < tr.outS - tr.inS
-      el.volume = gainOf(tr.gainDb)
+      el.volume = gainOf(tr.gainDb) * (gainsRef.current?.track(at) ?? 1)
       el.muted = mutedRef.current
       const srcS = tr.inS + Math.max(0, into)
       if (on) {

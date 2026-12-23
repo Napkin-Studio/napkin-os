@@ -1497,6 +1497,141 @@ export interface JobInput {
   delayer?: DelayerInput
   /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made. */
   check?: CheckInput
+  // Sound (features/audio-studio.clan). vo and listen also read `text`: the line as the script has it.
+  /** vo, sfx, music, listen, revoice: the sound cue this is for; it comes back on Job.sound. */
+  cueId?: Id
+  /** vo: the line as it is sent to the voice; with its [tags] out it is `text` word for word. */
+  performed?: string
+  /** vo, revoice: the provider's id of the voice. */
+  voice?: string
+  model?: string
+  stability?: number
+  seed?: number
+  /** vo: the words before and after this line, never spoken. */
+  previousText?: string
+  nextText?: string
+  /** vo: Job.sound.providerId of up to three takes just before this one. */
+  previousIds?: string[]
+  language?: string
+  /** vo, sfx, music, revoice: make another even though the same was made before. Absent: the earlier one is used again. */
+  again?: boolean
+  /** sfx, music: what it is, in words. */
+  prompt?: string
+  /** sfx, music: how long. listen, revoice: how long the recording is. */
+  durationS?: number
+  /** sfx: made to repeat with no join heard. */
+  loop?: boolean
+  /** listen, revoice: the recording. */
+  audio?: AssetRef
+  voices?: VoicesQuery
+  /** audio_mix: the booked length. Absent: it ends with its last sound. */
+  lengthS?: number
+  /** audio_mix: also one file each for the voices, the effects and the music. */
+  stems?: boolean
+  /** audio_mix: what to mix. stitch: the ad's sound, laid on the finished picture. */
+  mix?: MixInput
+  soundPlan?: SoundBrief
+  reading?: { text: string; who?: string; scene?: string; voice?: string; before?: string; after?: string; note?: string }
+  soundReview?: {
+    ad: SoundBrief
+    cues: { id: Id; kind: AudioCueKind; text: string; who?: string; atS?: number; lengthS?: number; gainDb?: number }[]
+    report: SoundReport
+    takes?: { cueId: Id; check: SoundCheck }[]
+  }
+}
+
+// Sound on the relay (relay-api.schema.json Mix, SoundReport, SoundCheck, SoundBrief, Job.sound, Job.voices, Job.soundPlan).
+/** voices: which voices to list, or the one to add. A library voice is added before a line can use it. */
+export interface VoicesQuery {
+  from: 'own' | 'library' | 'add'
+  search?: string
+  gender?: string
+  age?: string
+  accent?: string
+  language?: string
+  useCase?: string
+  page?: number
+  voiceId?: string
+  ownerId?: string
+  name?: string
+}
+export interface VoiceOption {
+  id: string
+  name: string
+  /** ready: the provider's own; own: one this agency added; library: to be added first. */
+  kind: 'ready' | 'own' | 'library'
+  about?: string
+  gender?: string
+  age?: string
+  accent?: string
+  language?: string
+  useCase?: string
+  previewUrl?: string
+  ownerId?: string
+}
+export type LayerBus = Exclude<MixBusName, 'native'>
+/** One sound of a mix. atS and loopToS are ad time; inS and outS the sound's own. */
+export interface MixLayer {
+  id: string
+  bus: LayerBus
+  asset: AssetRef
+  atS: number
+  inS?: number
+  outS?: number
+  gainDb: number
+  fadeInS?: number
+  fadeOutS?: number
+  loopToS?: number
+  treat?: boolean
+  speed?: number
+}
+export interface MixInput {
+  target: { i: number; tp: number }
+  musicUnderDb: number
+  effectsUnderDb: number
+  buses?: Partial<Record<MixBusName, { gainDb?: number; muted?: boolean }>>
+  /** The clips' own sound, by each clip's place in the film. */
+  native?: { clip: number; gainDb?: number; mute?: boolean }[]
+  layers: MixLayer[]
+}
+/** What was measured on the finished sound. overS: only when a voice runs past the length. */
+export interface SoundReport {
+  seconds: number
+  lufs: number | null
+  truePeak: number | null
+  voiceOverMusicDb: number | null
+  checks: { length: boolean; loudness: boolean; peak: boolean; clear: boolean }
+  speech: { fromS: number; toS: number }[]
+  overS?: number
+}
+export interface SoundCheck { ok: boolean; missed: string[]; added: string[] }
+/** The ad as the sound work reads it. */
+export interface SoundBrief {
+  kind: 'film' | 'radio'
+  lengthS: number
+  lines: { text: string; who?: string; atS?: number }[]
+  shots?: { id: string; atS?: number; durationS?: number; action: string }[]
+  brand?: string
+  note?: string
+}
+/** Job.sound: about the sound in outputs[0], whose durationS is its length (listen makes no output). */
+export interface JobSound {
+  cueId: Id
+  performed?: string
+  wordTimes?: { text: string; fromS: number; toS: number }[]
+  check?: SoundCheck
+  heard?: string
+  seed?: number
+  providerId?: string
+  reused?: boolean
+}
+/** Job.mix: audio_mix's files (outputs: the WAV, then the MP3) and what was measured; a stitch with a mix, the report alone. */
+export interface JobMix { wav?: Output; mp3?: Output; stems?: Partial<Record<LayerBus, Output>>; report: SoundReport }
+export interface SoundPlan {
+  casting: { who: string; about: string; direction?: string }[]
+  cues: { kind: Exclude<AudioCueKind, 'line'>; text: string; purpose: string; afterLine: number; shotId?: string; atS?: number; lengthS?: number; under?: boolean }[]
+  silence: { afterLine: number; why: string }[]
+  music: { use: boolean; brief: string; why?: string }
 }
 
 /** relay-api JobInput.check: the picture, what it should show, the references it should match. */
@@ -1832,6 +1967,13 @@ export interface Job {
   media?: MediaRead
   /** delayer: the layers a split landed, and after the read step their names, kinds and words. */
   layers?: DelayerResult
+  /** vo, sfx, music, listen, revoice (features/audio-studio.clan). */
+  sound?: JobSound
+  voices?: { items: VoiceOption[]; more?: boolean }
+  mix?: JobMix
+  soundPlan?: SoundPlan
+  readings?: { label: string; performed: string; why?: string }[]
+  soundReview?: { fixes: { cueId: Id; fix: string; why?: string }[]; verdict?: string }
   createdAt: string
   updatedAt: string
 }

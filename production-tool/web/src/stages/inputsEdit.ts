@@ -2,7 +2,7 @@
 // question a chip's × asks first when shots use what it brings in. Pure: read from the document as the
 // canvas has it alive (model/live.ts), so a deleted picture is never offered.
 
-import type { LinkRole, Id, LinkEndpoint, ProductionDocument, Sha256 } from '../contracts/types'
+import type { BriefNode, LinkRole, Id, LinkEndpoint, ProductionDocument, Sha256 } from '../contracts/types'
 import { isKeyGroup, keyViews } from '../lib/names'
 import { linkInputCheck } from '../canvas/nodes/nodes'
 import { firstWords, nodeKindOf, type ScopeItem } from '../model/scope'
@@ -46,6 +46,19 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
     return { from, label, what, ...(asset ? { asset } : {}), linked, ...(role ? { role } : {}), ...(check && !check.ok ? { reason: check.reason } : wrong ? { reason: `Not as ${role} here` } : {}) }
   }
   const out: LinkChoice[] = []
+  const film = (v: { id: Id; title?: string }) => choice({ kind: 'video', id: v.id }, v.title?.trim() && v.title.trim().toLowerCase() !== 'film' ? `Film · ${v.title.trim()}` : 'Film', 'film')
+  const brief = (b: BriefNode) => choice({ kind: 'brief', id: b.id }, b.route ? `${routesAppName(b.source.app_id)} · ${b.route.name} · v${b.route.version ?? 1}` : b.research ? `Research · ${b.title} · v${b.source.version}` : `${b.title} · v${b.source.version}`, 'brief')
+  // A radio ad (features/audio-studio.clan) takes only these: its script, a brief, a Brand Clan, films and audio files.
+  if (to.kind === 'radio') {
+    const named = (t: string | undefined, word: string) => (t?.trim() && t.trim().toLowerCase() !== word.toLowerCase() ? `${word} · ${t.trim()}` : word)
+    const byId = <T extends { id: Id }>(m: Record<Id, T> | undefined) => Object.values(m ?? {}).sort((a, z) => (a.id < z.id ? -1 : 1))
+    for (const s of byId(d.scripts)) out.push(choice({ kind: 'script', id: s.id }, named(s.title, 'Script'), 'script'))
+    for (const b of byId(d.briefs)) out.push(brief(b))
+    for (const b of byId(d.brand_clans)) out.push(choice({ kind: 'brand_clan', id: b.id }, named(b.title, 'Brand Clan'), 'brand'))
+    for (const m of byId(d.media)) if (m.kind === 'audio') out.push(choice({ kind: 'media', id: m.id }, m.file_name, 'audio file', undefined, 'track'))
+    for (const v of byId(d.videos)) out.push(film(v))
+    return out
+  }
   for (const b of Object.values(d.boards ?? {}).sort((a, z) => (a.rank < z.rank ? -1 : a.rank > z.rank ? 1 : 0))) {
     out.push(choice({ kind: 'board', id: b.id }, b.title || 'Board', 'board'))
   }
@@ -59,7 +72,7 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
   }
   // A Brief node already in the film (features/brief-node.clan): linkRule says where it may feed.
   for (const b of Object.values(d.briefs ?? {}).sort((a, z) => (a.title < z.title ? -1 : 1))) {
-    out.push(choice({ kind: 'brief', id: b.id }, b.route ? `${routesAppName(b.source.app_id)} · ${b.route.name} · v${b.route.version ?? 1}` : b.research ? `Research · ${b.title} · v${b.source.version}` : `${b.title} · v${b.source.version}`, 'brief'))
+    out.push(brief(b))
   }
   // The texts on the canvas and the documents (features/pt-link-anything.clan: a note or a document into one shot).
   for (const t of Object.values(d.texts ?? {}).filter((x) => x.words.trim()).sort((a, z) => (a.id < z.id ? -1 : 1))) {
@@ -78,7 +91,7 @@ export function linkChoices(d: Doc, nodeId: Id): LinkChoice[] {
   }
   // A Film feeds the next thing made (its chosen frames go as pictures Claude may add); never itself.
   for (const v of Object.values(d.videos ?? {}).filter((x) => x.id !== nodeId).sort((a, z) => (a.id < z.id ? -1 : 1))) {
-    out.push(choice({ kind: 'video', id: v.id }, v.title?.trim() && v.title.trim().toLowerCase() !== 'film' ? `Film · ${v.title.trim()}` : 'Film', 'film'))
+    out.push(film(v))
   }
   return out
 }

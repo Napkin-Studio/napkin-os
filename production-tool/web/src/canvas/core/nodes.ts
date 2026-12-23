@@ -18,6 +18,8 @@ export type NodeKind =
   | 'document' | 'format_set' | 'brief' | 'brand_clan'
   /** A Video file or Audio file node (features/pt-media-inputs.clan): an input only. */
   | 'media'
+  /** A radio ad (features/audio-studio.clan): sound only, made from its own cues. */
+  | 'radio'
 /** Not nodes: the tool's own marks. */
 export type SystemKind = 'pin' | 'provenance'
 /** Linkable, but not an element on the canvas. */
@@ -53,6 +55,8 @@ export const NODE_REGISTRY: readonly NodeEntry[] = [
   entry({ kind: 'script', label: 'Script', tag: 'script', tagStatus: 'v3', element: 'rectangle', generates: true, opensEditor: true, port: 'coral' }),
   entry({ kind: 'storyboard', label: 'Storyboard', tag: 'storyboard', tagStatus: 'v3', element: 'rectangle', generates: true, opensEditor: true, port: 'blue' }),
   entry({ kind: 'video', label: 'Film', tag: 'video', tagStatus: 'v3', element: 'rectangle', generates: true, opensEditor: true, port: 'ink' }),
+  // A radio ad (features/audio-studio.clan). Nothing is made from it yet, so it has no port.
+  entry({ kind: 'radio', label: 'Radio ad', tag: 'radio', tagStatus: 'v3', element: 'rectangle', generates: true, opensEditor: true, port: null }),
   // A reference; product and key visual are reference roles, not kinds.
   entry({ kind: 'picture', label: 'Reference', tag: 'pic', tagStatus: 'v2', element: 'image', generates: false, opensEditor: false, port: 'grey' }),
   // "Frame (made from a sketch)" and "generated picture".

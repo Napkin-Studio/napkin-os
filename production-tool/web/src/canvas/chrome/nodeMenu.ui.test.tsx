@@ -17,6 +17,27 @@ let off: (() => void) | null = null
 afterEach(() => { off?.(); off = null; document.body.innerHTML = '' })
 
 describe('+ Node', () => {
+  // features/audio-studio.clan, behind config flags.sound.
+  it('offers a Radio ad only with sound on', async () => {
+    const made: string[] = []
+    off = canvasActions.register({ node: (k) => { made.push(k) }, board: () => {} })
+    const rowsWith = async (sound?: boolean) => {
+      document.body.innerHTML = ''
+      const host = document.createElement('div')
+      document.body.appendChild(host)
+      const root = createRoot(host)
+      await act(async () => root.render(createElement(CanvasToolbar, { chrome, ratio: '16:9', onNode: () => {}, ...(sound === undefined ? {} : { sound }) })))
+      await act(async () => (host.querySelector('.tb-node') as HTMLButtonElement).click())
+      return [...document.querySelectorAll('[role="menuitem"]')] as HTMLButtonElement[]
+    }
+    expect((await rowsWith()).some((r) => /radio/i.test(r.textContent ?? ''))).toBe(false)
+    expect((await rowsWith(false)).some((r) => /radio/i.test(r.textContent ?? ''))).toBe(false)
+    const row = (await rowsWith(true)).find((r) => /radio/i.test(r.textContent ?? ''))!
+    expect(row.textContent).toBe('Radionew')
+    await act(async () => row.click())
+    expect(made).toEqual(['radio'])
+  })
+
   it('has one From Napkin row (a brief, research or board) that opens From Napkin', async () => {
     off = canvasActions.register({ node: () => {}, board: () => {} })
     let opened = 0
