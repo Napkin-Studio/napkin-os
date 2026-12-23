@@ -30,7 +30,8 @@ def moving(path: Path, frames: int, snap: str | None = None, snap_frames: int = 
         graph = (f"[0:v]{pan.split(',', 1)[1]}[a];[1:v]trim=end_frame={snap_frames},setpts=PTS-STARTPTS,format=yuv420p[b];"
                  "[a][b]concat=n=2:v=1:a=0[v]")
         ff("-f", "lavfi", "-i", f"testsrc2=s=640x360:r={FPS}", "-f", "lavfi", "-i", f"color=c={snap}:s=320x180:r={FPS}",
-           "-filter_complex", graph, "-map", "[v]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", str(path))
+           "-filter_complex", graph, "-map", "[v]", "-r", str(FPS),     # concat sets no rate: ffmpeg 7 would write 25
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", str(path))
     else:
         ff("-f", "lavfi", "-i", pan, "-c:v", "libx264", "-preset", "veryfast", "-crf", "12", str(path))
     return path
