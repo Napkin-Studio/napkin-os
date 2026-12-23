@@ -13,7 +13,7 @@ describe('the registry', () => {
   it('has every kind of 3.3 and 3.4, the two system entries and the shot', () => {
     expect(NODE_REGISTRY.map((e) => e.kind).sort()).toEqual([
       'board', 'brand_clan', 'brief', 'document', 'drawing', 'format_set', 'generated', 'group', 'ink_group', 'media', 'note', 'picture',
-      'pin', 'provenance', 'script', 'shot', 'sketch', 'storyboard', 'video',
+      'pin', 'provenance', 'radio', 'script', 'shot', 'sketch', 'storyboard', 'video',
     ])
     // 3.3's card labels.
     for (const label of ['Script', 'Storyboard', 'Film', 'Reference', 'Frame', 'Sketch area', 'Ink group', 'Document', 'Format set']) {
@@ -28,12 +28,12 @@ describe('the registry', () => {
   })
 
   it('the v3 tags are contract-v3’s; document, format set and ink group are unassigned', () => {
-    expect(NODE_REGISTRY.filter((e) => e.tagStatus === 'v3' && e.tag).map((e) => e.tag).sort()).toEqual(['board', 'brand_clan', 'brief', 'media', 'script', 'sketch', 'storyboard', 'video'])
+    expect(NODE_REGISTRY.filter((e) => e.tagStatus === 'v3' && e.tag).map((e) => e.tag).sort()).toEqual(['board', 'brand_clan', 'brief', 'media', 'radio', 'script', 'sketch', 'storyboard', 'video'])
     for (const k of ['document', 'format_set', 'ink_group'] as const) expect(nodeEntry(k).tagStatus).toBe('unassigned')
   })
 
-  it('the generating kinds are exactly script, storyboard, video, sketch and format set', () => {
-    expect([...GENERATING_KINDS].sort()).toEqual(['format_set', 'script', 'sketch', 'storyboard', 'video'])
+  it('the generating kinds are exactly script, storyboard, video, sketch, format set and radio ad', () => {
+    expect([...GENERATING_KINDS].sort()).toEqual(['format_set', 'radio', 'script', 'sketch', 'storyboard', 'video'])
   })
 
   it('a shot is a link endpoint, not on the canvas', () => {
