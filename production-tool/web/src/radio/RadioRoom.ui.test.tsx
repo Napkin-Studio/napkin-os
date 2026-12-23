@@ -177,11 +177,20 @@ describe('the Radio room', () => {
     expect(t.text()).toContain('The sound changed since this check.')
   })
 
+  it('leaves a locked sound out of Make, and says why', async () => {
+    const t = await room()
+    await fill(t)
+    await act(async () => { await updateDoc(t.doc, (d) => { d.audio_cues![CUE(3)].locked = true }, 'lock') })
+    expect(t.button('Make 1 sound')).toBeUndefined()
+    expect(t.button('Make Effect 3')!.disabled).toBe(true)
+    expect(document.querySelector(`[data-cue="${CUE(3)}"]`)!.textContent).toContain('It is locked: unlock it first.')
+  })
+
   it('a sound that did not work says so in its row, with a way to try again', async () => {
     const t = await room()
     await fill(t)
     await t.press('Make Effect 3')
-    await act(async () => { await updateDoc(t.doc, (d) => { for (const j of Object.values(d.jobs)) { j.state = 'failed'; j.error = { code: 'provider_down', message: 'The sound maker is not answering.', retryable: true } as never } }, 'fail') })
+    await act(async () => { await updateDoc(t.doc, (d) => { for (const j of Object.values(d.jobs)) { j.state = 'failed'; j.error = { code: 'provider_unavailable', message: 'The sound maker is not answering.', retryable: true } as never } }, 'fail') })
     const row = document.querySelector(`[data-cue="${CUE(3)}"]`)!
     expect(row.querySelector('[role="alert"]')!.textContent).toContain('The sound maker is not answering.')
     expect([...row.querySelectorAll('button')].some((b) => b.textContent === 'Try again')).toBe(true)

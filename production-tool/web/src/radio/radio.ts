@@ -52,12 +52,12 @@ export function speakers(d: Doc, radioId: Id): { who: string; cues: AudioCue[]; 
 
 const sec = (s: number) => s.toFixed(1)
 
-/** Whether the ad fits its booked length, and what was done to make it: "19.1 of 20.0 seconds · fits". */
+/** Whether the ad fits its booked length, and what was done to make it: "19.1 of 20.0 seconds" and "It fits, with 0.9 seconds to spare.". */
 export function fitWords(p: RadioArrangement): { length: string; how: string; over: boolean } {
   const about = p.items.some((i) => i.estimated) ? 'About ' : ''
   const length = `${about}${sec(p.ends_s)} of ${sec(p.length_s)} seconds`
   const how = {
-    as_is: 'It fits.',
+    as_is: p.length_s - p.ends_s >= 0.5 ? `It fits, with ${sec(p.length_s - p.ends_s)} seconds to spare.` : 'It fits.',
     gaps: 'It fits, with shorter gaps between the sounds.',
     pauses: 'It fits, with shorter gaps and pauses.',
     speed: `It fits, with the lines played ${Math.max(1, Math.round((p.speed - 1) * 100))}% faster.`,

@@ -74,9 +74,9 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
   const left = outstanding(doc, owner)
   const why = new Map(left.map((o) => [o.cue_id, o.why]))
   const making = (id: Id) => isMoving(doc, cueJobId(doc, ui, id))
-  // What can be made with nothing more to decide: it has its words, and a line its voice.
+  // What can be made with nothing more to decide: it is not locked, it has its words, and a line its voice.
   const ready = left.filter((o) => (o.why === 'take' || o.why === 'stale') && !making(o.cue_id))
-    .filter((o) => { const c = doc.audio_cues![o.cue_id]; return !!c.text.trim() && (c.kind !== 'line' || !!c.voice_id) })
+    .filter((o) => { const c = doc.audio_cues![o.cue_id]; return !c.locked && !!c.text.trim() && (c.kind !== 'line' || !!c.voice_id) })
   const changes = scriptChanges(doc, radio.id).length
   const at = plan.items.find((p) => p.cue_id === picked)
   const make = (id: Id) => once(() => sendCue(deps, uiStore.get(), id, radio.length_s))
@@ -135,6 +135,7 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
           </div>
           <div className="rr-field"><span>Linked on the canvas</span><InputsStrip nodeId={radio.id} /></div>
           <Voices radio={radio} run={run} />
+          <Finished radio={radio} left={left.length} plan={plan} />
         </aside>
 
         <main className="rr-main">
@@ -168,9 +169,9 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
             ))}
           </div>
         </main>
-        <aside className="rr-mix" aria-label="The picked sound, and the finished ad">
-          {picked && <CueInspector cueId={picked} lengthS={radio.length_s} at={at && secWords(at.at_s)} onGone={() => setPicked(null)} />}
-          <Finished radio={radio} left={left.length} plan={plan} />
+        <aside className="rr-mix" aria-label="The picked sound">
+          {picked && doc.audio_cues?.[picked] ? <CueInspector cueId={picked} lengthS={radio.length_s} at={at && secWords(at.at_s)} onGone={() => setPicked(null)} />
+            : <p className="rm-note">Pick a sound in the list to choose its voice, its take and its level.</p>}
         </aside>
       </div>
       <Timeline radio={radio} plan={plan} picked={picked} onPick={(id) => { setPicked(id); focusRow(id) }} />
@@ -213,7 +214,7 @@ function Row({ cue, n, of, placed, todo, on, busy, run, onPick, onMove, onRemove
   const line = cue.kind === 'line'
   const pause = cue.kind === 'pause'
   const locked = !!cue.locked
-  const state = cue.muted ? 'Muted' : making || pause ? '' : todo ? TODO[todo].line : cue.media_id ? 'Plays your audio file' : 'Ready'
+  const state = cue.muted ? 'Muted' : making || pause ? '' : todo ? `${TODO[todo].line}${locked ? ' It is locked: unlock it first.' : ''}` : cue.media_id ? 'Plays your audio file' : 'Ready'
   const can = !!cue.text.trim() && (!line || !!cue.voice_id)
   const secs = placed ? `${placed.estimated ? 'about ' : ''}${placed.length_s.toFixed(1)} s` : ''
   return (
@@ -260,7 +261,7 @@ function Voices({ radio, run }: { radio: Radio; run: Run }) {
         const voice = s.voiceId ? doc.voices?.[s.voiceId]?.name : undefined
         return (
           <div key={s.who} className="rr-voice">
-            <span className="rm-clamp1"><b>{name}</b> {voice ?? (s.cues.some((c) => c.voice_id) ? 'Not one voice for every line' : 'No voice yet')}</span>
+            <span className="rr-cast"><b>{name}</b> {voice ?? (s.cues.some((c) => c.voice_id) ? 'Not one voice for every line' : 'No voice yet')}</span>
             <button type="button" className="btn" aria-expanded={open === s.who} aria-label={`${open === s.who ? 'Close the voices for' : voice ? 'Change the voice of' : 'Pick a voice for'} ${name}`} onClick={() => setOpen(open === s.who ? null : s.who)}>{open === s.who ? 'Close' : voice ? 'Change' : 'Pick'}</button>
             {open === s.who && <VoicePicker value={s.voiceId} label={`Voice of ${name}`} onPick={(v) => { setOpen(null); run(() => castVoice(store, radio.id, s.who, v)) }} />}
           </div>
