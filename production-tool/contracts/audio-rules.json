@@ -42,10 +42,12 @@
     "aheadS": 0.14,
     "holdS": 0.05,
     "liftS": 0.35,
+    "fullLiftGapS": 1.0,
     "shape": [0, 0.15625, 0.5, 0.84375, 1],
     "dip": { "hz": 2500, "q": 0.9, "db": -3 }
   },
   "voice": {
+    "speed": { "min": 1, "max": 1.06 },
     "highpassHz": 80,
     "lowMid": { "hz": 300, "q": 1.0, "db": -2.5 },
     "presence": { "hz": 4000, "q": 0.8, "db": 2 },

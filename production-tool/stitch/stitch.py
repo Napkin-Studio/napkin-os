@@ -22,7 +22,8 @@ black, over s seconds (TRANSITION_S when absent). The overlap comes from the
 outgoing clip's out-handle (its frames after its slot: clips are billed longer than
 shots), held on its last frame when it has none, so the ad is still the sum of the
 slots. A request of videos with no inS, outS, fit or transition builds
-exactly the command it always did.
+exactly the command it always did. An event with `mix` (mix.py) gets that sound on the
+finished picture, and "report" and "detail" in its result.
 
 Joined shots (features/connected-video.clan, phases A and B): `fit` "speed" retimes the
 clip's whole window (inS to outS, else to its end) into its slot with setpts, so a clip
@@ -370,11 +371,18 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
             if r.returncode != 0:  # ffmpeg's own words (temp paths) go to the log, not to the participant
                 print(json.dumps({"kind": "stitch_ffmpeg", "jobId": event.get("jobId"), "stderr": r.stderr.strip()[-2000:]}))
                 raise RuntimeError("The ad could not be rendered. Try again.")
+            mixed = {}
+            if event.get("mix"):  # the ad's sound (mix.py), laid on with the frames copied; the clips' own stays out
+                import mix as mx  # beside this file, in the Lambda zip too
+
+                picture, out = out, os.path.join(tmp, "mixed.mp4")
+                mixed = mx.mix_film(mx.Tools(ffmpeg, ffprobe, time_left, event.get("jobId")), mx.fetch_layers(event["mix"], get, tmp),
+                                    picture, None, probe(ffprobe, picture)["durationS"], tmp, out)
             data = Path(out).read_bytes()
             meta = probe(ffprobe, out)
             put(event["outKey"], out, "video/mp4")
             result = {"ok": True, "sha256": "sha256:" + hashlib.sha256(data).hexdigest(), "bytes": len(data),
-                      "w": meta["w"], "h": meta["h"], "durationS": round(meta["durationS"], 2)}
+                      "w": meta["w"], "h": meta["h"], "durationS": round(meta["durationS"], 2), **mixed}
             if len(clips) > 1:  # Jude's scores; the ad stands whatever happens to them
                 try:
                     lengths = [slot_s(c) if slot_s(c) is not None else max(0.0, p["durationS"] - float(c.get("inS") or 0))
@@ -391,7 +399,7 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
         result = {"ok": False, "code": "bad_clip", "clip": e.index, "error": str(e)}
     except Exception as e:  # the relay shows this as provider_failed
         message = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
-        result = {"ok": False, "error": message[:500]}
+        result = {"ok": False, "error": message[:500], **getattr(e, "facts", {})}
     put_json(event["resultKey"], result)
     print(json.dumps({"kind": "stitch", "jobId": event.get("jobId"), **result}))
     return result

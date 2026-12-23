@@ -6,7 +6,8 @@ and which, with timeline.py, calls mix_film when a film's event carries `mix`.
          "buses"?: {"native"|"voice"|"effects"|"music": {"gainDb"?, "muted"?}},
          "native"?: [{"clip", "gainDb"?, "mute"?}],
          "layers": [{"id", "bus": "voice"|"effects"|"music", "key", "atS", "inS"?, "outS"?, "gainDb"?,
-                     "fadeInS"?, "fadeOutS"?, "loopToS"?, "treat"?}]}
+                     "fadeInS"?, "fadeOutS"?, "loopToS"?, "treat"?,
+                     "speed"?: 1 to 1.06, a voice only}]}
 
   {"jobId", "mode": "audio", "lengthS"?, "mix", "outKey": "….wav", "mp3Key"?, "stems"?: true,
    "stemKeys"?: {"voice", "effects", "music"}, "resultKey"}
@@ -20,9 +21,10 @@ or {"ok": false, "error"}, with "code": "bad_layer" and "layer" (its id) when on
 Every number is measured again on the finished file. `overS` is there only when a voice runs past the
 length, and says by how much. `detail` is for the log and for tuning, not for people.
 
-Times: atS and loopToS are ad time; inS and outS are the sound's own time. A voice line is trimmed to its
+Times: atS and loopToS are ad time; inS and outS are the sound's own time, before speed. A voice line is trimmed to its
 words, so atS is where its words start (less trimBeforeS). loopToS repeats the sound, its joins crossfaded,
-until that ad time.
+until that ad time. speed plays a line a little faster at the same pitch, to fit an ad to its length; the
+speech windows are measured after it.
 
 How it is made, all numbers from contracts/audio-rules.json (the web preview reads the same table):
   1. each layer is decoded to 48 kHz stereo and measured. A voice line is trimmed, levelled, cleaned and
@@ -81,12 +83,17 @@ def _rules() -> dict:
 RULES = _rules()
 
 
-class BadLayer(Exception):
-    """One layer ffmpeg cannot read: the result names it (code bad_layer)."""
+class BadLayer(RuntimeError):
+    """One layer that cannot be mixed (ffmpeg cannot read it, or its speed is out of range): the result names it
+    (`facts`: code bad_layer and the layer's id)."""
 
-    def __init__(self, layer: dict):
-        super().__init__("One of the sounds could not be read. Make it again or upload another file, then mix.")
-        self.layer = layer.get("id")
+    def __init__(self, layer: dict, why: str = "One of the sounds could not be read. Make it again or upload another file, then mix."):
+        super().__init__(why)
+        self.facts = {"code": "bad_layer", "layer": layer.get("id")}
+
+
+class Unmixed(RuntimeError):
+    """ffmpeg refused a step of the mix."""
 
 
 # --- arithmetic: no ffmpeg below this line until the runners ---------------------------------------------
@@ -128,21 +135,26 @@ def union(windows: list[tuple[float, float]], gap: float = 0.0) -> list[tuple[fl
 def duck_shape(windows: list[tuple[float, float]]) -> list[tuple[float, float]]:
     """How far down the bed is over time, 0 (up) to 1 (fully down), as points joined by straight lines in dB.
     Windows closer than mergeGapS are one: the bed stays down over a breath. It starts to go down aheadS before
-    the words and is down as they start, stays holdS after them, then takes liftS to come back, or less when the
-    next words are near. The curve is eased (shape), so neither end has a corner. Words that start in the first
+    the words and is down as they start, stays holdS after them, then takes liftS to come back. In a gap between
+    mergeGapS and fullLiftGapS it comes only part of the way back (none at the one, all at the other), so a short
+    pause does not make the music jump. The curve is eased (shape), so neither end has a corner. Words that start in the first
     aheadS find the bed already down. Before the first point the bed is at the first point; after the last, at it."""
     d = RULES["duck"]
     merged = union(windows, d["mergeGapS"])
     pts: list[tuple[float, float]] = []
+    ease = [(f / (len(d["shape"]) - 1), k) for f, k in enumerate(d["shape"])]
+    up = 1.0  # how far back up the bed is before these words
     for i, (a, b) in enumerate(merged):
         if a <= d["aheadS"]:
             pts.append((0.0, 1.0))
         else:
-            pts += [(a - d["aheadS"] * (1 - f / (len(d["shape"]) - 1)), k) for f, k in enumerate(d["shape"])]
-        lift = d["liftS"]
+            pts += [(a - d["aheadS"] * (1 - f), 1 - up * (1 - k)) for f, k in ease]
+        lift, up = d["liftS"], 1.0
         if i + 1 < len(merged):
-            lift = min(lift, merged[i + 1][0] - b - d["holdS"] - d["aheadS"])
-        pts += [(b + d["holdS"] + lift * f / (len(d["shape"]) - 1), 1 - k) for f, k in enumerate(d["shape"])]
+            gap = merged[i + 1][0] - b
+            lift = min(lift, gap - d["holdS"] - d["aheadS"])
+            up = min(1.0, (gap - d["mergeGapS"]) / (d["fullLiftGapS"] - d["mergeGapS"]))
+        pts += [(b + d["holdS"] + lift * f, 1 - up * k) for f, k in ease]
     return [(round(t, 4), round(k, 5)) for t, k in pts]
 
 
@@ -161,6 +173,11 @@ def at_time(points: list[tuple[float, float]], t: float) -> float:
         if t <= t1:
             return v1 if t1 <= t0 else v0 + (v1 - v0) * (t - t0) / (t1 - t0)
     return points[-1][1]
+
+
+def add_points(a: list[tuple[float, float]], b: list[tuple[float, float]]) -> list[tuple[float, float]]:
+    """Two envelopes in dB, one on top of the other."""
+    return [(t, at_time(a, t) + at_time(b, t)) for t in sorted({t for t, _ in a} | {t for t, _ in b})]
 
 
 def envelope(points: list[tuple[float, float]], total: int, value) -> array:
@@ -274,9 +291,23 @@ def loop_graph(length: int, want: int, fade: int, src: str, out: str) -> str:
     crossfade, then that to itself, until it is long enough; then cut."""
     parts, cur, k = [], src, 0
     while length < want:
-        parts.append(f"[{cur}]asplit=2[la{k}][lb{k}];[la{k}][lb{k}]acrossfade=ns={fade}:c1=qsin:c2=qsin[lc{k}]")
+        # Not acrossfade: with both ends from one source it can stop after the first of them (ffmpeg 6.1).
+        parts.append(f"[{cur}]asplit=2[la{k}][lb{k}];[la{k}]afade=t=out:ss={length - fade}:ns={fade}:curve=qsin[ld{k}];"
+                     f"[lb{k}]afade=t=in:ss=0:ns={fade}:curve=qsin,adelay={length - fade}S:all=1[le{k}];"
+                     f"[ld{k}][le{k}]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[lc{k}]")
         cur, length, k = f"lc{k}", length * 2 - fade, k + 1
     return ";".join([*parts, f"[{cur}]atrim=end_sample={want}[{out}]"])
+
+
+def speed_of(layer: dict) -> float:
+    """How much faster a line plays. Refused outside voice.speed's range, and on any other bus: past a few
+    per cent a voice sounds hurried, and music would lose its beat."""
+    v, r = layer.get("speed"), RULES["voice"]["speed"]
+    if v is None or v == 1:
+        return 1.0
+    if layer["bus"] != "voice" or isinstance(v, bool) or not isinstance(v, (int, float)) or not r["min"] <= v <= r["max"]:
+        raise BadLayer(layer, f"Only a spoken line can be sped up, and by {round((r['max'] - 1) * 100)}% at most. Shorten its words, then mix.")
+    return float(v)
 
 
 def layer_gain(bus: str, i: float, m: float, tp: float, seconds: float) -> float:
@@ -296,14 +327,14 @@ def layer_gain(bus: str, i: float, m: float, tp: float, seconds: float) -> float
 
 def placed(layer: dict, total: int) -> dict | None:
     """Where a prepared layer sits: {"at", "len", "fadeIn", "fadeOut"} in samples. None when it is all past the
-    end. A sound the end cuts is faded there (its own fadeOutS, else its bus's end fade)."""
+    end. A sound the end cuts, or a loop where it stops, is faded there (its own fadeOutS, else its bus's end fade)."""
     f = RULES["fades"]
     at = samples(layer["atS"])
     length = min(layer["samples"], total - at)
     if length <= 0:
         return None
     edge = samples(f["edgeS"])
-    cut = layer["samples"] > total - at
+    cut = layer["samples"] > total - at or layer.get("looped")
     out = samples(layer.get("fadeOutS") or 0) or (samples(f[f"{layer['bus']}EndS"]) if cut else edge)
     into = samples(layer.get("fadeInS") or 0) or edge
     return {"at": at, "len": length, "fadeIn": min(into, length), "fadeOut": min(out, length)}
@@ -327,7 +358,7 @@ class Tools:
             raise st.too_long(e, "The mix", "use fewer sounds") from None
         if r.returncode != 0:  # ffmpeg's own words (temp paths) go to the log, not to the person
             print(json.dumps({"kind": "mix_ffmpeg", "jobId": self.job_id, "stderr": r.stderr.strip()[-2000:]}), file=sys.stderr)
-            raise RuntimeError("The sound could not be mixed. Try again.")
+            raise Unmixed("The sound could not be mixed. Try again.")
         return r.stderr
 
 
@@ -359,17 +390,18 @@ def prepare(t: Tools, layer: dict, tmp: str, name: str) -> dict:
     "gain" (what brings it to its base loudness) and, for a voice, "speech" (windows from its start)."""
     try:
         return _prepare(t, layer, tmp, name)
-    except RuntimeError as e:
-        if "could not be mixed" in str(e):
-            raise BadLayer(layer) from None
-        raise
+    except Unmixed:
+        raise BadLayer(layer) from None
 
 
 def _prepare(t: Tools, layer: dict, tmp: str, name: str) -> dict:
     voice, treat = layer["bus"] == "voice", layer.get("treat") is not False
     raw, env, loud = (os.path.join(tmp, f"{name}.{x}") for x in ("f32", "s16", "m"))
     ins, outs = float(layer.get("inS") or 0), layer.get("outS")
+    speed = speed_of(layer)
     window = f"asetpts=PTS-STARTPTS,aresample={RATE},atrim=start={_n(ins)}{'' if outs is None else f':end={_n(outs)}'},asetpts=PTS-STARTPTS"
+    if speed != 1:
+        window += f",atempo={speed:.6f}"
     # A voice is one person in the middle: made mono first, so a recording with one live channel is not to one side.
     shape = "aformat=sample_fmts=fltp:channel_layouts=mono,pan=stereo|c0=c0|c1=c0" if voice and treat else STEREO
     log = t.run(["-i", layer["path"], "-filter_complex",
@@ -386,7 +418,7 @@ def _prepare(t: Tools, layer: dict, tmp: str, name: str) -> dict:
     pcm.frombytes(Path(env).read_bytes())
     levels = frame_levels(pcm)
     out["measured"] = {**m, "m": max(moments, default=SILENT)}
-    out["gain"] = layer_gain(layer["bus"], m["i"], out["measured"]["m"], m["tp"], out["samples"] / RATE)
+    out["gain"] = 0.0 if layer.get("asIs") else layer_gain(layer["bus"], m["i"], out["measured"]["m"], m["tp"], out["samples"] / RATE)
     if voice:
         words, keep = find_speech(levels)
         out["speech"] = words
@@ -411,9 +443,9 @@ def _prepare(t: Tools, layer: dict, tmp: str, name: str) -> dict:
             t.run([*RAW, "-i", out["raw"], "-filter_complex",
                    f"[0:a]atrim=start_sample={a}:end_sample={b},asetpts=PTS-STARTPTS[s];" + loop_graph(b - a, want, fade, "s", "o"),
                    "-map", "[o]", *RAW, looped])
-            out.update(raw=looped, samples=os.path.getsize(looped) // FRAME_BYTES)
+            out.update(raw=looped, samples=os.path.getsize(looped) // FRAME_BYTES, looped=True)
         elif want > 0:
-            out["samples"] = want
+            out.update(samples=want, looped=True)
     return out
 
 
@@ -505,9 +537,10 @@ def limiter(gain_db: float, ceiling_db: float) -> str:
 
 
 def make(t: Tools, mix: dict, length_s: float | None, tmp: str, native: str | None = None, film: bool = False,
-         stems: bool = False) -> dict:
+         stems: bool = False, native_db: list[tuple[float, float]] | None = None) -> dict:
     """The whole mix, its layers already on disk (each with "path"): {"wav", "stems", "report", "detail",
-    "remaster": drop_db -> wav and report again with a lower ceiling}. native: the clips' own sound, a raw file."""
+    "remaster": drop_db -> wav and report again with a lower ceiling}. native: the clips' own sound, a raw
+    file; native_db: their own levels over the film, as points in dB."""
     target = target_of(mix)
     buses = mix.get("buses") or {}
     muted = {b for b, s in buses.items() if s.get("muted")}
@@ -543,7 +576,10 @@ def make(t: Tools, mix: dict, length_s: float | None, tmp: str, native: str | No
     mask = _write(os.path.join(tmp, "speech.f32"), _mask(heard, total)) if heard else None
     for b, items in by_bus.items():
         duck = None
-        if b != "voice" and shape and items:
+        if b == "native" and native_db and items:
+            levels = add_points(duck_points(heard, under_db(mix, b)), native_db)
+            duck = {"env": _write(os.path.join(tmp, "native.env"), envelope(levels, total, _gain))}
+        elif b != "voice" and shape and items:
             depth = under_db(mix, b)
             if b == "music":
                 duck = {"env": _write(os.path.join(tmp, "music.env"), envelope(shape, total, lambda k: _gain(k * depth) * (1 - k))),
@@ -618,11 +654,12 @@ def to_mp3(t: Tools, wav: str, out: str) -> str:
     return out
 
 
-def mix_film(t: Tools, mix: dict, picture: str, native: str | None, length_s: float, tmp: str, out: str) -> dict:
+def mix_film(t: Tools, mix: dict, picture: str, native: str | None, length_s: float, tmp: str, out: str,
+             native_db: list[tuple[float, float]] | None = None) -> dict:
     """The mix laid on a rendered picture, whose frames are copied, not encoded again: {"report", "detail"}. The
     report is of the sound as it is in the film: AAC can put a peak back over the ceiling, and when it does the
     mix is made again that much lower."""
-    made = make(t, mix, length_s, tmp, native=native, film=True)
+    made = make(t, mix, length_s, tmp, native=native, film=True, native_db=native_db)
     target = target_of(mix)
     drop = 0.0
     for _ in range(3):
@@ -686,11 +723,9 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
                     key = (event.get("stemKeys") or {}).get(b) or f"{root}-{b}.wav"
                     put(key, path, "audio/wav")
                     result["stems"][b] = _facts(path, key)
-    except BadLayer as e:  # the relay shows this as invalid_input, not retried
-        result = {"ok": False, "code": "bad_layer", "layer": e.layer, "error": str(e)}
-    except Exception as e:  # noqa: BLE001 (the relay shows this as provider_failed)
+    except Exception as e:  # noqa: BLE001 (the relay shows a bad_layer as invalid_input, the rest as provider_failed)
         message = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
-        result = {"ok": False, "error": message[:500]}
+        result = {"ok": False, "error": message[:500], **getattr(e, "facts", {})}
     put_json(event["resultKey"], result)
     print(json.dumps({"kind": "mix", "jobId": event.get("jobId"), **result}))
     return result
@@ -724,11 +759,8 @@ def main(argv: list[str]) -> int:
                 for b, path in got["stems"].items():
                     (outdir / f"{b}.wav").write_bytes(Path(path).read_bytes())
             (outdir / "mix.wav").write_bytes(Path(tmp, "mix.wav").read_bytes())
-        except BadLayer as e:
-            print(f"{e} ({e.layer})", file=sys.stderr)
-            return 1
         except RuntimeError as e:
-            print(str(e), file=sys.stderr)
+            print(e, *getattr(e, "facts", {}).values(), file=sys.stderr)
             return 1
     (outdir / "report.json").write_text(json.dumps({"report": got["report"], "detail": got["detail"]}, indent=2) + "\n")
     print(json.dumps(got["report"], indent=2))
