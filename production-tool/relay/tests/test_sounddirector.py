@@ -148,3 +148,13 @@ def test_with_no_model_the_screens_still_work_and_claude_off_is_respected():
     assert h.post_job(who, "readings", **INPUTS["readings"])[1]["readings"] == [{"label": "As written", "performed": TEXT}]
     h.limits("blue", allow={"claude": False, "makers": ["runway"]})
     assert h.post_job(who, "sound_plan", **INPUTS["sound_plan"])[1]["error"]["code"] == "not_allowed"
+
+
+def test_a_reading_with_a_long_direction_is_dropped():
+    """A long direction was read out loud by the real voice, so it never reaches a paid read."""
+    text = "The kettle's on."
+    good, dropped = sd.settle_readings([
+        {"label": "Long", "performed": "[quietly, as if to an old friend] The kettle's on."},
+        {"label": "Short", "performed": "[quietly, amused] The kettle's on."}], text)
+    assert [r["label"] for r in good] == ["Short"]
+    assert "read out loud" in dropped[0]["why"]

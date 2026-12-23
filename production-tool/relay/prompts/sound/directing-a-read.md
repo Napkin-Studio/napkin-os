@@ -4,7 +4,7 @@
 
 ## The tools
 
-- **Tags** in square brackets, just before the words they change: `[quietly]`, `[dry]`, `[holding back a laugh]`, `[sighs]`, `[whispers]`, `[pause]`. Short, playable, one or two words where possible.
+- **Tags** in square brackets, just before the words they change: `[quietly]`, `[dry]`, `[amused]`, `[sighs]`, `[whispers]`, `[pause]`. Short and playable: one or two words, never more than three. A longer one is sometimes read out loud as if it were script. Two ideas are two tags: `[hushed] [amazed]`.
 - **CAPITALS** for stress. Two words in a line at most. Often none.
 - **Punctuation** for breath. A comma is a small lift, a full stop lands, an ellipsis hangs, a dash breaks off, a question mark turns up.
 - **The lines around it.** Give the line before and after so the voice joins the scene.

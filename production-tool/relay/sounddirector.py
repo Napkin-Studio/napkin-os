@@ -174,6 +174,8 @@ def settle_readings(found: list, text: str, kept: list[dict] | None = None) -> t
             why = "It has <markup>. Only [tags], capitals and punctuation direct this voice."
         elif not audio.same_words(performed, text):
             why = audio.words_problem(performed, text)
+        elif long := audio.long_direction(performed):
+            why = f"The direction {long[:80]} is too long and may be read out loud. Use at most {audio.TAG_WORDS} words."
         elif performed in seen:
             why = "It is the same as another reading."
         if why:

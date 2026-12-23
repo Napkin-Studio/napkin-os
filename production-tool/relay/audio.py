@@ -31,6 +31,7 @@ NOT_SET_UP = "Sound is not set up yet."
 VOICE_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 _TAG = re.compile(r"\[[^\[\]]*\]")
+TAG_WORDS = 3   # heard on real eleven_v4 reads: a longer direction is sometimes read out loud as if it were script
 # A word as it is said: letters with inner apostrophes, a number with its separators, or a sign that is read out.
 _WORD = re.compile(r"\d+(?:[.,:]\d+)*|[^\W\d_]+(?:'[^\W\d_]+)*|[%&@#+=€$£¥]", re.UNICODE)
 
@@ -44,6 +45,14 @@ def words(text: str | None, tags: bool = False) -> list[str]:
     if not tags:
         t = _TAG.sub(" ", t)
     return [w.casefold() for w in _WORD.findall(t)]
+
+
+def long_direction(performed: str) -> str | None:
+    """The first direction with a part of more than TAG_WORDS words, which the voice may say out loud, or None."""
+    for tag in _TAG.findall(performed or ""):
+        if any(len(part.split()) > TAG_WORDS for part in re.split(r"[,.;:]", tag[1:-1])):
+            return tag
+    return None
 
 
 def same_words(performed: str, text: str) -> bool:
