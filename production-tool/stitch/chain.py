@@ -14,9 +14,9 @@ clips it asks seg_end for that frame; at the end it asks chain for the one clip 
           ends on the frame before it. endFrame is the last frame kept (0-based), trimmed how many
           went, spike the largest of the last LOOK changes over the median (before trimming). The kept last
           frame is written to stillKey as a lossless PNG: the next clip starts on it.
-          firstTargetKey / lastTargetKey (pictures): the SSIM in grey at LAND_SIDE of the clip's first frame,
+          firstTargetKey / lastTargetKey (pictures): the SSIM in grey at DRIFT_SIDE of the clip's first frame,
           and of its kept last frame, against them (how far a clip made from references drifted from the
-          storyboard's frames).
+          storyboard's frames: the composition, not the detail).
   chain   {jobId, mode: "chain", segments: [{key, endFrame}], outKey, resultKey}
           -> {ok, sha256, bytes, w, h, fps, durationS, joins: [at_s, ...], segments: [{fromS, toS}]}
           The segments in order as one clip: each cut after its endFrame; every segment after the first
@@ -40,6 +40,10 @@ SPIKE_X = 3.0       # a change this many times the clip's median ...
 FLOOR = 6.0         # ... and above this (mean grey levels, 0-255) is a snap
 TRIM_MAX = 3        # the most frames trimmed off a clip's end
 LAND_SIDE = 640
+# Drift is judged on the composition: at 640 px a busy scene's detail (shelves, glasses) took a start that kept
+# the storyboard's frame to 0.35, while at 64 px it scored 0.87 and a different shot or an unrelated picture 0.2 or
+# less (live check 2026-12-23, features/make-together-continuous.clan).
+DRIFT_SIDE = 64
 CHAIN_CRF = 14
 
 
@@ -80,9 +84,9 @@ def _picture(path: str) -> str:
     return named
 
 
-def score(ffmpeg: str, a: str, b: str, w: int, h: int, tmp: str) -> float:
-    """SSIM in grey at LAND_SIDE on the long side between two pictures (b scaled to a's shape)."""
-    k = LAND_SIDE / max(w, h)
+def score(ffmpeg: str, a: str, b: str, w: int, h: int, tmp: str, side: int = LAND_SIDE) -> float:
+    """SSIM in grey at `side` px on the long side between two pictures (b scaled to a's shape)."""
+    k = side / max(w, h)
     sw, sh = max(2, round(w * k / 2) * 2), max(2, round(h * k / 2) * 2)
     stats = os.path.join(tmp, "score.log")
     _run([ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", a, "-i", b, "-filter_complex",
@@ -119,11 +123,11 @@ def seg_end(event: dict, *, get, put, ffmpeg: str, ffprobe: str, tmp: str) -> di
         _frame(ffmpeg, src, 0, first)
         target = os.path.join(tmp, "first-target")
         get(event["firstTargetKey"], target)
-        out["firstScore"] = score(ffmpeg, first, _picture(target), p["w"], p["h"], tmp)
+        out["firstScore"] = score(ffmpeg, first, _picture(target), p["w"], p["h"], tmp, DRIFT_SIDE)
     if event.get("lastTargetKey"):
         target = os.path.join(tmp, "last-target")
         get(event["lastTargetKey"], target)
-        out["lastScore"] = score(ffmpeg, still, _picture(target), p["w"], p["h"], tmp)
+        out["lastScore"] = score(ffmpeg, still, _picture(target), p["w"], p["h"], tmp, DRIFT_SIDE)
     return out
 
 

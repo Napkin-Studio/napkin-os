@@ -29,7 +29,7 @@ import math
 import connected
 from director.base import fit_duration
 
-START_MIN = 0.45        # seg_end's SSIM (grey) of a reference-made segment's ends against frames 1 and 2
+START_MIN = 0.45        # seg_end's SSIM (grey, composition) of a reference-made segment's first frame against frame 1
 MAX_SHOTS = 6
 STEP_TIMEOUT_S = 120    # stitch's seg_end and chain
 STARTS = ("pin", "refs")
@@ -397,7 +397,10 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
         drift = None
         if "firstScore" in result:
             drift = {"firstScore": result["firstScore"], "lastScore": result.get("lastScore"), "min": START_MIN}
-            if min(result["firstScore"], result.get("lastScore", 1.0)) < START_MIN:  # too far from the drawings
+            # Judged on the start alone: the end is a moment past frame 2 by design (the camera keeps moving), so a
+            # pinned segment's end scores as low against it as a drifted one (live check 2026-12-23); it is kept
+            # in the record for the person.
+            if result["firstScore"] < START_MIN:  # too far from the drawing
                 job = {**job, "_cont": {**st, "remade": True, "drift": {**drift, "remade": True}}}
                 return _next(relay, job, cfg, now)
         still_key = f"{scratch}/end{k}.png"
