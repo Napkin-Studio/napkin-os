@@ -904,6 +904,31 @@ impl Session {
         })
     }
 
+    /// `GET /asset-text?name=`: the words written down from a recording ([`read::asset_text`]).
+    pub fn asset_text(&self, name: &str) -> HostResult<Value> {
+        let store = self.store.clone();
+        self.read(|d| read::asset_text(d, store.blobs(), name))
+    }
+
+    /// The sha256 of a file in the open document, without reading its bytes.
+    pub fn recording_sha(&self, name: &str) -> Option<String> {
+        read::recording_sha(&*self.snapshot_now()?, name)
+    }
+
+    /// `POST /set-asset-text?name=`, and the listener's words landing ([`edit::set_asset_text`]).
+    pub fn set_asset_text_as(
+        &self,
+        ctx: &Ctx,
+        name: &str,
+        text: &str,
+        heard: Option<&Value>,
+    ) -> HostResult<Applied> {
+        let store = self.store.clone();
+        self.perform(ctx, |c, d| {
+            edit::set_asset_text(c, d, store.blobs(), name, text, heard)
+        })
+    }
+
     /// Update the open document's title (e.g. to the AI-set brief name).
     pub fn set_title(&self, title: &str) -> HostResult<Value> {
         self.set_title_as(&self.ctx, title).map(|a| a.reply)
