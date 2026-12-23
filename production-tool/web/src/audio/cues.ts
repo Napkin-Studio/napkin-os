@@ -3,16 +3,15 @@
 // back is land.ts; reading an ad is clan-store's (kit.ts).
 
 import { newUlidId, rankBetween } from '../../../clan-store/src'
-import type { AudioCue, AudioCueKind, AudioOwner, AudioTake, DocAsset, Id, LayerBus, MixBusName, MixTarget, ProductionDocument, VideoMix, Voice } from '../contracts/types'
+import type { AudioCue, AudioCueKind, AudioOwner, DocAsset, Id, LayerBus, MixBusName, MixTarget, ProductionDocument, VideoMix } from '../contracts/types'
 import { mediaFileKind, mediaRefusal, probeMedia, unplayable } from '../doc/media'
 import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { putBlob } from '../lib/blobs'
-import { dbWords, secWords } from '../rooms/tracks'
+import { audioTakesOf as takesOfCue, voicesList } from '../model/selectors'
+import { dbWords, LEVEL_MAX, LEVEL_MIN, secWords } from '../rooms/tracks'
 import { cuesOf, sameWords } from './kit'
 
-export const LEVEL_MIN = -30
-export const LEVEL_MAX = 12
 /** The shortest a sound is cut to by hand. */
 export const MIN_CUE_S = 0.2
 
@@ -21,9 +20,8 @@ export const MIN_CUE_S = 0.2
 /** A film with any sound of its own: without, it plays and renders as it did before Sound. */
 export const hasSound = (d: ProductionDocument, videoId: Id | undefined): boolean => !!videoId && cuesOf(d, { kind: 'video', id: videoId }).length > 0
 
-/** A sound's takes, oldest first (their ids are in time order): v1, v2… */
-export const takesOfCue = (d: ProductionDocument, cueId: Id): AudioTake[] =>
-  Object.values(d.audio_takes ?? {}).filter((t) => t.cue_id === cueId).sort((a, b) => (a.id < b.id ? -1 : 1))
+/** A sound's takes, oldest first: v1, v2… And the project's voices. */
+export { takesOfCue, voicesList }
 
 /** Which level a sound follows: a pause has none. */
 export function busOf(kind: AudioCueKind): LayerBus | undefined {
@@ -36,8 +34,6 @@ const A_KIND: Readonly<Record<AudioCueKind, string>> = { line: 'a line', sfx: 'a
 const short = (t: string, n = 40) => { const x = t.trim().replace(/\s+/g, ' '); return x.length > n ? `${x.slice(0, n - 1)}…` : x }
 /** A sound in words, for History and for a screen reader: “The first cup of the day.” */
 export const cueName = (c: Pick<AudioCue, 'text' | 'kind'>): string => (c.text.trim() ? `“${short(c.text)}”` : A_KIND[c.kind])
-
-export const voicesList = (d: ProductionDocument): Voice[] => Object.values(d.voices ?? {}).sort((a, b) => (a.id < b.id ? -1 : 1))
 
 // ── Writing ──
 
