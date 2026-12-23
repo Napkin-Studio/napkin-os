@@ -37,3 +37,10 @@ export {
   type TrackSource, type PlanTrack, type SourceMoment, type TimelineItem, type TimelineVideo, type EndCard, type PlanClip, type PlanText, type PlanEndCard, type CompiledTimeline,
 } from './timeline'
 export { sha256Digest, sha256Sync, hexOfBytes } from './sha256'
+// Sound (features/audio-studio.clan): radio ads, the mix, and what is left to make
+export {
+  arrangeRadio, cuesOf, filmLayers, outstanding, radioLayers, sameWords, soundOf, spokenSeconds, spokenWords, staleCue,
+  EFFECTS_UNDER_DB, MIX_TARGETS, MUSIC_UNDER_DB, SPEED_MAX,
+  type CueLike, type MixLayer, type Outstanding, type OutstandingWhy, type PlacedCue, type RadioArrangement, type SoundDoc, type SoundMix, type SoundOwner, type TakeLike,
+} from './sound'
+export { radioFromScript, soundsOfScript, type ScriptDoc, type ScriptSound } from './radio-script'
