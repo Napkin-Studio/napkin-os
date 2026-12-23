@@ -11,7 +11,7 @@ CSS = """
 --line:light-dark(#d9dee3,#2c343c);--key:#ffd84a;--bad:light-dark(#b3261e,#ff9d94)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip}
 main{max-width:1240px;margin:auto;padding:32px 16px 64px}
 h1{font-size:clamp(30px,5vw,46px);line-height:1.08;margin:0 0 8px}h2{font-size:26px;margin:48px 0 8px}h3{margin:0;font-size:18px}
 p{max-width:70ch;margin:6px 0}.soft{color:var(--soft)}.bad{color:var(--bad);font-weight:600}
@@ -137,7 +137,7 @@ def write(out: Path, suites: dict | None = None) -> Path:
     page = f"""<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Model comparison</title>
 <meta name="claude:search" content="Claude models compared on the same made-up tasks from every Napkin OS tool: usable answers, rule checks, cost, time, and each task's answers side by side.">
-<meta name="viewport" content="width=device-width"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap">
+<meta name="viewport" content="width=device-width">
 <style>{CSS}</style></head><body><main>
 <h1>How each model did</h1>
 <p>{len(tasks)} made-up tasks, run {escape(out.resolve().name)}. {bar}</p>
