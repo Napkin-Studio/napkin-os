@@ -125,12 +125,13 @@ export function SoundLanes({ lengthS, t, shots, bars, tracks, mix, solo, duck, s
 }
 
 const rowCount = (list: readonly Bar[], pps: number) => Math.max(0, ...rowsOf(list, 24 / pps).map((r) => r + 1))
-const laneHeight = (rows: number) => Math.max(58, 12 + rows * ROW)
+const laneHeight = (rows: number) => Math.max(58, 20 + rows * ROW)
 
-/** Where the music goes down under a voice, over the lane. */
+/** Where the music goes down under a voice. */
 function DuckLine({ points, x, width, height }: { points: readonly DuckPoint[]; x: (s: number) => number; width: number; height: number }) {
   const deep = Math.min(-1, ...points.map((p) => p.db))
-  const y = (db: number) => 5 + (db / deep) * (height - 12)
+  // Along the lane's foot, clear of the bars and their words.
+  const y = (db: number) => height - 17 + (db / deep) * 12
   const line = [`0,${y(points[0].db)}`, ...points.map((p) => `${x(p.atS).toFixed(1)},${y(p.db).toFixed(1)}`), `${width},${y(points.at(-1)!.db)}`].join(' ')
   return <svg className="sd-duck" width={width} height={height} role="img" aria-label="The music goes down where a voice speaks"><polyline points={line} /></svg>
 }

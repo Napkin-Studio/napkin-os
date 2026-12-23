@@ -60,6 +60,11 @@ export interface JobLocal {
   mix?: JobMix
   /** A voices job's list (Job.voices): the voice picker reads it. */
   voices?: Job['voices']
+  /** The answers of the sound help (audio/help.ts), and that the person put one away. */
+  soundPlan?: Job['soundPlan']
+  readings?: Job['readings']
+  soundReview?: Job['soundReview']
+  putAway?: boolean
 }
 
 /** A job's purpose (from the document) with what this browser keeps about it: what handlers get. */

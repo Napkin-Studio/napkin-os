@@ -61,7 +61,7 @@ export function whereIs(job: Pick<DocJob, 'op'>, ctx: JobCtx | undefined): { sta
     case 'stitch': return { stage: 'video' }
     case 'canvas': return { stage: 'character' }
     case 'sketch': return { stage: 'character' }
-    case 'cue': case 'listen': case 'sound_mix': case 'voices': return { stage: 'video' }
+    case 'cue': case 'listen': case 'sound_mix': case 'voices': case 'sound_plan': case 'readings': case 'sound_review': return { stage: 'video' }
   }
   return { stage: job.op === 'clip' || job.op === 'clip_edit' || job.op === 'stitch' ? 'video' : job.op === 'frame' || job.op === 'shot_list' ? 'storyboard' : 'character' }
 }

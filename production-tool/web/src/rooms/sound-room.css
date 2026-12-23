@@ -15,6 +15,8 @@
 .sd-lanes { flex-shrink: 0; display: grid; grid-template-columns: 158px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
 .sd-heads { border-right: 1px solid var(--line); }
 .sd-head { box-sizing: border-box; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.sd-head b { white-space: nowrap; }
+.sd-head .rm-row { gap: 4px; }
 .sd-head.off b { color: var(--ink3); }
 .sd-head.sd-ruler, .sd-lane.sd-ruler { height: 26px; }
 .sd-head.sd-pic, .sd-lane.sd-pic { height: 38px; }
@@ -40,7 +42,8 @@
 .sd-cue.empty { border-style: dashed; background: transparent; }
 .sd-cue.warn { border-color: var(--warn); background: var(--warn-bg); }
 .sd-cue.failed { border-color: var(--danger); background: var(--danger-bg); }
-.sd-cue.muted .sd-words { text-decoration: line-through; opacity: 0.6; }
+.sd-cue.muted .sd-cue .rm-spin { flex-shrink: 0; }
+.sd-words { text-decoration: line-through; opacity: 0.6; }
 .sd-cue.sel { outline: 2px solid var(--tool); outline-offset: 1px; z-index: 2; }
 .sd-cue:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 3; }
 .sd-words { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -52,6 +55,6 @@
 .sd-edge:hover { background: color-mix(in srgb, var(--ink) 18%, transparent); }
 .sd-duck { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }
 .sd-duck polyline { fill: none; stroke: var(--ink2); stroke-width: 1.5; opacity: 0.55; }
-.sd-head-line { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--create); z-index: 4; pointer-events: none; }
+.sd-head-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--create); z-index: 4; pointer-events: none; }
 @media (max-width: 1100px) { .sd-room { grid-template-columns: minmax(0, 1fr) 300px; } }
 .sd-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

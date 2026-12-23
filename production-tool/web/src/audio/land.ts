@@ -55,11 +55,10 @@ export function landListen(store: DocumentStore, job: Job, takeId: Id): Promise<
     landingWhy(store, job.jobId, `the words of ${cue ? cueName(cue) : 'a line'}`))
 }
 
-/** A mix's report and files, or a list of voices, kept with the job in this browser. */
-export function keepSoundFacts(ui: Pick<UiStore, 'update'>, job: Pick<Job, 'jobId' | 'mix' | 'voices'>) {
-  if (!job.mix && !job.voices) return
-  ui.update((u) => {
-    const local = (u.jobs[job.jobId] ?? {}) as JobLocal
-    u.jobs[job.jobId] = { ...local, ...(job.mix ? { mix: job.mix } : {}), ...(job.voices ? { voices: job.voices } : {}) }
-  }, 'sound facts landed')
+const KEPT = ['mix', 'voices', 'soundPlan', 'readings', 'soundReview'] as const
+/** A mix's report and files, a list of voices, or an answer of the sound help, kept with the job in this browser. */
+export function keepSoundFacts(ui: Pick<UiStore, 'update'>, job: Pick<Job, 'jobId' | (typeof KEPT)[number]>) {
+  const facts = Object.fromEntries(KEPT.flatMap((k) => (job[k] ? [[k, job[k]]] : []))) as Partial<JobLocal>
+  if (!Object.keys(facts).length) return
+  ui.update((u) => { u.jobs[job.jobId] = { ...(u.jobs[job.jobId] ?? {}) as JobLocal, ...facts } }, 'sound facts landed')
 }
