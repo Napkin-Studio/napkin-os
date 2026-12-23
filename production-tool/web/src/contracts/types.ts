@@ -940,12 +940,13 @@ export interface MediaFile extends EntityBase {
   read: { state: 'unread' | 'reading' | 'read' | 'failed' }
 }
 // Sound (features/audio-studio.clan): document.schema.json voice, audio_cue, audio_take, radio, mix.
-/** A voice: the name people call it here and the provider's voice it speaks with. */
+/** A voice: the name people call it here and the ElevenLabs voice it speaks with. */
 export interface Voice extends EntityBase {
   name: string
   about?: string
-  provider: 'runway'
+  provider: 'elevenlabs'
   model: string
+  /** The ElevenLabs voice id. */
   provider_voice: string
   stability?: number
 }

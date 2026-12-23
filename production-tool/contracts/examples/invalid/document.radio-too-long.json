@@ -176,9 +176,9 @@
       "field_v": {},
       "name": "Narrator",
       "about": "Warm, unhurried, a little gravel",
-      "provider": "runway",
+      "provider": "elevenlabs",
       "model": "eleven_v4",
-      "provider_voice": "voice-low-warm",
+      "provider_voice": "ExampleVoiceLowWarm1",
       "stability": 0.5
     },
     "vce_01K7D00000000000000000VCE2": {
@@ -186,9 +186,9 @@
       "v": 1,
       "field_v": {},
       "name": "Ferry captain",
-      "provider": "runway",
+      "provider": "elevenlabs",
       "model": "eleven_v4",
-      "provider_voice": "voice-rough-bright"
+      "provider_voice": "ExampleVoiceBright02"
     }
   },
   "media": {

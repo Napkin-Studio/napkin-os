@@ -2435,16 +2435,16 @@
     },
     "voice": {
       "type": "object",
-      "description": "A voice (features/audio-studio.clan): the name people call it here and the provider's voice it speaks with.",
+      "description": "A voice (features/audio-studio.clan): the name people call it here and the ElevenLabs voice it speaks with.",
       "properties": {
         "id": { "type": "string", "pattern": "^vce_[0-9A-HJKMNP-TV-Z]{26}$" },
         "v": { "$ref": "#/$defs/v" },
         "field_v": { "$ref": "#/$defs/field_v" },
         "name": { "type": "string", "minLength": 1, "maxLength": 60 },
         "about": { "type": "string", "maxLength": 500, "description": "What it sounds like, in a few words." },
-        "provider": { "const": "runway" },
+        "provider": { "const": "elevenlabs" },
         "model": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The speech model its lines are made with (eleven_v4)." },
-        "provider_voice": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The provider's own name or id for the voice." },
+        "provider_voice": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The ElevenLabs voice id." },
         "stability": { "type": "number", "minimum": 0, "maximum": 1 }
       },
       "required": ["id", "v", "field_v", "name", "provider", "model", "provider_voice"],
