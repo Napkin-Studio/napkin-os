@@ -18,8 +18,7 @@ export const radioCues = (d: Doc, id: Id): AudioCue[] => audioCuesOf(d, { kind: 
 
 /** The radio ad's jobs, oldest first: its mixes, and the sounds made for its cues. */
 export function radioJobs(d: Doc, radioId: Id): DocJob[] {
-  const mine = new Set([radioId, ...radioCues(d, radioId).map((c) => c.id)])
-  return Object.values(d.jobs ?? {}).filter((j) => mine.has(j.node?.id)).sort((a, b) => (a.id < b.id ? -1 : 1))
+  return Object.values(d.jobs ?? {}).filter((j) => j.node?.kind === 'radio' && j.node.id === radioId).sort((a, b) => (a.id < b.id ? -1 : 1))
 }
 
 export const isMaking = (j: DocJob) => !TERMINAL_STATES.includes(j.state)
@@ -65,9 +64,4 @@ export function fitWords(p: RadioArrangement): { length: string; how: string; ov
     over: `${sec(p.over_s)} seconds too long. Cut some words.`,
   }[p.fitted]
   return { length, how, over: p.over_s > 0 }
-}
-
-/** A mix as what it plays, to tell whether the ad has changed since: each sound, where, how loud. */
-export function mixKey(m: { layers: readonly { id: string; asset: string | { sha256: string }; atS: number }[] }, lengthS: number | undefined): string {
-  return JSON.stringify([lengthS ?? null, m.layers.map((l) => ({ ...l, asset: typeof l.asset === 'string' ? l.asset : l.asset.sha256 })).map((l) => Object.entries(l).sort(([a], [b]) => (a < b ? -1 : 1)))])
 }

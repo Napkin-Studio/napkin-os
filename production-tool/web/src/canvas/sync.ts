@@ -305,7 +305,5 @@ export function runningOn(d: ProductionDocument, kind: string, id: string): stri
   const held = new Set<string>([`${kind}:${id}`])
   if (kind === 'storyboard') for (const s of Object.values(d.shots)) if (s.storyboard_id === id) held.add(`shot:${s.id}`)
   if (kind === 'script') for (const s of Object.values(d.scenes)) if (s.script_id === id) held.add(`scene:${s.id}`)
-  // A radio ad's or a film's sound: a read or an effect being made for one of its cues.
-  if (kind === 'radio' || kind === 'video') for (const c of Object.values(d.audio_cues ?? {})) if (c.owner.kind === kind && c.owner.id === id) held.add(`audio_cue:${c.id}`)
   return Object.values(d.jobs).filter((j) => !TERMINAL_STATES.includes(j.state) && held.has(`${j.node.kind}:${j.node.id}`)).map((j) => j.id)
 }

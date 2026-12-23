@@ -4,26 +4,31 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
-import { addCue, cueName, KIND_WORD, pickTake, setVoice, setWho, setWords, takesOfCue, voicesList } from '../audio/cues'
+import { CueInspector, JobLine } from '../audio/CueInspector'
+import { addCue, cueName, KIND_WORD, setWho, setWords } from '../audio/cues'
 import { arrangeRadio, outstanding, radioLayers, soundOf, type RadioArrangement } from '../audio/kit'
-import { cueJobId, mixJobId, sendCue, sendMix, type SoundDeps } from '../audio/send'
+import { MixCheck } from '../audio/MixCheck'
+import { cueJobId, sendCue } from '../audio/send'
 import { useMixPlayer } from '../audio/useMixPlayer'
-import { reportRows, TODO } from '../audio/words'
+import { useJobNow, useSoundDeps } from '../audio/useSound'
+import { VoicePicker } from '../audio/VoicePicker'
+import { TODO } from '../audio/words'
 import type { AudioCue, AudioCueKind, Id, Radio } from '../contracts/types'
 import { deleteFrom, removeCue } from '../doc/remove'
 import { isMoving } from '../jobs/select'
+import { fileSafe } from '../media/names'
 import { tc } from '../rooms/media'
+import { secWords } from '../rooms/tracks'
 import { InputsStrip } from '../stages/InputsStrip'
 import { EditorBar } from '../ui/chrome/TopBars'
 import { DownloadButton } from '../ui/Download'
-import { JobSlot } from '../ui/JobSlot'
 import { PaidButton } from '../ui/PaidButton'
-import { castVoice, moveInOrder, readScript, renameRadio, scriptChanges, setRadioLength, setSeconds, setUnder } from './edits'
-import { BOOKED, fitWords, mixKey, mixOf, openRadio, radioCues, speakers } from './radio'
+import { castVoice, moveInOrder, readScript, renameRadio, scriptChanges, setRadioLength, setUnder } from './edits'
+import { BOOKED, fitWords, mixOf, openRadio, radioCues, speakers } from './radio'
 import '../rooms/rooms.css'
 import './radio.css'
 
-/** The one way a write or a send is run here: what goes wrong is said in the room. */
+/** The one way an edit is run here: what goes wrong is said in the room. */
 type Run = (work: () => Promise<unknown>) => void
 
 export function RadioRoom() {
@@ -45,36 +50,39 @@ export function RadioRoom() {
 }
 
 function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
-  const { doc: store, relay, runner, ui: uiStore } = useServices()
+  const { doc: store, runner, ui: uiStore } = useServices()
   const doc = useDoc()
   const ui = useUi()
+  const deps = useSoundDeps()
   useJobsTick()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [picked, setPicked] = useState<Id | null>(null)
   const [said, setSaid] = useState('')
   const list = useRef<HTMLOListElement>(null)
+  // An edit never holds the room: words are kept as their box is left, which is also when the next button is pressed.
   const run: Run = (work) => {
     setError(null)
-    setBusy(true)
-    work().catch((e: unknown) => setError(e instanceof Error ? e.message : 'That did not work. Try again.')).finally(() => setBusy(false))
+    work().catch((e: unknown) => setError(e instanceof Error ? e.message : 'That did not work. Try again.'))
   }
+  /** What must not go twice: a send, a new row, the script read in. */
+  const once: Run = (work) => { setBusy(true); run(() => work().finally(() => setBusy(false))) }
 
   const cues = radioCues(doc, radio.id)
   const owner = { kind: 'radio' as const, id: radio.id }
   const plan = arrangeRadio(doc, radio.id)
   const left = outstanding(doc, owner)
   const why = new Map(left.map((o) => [o.cue_id, o.why]))
-  const deps: SoundDeps = { doc: store, relay, runner }
   const making = (id: Id) => isMoving(doc, cueJobId(doc, ui, id))
   // What can be made with nothing more to decide: it has its words, and a line its voice.
   const ready = left.filter((o) => (o.why === 'take' || o.why === 'stale') && !making(o.cue_id))
     .filter((o) => { const c = doc.audio_cues![o.cue_id]; return !!c.text.trim() && (c.kind !== 'line' || !!c.voice_id) })
   const changes = scriptChanges(doc, radio.id).length
-  const make = (id: Id) => run(() => sendCue(deps, uiStore.get(), id, radio.length_s))
-  const makeAll = () => run(async () => { for (const o of ready) await sendCue(deps, uiStore.get(), o.cue_id, radio.length_s) })
+  const at = plan.items.find((p) => p.cue_id === picked)
+  const make = (id: Id) => once(() => sendCue(deps, uiStore.get(), id, radio.length_s))
+  const makeAll = () => once(async () => { for (const o of ready) await sendCue(deps, uiStore.get(), o.cue_id, radio.length_s) })
 
-  const add = (kind: AudioCueKind) => run(async () => {
+  const add = (kind: AudioCueKind) => once(async () => {
     const after = picked && cues.some((c) => c.id === picked) ? picked : undefined
     const id = await addCue(store, owner, { kind, ...(after ? { after } : {}), ...(kind === 'pause' ? { lengthS: 0.6 } : {}), ...(kind === 'music' || kind === 'ambience' ? { under: true } : {}) })
     setPicked(id)
@@ -84,9 +92,9 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
   /** Put the keyboard in a sound's words once it is drawn. */
   const focusRow = (id: Id) => requestAnimationFrame(() => {
     const row = list.current?.querySelector<HTMLElement>(`[data-cue="${id}"]`)
-    ;(row?.querySelector<HTMLElement>('textarea, input[type="number"]') ?? row?.querySelector<HTMLElement>('button'))?.focus()
+    ;(row?.querySelector<HTMLElement>('textarea') ?? row?.querySelector<HTMLElement>('button'))?.focus()
   })
-  const move = (id: Id, by: -1 | 1) => run(async () => {
+  const move = (id: Id, by: -1 | 1) => once(async () => {
     const at = document.activeElement as HTMLElement | null
     await moveInOrder(store, radio.id, id, by)
     const now = radioCues(store.get(), radio.id).findIndex((c) => c.id === id) + 1
@@ -94,7 +102,7 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
     // Its row moved in the page, which drops the keyboard's place.
     requestAnimationFrame(() => { if (at?.isConnected && document.activeElement !== at) at.focus() })
   })
-  const remove = (c: AudioCue) => run(async () => {
+  const remove = (c: AudioCue) => once(async () => {
     const i = cues.findIndex((x) => x.id === c.id)
     const job = cueJobId(doc, ui, c.id)
     if (job && isMoving(doc, job)) await runner.cancel(job)
@@ -130,11 +138,12 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
         </aside>
 
         <main className="rr-main">
+          {/* The Producer's sound help (audio/: a plan, readings, a review) goes here, over the list. */}
           {error && <div className="rm-error" role="alert">{error}</div>}
           {changes > 0 && cues.length > 0 && (
             <div className="rm-banner info rr-script" role="status">
               <span>The script and this ad say different things.</span>
-              <button type="button" className="btn" disabled={busy} onClick={() => run(() => readScript(store, radio.id))}>Use the script’s words</button>
+              <button type="button" className="btn" disabled={busy} onClick={() => once(() => readScript(store, radio.id))}>Use the script’s words</button>
             </div>
           )}
           <h2 className="rr-h">The script is the edit</h2>
@@ -143,13 +152,13 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
             <div className="empty-state rr-empty">
               <b>Nothing in this ad yet.</b>
               <p>{changes ? 'Its script is linked. Bring in its lines, or write your own.' : 'Link a script on the canvas, or add the first line here.'}</p>
-              {changes > 0 && <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => readScript(store, radio.id))}>Bring in the script</button>}
+              {changes > 0 && <button type="button" className="btn primary" disabled={busy} onClick={() => once(() => readScript(store, radio.id))}>Bring in the script</button>}
             </div>
           ) : (
             <ol className="rr-list" ref={list} aria-label="The ad, in the order it is heard" aria-describedby="rr-help">
               {cues.map((c, i) => (
-                <Row key={c.id} cue={c} n={i + 1} of={cues.length} placed={plan.items.find((p) => p.cue_id === c.id)} todo={why.get(c.id)} on={picked === c.id} busy={busy} making={making(c.id)}
-                  jobId={cueJobId(doc, ui, c.id)} run={run} onPick={() => setPicked(c.id)} onMove={(by) => move(c.id, by)} onRemove={() => remove(c)} onMake={() => make(c.id)} />
+                <Row key={c.id} cue={c} n={i + 1} of={cues.length} placed={plan.items.find((p) => p.cue_id === c.id)} todo={why.get(c.id)} on={picked === c.id} busy={busy} 
+                  run={run} onPick={() => setPicked(c.id)} onMove={(by) => move(c.id, by)} onRemove={() => remove(c)} onMake={() => make(c.id)} />
               ))}
             </ol>
           )}
@@ -159,10 +168,13 @@ function Room({ radio, onBack }: { radio: Radio; onBack: () => void }) {
             ))}
           </div>
         </main>
-        <Mix radio={radio} left={left.length} plan={plan} run={run} busy={busy} />
+        <aside className="rr-mix" aria-label="The picked sound, and the finished ad">
+          {picked && <CueInspector cueId={picked} lengthS={radio.length_s} at={at && secWords(at.at_s)} onGone={() => setPicked(null)} />}
+          <Finished radio={radio} left={left.length} plan={plan} />
+        </aside>
       </div>
       <Timeline radio={radio} plan={plan} picked={picked} onPick={(id) => { setPicked(id); focusRow(id) }} />
-      <div className="sr-only" role="status" aria-live="polite">{said}</div>
+      <div className="pt-sr" role="status" aria-live="polite">{said}</div>
     </div>
   )
 }
@@ -190,21 +202,22 @@ function Text({ value, label, className, max, area = false, readOnly = false, pl
 
 const ASKS: Record<AudioCueKind, string> = { line: 'What is said, word for word', sfx: 'What we hear: a kettle clicks off', ambience: 'The place: a harbour before sunrise', music: 'The music: light piano, unhurried', pause: 'A beat (optional)' }
 
-function Row({ cue, n, of, placed, todo, on, busy, making, jobId, run, onPick, onMove, onRemove, onMake }: {
-  cue: AudioCue; n: number; of: number; placed?: RadioArrangement['items'][number]; todo?: keyof typeof TODO; on: boolean; busy: boolean; making: boolean; jobId?: string
+function Row({ cue, n, of, placed, todo, on, busy, run, onPick, onMove, onRemove, onMake }: {
+  cue: AudioCue; n: number; of: number; placed?: RadioArrangement['items'][number]; todo?: keyof typeof TODO; on: boolean; busy: boolean
   run: Run; onPick: () => void; onMove: (by: -1 | 1) => void; onRemove: () => void; onMake: () => void
 }) {
   const { doc: store } = useServices()
-  const doc = useDoc()
-  const takes = takesOfCue(doc, cue.id)
-  const voices = voicesList(doc)
+  const now = useJobNow((d, u) => cueJobId(d, u, cue.id))
+  const making = now.state === 'queued' || now.state === 'working'
   const name = `${KIND_WORD[cue.kind]} ${n}`
   const line = cue.kind === 'line'
+  const pause = cue.kind === 'pause'
   const locked = !!cue.locked
-  const state = cue.muted ? 'Muted' : cue.kind === 'pause' ? 'A pause' : making ? 'Being made' : todo ? TODO[todo].line : cue.media_id ? 'Plays your audio file' : 'Ready'
+  const state = cue.muted ? 'Muted' : making || pause ? '' : todo ? TODO[todo].line : cue.media_id ? 'Plays your audio file' : 'Ready'
   const can = !!cue.text.trim() && (!line || !!cue.voice_id)
+  const secs = placed ? `${placed.estimated ? 'about ' : ''}${placed.length_s.toFixed(1)} s` : ''
   return (
-    <li className={`rr-row k-${cue.kind} ${on ? 'on' : ''}`} data-cue={cue.id} aria-label={`${name} of ${of}: ${cueName(cue)}`} onFocus={onPick} onPointerDown={onPick}
+    <li className={`rr-row k-${cue.kind} ${on ? 'on' : ''}`} data-cue={cue.id} aria-label={`${name} of ${of}: ${cueName(cue)}`} aria-current={on || undefined} onFocus={onPick} onPointerDown={onPick}
       onKeyDown={(e) => {
         if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
         e.preventDefault()
@@ -215,31 +228,16 @@ function Row({ cue, n, of, placed, todo, on, busy, making, jobId, run, onPick, o
         {line && <Text className="rr-who" label={`Who says ${name}`} placeholder="Voice-over" value={cue.who ?? ''} max={60} readOnly={locked} onSave={(t) => run(() => setWho(store, cue.id, t))} />}
         <Text area className="rr-text" label={`Words of ${name}`} placeholder={ASKS[cue.kind]} value={cue.text} max={2000} readOnly={locked} onSave={(t) => run(() => setWords(store, cue.id, t))} />
         <div className="rr-meta">
-          <span className={`rr-state ${todo && !making ? 'warn' : ''}`}>{state}</span>
-          {line && voices.length > 0 && (
-            <select aria-label={`Voice of ${name}`} value={cue.voice_id ?? ''} disabled={locked} onChange={(e) => { const v = e.target.value; if (v) run(() => setVoice(store, cue.id, v)) }}>
-              <option value="" disabled>Pick a voice</option>
-              {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-            </select>
-          )}
-          {takes.length > 0 && (
-            <select aria-label={`Take of ${name}`} value={cue.media_id ? '' : cue.pick ?? ''} disabled={locked} onChange={(e) => { const t = e.target.value; if (t) run(() => pickTake(store, t)) }}>
-              <option value="" disabled>{cue.media_id ? 'Your audio file' : 'Pick a take'}</option>
-              {takes.map((t, i) => <option key={t.id} value={t.id}>{`Take ${i + 1} · ${t.duration_s.toFixed(1)} s`}</option>)}
-            </select>
-          )}
-          {!line && cue.kind !== 'pause' && (
+          {state && <span className={`rr-state ${todo ? 'warn' : ''}`}>{state}</span>}
+          {!line && !pause && (
             <label className="rr-under"><input type="checkbox" checked={!!cue.under} disabled={locked} onChange={(e) => { const v = e.target.checked; run(() => setUnder(store, cue.id, v)) }} /> Plays under the next line</label>
           )}
         </div>
-        {jobId && <JobSlot jobId={jobId} row />}
+        <JobLine now={now} onAgain={onMake} />
       </div>
-      <div className="rr-secs">
-        {line ? <span title={placed?.estimated ? 'A guess until it is made' : undefined}>{placed ? `${placed.estimated ? 'about ' : ''}${placed.length_s.toFixed(1)} s` : ''}</span>
-          : <Seconds label={`Seconds of ${name}`} value={cue.length_s} shown={placed?.length_s} readOnly={locked} onSave={(s) => run(() => setSeconds(store, cue.id, s))} />}
-      </div>
+      <span className="rr-secs" title={placed?.estimated ? 'A guess until it is made' : undefined}>{secs}</span>
       <div className="rr-acts">
-        {cue.kind !== 'pause' && <button type="button" className="btn" disabled={busy || making || !can} onClick={onMake} aria-label={`${takes.length ? 'Make again' : 'Make'}: ${name}`}>{takes.length ? 'Make again' : 'Make'}</button>}
+        {todo && todo !== 'pick' && <button type="button" className="btn" disabled={busy || making || locked || !can} onClick={onMake} aria-label={`Make ${name}`}>{making ? 'Making…' : 'Make'}</button>}
         <button type="button" className="rm-iconbtn ghost" disabled={busy || n === 1} onClick={() => onMove(-1)} aria-label={`Move ${name} earlier`}>↑</button>
         <button type="button" className="rm-iconbtn ghost" disabled={busy || n === of} onClick={() => onMove(1)} aria-label={`Move ${name} later`}>↓</button>
         <button type="button" className="rm-iconbtn ghost" disabled={busy || locked} onClick={onRemove} aria-label={`Remove ${name}`}>×</button>
@@ -248,78 +246,52 @@ function Row({ cue, n, of, placed, todo, on, busy, making, jobId, run, onPick, o
   )
 }
 
-/** A length in seconds; empty is as long as the sound is. */
-function Seconds({ label, value, shown, readOnly, onSave }: { label: string; value?: number; shown?: number; readOnly?: boolean; onSave: (s: number | undefined) => void }) {
-  const [draft, setDraft] = useState<string | null>(null)
-  return (
-    <label className="rr-num"><input type="number" min={0.2} max={120} step={0.1} aria-label={label} readOnly={readOnly} placeholder={shown?.toFixed(1)} value={draft ?? value ?? ''}
-      onChange={(e) => setDraft(e.target.value)}
-      onBlur={() => { if (draft !== null && draft !== String(value ?? '')) onSave(draft === '' ? undefined : Number(draft)); setDraft(null) }}
-      onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} /> s</label>
-  )
-}
-
-/** Who speaks, and whose voice they have. */
+/** Who speaks, and whose voice they have: one pick for all their lines. */
 function Voices({ radio, run }: { radio: Radio; run: Run }) {
   const { doc: store } = useServices()
   const doc = useDoc()
+  const [open, setOpen] = useState<string | null>(null)
   const who = speakers(doc, radio.id)
-  const voices = voicesList(doc)
   return (
     <div className="rr-field" role="group" aria-labelledby="rr-voices"><span id="rr-voices">Voices</span>
       {!who.length && <p className="rm-note">Voices show here once there is a line.</p>}
-      {who.length > 0 && !voices.length && <p className="rm-note">This project has no voices yet.</p>}
-      {voices.length > 0 && who.map((s) => (
-        <label key={s.who} className="rr-voice"><b className="rm-clamp1">{s.who || 'Voice-over'}</b>
-          <select value={s.voiceId ?? ''} onChange={(e) => { const v = e.target.value; if (v) run(() => castVoice(store, radio.id, s.who, v)) }}>
-            <option value="" disabled>{s.cues.some((c) => c.voice_id) ? 'More than one' : 'Pick a voice'}</option>
-            {voices.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
-          </select>
-        </label>
-      ))}
+      {who.map((s) => {
+        const name = s.who || 'Voice-over'
+        const voice = s.voiceId ? doc.voices?.[s.voiceId]?.name : undefined
+        return (
+          <div key={s.who} className="rr-voice">
+            <span className="rm-clamp1"><b>{name}</b> {voice ?? (s.cues.some((c) => c.voice_id) ? 'Not one voice for every line' : 'No voice yet')}</span>
+            <button type="button" className="btn" aria-expanded={open === s.who} aria-label={`${open === s.who ? 'Close the voices for' : voice ? 'Change the voice of' : 'Pick a voice for'} ${name}`} onClick={() => setOpen(open === s.who ? null : s.who)}>{open === s.who ? 'Close' : voice ? 'Change' : 'Pick'}</button>
+            {open === s.who && <VoicePicker value={s.voiceId} label={`Voice of ${name}`} onPick={(v) => { setOpen(null); run(() => castVoice(store, radio.id, s.who, v)) }} />}
+          </div>
+        )
+      })}
     </div>
   )
 }
 
-/** The finished ad: mix it, what was measured on it, and its files. */
-function Mix({ radio, left, plan, run, busy }: { radio: Radio; left: number; plan: RadioArrangement; run: Run; busy: boolean }) {
-  const { doc: store, relay, runner, ui: uiStore } = useServices()
+/** The finished ad: mixed and measured, with its two files. */
+function Finished({ radio, left, plan }: { radio: Radio; left: number; plan: RadioArrangement }) {
   const doc = useDoc()
-  const ui = useUi()
-  const owner = { kind: 'radio' as const, id: radio.id }
   const layers = radioLayers(doc, radio.id)
-  const jobId = mixJobId(doc, ui, owner)
   const mix = mixOf(doc, radio.id)
-  const local = mix ? ui.jobs[mix.jobId] : undefined
-  const sent = local?.request?.input
-  const old = !!sent?.mix && mixKey(sent.mix, sent.lengthS) !== mixKey(layers, radio.length_s)
-  const mixing = isMoving(doc, jobId)
-  const no = !layers.layers.length ? 'Make a sound first.' : left ? `${left} left to do in the list first.` : plan.over_s ? `It is ${plan.over_s.toFixed(1)} seconds too long. Cut some words first.` : null
-  const file = (radio.title.trim() || 'radio ad').replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase()
+  const why = !layers.layers.length ? 'Make a sound first.' : left ? `${left} left to do in the list first.` : plan.over_s ? `It is ${plan.over_s.toFixed(1)} seconds too long. Cut some words first.` : undefined
+  const file = fileSafe(radio.title.trim() || 'radio ad')
   const item = (sha: string, ext: 'wav' | 'mp3') => ({ kind: 'ad' as const, sha256: sha, mime: ext === 'wav' ? 'audio/wav' : 'audio/mpeg', name: `${file}.${ext}`, folder: 'ad' as const, which: sha })
   return (
-    <aside className="rr-mix" aria-label="The finished ad">
+    <section className="rr-done" aria-label="The finished ad">
       <h2 className="rr-h">The finished ad</h2>
-      {jobId && <JobSlot jobId={jobId} row />}
-      {mix && (
-        <>
-          {old && <p className="rr-state warn" role="status">The ad changed since this was mixed. Mix it again.</p>}
-          {local?.mix ? (
-            <ul className="rr-checks" aria-label="Mix check">
-              {reportRows(local.mix.report, 'radio', radio.length_s).map((r) => <li key={r.name} className={r.ok ? 'ok' : 'warn'}><b>{r.name}</b><span>{r.line}</span></li>)}
-            </ul>
-          ) : <p className="rm-note">Its check is in the browser that mixed it.</p>}
-          <div className="rr-files">
+      <p className="rm-note">Checking the sound mixes it too: every level set, the music lowered under the voices, a WAV and an MP3 made.</p>
+      <MixCheck owner={{ kind: 'radio', id: radio.id }} mix={layers} lengthS={radio.length_s} target="radio" disabledWhy={why}>
+        {() => mix && (
+          <div className="rr-files" role="group" aria-label="Download the ad">
             <span><DownloadButton items={[item(mix.wav, 'wav')]} className="btn" title="Download the WAV" /> WAV</span>
             {mix.mp3 && <span><DownloadButton items={[item(mix.mp3, 'mp3')]} className="btn" title="Download the MP3" /> MP3</span>}
           </div>
-        </>
-      )}
-      {!mix && !mixing && <p className="rm-note">Mixing sets every level, lowers the music under the voices, and makes a WAV and an MP3.</p>}
-      <button type="button" className="btn primary" disabled={!!no || busy || mixing} aria-describedby={no ? 'rr-nomix' : undefined}
-        onClick={() => run(() => sendMix({ doc: store, relay, runner }, uiStore.get(), owner, layers, { lengthS: radio.length_s }))}>{mixing ? 'Mixing…' : mix ? 'Mix again' : 'Mix the ad'}</button>
-      {no && !mixing && <p className="rm-note" id="rr-nomix">{no}</p>}
-    </aside>
+        )}
+      </MixCheck>
+      {why && <p className="rm-note" role="status">{why}</p>}
+    </section>
   )
 }
 

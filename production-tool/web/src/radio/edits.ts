@@ -1,7 +1,7 @@
 // What a person changes in a radio ad (features/audio-studio.clan): each is one decision and one undo step.
 
 import { newUlidId, radioFromScript, rankBetween, type Patch } from '../../../clan-store/src'
-import { cueName, MIN_CUE_S } from '../audio/cues'
+import { cueName } from '../audio/cues'
 import type { Id, ProductionDocument } from '../contracts/types'
 import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
@@ -49,18 +49,6 @@ export function setUnder(store: DocumentStore, cueId: Id, on: boolean): Promise<
     if (on) c.under = true
     else delete c.under
   }, `play ${cueName(cue)} ${on ? 'under' : 'before'} the next sound`)
-}
-
-/** How long a pause waits, or a sound plays. Undefined: as long as it is. */
-export function setSeconds(store: DocumentStore, cueId: Id, s: number | undefined): Promise<unknown> {
-  const cue = store.get().audio_cues?.[cueId]
-  if (!cue || cue.kind === 'line') return Promise.resolve()
-  return updateDoc(store, (d) => {
-    const c = d.audio_cues?.[cueId]
-    if (!c) return
-    if (s === undefined || !Number.isFinite(s)) delete c.length_s
-    else c.length_s = Math.min(120, Math.max(MIN_CUE_S, Math.round(s * 10) / 10))
-  }, `set how long ${cueName(cue)} is`)
 }
 
 /** Give everyone's lines in one ad said by `who` the same voice: one step. */
