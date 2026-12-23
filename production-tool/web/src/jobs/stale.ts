@@ -14,7 +14,7 @@
 // job did not take in every shot's clip in the cut, in order. Nothing here regenerates anything.
 
 import { newUlidId } from '../../../clan-store/src'
-import type { Camera, ProductionDocument, Render, Shot, StaleMark, Target } from '../contracts/types'
+import type { Camera, Frame, ProductionDocument, Render, Shot, StaleMark, Target } from '../contracts/types'
 import { currentFrame, currentRender, currentTake, framesOf, shotNumber, shotSegment, shotsOf, staleList } from '../model/selectors'
 import { skipsPrevious } from './cast'
 
@@ -93,19 +93,27 @@ export function shotChange(mark: Pick<StaleMark, 'reason'>): string | undefined 
  * picture than the frame now before it (or than frame 1 now). The number of that shot, or
  * undefined. An older job with no inputs on record says nothing.
  */
+/** A shot's frame as the storyboard drew it: a frame a continuous move reached ("From the film") reads as the drawing
+ *  it was made from (features/make-together-continuous.clan), so picking it changes nothing upstream or down. */
+function drawn(d: ProductionDocument, f: Frame | undefined): Frame | undefined {
+  let x = f
+  while (x?.from_film && x.parent_id && d.frames[x.parent_id]) x = d.frames[x.parent_id]
+  return x
+}
+
 export function frameDrift(d: ProductionDocument, shotId: string): number | undefined {
   const shot = d.shots[shotId]
   if (!shot) return undefined
   const shots = shotsOf(d, shot.storyboard_id)
   const i = shots.findIndex((s) => s.id === shotId)
   if (i <= 0) return undefined
-  const frame = currentFrame(d, shotId)
+  const frame = drawn(d, currentFrame(d, shotId))
   const job = frame?.job_id ? d.jobs[frame.job_id] : undefined
   if (!job?.input_hashes) return undefined
-  const prev = currentFrame(d, shots[i - 1])
+  const prev = drawn(d, currentFrame(d, shots[i - 1]))
   // A shot that shows no one after one that shows someone is drawn without the frame before (R5-F3): not a drift.
   if (prev && !job.input_hashes.includes(prev.asset) && !skipsPrevious(d, shot, shots[i - 1])) return i
-  const first = currentFrame(d, shots[0])
+  const first = drawn(d, currentFrame(d, shots[0]))
   if (first && !job.input_hashes.includes(first.asset)) return 1
   return undefined
 }
@@ -141,7 +149,7 @@ export function endFrameDrift(d: ProductionDocument, shotId: string, videoId?: s
  * no inputs on record says nothing. "Update what follows" and the storyboard's badge read this.
  */
 export function clipBehind(d: ProductionDocument, shotId: string): { reason: string } | undefined {
-  const frame = currentFrame(d, shotId)
+  const frame = drawn(d, currentFrame(d, shotId))
   const take = currentTake(d, shotId)
   if (!frame || !take?.job_id) return undefined
   const job = d.jobs[take.job_id]

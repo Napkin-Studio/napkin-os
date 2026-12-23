@@ -10,7 +10,7 @@
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from 'react'
 import { LinkNotice } from '../LinkNotice'
 import { useConfig, useDoc, useJobsTick, useRouter, useServices, useUi } from '../app/context'
-import type { Ask, ProductionDocument, Ratio, Shot } from '../contracts/types'
+import type { Ask, Frame, ProductionDocument, Ratio, Shot } from '../contracts/types'
 import { isRunning, jobAt, ratioAspect } from '../jobs/select'
 import { croppedCaption } from '../canvas/core/sketch'
 import { drawFrame, drawTheRest, firstUndrawn, needsFrame } from '../jobs/frames'
@@ -682,6 +682,7 @@ function ShotCard({ shot, index, prev, selected, onSelect, onOpen, onDraw, onDel
           </div>
         )}
         {current && <span className="sb-vtag">v{current.version}</span>}
+        {current && <FilmTag shot={shot} n={index + 1} current={current} />}
         {current && mark && <FrameMarkTag mark={mark} />}
         {badge && <span className="sb-badgewrap">{badge}</span>}
         {current && !drawing && <button type="button" className="sb-openie" onClick={onOpen}><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M1 4V1h3M8 1h3v3M11 8v3H8M4 11H1V8" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>Open in image editor</button>}
@@ -745,6 +746,32 @@ function OldWords({ shot, index }: { shot: Shot; index: number }) {
 }
 
 /** The frame's role in a connected video: a pin (the video must hit it) or "guide" (inside one take). */
+/** A frame a continuous move reached, "From the film" (features/make-together-continuous.clan, owner answer 1), with its
+ *  drawing one click back; on the drawing, the film's frame one click forward. One History entry each (Undo). */
+function FilmTag({ shot, n, current }: { shot: Shot; n: number; current: Frame }) {
+  const doc = useDoc()
+  const { doc: docStore } = useServices()
+  const filmed = current.from_film ? current : (shot.pick?.alternates ?? []).map((id) => doc.frames[id]).find((f) => f?.from_film && f.parent_id === current.id)
+  if (!filmed) return null
+  const drawing = filmed.parent_id ? doc.frames[filmed.parent_id] : undefined
+  const to = current.from_film ? drawing : filmed
+  const show = () => {
+    if (!to) return
+    void updateDoc(docStore, (x) => {
+      const s = x.shots[shot.id]
+      if (!s) return
+      const rest = [current.id, ...(s.pick?.alternates ?? [])].filter((id) => id !== to.id)
+      s.pick = { current: to.id, ...(rest.length ? { alternates: [...new Set(rest)] } : {}) }
+    }, current.from_film ? `show shot ${n}'s drawing` : `show shot ${n}'s frame from the film`)
+  }
+  return (
+    <span className="sb-filmtag">
+      {current.from_film && <b>From the film</b>}
+      {to && <button type="button" className="linkbtn" onClick={show}>{current.from_film ? 'Show the drawing' : 'Show from the film'}</button>}
+    </span>
+  )
+}
+
 function FrameMarkTag({ mark }: { mark: FrameMark }) {
   return mark === 'pin'
     ? (

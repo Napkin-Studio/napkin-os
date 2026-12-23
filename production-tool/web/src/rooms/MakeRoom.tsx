@@ -15,11 +15,15 @@ import { autoOffered, clipRefCapacity, controlsFor, modelChoicesFor } from '../c
 import { CAMERA_ANGLES, CAMERA_MOVEMENTS, type Camera, type CameraMovement, type ModelChoice, type Shot } from '../contracts/types'
 import { updateDoc } from '../doc/store'
 import { selectedFrame } from '../jobs/frames'
-import { separateSelection, setGap, splitBoxAt, takeShotOut } from '../jobs/runView'
+import { separateSelection, setBoxCuts, setGap, splitBoxAt, takeShotOut } from '../jobs/runView'
+import { CONTINUOUS_MAX_SHOTS, remakeFromSegment } from '../jobs/runs'
+import { redrawAsMomentLater } from '../jobs/frameEdit'
+import { drawnFrame } from '../jobs/clips'
+import { FAR_BELOW, framesLikeness } from '../lib/frameLikeness'
 import { isRunning, jobAt, shotRefSet } from '../jobs/select'
 import { beatsOf, refName, refsList, shotNumber } from '../model/selectors'
 import { boxDefault, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxOwnModel, boxSound, entryOf, takeLimits } from './boxModel'
-import { boxHow, boxLimit, boxPictures, boxWords, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withoutPick, withPick, withPickAll, type BoxLimit, type Gap } from './joinCut'
+import { boxContinuous, boxHow, boxLimit, boxPictures, boxWords, moveWait, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withoutPick, withPick, withPickAll, type BoxLimit, type Gap } from './joinCut'
 import { CutIcon, GapButton, GapTip, JoinIcon, LimitPanel, StripShot, TakeStills } from './Strip'
 import { StripPlayer } from './StripPlayer'
 import { Mentions } from './Mentions'
@@ -306,7 +310,23 @@ export function MakeRoom({ data, shots, sel, onSel, change, onChange, onCloseCha
             ticked={ticked} onTick={tick} onTake={(g) => pickTake(g, box)}
             onChange={(g) => onChange({ parentId: g.id, ...(sel.shotId && g.shotIds.includes(sel.shotId) ? { shotId: sel.shotId } : {}) })}
             onAddToEdit={(g) => void appendTake(docStore, doc, data, g, box)}
-            onSeparate={() => void separateSelection(docStore, data.videoId, box.shotIds).then(() => onDone?.(`${boxName(box)}’s shots are separate videos now.`))} />}
+            onSeparate={() => void separateSelection(docStore, data.videoId, box.shotIds).then(() => onDone?.(`${boxName(box)}’s shots are separate videos now.`))}
+            onCuts={(cuts) => void send(async () => { await setBoxCuts(docStore, data.videoId, box.shotIds, cuts) })}
+            onCutAt={(shotId) => void cutBefore(shotId)}
+            onRedraw={(prevId, shotId) => void send(async () => {
+              setError(null)
+              try {
+                await redrawAsMomentLater(deps, prevId, shotId)
+                setNotice(`Redrawing shot ${shotNumber(docStore.get(), shotId)} as a moment after shot ${shotNumber(docStore.get(), prevId)}. Apply it in the Storyboard when it is back.`)
+              } catch (e) { setError(e instanceof Error ? e.message : 'That did not work.') }
+            })}
+            onRemakeFrom={(g, from) => void send(async () => {
+              setError(null)
+              try {
+                await remakeFromSegment(deps, data.videoId, g.id, from, { config })
+                setNotice(`Making ${boxName(box)} again from part ${from}; the parts before it stay as they were.`)
+              } catch (e) { setError(e instanceof Error ? e.message : 'That did not work.') }
+            })} />}
           {tab === 'change' && (() => {
             const parent = change ? data.gens.find((g) => g.id === change.parentId) : (shown && inBox(shown, box?.key) ? shown : data.gens.find((g) => inBox(g, box?.key) && g.state === 'ready'))
             if (!parent) return <p className="rm-note rm-pad">Make a take of this box first. Then change one thing and make it again.</p>
@@ -331,15 +351,20 @@ function frameFirst(doc: ReturnType<typeof useDoc>, b: Box): boolean {
 }
 
 /** What the tray says before Make on a box: what, which model, how many, and the frame-first chain (no prices). */
-function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice | undefined, first: boolean, has: boolean, media?: BoxMedia): TrayRow[] {
+function makeTrayRows(doc: ReturnType<typeof useDoc>, b: Box, model: ModelChoice | undefined, first: boolean, has: boolean, media?: BoxMedia, moving = false): TrayRow[] {
   const n = b.shotIds.length
   const len = Math.round(b.lengthS * 10) / 10
   const label = media?.auto && media.taker ? `Auto · ${(media.takers?.length ?? 1) > 1 ? 'one that takes the media' : media.taker.label}` : model ? entryOf(model)?.label : undefined
   const rows: TrayRow[] = [
-    { key: 'what', label: `${boxName(b)}: ${n} ${n === 1 ? 'shot' : 'shots'}`, detail: n > 1 ? `made as one video, ${len} s` : `${len} s` },
+    { key: 'what', label: `${boxName(b)}: ${n} ${n === 1 ? 'shot' : 'shots'}`, detail: n > 1 ? `made as one ${moving ? 'continuous move' : 'video'}, ${len} s` : `${len} s` },
     { key: 'model', label: `Model: ${label ?? 'the one the box shows'}` },
     { key: 'count', label: has ? '1 new take' : '1 take', ...(has ? { detail: 'your other takes stay' } : {}) },
   ]
+  if (moving) {
+    // Owner answer 5 (features/make-together-continuous.clan): say the wait up front; it runs on with the tab closed.
+    const w = moveWait(b)
+    rows.push({ key: 'wait', label: `About ${w.minutes} minutes`, detail: `${w.parts === 1 ? 'one part' : `made in ${w.parts} parts, one after another`}; you can close the tab` })
+  }
   if (first) rows.push({ key: 'chain', label: 'The frame first, then the clip from it', detail: 'a clip can only show @names through a frame' })
   else if (fromWords(doc, b)) rows.push({ key: 'words', label: 'Made from the shot’s words' })
   return rows
@@ -367,6 +392,44 @@ function MediaNote({ media, onUse }: { media: BoxMedia | undefined; onUse?: (m: 
         <button type="button" className="btn xs ghost" onClick={() => setKept(true)}>Keep {media.label}</button>
       </span>
     </div>
+  )
+}
+
+/** Joined frames too far apart for one move (owner answer 3): said before Make, with Cut here, Redraw the next frame as a
+ *  moment later, or Keep it joined. Measured in this browser from the two drawings (lib/frameLikeness); nothing is said
+ *  where they cannot be read. */
+function FarApart({ box, onCutAt, onRedraw, busy }: { box: Box; onCutAt: (shotId: string) => void; onRedraw: (prevId: string, shotId: string) => void; busy: boolean }) {
+  const doc = useDoc()
+  const [far, setFar] = useState<string[]>([])
+  const [kept, setKept] = useState<string[]>([])
+  const pairs = box.shotIds.slice(1).map((id, i) => [box.shotIds[i], id, drawnFrame(doc, box.shotIds[i])?.asset, drawnFrame(doc, id)?.asset] as const)
+  const key = pairs.map((p) => `${p[2]}>${p[3]}`).join(',')
+  useEffect(() => {
+    let live = true
+    void Promise.all(pairs.map(async ([, id, a, b]) => (a && b && ((await framesLikeness(a, b)) ?? 1) < FAR_BELOW ? id : undefined)))
+      .then((ids) => { if (live) setFar(ids.filter((x): x is string => !!x)) })
+    return () => { live = false }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the frames, by hash
+  }, [key])
+  const shown = far.filter((id) => !kept.includes(id))
+  if (!shown.length) return null
+  return (
+    <>
+      {shown.map((id) => {
+        const prev = box.shotIds[box.shotIds.indexOf(id) - 1]
+        const n = shotNumber(doc, id)
+        return (
+          <div key={id} className="mt-note warn" role="note">
+            <span><b>Shots {n - 1} and {n} share little. </b>One move between them will swing or morph to get there.</span>
+            <span className="mt-act">
+              <button type="button" className="btn xs" disabled={busy} onClick={() => onCutAt(id)}>Cut here</button>
+              <button type="button" className="btn xs" disabled={busy} onClick={() => onRedraw(prev, id)}>Redraw shot {n} as a moment later</button>
+              <button type="button" className="btn xs ghost" onClick={() => setKept([...kept, id])}>Keep it joined</button>
+            </span>
+          </div>
+        )
+      })}
+    </>
   )
 }
 
@@ -698,8 +761,11 @@ function RefPicker({ shot, max }: { shot: Shot; max: number }) {
 /** The Box tab (mock join-or-cut-v1): what the box is, One video / Separate videos, what Fin sends (each frame
  *  as Image k → shot n, then the characters' pictures), the models (those that cannot make it greyed with why;
  *  the one it is on marked when it is past its limits), Make, and the box's takes, ticked two for Compare. */
-function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate }: {
+function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll, onMake, making, ticked, onTick, onTake, onChange, onAddToEdit, onSeparate, onCuts, onCutAt, onRedraw, onRemakeFrom }: {
   box: Box; data: RoomData; sel: Selection; facts: BoxFacts; onModel: (m: ModelChoice) => void; picked?: ModelChoice; onAuto: () => void; onMake: () => void; making: boolean
+  /** One continuous move or One take with cuts (features/make-together-continuous.clan); the far-apart warning's Cut here
+   *  and Redraw; Remake from part N of a move. */
+  onCuts: (cuts: boolean) => void; onCutAt: (shotId: string) => void; onRedraw: (prevId: string, shotId: string) => void; onRemakeFrom: (g: Gen, from: number) => void
   /** The other boxes' models, when any differs from this box's; `onAll`: this box's model for all of them. */
   others?: string; onAll: (m: ModelChoice) => void
   ticked: string[]; onTick: (id: string) => void; onTake: (g: Gen) => void; onChange: (g: Gen) => void; onAddToEdit: (g: Gen) => void; onSeparate: () => void
@@ -729,6 +795,12 @@ function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll,
   // Veo 3.1): first in the list where media goes and Auto is offered, on until a model is picked.
   const autoRow = !!facts.media && autoOffered('clip', config)
   const autoNote = facts.media ? mediaNote(facts.media) : undefined
+  const moving = boxContinuous(doc, box, current)
+  // One continuous move can be chosen: two to six joined shots, each with its drawing (the model is checked as it is picked).
+  const canMove = box.together && box.shotIds.length >= 2 && box.shotIds.length <= CONTINUOUS_MAX_SHOTS && box.shotIds.every((id) => !!drawnFrame(doc, id))
+  // The newest take of this box made as one continuous move: Remake from part N (each later part depends on the one before).
+  const runOf = (g: Gen) => { const b = doc.generations[g.id]?.box_id; return b ? doc.videos[data.videoId]?.runs?.[b] : undefined }
+  const moveTake = takes.find((g) => g.state === 'ready' && runOf(g)?.mode === 'continuous')
   return (
     <div className="rm-tab jc-boxtab">
       <div className="rm-tabhead">
@@ -743,7 +815,16 @@ function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll,
           <button type="button" role="radio" aria-checked={!box.together} className={!box.together ? 'on' : ''} disabled={!box.together || making}
             onClick={box.together ? onSeparate : undefined}>Separate videos</button>
         </div>
+        {box.together && box.shotIds.length > 1 && (
+          <div className="jc-seg" role="radiogroup" aria-label="One move or cuts">
+            <button type="button" role="radio" aria-checked={moving} className={moving ? 'on' : ''} disabled={making || (!moving && !canMove)}
+              title={canMove ? undefined : 'Every shot needs its frame, and two to six shots'} onClick={moving ? undefined : () => onCuts(false)}>One continuous move</button>
+            <button type="button" role="radio" aria-checked={!moving} className={!moving ? 'on' : ''} disabled={making}
+              onClick={moving ? () => onCuts(true) : undefined}>One take with cuts</button>
+          </div>
+        )}
         <p className="rm-note">{boxHow(doc, box, facts.pics, facts.frameFirst)}</p>
+        {moving && <FarApart box={box} onCutAt={onCutAt} onRedraw={onRedraw} busy={making} />}
       </fieldset>
       {box.together && facts.pics.length > 0 && (
         <fieldset className="rm-field">
@@ -801,7 +882,7 @@ function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll,
         )}
       </fieldset>
       <MakeTray className="btn primary rm-wide" busy={making} disabled={over || !!tabMediaWhy} onYes={onMake} title={tabMediaWhy ?? (over ? facts.limit!.why : undefined)}
-        rows={[...makeTrayRows(doc, box, current, !!facts.frameFirst, takes.some((g) => g.state === 'ready'), facts.media), ...(facts.media ? mediaTrayRows(facts.media) : [])]}
+        rows={[...makeTrayRows(doc, box, current, !!facts.frameFirst, takes.some((g) => g.state === 'ready'), facts.media, moving), ...(facts.media ? mediaTrayRows(facts.media) : [])]}
         note={<MediaNote media={facts.media} onUse={onModel} />}
         label={takes.some((g) => g.state === 'ready') ? 'Make new take' : 'Make'} yes={takes.some((g) => g.state === 'ready') ? 'Make new take' : 'Make'} />
       <p className="rm-note">{facts.frameFirst ? `${FRAME_FIRST} ` : ''}{!takes.length && hasCut
@@ -816,6 +897,15 @@ function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll,
             {takes.length > 3 && <button type="button" className="btn ghost rm-wide" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${takes.length} takes`}</button>}
           </div>
           <p className="rm-note">Tick two takes to compare them.</p>
+          {moveTake && moveTake.shotIds.length > 2 && (
+            <div className="jc-remake" role="group" aria-label="Make again from a part">
+              <span className="rm-note">Make {genTitle(moveTake, data.boxes)} again from part</span>
+              {Array.from({ length: moveTake.shotIds.length - 2 }, (_, i) => i + 2).map((k) => (
+                <button key={k} type="button" className="btn xs" disabled={making} title={`Keeps part${k > 2 ? `s 1–${k - 1}` : ' 1'} as it was; makes the rest again`}
+                  onClick={() => onRemakeFrom(moveTake, k)}>{k}</button>
+              ))}
+            </div>
+          )}
         </fieldset>
       )}
     </div>

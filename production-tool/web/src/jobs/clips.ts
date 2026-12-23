@@ -4,7 +4,7 @@
 // selectors videoOfShot); the ad is a render of a video (contract 3).
 
 import { clipJobMedia, offersMotionStills } from './mediaSend'
-import type { AssetRef, ClipQuality, Config, Generation, Id, JobInput, JobInputRef, JobOfferRef, ModelChoice, ProductionDocument, Shot, StitchTransition } from '../contracts/types'
+import type { AssetRef, ClipQuality, Config, Frame, Generation, Id, JobInput, JobInputRef, JobOfferRef, ModelChoice, ProductionDocument, Shot, StitchTransition } from '../contracts/types'
 import { clipRefCapacity, DEFAULT_QUALITY, resolveQuality } from '../capabilities'
 import { systemUpdate } from '../doc/store'
 import type { JobPurpose } from '../model/purpose'
@@ -196,6 +196,67 @@ export async function makeTake(
     ...(image ? { image } : {}), ...inputFields({ refs: ordered.slice(0, max), offered: offerOnce(offered, ordered.slice(0, max), image) }), ...(ratio ? { ratio } : {}),
   }
   const parents = frames.map((f) => f?.job_id).filter(Boolean) as string[]
+  const quality = opts.quality ?? videoQuality(d, videoId)
+  const jobId = await deps.runner.submit('clip', input, parents, { for: 'run', videoId, runId }, undefined, opts.modelChoice, { quality })
+  await systemUpdate(deps.doc, (x) => {
+    const r = x.videos[videoId]?.runs?.[runId]
+    if (r) Object.assign(r, { job_id: jobId, state: 'running' })
+  }, 'sync')
+  return jobId
+}
+
+/** The drawing a shot's frame is: a frame the film reached ("From the film") stands for the drawing it was made from,
+ *  so a move made again starts from the storyboard, never from what an earlier move filmed. */
+export function drawnFrame(d: ProductionDocument, shotId: Id): Frame | undefined {
+  let f = selectedFrame(d, shotId)
+  while (f?.from_film && f.parent_id && d.frames[f.parent_id]) f = d.frames[f.parent_id]
+  return f?.from_film ? undefined : f
+}
+
+/**
+ * One continuous move over a run of shots (features/make-together-continuous.clan, run mode continuous): one clip job
+ * the relay makes in segments, from each shot's frame to the next, each later segment starting on where the one before
+ * really ended. Every shot's drawn frame goes in order; the characters and named pictures go beside them, as for a
+ * clip with a frame, up to `refsMax`. `remake`: the earlier move and the segment it is made again from (its segments
+ * before that are kept). It lands as a window per shot, and the frames it reached as "From the film" (handlers.ts
+ * applyRunTake).
+ */
+export async function makeContinuous(
+  deps: FrameDeps,
+  videoId: Id,
+  runId: Id,
+  opts: { modelChoice?: ModelChoice; quality?: ClipQuality; refsMax?: number; texts?: Record<Id, string>; remake?: { jobId: string; from: number } } = {},
+): Promise<string> {
+  const d = liveGet(deps.doc)
+  const run = d.videos[videoId]?.runs?.[runId]
+  if (!run) throw new Error('That run is gone.')
+  const shots = run.shot_ids.map((id) => d.shots[id]).filter((s): s is Shot => !!s)
+  if (shots.length < 2) throw new Error('A continuous move needs two shots or more.')
+  const frames = shots.map((s) => drawnFrame(d, s.id))
+  const missing = frames.findIndex((f) => !f)
+  if (missing >= 0) throw new Error(`Shot ${missing + 1} has no frame yet: a continuous move runs from frame to frame.`)
+  const refs: JobInputRef[] = []
+  const offered: JobOfferRef[] = []
+  for (const s of shots) {
+    const own = await refsFor(deps.relay, d, s, opts.texts?.[s.id], { ui: deps.ui.get() })
+    for (const r of own.refs) if (!isLayoutGuide(d, r.id) && !refs.some((x) => x.id === r.id)) refs.push(r)
+    for (const o of own.offered) if (!offered.some((x) => x.id === o.id)) offered.push(o)
+  }
+  const sheet = (r: JobInputRef) => (d.refs[r.id]?.swatches?.length ? 1 : 0)
+  const chars = refs.filter((r) => r.role === 'character').sort((a, b) => sheet(a) - sheet(b))
+  const ordered = [...chars, ...refs.filter((r) => r.role !== 'character')].slice(0, opts.refsMax ?? 10)
+  const sent = await Promise.all(frames.map((f) => assetRef(deps.relay, f!.asset)))
+  const ratio = ratioOf(d, videoId, shots[0].storyboard_id)
+  const words = shots.map((s) => opts.texts?.[s.id]?.trim()).filter(Boolean).join(' ')
+  const input: JobInput = {
+    shot: lookShot(d, shots[0].storyboard_id, shots[0], jobShot(d, shots[0], false)),
+    shots: shots.map((s) => lookShot(d, s.storyboard_id, s, jobShot(d, s, false))),
+    mode: 'continuous',
+    continuous: { frames: sent, start: 'pin', ...(opts.remake ? { remake: opts.remake } : {}) },
+    ...inputFields({ refs: ordered, offered: offerOnce(offered, ordered, sent[0]) }),
+    ...(ratio ? { ratio } : {}), ...(words ? { text: clipText(words, 1000) } : {}),
+  }
+  const parents = [...frames.map((f) => f!.job_id), opts.remake?.jobId].filter(Boolean) as string[]
   const quality = opts.quality ?? videoQuality(d, videoId)
   const jobId = await deps.runner.submit('clip', input, parents, { for: 'run', videoId, runId }, undefined, opts.modelChoice, { quality })
   await systemUpdate(deps.doc, (x) => {

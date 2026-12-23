@@ -6,7 +6,7 @@
 // Pure reads of the document, shared by the run planner (jobs/runs.ts), the clip requests (jobs/clips.ts)
 // and the editors.
 
-import type { Camera, Id, ProductionDocument, Seam, SeamKind, Shot } from '../contracts/types'
+import type { Camera, Id, ProductionDocument, Seam, SeamKind, Shot, VideoRun } from '../contracts/types'
 import { beatsOf, jobsList, mainVideo, shotsOf } from '../model/selectors'
 import { purposeOf } from '../model/purpose'
 
@@ -33,12 +33,24 @@ export interface PlanShot {
   moments?: Id[]
   /** The join into it a person chose. */
   human?: Seam
+  /** The person chose One take with cuts for the box it is in (features/make-together-continuous.clan). */
+  cuts?: boolean
 }
 
 /** The person's boxes of a video, newest first (runs a person planned). */
 function humanBoxes(d: ProductionDocument, videoId?: Id): Id[][] {
+  return humanRuns(d, videoId).map((r) => r.shot_ids)
+}
+
+function humanRuns(d: ProductionDocument, videoId?: Id): VideoRun[] {
   const v = (videoId && d.videos[videoId]) || mainVideo(d)
-  return Object.entries(v?.runs ?? {}).filter(([, r]) => r.planned_by === 'human').sort(([a], [b]) => (a < b ? 1 : -1)).map(([, r]) => r.shot_ids)
+  return Object.entries(v?.runs ?? {}).filter(([, r]) => r.planned_by === 'human').sort(([a], [b]) => (a < b ? 1 : -1)).map(([, r]) => r)
+}
+
+/** The person chose One take with cuts for the box this shot is in now: its newest box of theirs says so
+ *  (features/make-together-continuous.clan). Absent: one continuous move, where the model and the frames allow. */
+export function boxWantsCuts(d: ProductionDocument, shotId: Id, videoId?: Id): boolean {
+  return !!humanRuns(d, videoId).find((r) => r.shot_ids.includes(shotId))?.cuts
 }
 
 /** The join into a shot a person chose, from their boxes (absent: none): the newest box with the shot in it
@@ -88,6 +100,7 @@ export function planShot(d: ProductionDocument, shot: Shot, opts: { hasFrame: bo
     ...(opts.made ? { made: true } : {}),
     moments: beats.map((b) => b.moment_id).filter((m): m is Id => !!m),
     ...(human?.by === 'human' ? { human } : {}),
+    ...(boxWantsCuts(d, shot.id, opts.videoId) ? { cuts: true } : {}),
   }
 }
 

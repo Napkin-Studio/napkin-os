@@ -1297,6 +1297,10 @@
         "stack_id": {
           "$ref": "layer-stack.schema.json#/$defs/stackId",
           "description": "This version's layers (features/delayering.clan): its picture split into a stack; asset stays the composite, so every reader of the flat picture is unchanged. Never changed after Apply: the next version copies the stack. Added 2026-12-06 (additive)."
+        },
+        "from_film": {
+          "const": true,
+          "description": "The frame a continuous move really reached in this shot (features/make-together-continuous.clan): the storyboard's 'From the film'. parent_id is the drawing it was made from, job_id the move. Added 2026-12-23 (additive)."
         }
       },
       "required": [
@@ -1840,8 +1844,13 @@
                   "take",
                   "take_refs",
                   "frames",
-                  "alone"
+                  "alone",
+                  "continuous"
                 ]
+              },
+              "cuts": {
+                "const": true,
+                "description": "The person chose One take with cuts for this box (features/make-together-continuous.clan); absent: one continuous move where the model and the frames allow."
               },
               "model": {
                 "type": "string",

@@ -5,7 +5,7 @@
 // "guide" on each storyboard frame. No mode name and no price is ever shown.
 
 import { newUlidId } from '../../../clan-store/src'
-import type { Config, Id, ModelChoice, ProductionDocument, Seam, SeamKind, VideoJoin } from '../contracts/types'
+import type { Config, Id, ModelChoice, ProductionDocument, Seam, SeamKind, VideoJoin, VideoRun } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
@@ -68,10 +68,37 @@ export function writeJoins(x: ProductionDocument, videoId: Id, joins: [Id, SeamK
   const write = groups.filter((g) => g.some((id) => touched.has(id)))
   const inWrite = new Set(write.flat())
   v.runs ??= {}
+  // The person's One take with cuts stays with the shots it was chosen for (features/make-together-continuous.clan).
+  const withCuts = new Set<Id>()
+  for (const r of Object.values(v.runs)) if (r.planned_by === 'human' && r.cuts) r.shot_ids.forEach((s) => withCuts.add(s))
   for (const [id, r] of Object.entries(v.runs)) {
     if (r.planned_by === 'human' && r.state === 'planned' && !r.job_id && r.shot_ids.some((s) => inWrite.has(s))) delete v.runs[id]
   }
-  for (const g of write) v.runs[newUlidId('run')] = { shot_ids: g, mode: g.length > 1 ? 'take_refs' : 'alone', model: '', state: 'planned', planned_by: 'human' }
+  for (const g of write) {
+    const cuts = g.length > 1 && g.some((s) => withCuts.has(s))
+    v.runs[newUlidId('run')] = { shot_ids: g, mode: g.length > 1 ? 'take_refs' : 'alone', model: '', state: 'planned', planned_by: 'human', ...(cuts ? { cuts: true as const } : {}) }
+  }
+}
+
+/** The person's choice for a box of joined shots (features/make-together-continuous.clan): One take with cuts (`cuts`),
+ *  or one continuous move (the default). Written as their box, newest, so the planner reads it (joins.ts boxWantsCuts);
+ *  one History entry, one undo step. */
+export function setBoxCuts(store: DocumentStore, videoId: Id, shotIds: Id[], cuts: boolean) {
+  const d = store.get()
+  const words = `make ${shotsWords(d, shotIds)} ${cuts ? 'as one take with cuts' : 'as one continuous move'}`
+  return updateDoc(store, (x) => {
+    const v = x.videos[videoId]
+    if (!v || shotIds.length < 2) return
+    v.runs ??= {}
+    const same = (r: VideoRun) => r.planned_by === 'human' && r.shot_ids.length === shotIds.length && r.shot_ids.every((s, i) => s === shotIds[i])
+    const open = Object.entries(v.runs).find(([, r]) => same(r) && r.state === 'planned' && !r.job_id)
+    if (open) {
+      if (cuts) open[1].cuts = true
+      else delete open[1].cuts
+      return
+    }
+    v.runs[newUlidId('run')] = { shot_ids: [...shotIds], mode: cuts ? 'take_refs' : 'continuous', model: '', state: 'planned', planned_by: 'human', ...(cuts ? { cuts: true as const } : {}) }
+  }, words)
 }
 
 /** The joins that set one gap as the person sees it (the Make room's gap toggles, features/join-or-cut-shots.clan):
@@ -281,7 +308,8 @@ export function frameMarks(d: ProductionDocument, videoId: Id | undefined, plan:
       // A take made with no frame pinned (take_refs, features/join-or-cut-shots.clan) is guided by every frame;
       // an older pinned take was pinned on its first shot's frame and guided by the others.
       const run = take!.box_id && videoId ? d.videos[videoId]?.runs?.[take!.box_id] : undefined
-      out[s.id] = run?.mode !== 'take_refs' && take!.segments![0].shot_id === s.id ? 'pin' : 'guide'
+      // A continuous move runs from frame to frame: every frame is reached (features/make-together-continuous.clan).
+      out[s.id] = run?.mode === 'continuous' || (run?.mode !== 'take_refs' && take!.segments![0].shot_id === s.id) ? 'pin' : 'guide'
       continue
     }
     const run = plan?.runs.find((r) => r.shotIds.includes(s.id))

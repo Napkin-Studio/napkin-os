@@ -21,7 +21,7 @@ import { SHEETS } from '../contracts/load'
 import type { CapabilitySheet, ClipQuality, Config, Id, ModelChoice, ProductionDocument, Provider, RunMode, Seam, SeamKind, Shot, VideoJoin } from '../contracts/types'
 import { landUpdate, systemUpdate } from '../doc/store'
 import { currentTake, shotSegment, shotsOf, storyboardOfVideo, takesOf } from '../model/selectors'
-import { makeClip, makeTake, videoQuality } from './clips'
+import { makeClip, makeContinuous, makeTake, videoQuality } from './clips'
 import type { FrameDeps } from './frames'
 import { selectedFrame } from './frames'
 import { joinKind, planShot, type PlanShot } from './joins'
@@ -33,6 +33,8 @@ const SPEED_MAX = 1.33
 /** A take's length and shot count when the sheet names none (design 4.3; T4 tested 15 s and 4 shots). */
 export const TAKE_MAX_S = 15
 export const TAKE_MAX_SHOTS = 6
+/** The most shots one continuous move joins (relay continuous.MAX_SHOTS). */
+export const CONTINUOUS_MAX_SHOTS = 6
 
 /** What the planner reads of a model: its sheet entry for clip. */
 export interface PlanModel {
@@ -61,6 +63,8 @@ export interface PlannedRun {
   /** A person joined more shots, or more seconds, than its model makes in one go: why, in words. It is shown
    *  whole (the Make room's box says so) and never sent (features/join-or-cut-shots.clan). */
   over?: string
+  /** The person chose One take with cuts for this box (it is made take_refs, not continuous). */
+  cuts?: true
 }
 
 export interface RunPlan {
@@ -180,6 +184,13 @@ function segmentKept(shots: PlanShot[], joins: Record<Id, Seam>, maxS: number, m
 const BREAKS: SeamKind[] = ['cut', 'dissolve', 'dip']
 const round1 = (s: number) => Math.round(s * 10) / 10
 
+/** Shots that may be made as one continuous move on `model`: two to CONTINUOUS_MAX_SHOTS, each with its frame (the move
+ *  runs from frame to frame), on a model that lands on a frame tightly enough (canLand: never a loose one). */
+export function canContinue(model: PlanModel, shots: Pick<PlanShot, 'hasFrame' | 'kind'>[]): boolean {
+  return shots.length >= 2 && shots.length <= CONTINUOUS_MAX_SHOTS && canLand(model)
+    && shots.every((s) => s.hasFrame && s.kind !== 'end_card')
+}
+
 /** The model a run switches to when the pick cannot make it as one video: wan3 on the pick's provider. */
 export function takeModelFor(model: PlanModel, sheets: Sheets = SHEETS): PlanModel | undefined {
   const m = modelEntry(model.provider, 'wan3', sheets)
@@ -270,9 +281,13 @@ export function planRuns(shots: PlanShot[], model: PlanModel, opts: { join?: 'fi
           const why = m === model ? undefined : !take?.ok ? `${model.label} cannot make one video` : `${round1(len)} s is longer than ${model.label} makes in one go (${lim(model).s} s)`
           const over = len > lim(m).s + 1e-6 ? `${round1(len)} s is longer than ${m.label} makes in one go (${lim(m).s} s)`
             : seg.length > lim(m).n ? `${seg.length} shots is more than ${m.label} makes in one go (${lim(m).n})` : undefined
-          // One generation with no frame pinned (features/join-or-cut-shots.clan): every shot's frame goes in
-          // as a guide, in shot order, beside the named pictures; with no frames, the words and the pictures.
-          runs.push({ shotIds: seg.map((s) => s.id), mode: 'take_refs', model: m, lands: {}, ...(why ? { switched: why } : {}), ...(over ? { over } : {}) })
+          // One continuous move (features/make-together-continuous.clan, the owner's default for joined shots): segments
+          // from each shot's frame to the next, on a model that lands on a frame, when every shot has its frame. Else, or
+          // when the person chose One take with cuts, one generation with no frame pinned (features/join-or-cut-shots.clan):
+          // every shot's frame goes in as a guide, in shot order, beside the named pictures.
+          const cuts = seg.some((s) => s.cuts)
+          const mode = !cuts && canContinue(m, seg) ? 'continuous' : 'take_refs'
+          runs.push({ shotIds: seg.map((s) => s.id), mode, model: m, lands: {}, ...(why ? { switched: why } : {}), ...(over ? { over } : {}), ...(cuts ? { cuts: true as const } : {}) })
         }
         if (k < segs.length - 1) runs.at(-1)!.splitAfter = true
       }
@@ -313,14 +328,14 @@ export function shotsWords(d: ProductionDocument, shotIds: Id[]): string {
 
 /** How a run is made, in words for History ("as one take"). */
 function modeWords(mode: RunMode): string {
-  return mode === 'take' || mode === 'take_refs' ? 'as one video' : 'one at a time'
+  return mode === 'continuous' ? 'as one continuous move' : mode === 'take' || mode === 'take_refs' ? 'as one video' : 'one at a time'
 }
 
 // ── The driver ──────────────────────────────────────────────────────────────
 
 /** A take run of the plan: one generation over its shots. */
 export function isTakeRun(r: PlannedRun | undefined): boolean {
-  return !!r && (r.mode === 'take' || r.mode === 'take_refs') && r.shotIds.length > 1
+  return !!r && (r.mode === 'take' || r.mode === 'take_refs' || r.mode === 'continuous') && r.shotIds.length > 1
 }
 
 /** These shots' clips in the cut are already exactly one take: windows of one job, and no other shot's. A
@@ -409,7 +424,7 @@ export async function makeRuns(deps: FrameDeps, opts: MakeRunsOpts): Promise<str
       const v = x.videos[opts.videoId]
       if (!v) return
       v.runs ??= {}
-      v.runs[ids[i]] = { shot_ids: shotIds, mode: r.mode, model: r.model.model, state: 'planned', planned_by: r.shotIds.some((id) => plan.joins[id]?.by === 'human') ? 'human' : 'crew' }
+      v.runs[ids[i]] = { shot_ids: shotIds, mode: r.mode, model: r.model.model, state: 'planned', planned_by: r.shotIds.some((id) => plan.joins[id]?.by === 'human') ? 'human' : 'crew', ...(r.cuts ? { cuts: true as const } : {}) }
     }, {
       action: `plan ${shotsWords(d, shotIds)} ${modeWords(r.mode)} on ${r.model.label}`,
       agent: 'dex',
@@ -425,6 +440,12 @@ export async function makeRuns(deps: FrameDeps, opts: MakeRunsOpts): Promise<str
       try {
         // A take (take_refs: no frame pinned) sends the character pictures, then every shot's frame in shot
         // order, as references: capped at what the run's model carries without a frame, characters first.
+        if (r.mode === 'continuous') {
+          // Each segment starts on a frame: the model's pictures beside a first frame.
+          const cap = clipRefCapacity({ provider: r.model.provider, model: r.model.model }, true, opts.config, sheets)
+          await makeContinuous(deps, opts.videoId, ids[i], { modelChoice: pick, quality, refsMax: cap.max, ...(opts.texts ? { texts: opts.texts } : {}) })
+          continue
+        }
         const cap = clipRefCapacity({ provider: r.model.provider, model: r.model.model }, false, opts.config, sheets)
         await makeTake(deps, opts.videoId, ids[i], { modelChoice: pick, quality, refsMax: cap.max, fit: (s) => billedS(s, r.model), ...(opts.texts ? { texts: opts.texts } : {}) })
       } catch (e) {
@@ -475,4 +496,27 @@ export async function makeClips(deps: FrameDeps, opts: {
     }
   }
   return failed
+}
+
+/**
+ * Remake from part N (features/make-together-continuous.clan): the move `genId` made again from its part `from` (2 or
+ * more), keeping the parts before it as they were made; each later part depends on where the one before really ended,
+ * so everything from part N on is made again. A new run of the same shots on the move's model; it lands as a new take.
+ */
+export async function remakeFromSegment(deps: FrameDeps, videoId: Id, genId: Id, from: number, opts: { config: Config; quality?: ClipQuality; sheets?: Sheets } = { config: {} as Config }): Promise<string> {
+  const d = deps.doc.get()
+  const g = d.generations[genId]
+  const run = g?.box_id ? d.videos[videoId]?.runs?.[g.box_id] : undefined
+  if (!g?.job_id || run?.mode !== 'continuous') throw new Error('Only a continuous move is made again from a part.')
+  if (from < 2 || from > g.shot_ids.length - 1) throw new Error(`A move of ${g.shot_ids.length} shots is made again from part 2 to ${g.shot_ids.length - 1}.`)
+  const choice: ModelChoice = { provider: g.provider as ModelChoice['provider'], model: run.model }
+  const runId = newUlidId('run')
+  await landUpdate(deps.doc, (x) => {
+    const v = x.videos[videoId]
+    if (!v) return
+    v.runs ??= {}
+    v.runs[runId] = { shot_ids: [...g.shot_ids], mode: 'continuous', model: run.model, state: 'planned', planned_by: run.planned_by }
+  }, { action: `make ${shotsWords(d, g.shot_ids)} again from part ${from}, keeping the parts before it`, agent: 'dex' })
+  const cap = clipRefCapacity(choice, true, opts.config, opts.sheets ?? SHEETS)
+  return makeContinuous(deps, videoId, runId, { modelChoice: choice, quality: opts.quality ?? videoQuality(d, videoId), refsMax: cap.max, remake: { jobId: g.job_id, from } })
 }

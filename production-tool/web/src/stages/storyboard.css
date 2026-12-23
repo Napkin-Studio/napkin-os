@@ -308,3 +308,7 @@ button.sb-handle:disabled { cursor: default; opacity: 0.5; }
 .band-primary .btn.primary.busy::before { content: ''; width: 11px; height: 11px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 30%, transparent); border-top-color: currentColor; animation: sb-spin .9s linear infinite; }
 @keyframes sb-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .band-primary .btn.primary.busy::before { animation: none; } }
+
+/* A frame a continuous move reached (features/make-together-continuous.clan): "From the film", and the way back to the drawing. */
+.sb-filmtag { position: absolute; left: 8px; top: 56px; display: inline-flex; align-items: center; gap: 6px; padding: 1px 8px; border-radius: var(--r-pill); background: color-mix(in srgb, var(--card) 90%, transparent); font-size: 10.5px; color: var(--ink2); }
+.sb-filmtag b { font-weight: 600; color: var(--ink); }

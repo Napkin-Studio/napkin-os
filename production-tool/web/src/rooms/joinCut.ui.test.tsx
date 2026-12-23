@@ -104,7 +104,7 @@ describe('the Make room strip', () => {
     await act(async () => { r.gaps()[0].dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })) })
     await until(() => r.boxes().length === 3)
     expect(r.boxes()).toEqual([2, 1, 1])
-    expect(r.el.querySelector('.jc-box')?.getAttribute('aria-label')).toBe('Box 1: One video · 2 shots · 7 s')
+    expect(r.el.querySelector('.jc-box')?.getAttribute('aria-label')).toBe('Box 1: One continuous move · 2 shots · 7 s')
     await until(() => !!r.el.querySelector('.rm-waits .bc.done')?.textContent?.includes('Joined shots 1 and 2'))
     const note = r.el.querySelector('.rm-waits .bc.done')!
     expect(note.textContent).toContain('Joined shots 1 and 2: one video now. Nothing is sent until you press Make.')

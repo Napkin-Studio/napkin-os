@@ -244,6 +244,22 @@ export async function changeFrame(deps: FrameDeps, shotId: string, text: string,
   return deps.runner.submit('frame_edit', input, opts.redoOf ? [opts.redoOf] : [], purpose)
 }
 
+/** Redraw shot `shotId`'s frame as a moment after the shot before it (features/make-together-continuous.clan, the Make
+ *  room's warning on joined frames too far apart): the frame before, same camera, a moment later, doing what this shot
+ *  does. It comes back as a proposal on this shot (Apply, Keep both or Discard), never in place by itself. */
+export async function redrawAsMomentLater(deps: FrameDeps, prevShotId: string, shotId: string): Promise<string> {
+  const d = liveGet(deps.doc)
+  const prev = currentFrame(d, prevShotId)
+  const shot = d.shots[shotId]
+  if (!prev || !shot) throw new Error('Both shots need a frame first.')
+  const action = shot.action?.trim() || shot.direction?.trim() || 'the next moment of the shot'
+  const text = `The same photograph, from the same camera position with the same framing, a moment later: ${action} Keep the people, the place and the light as they are.`
+  const input = { ...(await frameEditInput(deps.relay, d, shotId, text)), image: await assetRef(deps.relay, prev.asset, d) }
+  const frame = currentFrame(d, shotId)
+  const purpose: JobPurpose = { for: 'frame_edit', shotId, ...(frame ? { parentFrameId: frame.id } : {}) }
+  return deps.runner.submit('frame_edit', input, [prev.job_id].filter((x): x is string => !!x), purpose)
+}
+
 // ── the result ─────────────────────────────────────────────────────────────────────────────────
 
 const nextVersion = (versions: { version: number }[]) => Math.max(0, ...versions.map((x) => x.version)) + 1
