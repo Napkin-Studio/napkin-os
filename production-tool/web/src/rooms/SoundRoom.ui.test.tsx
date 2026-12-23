@@ -2,6 +2,8 @@
 // The Film's Sound tab (features/audio-studio.clan): behind flags.sound, its lanes by mouse and by keyboard, and a render
 // that carries a mix only when the film has sound of its own.
 
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { act } from 'react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ClanDocumentStore } from '../../../clan-store/src'
@@ -154,6 +156,11 @@ describe('the Sound tab', () => {
     await v.press('Lock')
     await drag(bar('Slow piano'), 2)
     expect(s.cue(id).at_s).toBe(4)
+  })
+
+  it('only a muted sound is struck through', () => {
+    const css = readFileSync(join(__dirname, 'sound-room.css'), 'utf8')
+    expect(css.split('\n').filter((l) => l.includes('line-through')).map((l) => l.split(' {')[0])).toEqual(['.sd-cue.muted .sd-words'])
   })
 
   it('sounds that overlap are drawn on rows of their own', () => {

@@ -50,7 +50,7 @@ const RULER = 32
 /** A track lane's height (mock 08). */
 const TRACK_H = 52
 
-export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, onSnap, making, ready, actions, tools, fit, loses = 0, tracks = [], planTracks = [], trackWhy }: {
+export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, onSnap, making, ready, actions, tools, fit, loses = 0, tracks = [], planTracks = [], trackWhy, soundWords }: {
   data: RoomData
   cut: Cut
   t: number
@@ -76,6 +76,8 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
   planTracks?: PlanTrack[]
   /** Why a track's level cannot change now (a render is mixing). */
   trackWhy?: string
+  /** The Sound row's words for a film with sound of its own. */
+  soundWords?: string
 }) {
   const doc = useDoc()
   const [asking, setAsking] = useState(false)
@@ -184,7 +186,7 @@ export function Timeline({ data, cut, t, marks, picked, ripple, onRipple, snap, 
               )}
             </div>
             <div className="rm-row sound" style={{ height: 32 }}>
-              <span className="rm-rowhint">{tracks.length ? 'The clips\u2019 own sound, with the tracks below' : 'Sound is added in the Sound editor'} · <button type="button" className="btn link" data-tour="prod.open-sound" onClick={actions.openSound}>Open Sound</button></span>
+              <span className="rm-rowhint">{soundWords ?? (tracks.length ? 'The clips\u2019 own sound, with the tracks below' : 'Sound is added in the Sound editor')} · <button type="button" className="btn link" data-tour="prod.open-sound" onClick={actions.openSound}>Open Sound</button></span>
             </div>
             {tracks.map((tr) => (
               <div key={tr.linkId} className="rm-row track" style={{ height: TRACK_H }}>

@@ -108,7 +108,7 @@ export function wireJobs(deps: FrameDeps) {
   runner.onComplete('cue', (job, ctx) => { if (ctx.for === 'cue') void landCueTake(doc, job, ctx.cueId).catch(warn('the sound')) })
   runner.onComplete('listen', (job, ctx) => { if (ctx.for === 'listen') void landListen(doc, job, ctx.takeId).catch(warn('the listen')) })
   runner.onComplete('sound_mix', (job) => keepSoundFacts(deps.ui, job))
-  runner.onComplete('voices', (job) => keepSoundFacts(deps.ui, job))
+  for (const p of ['voices', 'sound_plan', 'readings', 'sound_review'] as const) runner.onComplete(p, (job) => keepSoundFacts(deps.ui, job))
   runner.onComplete('stitch', (job, ctx) => { keepSoundFacts(deps.ui, job); void landRender(doc, job, ctx.for === 'stitch' ? ctx : undefined)
     .then(() => continueFollow(deps)).catch(warn('update what follows')) })
   // Nell's read of a document lands its excerpt; one that failed or was stopped says so on the document

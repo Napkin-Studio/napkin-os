@@ -1,11 +1,31 @@
 // What the sound screens say, apart from the components so it can be tested.
 
 import type { MixTarget, SoundCheck, SoundReport } from '../contracts/types'
-import type { OutstandingWhy } from './kit'
+import { spokenWords, type OutstandingWhy } from './kit'
 import { RULES } from './rules'
 
 /** A marked-up line without its [tags]. */
 export const stripTags = (t: string): string => t.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim()
+
+/** How to say a line, as the short tags the voice takes: one for each part between commas and full stops. A long tag can be
+ *  read out loud (eleven_v4, tried on real lines 2026-12-23), so parts are never joined. */
+export const noteTags = (note: string | undefined): string[] =>
+  (note ?? '').replace(/[[\]]/g, ' ').split(/[,.;\n]+/).map((p) => p.replace(/\s+/g, ' ').trim()).filter((p) => /[\p{L}\p{N}]/u.test(p))
+    .map((p) => p.replace(/^\p{Lu}(?=\p{Ll}|\s|$)/u, (c) => c.toLowerCase()))
+
+export const LONG_NOTE = 'Keep it to two or three words. Longer directions can be read out loud.'
+/** Whether a part of a direction is long enough to be read out loud. */
+export const longNote = (note: string | undefined): boolean => noteTags(note).some((t) => t.split(' ').length > 3)
+
+export const READ_OUT = 'It read the direction out loud. Shorten it and make it again.'
+const SMALL = new Set(['a', 'an', 'the', 'and', 'or', 'but', 'of', 'to', 'in', 'on', 'at', 'it', 'is', 'as', 'if', 'i', 'so', 'oh', 'with'])
+/** Whether the words a voice added are its direction's: most of them are in the [tags] it was given, and not only small ones. */
+export function readDirection(c: SoundCheck, performed: string | undefined): boolean {
+  const tags = new Set((performed?.match(/\[[^\]]*\]/g) ?? []).flatMap((t) => spokenWords(t.slice(1, -1))))
+  const added = c.added.flatMap((w) => spokenWords(w))
+  const from = added.filter((w) => tags.has(w))
+  return from.some((w) => !SMALL.has(w)) && from.length * 2 >= added.length
+}
 
 /** What a sound still needs, short (on its bar) and whole (in its panel). */
 export const TODO: Readonly<Record<OutstandingWhy, { short: string; line: string }>> = {
@@ -19,8 +39,9 @@ export const TODO: Readonly<Record<OutstandingWhy, { short: string; line: string
 
 const list = (xs: readonly string[]) => xs.map((x) => `“${x}”`).join(', ')
 
-/** What listening to a line found, in one sentence. */
-export function checkWords(c: SoundCheck): string {
+/** What listening to a line found, in plain words. `performed`: the line as the voice got it. */
+export function checkWords(c: SoundCheck, performed?: string): string {
+  if (readDirection(c, performed)) return c.missed.length ? `The voice missed ${list(c.missed)}. ${READ_OUT}` : READ_OUT
   if (c.ok) return 'Every word is there.'
   const parts = [c.missed.length && `missed ${list(c.missed)}`, c.added.length && `added ${list(c.added)}`].filter(Boolean)
   return parts.length ? `The voice ${parts.join(' and ')}.` : 'The voice did not say every word.'

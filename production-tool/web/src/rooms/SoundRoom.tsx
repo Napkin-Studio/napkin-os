@@ -10,6 +10,8 @@ import { CueInspector } from '../audio/CueInspector'
 import { heardLines, linesToAdd } from '../audio/filmSound'
 import { cuesOf, outstanding, soundOf, spokenSeconds } from '../audio/kit'
 import { MixCheck } from '../audio/MixCheck'
+import { soundBrief } from '../audio/help'
+import { SoundPlanner, SoundReview } from '../audio/SoundHelp'
 import type { SoloBus } from '../audio/player'
 import { cueJobId, sendCue } from '../audio/send'
 import { useFilmSound } from '../audio/useFilmSound'
@@ -76,12 +78,13 @@ export function SoundRoom({ data, shots, register }: { data: RoomData; shots: Sh
   const bars: Bar[] = cues.filter((c) => c.kind !== 'pause').map((cue) => {
     const jobId = cueJobId(doc, ui, cue.id)
     const now = jobNow(jobId ? doc.jobs[jobId] : undefined, isMoving(doc, jobId))
+    const isBusy = now.state === 'queued' || now.state === 'working'
     const sound = soundOf(doc, cue)
     const why = todos.get(cue.id)
     const long = cue.kind === 'line' ? sound?.duration_s ?? Math.max(0.6, spokenSeconds(cue.text)) : cue.length_s ?? sound?.duration_s ?? GUESS_S[cue.kind as keyof typeof GUESS_S]
     return {
-      cue, startS: cue.at_s ?? 0, lengthS: long, ...(why ? { todo: TODO[why].short, warn: why === 'stale' || why === 'check' } : {}),
-      state: now.state === 'queued' || now.state === 'working' ? 'working' : now.state === 'failed' ? 'failed' : sound ? 'made' : 'empty',
+      cue, startS: cue.at_s ?? 0, lengthS: long, ...(isBusy ? { todo: now.state === 'queued' ? 'Waiting' : 'Being made' } : why ? { todo: TODO[why].short, warn: why === 'stale' || why === 'check' } : {}),
+      state: isBusy ? 'working' : now.state === 'failed' ? 'failed' : sound ? 'made' : 'empty',
     }
   })
   const tracks = filmTracks(doc, videoId).flatMap((f) => {
@@ -91,6 +94,10 @@ export function SoundRoom({ data, shots, register }: { data: RoomData; shots: Sh
 
   // ── What can be done ──
   const fromScript = useMemo(() => linesToAdd(doc, videoId, shots), [doc, videoId, shots])
+  const brief = (note?: string) => soundBrief(doc, owner, {
+    lengthS, lines: fromScript, note,
+    shots: shotBars.map((b) => { const s = shots[b.n - 1]; return { id: s?.id ?? b.id, atS: b.startS, durationS: b.lengthS, action: s?.action?.trim() || `Shot ${b.n}` } }),
+  })
   const missing = bars.filter((b) => { const w = todos.get(b.cue.id); return (w === 'take' || w === 'stale') && b.state !== 'working' && !b.cue.locked }).map((b) => b.cue.id)
   const oneVoice = () => { const lines = cues.filter((c) => c.voice_id); return lines.at(-1)?.voice_id ?? voicesList(doc)[0]?.id }
   const add = (kind: AudioCueKind) => run(async () => {
@@ -164,6 +171,7 @@ export function SoundRoom({ data, shots, register }: { data: RoomData; shots: Sh
       </div>
       <aside className="sd-side" aria-label="Sound settings">
         {sel ? <CueInspector cueId={sel} lengthS={lengthS} onGone={() => setPicked(null)} /> : cues.length > 0 && <p className="rm-note">Pick a sound to change its words, voice, takes or level.</p>}
+        {!sel && <SoundPlanner owner={owner} brief={brief} onAdded={(ids) => { if (ids.length === 1) setPicked(ids[0]) }} />}
         <section className="sd-mix" aria-label="Mix">
           <b>Mix</b>
           <div className="rm-kicker pt-mono" id="sd-target">Where it plays</div>
@@ -175,7 +183,10 @@ export function SoundRoom({ data, shots, register }: { data: RoomData; shots: Sh
           <p className="rm-note">They go down by themselves while a line on the Voice lane plays. Speech inside a shot does not lower them.</p>
         </section>
         <MixCheck owner={owner} mix={mix} lengthS={full.lengthS || undefined} target={target}>
-          {(found) => found?.film ? <p className="rm-note">Measured on the last render.</p> : null}
+          {(found) => <>
+            {found?.film && <p className="rm-note">Measured on the last render.</p>}
+            {cues.length > 0 && <SoundReview owner={owner} brief={brief} found={found} onPick={setPicked} />}
+          </>}
         </MixCheck>
       </aside>
     </div>

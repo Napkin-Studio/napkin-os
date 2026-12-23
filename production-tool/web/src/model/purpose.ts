@@ -80,6 +80,10 @@ export type JobPurpose =
   | { for: 'sound_mix'; owner: AudioOwner }
   /** The voices to pick from: this browser keeps the list (JobLocal.voices). */
   | { for: 'voices' }
+  /** A plan or a review of an ad's sound, and other ways to say a line (audio/help.ts): this browser keeps the answer. */
+  | { for: 'sound_plan'; owner: AudioOwner }
+  | { for: 'sound_review'; owner: AudioOwner }
+  | { for: 'readings'; cueId: Id }
 
 export type Purpose = JobPurpose['for']
 
@@ -93,6 +97,7 @@ export function purposeWords(p: JobPurpose): string {
   if (p.for === 'size') return `size ${p.sizeId}`
   if (p.for === 'cue') return `cue ${p.cueId}`
   if (p.for === 'listen') return `listen ${p.takeId}`
+  if (p.for === 'readings') return `readings ${p.cueId}`
   if (p.for === 'reframe') return `reframe ${p.key}`
   if (p.for === 'master_layers') return `master_layers ${p.step}`
   if (p.for === 'run') return `run ${p.runId}`
@@ -136,12 +141,15 @@ export function purposeNode(d: ProductionDocument, p: JobPurpose, jobId: Id): Li
     case 'media_read':
       return { kind: 'media', id: p.mediaId }
     case 'cue':
+    case 'readings':
     case 'listen': {
-      const cueId = p.for === 'cue' ? p.cueId : d.audio_takes?.[p.takeId]?.cue_id
+      const cueId = p.for !== 'listen' ? p.cueId : d.audio_takes?.[p.takeId]?.cue_id
       const owner = cueId ? d.audio_cues?.[cueId]?.owner : undefined
       return owner ? { kind: owner.kind, id: owner.id } : { kind: 'group', id: jobId }
     }
     case 'sound_mix':
+    case 'sound_plan':
+    case 'sound_review':
       return { kind: p.owner.kind, id: p.owner.id }
     default:
       // A Generate on today's canvas runs for the selection; its result is the canvas node named by the job's id.
@@ -181,8 +189,12 @@ export function purposeOf(j: Pick<DocJob, 'purpose' | 'node' | 'inputs'>): JobPu
       return how ? { for: 'cue', cueId: how } : null
     case 'listen':
       return how ? { for: 'listen', takeId: how } : null
+    case 'readings':
+      return how ? { for: 'readings', cueId: how } : null
     case 'sound_mix':
-      return j.node?.kind === 'video' || j.node?.kind === 'radio' ? { for: 'sound_mix', owner: { kind: j.node.kind, id: j.node.id } } : null
+    case 'sound_plan':
+    case 'sound_review':
+      return j.node?.kind === 'video' || j.node?.kind === 'radio' ? { for: kind, owner: { kind: j.node.kind, id: j.node.id } } : null
     case 'voices':
       return { for: 'voices' }
     case 'write':

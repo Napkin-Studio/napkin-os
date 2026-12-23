@@ -15,20 +15,22 @@ import { cueName, KIND_WORD, moveCue, pickTake, setFades, setLevel, setLocked, s
 import { outstanding } from './kit'
 import { cueJobId, listenJobId, sendCue, sendListen } from './send'
 import { useJobNow, useRun, useSoundDeps, type JobNow } from './useSound'
+import { Readings } from './SoundHelp'
 import { VoicePicker } from './VoicePicker'
-import { checkWords, TODO } from './words'
+import { checkWords, LONG_NOTE, longNote, READ_OUT, readDirection, TODO } from './words'
 import '../rooms/rooms.css'
 import './audio.css'
 
 export const AUDIO_FILES = '.mp3,.wav,.m4a,audio/mpeg,audio/wav,audio/mp4'
 
 /** Text that writes when it is left (Enter in one line, Ctrl+Enter in a box, Escape puts it back). */
-function Words({ value, onSet, label, rows, max, placeholder, disabled }: { value: string; onSet: (v: string) => void; label: string; rows?: number; max: number; placeholder?: string; disabled?: boolean }) {
+function Words({ value, onSet, label, rows, max, placeholder, disabled, hint }: { hint?: (now: string) => string | undefined; value: string; onSet: (v: string) => void; label: string; rows?: number; max: number; placeholder?: string; disabled?: boolean }) {
   const [text, setText] = useState<string | null>(null)
   const id = useId()
   const commit = () => { if (text !== null && text.trim() !== value.trim()) onSet(text); setText(null) }
+  const tip = hint?.(text ?? value)
   const props = {
-    id, value: text ?? value, placeholder, disabled, maxLength: max,
+    id, 'aria-describedby': tip ? `${id}-tip` : undefined, value: text ?? value, placeholder, disabled, maxLength: max,
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setText(e.target.value),
     onBlur: commit,
     onKeyDown: (e: React.KeyboardEvent) => {
@@ -36,7 +38,7 @@ function Words({ value, onSet, label, rows, max, placeholder, disabled }: { valu
       if (e.key === 'Enter' && (!rows || e.metaKey || e.ctrlKey)) { e.preventDefault(); commit() }
     },
   }
-  return <div className="rm-fieldlabel"><label htmlFor={id}>{label}</label>{rows ? <textarea {...props} className="rm-textarea" rows={rows} /> : <input {...props} className="rm-input" />}</div>
+  return <div className="rm-fieldlabel"><label htmlFor={id}>{label}</label>{rows ? <textarea {...props} className="rm-textarea" rows={rows} /> : <input {...props} className="rm-input" />}{tip && <p id={`${id}-tip`} className="rm-note" role="status">{tip}</p>}</div>
 }
 
 /** Seconds, a tenth at a time, typed or stepped. */
@@ -65,7 +67,7 @@ export function JobLine({ now, making = 'Making it…', onAgain }: { now: JobNow
 /**
  * `at`: where it plays in the ad, in words, for a sound with no start of its own (a radio ad's). `lengthS`: the ad's length,
  * for music made to fit it. `disabledWhy`: why nothing can be changed now. `onGone`: it was deleted. `children`: the
- * screen's own rows (the readings a line can have).
+ * screen's own rows.
  */
 export function CueInspector({ cueId, lengthS, at, disabledWhy, onGone, children }: {
   cueId: Id; lengthS?: number; at?: string; disabledWhy?: string; onGone?: () => void; children?: React.ReactNode
@@ -89,6 +91,8 @@ function Panel({ cue, lengthS, at, disabledWhy, onGone, children }: { cue: Audio
   const now = useJobNow((d, u) => cueJobId(d, u, id))
   const making = now.state === 'queued' || now.state === 'working'
   const todo = outstanding(doc, cue.owner).find((o) => o.cue_id === id)?.why
+  const inUse = takes.find((t) => t.id === cue.pick)
+  const readOut = !!inUse?.check && readDirection(inUse.check, inUse.performed)
   const off = !!disabledWhy || !!cue.locked
   const own = cue.media_id ? doc.media?.[cue.media_id] : undefined
   const made = takes.some((t) => t.how === 'made')
@@ -102,10 +106,11 @@ function Panel({ cue, lengthS, at, disabledWhy, onGone, children }: { cue: Audio
         <button type="button" className={`btn xs ${cue.locked ? 'on' : ''}`} aria-pressed={!!cue.locked} disabled={!!disabledWhy} title={cue.locked ? 'Let it be changed' : 'Keep it as it is'} onClick={() => run(() => setLocked(store, id, !cue.locked))}>{cue.locked ? 'Locked' : 'Lock'}</button>
       </header>
       {disabledWhy && <p className="rm-note" role="status">{disabledWhy}</p>}
-      {todo && !making && <p className={`au-todo ${todo === 'stale' || todo === 'check' ? 'warn' : ''}`} role="status">{TODO[todo].line}</p>}
+      {todo && !making && <p className={`au-todo ${todo === 'stale' || todo === 'check' ? 'warn' : ''}`} role="status">{todo === 'check' && readOut ? READ_OUT : TODO[todo].line}</p>}
       {!pause && <Words value={cue.text} label={line ? 'Words' : 'What it is'} rows={line ? 3 : 2} max={2000} disabled={off}
         placeholder={line ? 'What is said, word for word' : cue.kind === 'music' ? 'Slow piano, one hand' : 'A kettle clicks off'} onSet={(v) => run(() => setWords(store, id, v))} />}
-      {line && <Words value={cue.note ?? ''} label="How to say it" max={120} disabled={off} placeholder="Slower, a smile in it" onSet={(v) => run(() => setNote(store, id, v))} />}
+      {line && <Words value={cue.note ?? ''} label="How to say it" max={120} disabled={off} placeholder="Slower, amused" hint={(v) => (longNote(v) ? LONG_NOTE : undefined)} onSet={(v) => run(() => setNote(store, id, v))} />}
+      {line && <Readings cueId={id} lengthS={lengthS} disabled={off} />}
       {children}
       {line && <VoicePicker value={cue.voice_id} disabled={off} onPick={(v) => run(() => setVoice(store, id, v))} />}
 
@@ -131,7 +136,7 @@ function Panel({ cue, lengthS, at, disabledWhy, onGone, children }: { cue: Audio
         {cue.at_s !== undefined && <Seconds label="Starts at" value={cue.at_s} disabled={off} onSet={(s) => run(() => moveCue(store, id, s))} />}
         {!line && <Seconds label="Plays for" value={cue.length_s} empty="All of it" min={0.2} disabled={off} onSet={(s) => run(() => trimCue(store, id, { lengthS: s }))} />}
         {!pause && <>
-          <div className="rm-trkrange"><LevelSlider value={cue.gain_db ?? 0} label="Level" disabledWhy={off ? disabledWhy ?? 'It is locked' : undefined} onSet={(v) => run(() => setLevel(store, id, v))} /></div>
+          <div className="au-level"><span className="rm-rowname">Level</span><div className="rm-trkrange"><LevelSlider value={cue.gain_db ?? 0} label="Level" disabledWhy={off ? disabledWhy ?? 'It is locked' : undefined} onSet={(v) => run(() => setLevel(store, id, v))} /></div></div>
           <Seconds label="Fade in" value={cue.fade_in_s ?? 0} disabled={off} onSet={(s) => run(() => setFades(store, id, { inS: s }))} />
           <Seconds label="Fade out" value={cue.fade_out_s ?? 0} disabled={off} onSet={(s) => run(() => setFades(store, id, { outS: s }))} />
         </>}
@@ -162,7 +167,7 @@ function TakeRow({ take, n, cue, used, off, onUse }: { take: AudioTake; n: numbe
       <span className="au-takename pt-mono">v{n} · {secWords(take.duration_s)}{from}</span>
       {used ? <span className="rm-pill ok">In use</span> : <button type="button" className="btn xs" disabled={off} aria-label={`Use take v${n}`} onClick={onUse}>Use</button>}
       {line && (take.check
-        ? <p className={`au-check ${take.check.ok ? '' : 'warn'}`}>{checkWords(take.check)}</p>
+        ? <p className={`au-check ${take.check.ok ? '' : 'warn'}`}>{checkWords(take.check, take.performed)}</p>
         : used && !checking && <button type="button" className="btn link au-check" title="Listens to this take and compares it with the line" onClick={() => run(() => sendListen(deps, ui, take.id))}>Check the words</button>)}
       <JobLine now={now} making="Listening…" onAgain={() => run(() => sendListen(deps, ui, take.id))} />
       {error && <div role="alert" className="rm-error">{error}</div>}
