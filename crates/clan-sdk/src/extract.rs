@@ -1934,6 +1934,7 @@ const INTAKE_ACTIONS: &[&str] = &[
     "create",
     "answer_question",
     "upload-asset",
+    "set-asset-text",
 ];
 
 /// The reason chips, exactly (§3.3 R1 item 5).

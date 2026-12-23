@@ -147,6 +147,10 @@ async fn dispatch(
             scope,
         )
         .await
+    } else if path == "/hear-asset" {
+        // This shell's own: it needs the relay and the signed-in person (features/brief-audio.clan).
+        let relay = relay.as_deref().cloned();
+        crate::hearing::hear(&method, &req.query, &grant, relay, acting, session.clone()).await
     } else {
         let (app, session) = (ctx.clone(), session.clone());
         crate::timing::blocking(host_lane(&method, &path), move || {
@@ -663,6 +667,7 @@ fn host_lane(method: &Method, path: &str) -> crate::timing::Lane {
         "/patch-schema",
         "/fork",
         "/upload-asset",
+        "/set-asset-text",
         "/verdict",
         "/classify",
         "/resolve",
