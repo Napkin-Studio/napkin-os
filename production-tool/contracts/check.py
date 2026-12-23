@@ -96,7 +96,31 @@ def document_rules(doc: dict, layers: bool = True) -> list[str]:
     for qid, ask in (doc.get("asks") or {}).items():
         if isinstance(ask, dict) and ask.get("question", {}).get("id") != qid:
             problems.append(f"asks[{qid}]: its question's id is not its key")
-    problems += timeline_rules(doc)
+    problems += timeline_rules(doc) + sound_rules(doc)
+    return problems
+
+
+def sound_rules(doc: dict) -> list[str]:
+    """Sound (features/audio-studio.clan): a cue's film or radio ad, voice, script, file and pick are there; a film's cue
+    has its time; a take has its cue."""
+    problems = []
+    cues, takes = doc.get("audio_cues") or {}, doc.get("audio_takes") or {}
+    for cid, c in cues.items():
+        owner = c.get("owner") or {}
+        if owner.get("id") not in (doc.get({"video": "videos", "radio": "radios"}.get(owner.get("kind"), "")) or {}):
+            problems.append(f"audio_cues[{cid}]: its {owner.get('kind')} {owner.get('id')} is not in the document")
+        if owner.get("kind") == "video" and "at_s" not in c:
+            problems.append(f"audio_cues[{cid}]: a film's cue has a time (at_s)")
+        for field, name in (("voice_id", "voices"), ("script_id", "scripts")):
+            if field in c and c[field] not in (doc.get(name) or {}):
+                problems.append(f"audio_cues[{cid}]: its {field} {c[field]} is not in the document")
+        if "pick" in c and (takes.get(c["pick"]) or {}).get("cue_id") != cid:
+            problems.append(f"audio_cues[{cid}].pick names {c['pick']}, which is not one of its takes")
+        if "media_id" in c and ((doc.get("media") or {}).get(c["media_id"]) or {}).get("kind") != "audio":
+            problems.append(f"audio_cues[{cid}]: its file {c['media_id']} is not an audio file in the document")
+    for tid, t in takes.items():
+        if t.get("cue_id") not in cues:
+            problems.append(f"audio_takes[{tid}]: its cue {t.get('cue_id')} is not in the document")
     return problems
 
 

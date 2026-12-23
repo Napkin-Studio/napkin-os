@@ -11,6 +11,16 @@ export const TEXT_OWNED: Partial<Record<EntityName, readonly string[]>> = {
 
 const CAMERA_PARTS = ['size', 'angle', 'movement', 'movement_speed', 'lens_mm', 'macro']
 const PICK_PARTS = ['current', 'alternates']
+// A film's mix (features/audio-studio.clan), part by part down to one bus's level.
+const MIX_PARTS = ['target', 'music_under_db', 'effects_under_db']
+const MIX_BUSES = ['native', 'voice', 'effects', 'music']
+const MIX_BUS_PARTS = ['gain_db', 'muted']
+/** The fields written part by part, for a map: an audio cue's pick is one take id, set whole. */
+export function isComposite(entity: string, field: string): boolean {
+  if (field === 'camera') return true
+  if (field === 'pick') return entity !== 'audio_cues'
+  return entity === 'videos' && (field === 'timeline' || field === 'mix')
+}
 // A timeline item's leaves (features/make-and-edit.clan): source and follows also by part (a trim writes
 // source/in_s, a swap source/generation_id); transition_in is set whole, like seam was.
 const TIMELINE_ITEM_FIELDS = ['track', 'start_s', 'source', 'follows', 'fade_in_s', 'fade_out_s', 'transition_in', 'speed', 'hold_s', 'opacity',
@@ -28,11 +38,11 @@ export function leafProblem(entity: EntityName, path: string): string | null {
   if (entity === 'project' || entity === 'assets') return s.length === 1 ? null : `${entity} fields are set whole`
   if (s.length === 1) {
     // A video's timeline is a map of items, set by part; a size's edl (a cutdown's windows, an array) is set whole.
-    if (s[0] === 'camera' || s[0] === 'pick' || (s[0] === 'timeline' && entity === 'videos')) return `${s[0]} has parts: set ${s[0]}/<part>`
+    if (isComposite(entity, s[0])) return `${s[0]} has parts: set ${s[0]}/<part>`
     return null
   }
   if (s[0] === 'camera') return s.length === 2 && CAMERA_PARTS.includes(s[1]) ? null : `camera's parts are ${CAMERA_PARTS.join(', ')}`
-  if (s[0] === 'pick') return s.length === 2 && PICK_PARTS.includes(s[1]) ? null : 'pick has current and alternates'
+  if (s[0] === 'pick' && isComposite(entity, 'pick')) return s.length === 2 && PICK_PARTS.includes(s[1]) ? null : 'pick has current and alternates'
   if (s[0] === 'timeline' && entity === 'videos') {
     if (!ID_RE.test(s[1])) return 'a timeline item is named by its id'
     if (s.length === 2) return null
@@ -40,6 +50,11 @@ export function leafProblem(entity: EntityName, path: string): string | null {
     if (s.length === 4 && s[2] === 'source' && SOURCE_PARTS.includes(s[3])) return null
     if (s.length === 4 && s[2] === 'follows' && FOLLOWS_PARTS.includes(s[3])) return null
     return `timeline/<item> has ${TIMELINE_ITEM_FIELDS.join(', ')}, source/${SOURCE_PARTS.join('|')} and follows/${FOLLOWS_PARTS.join('|')}`
+  }
+  if (s[0] === 'mix' && entity === 'videos') {
+    if (s.length === 2 && MIX_PARTS.includes(s[1])) return null
+    if (s.length === 4 && s[1] === 'buses' && MIX_BUSES.includes(s[2]) && MIX_BUS_PARTS.includes(s[3])) return null
+    return `mix has ${MIX_PARTS.join(', ')} and buses/${MIX_BUSES.join('|')}/${MIX_BUS_PARTS.join('|')}`
   }
   return `${s[0]} is set whole`
 }
@@ -88,8 +103,9 @@ export function writePath(obj: Record<string, unknown>, path: string, value: unk
     }
     delete trail[trail.length - 1][last]
     for (let i = trail.length - 1; i > 0; i--) {
-      // Only a composite left empty goes (pick/current alone leaves no pick); a nested map (timeline) stays, even empty.
-      if (Object.keys(trail[i]).length || s[i - 1] !== 'pick') break
+      // Only a composite left empty goes (pick/current alone leaves no pick, a mix its last part no mix); a nested map
+      // (timeline) stays, even empty.
+      if (Object.keys(trail[i]).length || (s[0] !== 'pick' && s[0] !== 'mix')) break
       delete trail[i - 1][s[i - 1]]
     }
     return

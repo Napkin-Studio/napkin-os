@@ -5,7 +5,7 @@
 // writes for the fields text owns (a shot's action and direction, a beat's,
 // scene's or note's words), which go through TextBus, never a patch.
 
-import { TEXT_OWNED, type Patch, type PMNode, type Prose } from '../../../clan-store/src'
+import { isComposite, TEXT_OWNED, type Patch, type PMNode, type Prose } from '../../../clan-store/src'
 import type { ProductionDocument } from '../contracts/types'
 import { MAP_NAMES } from '../contracts/types'
 
@@ -38,7 +38,6 @@ export function stored(v: unknown): unknown {
 }
 const same = (a: unknown, b: unknown) => JSON.stringify(stored(a)) === JSON.stringify(stored(b))
 const BUS_OWNED = new Set(['id', 'v', 'field_v'])
-const COMPOSITE = new Set(['camera', 'pick'])
 
 /** The leaf patches that turn entity `a` into `b` (both whole entities of map `entity`). */
 function leafSets(entity: string, id: string, a: Obj, b: Obj, base: number, out: Patch[]) {
@@ -46,7 +45,18 @@ function leafSets(entity: string, id: string, a: Obj, b: Obj, base: number, out:
   const set = (path: string, value: unknown) => out.push({ op: 'set', entity: entity as Patch['entity'], id, path, value: value === undefined || value === null ? null : stored(value), base_version: base })
   for (const f of new Set([...Object.keys(a), ...Object.keys(b)])) {
     if (BUS_OWNED.has(f) || owned.includes(f) || same(a[f], b[f])) continue
-    if (COMPOSITE.has(f)) {
+    if (f === 'mix' && isComposite(entity, f)) {
+      // A film's mix down to one bus's level (features/audio-studio.clan), so two people moving two levels never conflict.
+      const parts = (x: unknown, at: string, into: Map<string, unknown>) => {
+        for (const [k, v] of Object.entries(isObj(x) ? x : {})) if (isObj(v)) parts(v, `${at}/${k}`, into); else into.set(`${at}/${k}`, v)
+        return into
+      }
+      const x = parts(a[f], f, new Map())
+      const y = parts(b[f], f, new Map())
+      for (const path of new Set([...x.keys(), ...y.keys()])) if (!same(x.get(path), y.get(path))) set(path, y.get(path))
+      continue
+    }
+    if (f !== 'timeline' && isComposite(entity, f)) {
       // Part by part, whether the whole was there before or not (a first pick, a pick taken away).
       const x = (isObj(a[f]) ? a[f] : {}) as Obj
       const y = (isObj(b[f]) ? b[f] : {}) as Obj

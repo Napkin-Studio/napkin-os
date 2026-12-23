@@ -1,0 +1,390 @@
+{
+  "contract_version": "3",
+  "app": "production-tool",
+  "project": {
+    "id": "proj_01K7D000000000000000000001",
+    "tenant_id": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+    "title": "Harbour Tea spring",
+    "created_by": "human:p_shrey01",
+    "created_at": "2026-10-13T10:00:00Z"
+  },
+  "assets": {
+    "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": {
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "kind": "audio",
+      "mime": "audio/mpeg",
+      "bytes": 33600,
+      "duration_s": 2.1,
+      "origin": "generated"
+    },
+    "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb": {
+      "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "kind": "audio",
+      "mime": "audio/mpeg",
+      "bytes": 36800,
+      "duration_s": 2.3,
+      "origin": "generated"
+    },
+    "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc": {
+      "sha256": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "kind": "audio",
+      "mime": "audio/mpeg",
+      "bytes": 64000,
+      "duration_s": 4.0,
+      "origin": "generated"
+    },
+    "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd": {
+      "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "kind": "audio",
+      "mime": "audio/mpeg",
+      "bytes": 320000,
+      "duration_s": 20.0,
+      "origin": "generated"
+    },
+    "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee": {
+      "sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "kind": "audio",
+      "mime": "audio/wav",
+      "bytes": 51200,
+      "duration_s": 3.2,
+      "origin": "uploaded"
+    },
+    "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff": {
+      "sha256": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "kind": "audio",
+      "mime": "audio/mpeg",
+      "bytes": 480000,
+      "duration_s": 30.0,
+      "origin": "uploaded"
+    }
+  },
+  "boards": {},
+  "sketches": {},
+  "scripts": {
+    "script_01K7D000000000000000000SC1": {
+      "id": "script_01K7D000000000000000000SC1",
+      "v": 1,
+      "field_v": {},
+      "title": "Radio script",
+      "target_s": 30
+    }
+  },
+  "scenes": {},
+  "storyboards": {},
+  "shots": {},
+  "beats": {},
+  "frames": {},
+  "videos": {
+    "video_01K7D0000000000000000000V1": {
+      "id": "video_01K7D0000000000000000000V1",
+      "v": 1,
+      "field_v": {},
+      "title": "Film",
+      "ratio": "16:9",
+      "target_s": 15,
+      "timeline": {},
+      "mix": {
+        "target": "tv",
+        "music_under_db": -14,
+        "buses": {
+          "native": {
+            "gain_db": -6
+          },
+          "music": {
+            "muted": false,
+            "gain_db": -2
+          }
+        }
+      }
+    }
+  },
+  "generations": {},
+  "renders": {},
+  "reviews": {},
+  "links": {
+    "link_01K7D0000000000000000000K1": {
+      "id": "link_01K7D0000000000000000000K1",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "script",
+        "id": "script_01K7D000000000000000000SC1"
+      },
+      "to": {
+        "kind": "radio",
+        "id": "rad_01K7D0000000000000000000R1"
+      },
+      "role": "drives"
+    },
+    "link_01K7D0000000000000000000K2": {
+      "id": "link_01K7D0000000000000000000K2",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "video",
+        "id": "video_01K7D0000000000000000000V1"
+      },
+      "to": {
+        "kind": "radio",
+        "id": "rad_01K7D0000000000000000000R1"
+      },
+      "role": "input"
+    },
+    "link_01K7D0000000000000000000K3": {
+      "id": "link_01K7D0000000000000000000K3",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "media",
+        "id": "media_01K7D0000000000000000000M1"
+      },
+      "to": {
+        "kind": "radio",
+        "id": "rad_01K7D0000000000000000000R1"
+      },
+      "role": "track",
+      "start_s": 2,
+      "gain_db": -10
+    }
+  },
+  "keys": {},
+  "refs": {},
+  "documents": {},
+  "format_sets": {},
+  "sizes": {},
+  "checks": {},
+  "asks": {},
+  "suggestions": {},
+  "spin_ins": {},
+  "jobs": {},
+  "stale": {},
+  "exports": {},
+  "radios": {
+    "rad_01K7D0000000000000000000R1": {
+      "id": "rad_01K7D0000000000000000000R1",
+      "v": 1,
+      "field_v": {},
+      "title": "Harbour Tea, 30 seconds",
+      "length_s": 180,
+      "target": "radio"
+    }
+  },
+  "voices": {
+    "vce_01K7D00000000000000000VCE1": {
+      "id": "vce_01K7D00000000000000000VCE1",
+      "v": 1,
+      "field_v": {},
+      "name": "Narrator",
+      "about": "Warm, unhurried, a little gravel",
+      "provider": "runway",
+      "model": "eleven_v4",
+      "provider_voice": "voice-low-warm",
+      "stability": 0.5
+    },
+    "vce_01K7D00000000000000000VCE2": {
+      "id": "vce_01K7D00000000000000000VCE2",
+      "v": 1,
+      "field_v": {},
+      "name": "Ferry captain",
+      "provider": "runway",
+      "model": "eleven_v4",
+      "provider_voice": "voice-rough-bright"
+    }
+  },
+  "media": {
+    "media_01K7D0000000000000000000M1": {
+      "id": "media_01K7D0000000000000000000M1",
+      "v": 1,
+      "field_v": {},
+      "kind": "audio",
+      "title": "Harbour bed",
+      "file_name": "harbour-bed.mp3",
+      "asset": "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "duration_s": 30,
+      "read": {
+        "state": "read"
+      }
+    }
+  },
+  "audio_cues": {
+    "cue_01K7D0000000000000000000C1": {
+      "id": "cue_01K7D0000000000000000000C1",
+      "v": 1,
+      "field_v": {},
+      "owner": {
+        "kind": "video",
+        "id": "video_01K7D0000000000000000000V1"
+      },
+      "kind": "line",
+      "text": "The first cup of the day.",
+      "order_key": "a0",
+      "voice_id": "vce_01K7D00000000000000000VCE1",
+      "performed": "[softly] The FIRST cup... of the day.",
+      "at_s": 1.5,
+      "pick": "atk_01K7D0000000000000000000T2"
+    },
+    "cue_01K7D0000000000000000000C2": {
+      "id": "cue_01K7D0000000000000000000C2",
+      "v": 1,
+      "field_v": {},
+      "owner": {
+        "kind": "video",
+        "id": "video_01K7D0000000000000000000V1"
+      },
+      "kind": "sfx",
+      "text": "A kettle lid settles",
+      "order_key": "a1",
+      "at_s": 0.4,
+      "length_s": 1.2,
+      "gain_db": -3,
+      "fade_out_s": 0.2,
+      "pick": "atk_01K7D0000000000000000000T3"
+    },
+    "cue_01K7D0000000000000000000C3": {
+      "id": "cue_01K7D0000000000000000000C3",
+      "v": 1,
+      "field_v": {},
+      "owner": {
+        "kind": "video",
+        "id": "video_01K7D0000000000000000000V1"
+      },
+      "kind": "music",
+      "text": "Slow piano, one hand",
+      "order_key": "a2",
+      "at_s": 0,
+      "length_s": 15,
+      "fade_in_s": 0.5,
+      "fade_out_s": 1.5,
+      "pick": "atk_01K7D0000000000000000000T4"
+    },
+    "cue_01K7D0000000000000000000C4": {
+      "id": "cue_01K7D0000000000000000000C4",
+      "v": 1,
+      "field_v": {},
+      "owner": {
+        "kind": "radio",
+        "id": "rad_01K7D0000000000000000000R1"
+      },
+      "kind": "ambience",
+      "text": "A harbour before sunrise",
+      "order_key": "a0",
+      "under": true,
+      "media_id": "media_01K7D0000000000000000000M1",
+      "gain_db": -6,
+      "script_id": "script_01K7D000000000000000000SC1"
+    },
+    "cue_01K7D0000000000000000000C5": {
+      "id": "cue_01K7D0000000000000000000C5",
+      "v": 1,
+      "field_v": {},
+      "owner": {
+        "kind": "radio",
+        "id": "rad_01K7D0000000000000000000R1"
+      },
+      "kind": "line",
+      "text": "Who drinks tea at five in the morning?",
+      "order_key": "a1",
+      "who": "CAPTAIN",
+      "voice_id": "vce_01K7D00000000000000000VCE2",
+      "note": "Half asleep, amused",
+      "pick": "atk_01K7D0000000000000000000T5",
+      "script_id": "script_01K7D000000000000000000SC1"
+    },
+    "cue_01K7D0000000000000000000C6": {
+      "id": "cue_01K7D0000000000000000000C6",
+      "v": 1,
+      "field_v": {},
+      "owner": {
+        "kind": "radio",
+        "id": "rad_01K7D0000000000000000000R1"
+      },
+      "kind": "pause",
+      "text": "",
+      "order_key": "a2",
+      "length_s": 0.8
+    },
+    "cue_01K7D0000000000000000000C7": {
+      "id": "cue_01K7D0000000000000000000C7",
+      "v": 1,
+      "field_v": {},
+      "owner": {
+        "kind": "radio",
+        "id": "rad_01K7D0000000000000000000R1"
+      },
+      "kind": "line",
+      "text": "Harbour Tea. harbourtea.example",
+      "order_key": "a3",
+      "voice_id": "vce_01K7D00000000000000000VCE1",
+      "script_id": "script_01K7D000000000000000000SC1",
+      "locked": true
+    }
+  },
+  "audio_takes": {
+    "atk_01K7D0000000000000000000T1": {
+      "id": "atk_01K7D0000000000000000000T1",
+      "v": 1,
+      "field_v": {},
+      "cue_id": "cue_01K7D0000000000000000000C1",
+      "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "duration_s": 2.1,
+      "model": "eleven_v4",
+      "performed": "The first cup of the day.",
+      "words": "The first cup of the day.",
+      "how": "made"
+    },
+    "atk_01K7D0000000000000000000T2": {
+      "id": "atk_01K7D0000000000000000000T2",
+      "v": 1,
+      "field_v": {},
+      "cue_id": "cue_01K7D0000000000000000000C1",
+      "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "duration_s": 2.3,
+      "model": "eleven_v4",
+      "performed": "[softly] The FIRST cup... of the day.",
+      "words": "The first cup of the day.",
+      "how": "made",
+      "seed": 41,
+      "check": {
+        "ok": true,
+        "missed": [],
+        "added": []
+      }
+    },
+    "atk_01K7D0000000000000000000T3": {
+      "id": "atk_01K7D0000000000000000000T3",
+      "v": 1,
+      "field_v": {},
+      "cue_id": "cue_01K7D0000000000000000000C2",
+      "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+      "duration_s": 4.0,
+      "model": "sound_effects",
+      "performed": "A kettle lid settles, close, dry",
+      "words": "A kettle lid settles",
+      "how": "made"
+    },
+    "atk_01K7D0000000000000000000T4": {
+      "id": "atk_01K7D0000000000000000000T4",
+      "v": 1,
+      "field_v": {},
+      "cue_id": "cue_01K7D0000000000000000000C3",
+      "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "duration_s": 20.0,
+      "model": "music",
+      "performed": "Slow piano, one hand",
+      "words": "Slow piano, one hand",
+      "how": "made"
+    },
+    "atk_01K7D0000000000000000000T5": {
+      "id": "atk_01K7D0000000000000000000T5",
+      "v": 1,
+      "field_v": {},
+      "cue_id": "cue_01K7D0000000000000000000C5",
+      "asset": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+      "duration_s": 3.2,
+      "model": "",
+      "performed": "Who drinks tea at five in the morning?",
+      "words": "Who drinks tea at five in the morning?",
+      "how": "recorded"
+    }
+  }
+}
