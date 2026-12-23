@@ -21,11 +21,14 @@ describe('+ Node', () => {
   it('offers a Radio ad only with sound on', async () => {
     const made: string[] = []
     off = canvasActions.register({ node: (k) => { made.push(k) }, board: () => {} })
+    let close = async () => {}
     const rowsWith = async (sound?: boolean) => {
+      await close()
       document.body.innerHTML = ''
       const host = document.createElement('div')
       document.body.appendChild(host)
       const root = createRoot(host)
+      close = async () => { await act(async () => root.unmount()) }
       await act(async () => root.render(createElement(CanvasToolbar, { chrome, ratio: '16:9', onNode: () => {}, ...(sound === undefined ? {} : { sound }) })))
       await act(async () => (host.querySelector('.tb-node') as HTMLButtonElement).click())
       return [...document.querySelectorAll('[role="menuitem"]')] as HTMLButtonElement[]
@@ -36,6 +39,7 @@ describe('+ Node', () => {
     expect(row.textContent).toBe('Radionew')
     await act(async () => row.click())
     expect(made).toEqual(['radio'])
+    await close()
   })
 
   it('has one From Napkin row (a brief, research or board) that opens From Napkin', async () => {
