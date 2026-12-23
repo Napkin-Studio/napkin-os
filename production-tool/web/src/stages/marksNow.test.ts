@@ -6,7 +6,7 @@ import type { Config, Job, ProductionDocument } from '../contracts/types'
 import { SnapshotDocumentStore } from '../doc/store'
 import { applyRunTake } from '../jobs/handlers'
 import { makeClips, modelEntry } from '../jobs/runs'
-import { frameMarks, joinSelection, separateSelection, videoPlan } from '../jobs/runView'
+import { frameMarks, joinSelection, separateSelection, setBoxCuts, videoPlan } from '../jobs/runView'
 import { mainVideo } from '../model/selectors'
 import { MAYA, snapshotDoc } from '../test/jobFixtures'
 import { SHA, addFrame, addShots } from '../test/model'
@@ -27,6 +27,7 @@ describe('frame marks follow the plan', () => {
     const runner = { submit: vi.fn(async () => 'job_1') }
     const deps = { relay: {} as never, doc: store as never, ui: { get: () => ({ jobs: {} }) } as never, runner: runner as never }
     await joinSelection(store, videoId, shots.map((s) => s.id))
+    await setBoxCuts(store, videoId, shots.map((s) => s.id), true) // One take with cuts: every frame a guide
     await makeClips(deps, { videoId, shots, ids: shots.map((s) => s.id), config: on, join: 'film', modelChoice: { provider: 'runway', model: 'wan3' }, busy: () => false })
     const made = structuredClone(store.get())
     const runId = Object.entries(made.videos[videoId].runs!).find(([, r]) => !!r.job_id)![0]

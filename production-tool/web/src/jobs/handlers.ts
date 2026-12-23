@@ -11,7 +11,7 @@
 
 import { deliverSetPlan } from '../set/agent/jobs'
 import { applyPatchGeneration, crewFor, newUlidId, type PatchDoc, type PatchJob } from '../../../clan-store/src'
-import type { Aspect, CrewId, DirectorCard, Frame, Generation, GenerationDelta, Job, Output, PersonRef, ProductionDocument, Render } from '../contracts/types'
+import type { Aspect, CrewId, DirectorCard, Frame, Generation, GenerationDelta, Id, Job, Output, PersonRef, ProductionDocument, Render } from '../contracts/types'
 import { aspectOfRatio, exactRatio, reducedAspect } from '../canvas/core/sketch'
 import { landUpdate } from '../doc/store'
 import type { DocumentStore, WriteWhy } from '../doc/types'
@@ -213,7 +213,11 @@ export function applyRunTake(d: ProductionDocument, job: Job, ctx: RunCtx, opts:
   const durations = run.shot_ids.map((id) => d.shots[id]?.duration_s ?? 0)
   const { totalS, starts } = takeTiming(durations)
   const durationS = out.durationS ?? totalS
-  const windows = takeWindows(durations, starts, job.cuts, durationS)
+  // A continuous move says where each shot sits in the one clip (around the frame it reached); a take, from its cuts.
+  const moved = job.continuous?.windows
+  const windows = moved?.length === run.shot_ids.length
+    ? run.shot_ids.map((id, i) => { const w = moved.find((x) => x.shot_id === id) ?? moved[i]; return { in_s: w.in_s, out_s: w.out_s, by: 'detected' as const } })
+    : takeWindows(durations, starts, job.cuts, durationS)
   const shots = run.shot_ids.map((id, i) => ({ id, w: windows[i] })).filter((x) => d.shots[x.id])
   const g: Generation = {
     id: newUlidId('gen'), v: 1, field_v: {},
@@ -235,7 +239,40 @@ export function applyRunTake(d: ProductionDocument, job: Job, ctx: RunCtx, opts:
   d.generations[g.id] = g
   if (opts.inCut) for (const x of shots) pickInCut(d, video.id, x.id, g.id)
   run.state = 'done'
+  if (job.continuous) landFilmed(d, job)
   return g
+}
+
+/** The frames a continuous move really reached, each as its shot's new frame version "From the film", picked now, with
+ *  the drawing it was made from kept beside it (the frame panel's alternates: one click back; Undo takes the landing
+ *  back whole). A frame already in the shot is not added again (a remake keeps its first segments' frames). */
+export function landFilmed(d: ProductionDocument, job: Job): Frame[] {
+  const made: Frame[] = []
+  for (const f of job.continuous?.filmed ?? []) {
+    const shot = d.shots[f.shot_id]
+    if (!shot) continue
+    const versions = framesOf(d, shot.id)
+    if (versions.some((x) => x.asset === f.asset.sha256)) continue
+    const drawn = shot.pick ? d.frames[shot.pick.current] : undefined
+    const parent = drawn?.from_film && drawn.parent_id ? d.frames[drawn.parent_id] ?? drawn : drawn
+    const frame: Frame = {
+      id: newUlidId('frame'), v: 1, field_v: {},
+      shot_id: shot.id,
+      version: nextVersion(versions),
+      ...(parent ? { parent_id: parent.id } : {}),
+      kind: job.kind === 'mock' ? 'mock' : 'generated',
+      asset: f.asset.sha256,
+      job_id: job.jobId,
+      from_film: true,
+      ...(job.model ? { model: job.model } : {}),
+      ...(job.provider ? { provider: job.provider } : {}),
+    }
+    d.frames[frame.id] = frame
+    const alternates = [parent?.id, ...(shot.pick?.alternates ?? [])].filter((x): x is Id => !!x && x !== frame.id)
+    shot.pick = { current: frame.id, ...(alternates.length ? { alternates: [...new Set(alternates)] } : {}) }
+    made.push(frame)
+  }
+  return made
 }
 
 /**
@@ -359,8 +396,19 @@ export function landRunTake(store: DocumentStore, job: Job, ctx: Extract<JobCtx,
   // A take with no frame pinned that had the shots' frames as guides (features/join-or-cut-shots.clan) says so
   // in Fin's note: "Made one video of shot 4 to shot 6 on WAN 3, each shot following its frame."
   const guided = run?.mode === 'take_refs' && run.shot_ids.some((id) => !!currentFrame(d, id))
-  const what = `${guided ? 'one video' : 'one take'} of ${n.length ? `${n[0]} to ${n.at(-1)}` : 'a run'}${job.model ? ` on ${modelLabel(job.provider, job.model) ?? job.model}` : ''}${guided ? ', each shot following its frame' : ''}`
+  const moved = !!job.continuous
+  const what = `${moved ? 'one continuous move' : guided ? 'one video' : 'one take'} of ${n.length ? `${n[0]} to ${n.at(-1)}` : 'a run'}${job.model ? ` on ${modelLabel(job.provider, job.model) ?? job.model}` : ''}${guided ? ', each shot following its frame' : ''}${moved ? continuousNote(job) : ''}`
   return landUpdate(store, (x) => { applyRunTake(x, job, ctx, opts) }, softenedWhy(job, landingWhy(store, job.jobId, what, cardsOf(job, ctx))))
+}
+
+/** What a continuous move adds to its landing note: the frames it reached are in the storyboard, and a first segment
+ *  that drifted from its drawing was made again on it. */
+export function continuousNote(job: Pick<Job, 'continuous'>): string {
+  const c = job.continuous
+  if (!c) return ''
+  const filmed = c.filmed.length ? `; the storyboard shows the ${c.filmed.length === 1 ? 'frame' : `${c.filmed.length} frames`} it reached, from the film` : ''
+  const drift = c.drift?.remade ? '; its first part went too far from shot 1\'s drawing, so it was made again starting on it' : ''
+  return filmed + drift
 }
 
 /** Edie's ad, picked as the video's render: "edit the ad v2". */

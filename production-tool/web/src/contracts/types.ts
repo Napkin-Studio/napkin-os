@@ -28,7 +28,7 @@ export interface TakeCutPlan { atS: number; text: string }
 /** Where a take's cut landed: the planned time, and the found one (null: none found near it). */
 export interface TakeCut { planned_s: number; found_s: number | null }
 /** relay-api clip mode (features/connected-video.clan). */
-export type ClipJobMode = 'take' | 'take_refs' | 'frames' | 'alone' | 'redo_window'
+export type ClipJobMode = 'take' | 'take_refs' | 'frames' | 'alone' | 'redo_window' | 'continuous'
 /** frame_edit: keep the picture and change what the words name, or draw the frame again (features/frame-edit-or-redraw.clan). */
 export type FrameEditMode = 'edit' | 'redraw'
 /** continue: the clip before landed on this clip's first frame; stitch ends its window one frame early so the
@@ -253,6 +253,23 @@ export type Mime =
 export type InputMime = 'image/png' | 'image/jpeg' | 'image/webp' | 'video/mp4' | 'audio/mpeg' | 'audio/wav' | 'audio/mp4'
 
 export interface AssetRef { sha256: Sha256; url: string; mime: Mime }
+
+/** A clip made as one continuous move (relay-api JobInput.continuous). */
+export interface ContinuousInput {
+  frames: AssetRef[]
+  start?: 'pin' | 'refs'
+  /** Remake from segment N: the earlier move's job and N (2 or more); its segments before N are kept. */
+  remake?: { jobId: string; from: number }
+}
+/** What a continuous move came to (relay-api Job.continuous): each shot's window of the one clip, the segments, the frame
+ *  each later shot really reached, how the first segment started and a refs start's drift. */
+export interface ContinuousResult {
+  windows: { shot_id: string; in_s: number; out_s: number }[]
+  segments: { jobId: string; fromS: number; toS: number; trimmedFrames: number; spike?: number | null }[]
+  filmed: { shot_id: string; asset: AssetRef }[]
+  start: 'pin' | 'refs'
+  drift?: { firstScore: number; lastScore?: number | null; min: number; remade?: boolean }
+}
 
 export interface Output {
   sha256: Sha256
@@ -743,6 +760,9 @@ export interface Frame extends EntityBase {
   cropped_to?: { from: Aspect; to: Aspect }
   /** This version's layers (features/delayering.clan): asset stays the composite; never changed after Apply. */
   stack_id?: Id
+  /** The frame a continuous move really reached in this shot (features/make-together-continuous.clan): "From the film".
+   *  parent_id is the drawing it was made from; job_id the move. */
+  from_film?: true
 }
 /** Where a take ends: on the next shot's storyboard frame (frame_id, the version it was sent), or nowhere given. */
 export interface TakeEnd {
@@ -824,16 +844,19 @@ export interface Seam { kind: SeamKind; s?: number; by: 'crew' | 'human' }
 export type VideoJoin = 'film' | 'shots'
 /** How a run is made: one take (pinned on its first frame, or from references), one clip per shot landing on
  *  the next frame on continue joins, or each shot alone. (Carry, phase C, is not in the contract yet.) */
-export type RunMode = 'take' | 'take_refs' | 'frames' | 'alone'
+export type RunMode = 'take' | 'take_refs' | 'frames' | 'alone' | 'continuous'
 /** A run of shots made together (video.runs[id]). */
 export interface VideoRun {
   shot_ids: Id[]
   mode: RunMode
   model: string
   state: 'planned' | 'running' | 'done' | 'failed'
-  /** The take's one clip job (take, take_refs). */
+  /** The take's one clip job (take, take_refs, continuous). */
   job_id?: Id
   planned_by: 'crew' | 'human'
+  /** The person chose One take with cuts for this box: one generation with timed cuts, not one continuous move
+   *  (features/make-together-continuous.clan; absent: continuous where the model and the frames allow). */
+  cuts?: true
 }
 export interface Video extends EntityBase {
   title: string
@@ -1544,6 +1567,10 @@ export interface JobInput {
   clips?: { asset: AssetRef; trimS?: number; inS?: number; outS?: number; transition?: StitchTransition; endCard?: boolean; fit?: StitchFit }[]
   /** clip: the frame the clip ends on (features/connected-video.clan; a model without lastFrame gets 400). */
   lastFrame?: KeyframeRef
+  /** clip, mode continuous (features/make-together-continuous.clan): each shot's storyboard frame in shot order; how the first
+   *  segment starts (pin: on frame 1; refs: frames 1 and 2 as references, made again pinned when it drifts); an earlier move
+   *  made again from segment N. */
+  continuous?: ContinuousInput
   /** clip, a take: where each shot after the first starts and what happens in it. */
   cuts?: TakeCutPlan[]
   /** clip: how it is made (absent: alone, as before). */
@@ -1884,6 +1911,8 @@ export interface Job {
    *  stage; the model reaches it early and carries on past it), and that frame's SSIM. */
   landS?: number
   landScore?: number
+  /** clip, mode continuous, once completed (features/make-together-continuous.clan). */
+  continuous?: ContinuousResult
   /** clip: Runway's text check refused the first words, so the relay sent them once more, plainer. */
   softened?: true
   /** resize only: how the size was made. */

@@ -9,11 +9,11 @@ import { CONFIGS } from '../contracts/load'
 import type { Config, JobInput, ModelChoice, ProductionDocument, Shot } from '../contracts/types'
 import { SnapshotDocumentStore } from '../doc/store'
 import { makeRuns } from '../jobs/runs'
-import { joinHere, setGap, splitHere } from '../jobs/runView'
+import { joinHere, setBoxCuts, setGap, splitHere } from '../jobs/runView'
 import { mainScript, mainVideo } from '../model/selectors'
 import { MAYA, addRef, snapshotDoc } from '../test/jobFixtures'
 import { SHA, addFrame, addShots } from '../test/model'
-import { boxLimit, boxPictures, boxWords, flipWords, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withPick, withPickAll } from './joinCut'
+import { boxContinuous, boxHow, boxLimit, boxPictures, boxWords, flipWords, moveWait, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withPick, withPickAll } from './joinCut'
 import { boxWindow, inBox, roomBoxes, roomGens, type Box } from './model'
 
 vi.mock('../jobs/assets', () => ({ assetRef: async (_relay: unknown, sha: string) => ({ sha256: sha, url: `https://cdn.test/${sha}`, mime: 'image/png' }) }))
@@ -109,12 +109,32 @@ describe('the gap toggles', () => {
 })
 
 describe('what a box says it will make', () => {
-  it('frames: "One video · N shots · S s / Every frame used as a guide"; one shot: "Separate video"', async () => {
+  it('frames: "One continuous move · N shots · S s / From frame to frame, no cuts"; one shot: "Separate video"', async () => {
     const a = film([3.5, 3.5, 4])
     await joinHere(a.store, a.videoId, a.shots[1].id)
     const [b1, b2] = a.boxes()
-    expect(boxWords(a.store.get(), b1)).toEqual({ title: 'One video · 2 shots · 7 s', sub: 'Every frame used as a guide' })
+    expect(boxWords(a.store.get(), b1)).toEqual({ title: 'One continuous move · 2 shots · 7 s', sub: 'From frame to frame, no cuts' })
+    expect(boxContinuous(a.store.get(), b1, wan3)).toBe(true)
+    expect(boxHow(a.store.get(), b1)).toMatch(/^One camera move with no cuts, with .*: it starts on the first shot’s frame and lands on the second’s\./)
     expect(boxWords(a.store.get(), b2)).toEqual({ title: 'Separate video', sub: '4 s' })
+  })
+
+  it('One take with cuts, chosen for the box: "One video · N shots · S s / Every frame used as a guide", kept when the box changes', async () => {
+    const a = film([3.5, 3.5, 4])
+    await joinHere(a.store, a.videoId, a.shots[1].id)
+    await setBoxCuts(a.store, a.videoId, a.boxes()[0].shotIds, true)
+    expect(boxWords(a.store.get(), a.boxes()[0])).toEqual({ title: 'One video · 2 shots · 7 s', sub: 'Every frame used as a guide' })
+    await joinHere(a.store, a.videoId, a.shots[2].id) // the box grows: its choice goes with it
+    expect(boxContinuous(a.store.get(), a.boxes()[0])).toBe(false)
+    await setBoxCuts(a.store, a.videoId, a.boxes()[0].shotIds, false)
+    expect(boxContinuous(a.store.get(), a.boxes()[0])).toBe(true)
+    expect(moveWait(a.boxes()[0])).toEqual({ parts: 2, minutes: '4–6' })
+  })
+
+  it('a shot with no frame yet keeps the box one take (a move runs from frame to frame)', async () => {
+    const a = film([3, 3], { words: true })
+    await joinHere(a.store, a.videoId, a.shots[1].id)
+    expect(boxContinuous(a.store.get(), a.boxes()[0])).toBe(false)
   })
 
   it("text only: \"One video from the words / … with @mira's pictures\"", async () => {
@@ -131,6 +151,7 @@ describe('a joined run is one generation with every frame as a guide', () => {
     const a = film([3, 3, 3])
     await joinHere(a.store, a.videoId, a.shots[1].id)
     await joinHere(a.store, a.videoId, a.shots[2].id)
+    await setBoxCuts(a.store, a.videoId, a.shots.map((s) => s.id), true) // One take with cuts (the default is one continuous move)
     const failed = await makeRuns(a.deps, { videoId: a.videoId, shotIds: [a.shots[0].id], config: on, again: true, modelChoice: wan3 })
     expect(failed).toEqual([])
     expect(a.sent).toHaveLength(1)
@@ -149,6 +170,7 @@ describe('a joined run is one generation with every frame as a guide', () => {
     const a = film([3, 3, 3])
     await joinHere(a.store, a.videoId, a.shots[1].id)
     await joinHere(a.store, a.videoId, a.shots[2].id)
+    await setBoxCuts(a.store, a.videoId, a.shots.map((s) => s.id), true)
     await makeRuns(a.deps, { videoId: a.videoId, shotIds: [a.shots[0].id], config: on, again: true, modelChoice: omni })
     const refs = a.sent[0].input.refs!
     expect(refs).toHaveLength(4)

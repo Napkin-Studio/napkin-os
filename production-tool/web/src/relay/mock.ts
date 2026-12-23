@@ -21,7 +21,7 @@ import type {
   Continuity, DocumentExcerpt, EditPlan, MediaRead, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
 import { looksIn } from '../jobs/looks'
-import type { CheckInput, PictureCheck } from '../contracts/types'
+import type { CheckInput, JobInput, PictureCheck } from '../contracts/types'
 import { mockWrites } from './mockWrite'
 import { mockSetPlan } from './mockSet'
 import { AGENCY_SHELF } from '../contracts/types'
@@ -671,6 +671,11 @@ export class MockRelay implements Relay {
     if (item.done?.state === 'completed' && req.op === 'clip' && (req.input.mode === 'take' || req.input.mode === 'take_refs')) {
       job.cuts = mockCuts(req.input)
     }
+    // A continuous move's record (features/make-together-continuous.clan): each shot's window at its storyboard length, and
+    // the frames it reached (the mock's are the drawings it was sent, which the storyboard already has).
+    if (item.done?.state === 'completed' && req.op === 'clip' && req.input.mode === 'continuous') {
+      job.continuous = mockContinuous(req.input, job.outputs?.[0]?.durationS)
+    }
     // A clip made to end on a frame lands on it (the relay's land stage): the mock's last frame, one before its end.
     const landed = job.outputs?.[0]?.durationS
     if (item.done?.state === 'completed' && req.op === 'clip' && (req.input.lastFrame || (req.input.window && 'withLast' in req.input.window && req.input.window.withLast)) && landed) {
@@ -796,6 +801,25 @@ export function mockSizePlan(input: JobRequest['input']): NonNullable<Job['sizeP
 }
 
 /** Where the mock take cuts: at each shot's start after the first (the request's cuts, else the shots' lengths). */
+/** The mock's continuous record: windows at the shots' lengths (scaled to the clip), one segment per join, filmed frames
+ *  that are the drawings sent. */
+export function mockContinuous(inp: JobInput, durationS?: number): NonNullable<Job['continuous']> {
+  const shots = inp.shots ?? []
+  const frames = inp.continuous?.frames ?? []
+  const sum = shots.reduce((a, s) => a + s.duration_s, 0) || 1
+  const k = (durationS ?? sum) / sum
+  let at = 0
+  const windows = shots.map((s) => { const w = { shot_id: s.id, in_s: round3(at), out_s: round3(at + s.duration_s * k) }; at += s.duration_s * k; return w })
+  const seg = (durationS ?? sum) / Math.max(1, shots.length - 1)
+  return {
+    windows,
+    segments: shots.slice(1).map((_, i) => ({ jobId: `mock-segment-${i + 1}`, fromS: round3(i * seg), toS: round3((i + 1) * seg), trimmedFrames: 0 })),
+    filmed: shots.slice(1).map((s, i) => ({ shot_id: s.id, asset: frames[i + 1] })).filter((f) => !!f.asset),
+    start: inp.continuous?.start ?? 'pin',
+  }
+}
+const round3 = (x: number) => Math.round(x * 1000) / 1000
+
 export function mockCuts(input: JobRequest['input']): { planned_s: number; found_s: number | null }[] {
   let at = 0
   const starts = input.cuts?.map((c) => c.atS) ?? (input.shots ?? []).map((s) => { const a = at; at += s.duration_s; return a })

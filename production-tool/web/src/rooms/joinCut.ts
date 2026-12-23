@@ -9,7 +9,9 @@ import type { Config, Id, ModelChoice, ProductionDocument } from '../contracts/t
 import type { UiState } from '../doc/ui'
 import { selectedFrame } from '../jobs/frames'
 import { isLayoutGuide } from '../jobs/layoutGuides'
-import { joinBlock } from '../jobs/runs'
+import { CONTINUOUS_MAX_SHOTS, joinBlock } from '../jobs/runs'
+import { boxWantsCuts } from '../jobs/joins'
+import { drawnFrame } from '../jobs/clips'
 import { gapJoins, videoShots, writeJoins } from '../jobs/runView'
 import { shotRefSet } from '../jobs/select'
 import { beatsOf, shotNumber } from '../model/selectors'
@@ -159,6 +161,23 @@ function castWords(pics: BoxPicture[]): string | undefined {
 
 /** What Make on a box will make, said on the box (no prices): "One video · 3 shots · 10 s / Every frame used
  *  as a guide", "One video from the words / 3 shots · 9.5 s · with @mira's pictures", "Separate video / 3 s". */
+/** A box of joined shots is made as one continuous move (features/make-together-continuous.clan, the default): from frame to
+ *  frame, two to six shots each with its drawing, unless the person chose One take with cuts, on a model that lands on a
+ *  frame (any model when none is named). The planner decides the same (jobs/runs.ts canContinue). */
+export function boxContinuous(doc: Doc, box: Box, m?: ModelChoice): boolean {
+  if (!box.together || box.shotIds.length < 2 || box.shotIds.length > CONTINUOUS_MAX_SHOTS || box.endCard) return false
+  if (boxWantsCuts(doc, box.shotIds[0])) return false
+  if (!box.shotIds.every((id) => !!drawnFrame(doc, id))) return false
+  const v = m ? entryOf(m)?.video : undefined
+  return !v || (!!v.lastFrame && v.lastFrameFidelity !== 'loose')
+}
+
+/** The parts a continuous move is made in, and about how long it takes (owner answer 5: a 3-shot box, about 4-6 minutes). */
+export function moveWait(box: Box): { parts: number; minutes: string } {
+  const parts = box.shotIds.length - 1
+  return { parts, minutes: `${2 * parts}–${3 * parts}` }
+}
+
 export function boxWords(doc: Doc, box: Box, pics: BoxPicture[] = boxPictures(doc, box)): { title: string; sub: string } {
   const len = `${s1(box.lengthS)} s`
   if (fromWords(doc, box)) {
@@ -167,6 +186,7 @@ export function boxWords(doc: Doc, box: Box, pics: BoxPicture[] = boxPictures(do
       ? { title: 'One video from the words', sub: `${box.shotIds.length} shots · ${len}${cast ? ` · with ${cast}’s pictures` : ''}` }
       : { title: 'Separate video', sub: `${len} · its words` }
   }
+  if (boxContinuous(doc, box)) return { title: `One continuous move · ${box.shotIds.length} shots · ${len}`, sub: 'From frame to frame, no cuts' }
   return box.together ? { title: `One video · ${box.shotIds.length} shots · ${len}`, sub: 'Every frame used as a guide' } : { title: 'Separate video', sub: len }
 }
 
@@ -179,6 +199,12 @@ export function boxHow(doc: Doc, box: Box, pics: BoxPicture[] = boxPictures(doc,
   if (fromWords(doc, box)) {
     if (!box.together && frameFirst) return `Made on its own: its frame is drawn from its words${cast ? ` and ${cast}’s pictures` : ''}, then the clip starts on that frame.`
     return box.together ? `One generation from the shots’ words, in order${withCast}. Cut where the lines are.` : `Made on its own from its words${cast ? ` and ${cast}’s pictures` : ''}.`
+  }
+  if (boxContinuous(doc, box)) {
+    const { parts } = moveWait(box)
+    return parts === 1
+      ? `One camera move with no cuts${withCast}: it starts on the first shot’s frame and lands on the second’s. The frame it reaches shows in the storyboard, from the film.`
+      : `One camera move with no cuts, made in ${parts} parts${withCast}: each starts where the one before really ended and lands on the next shot’s frame. The frames it reaches show in the storyboard, from the film.`
   }
   return box.together ? `One generation. Every shot’s frame goes in as a guide, in shot order${withCast}. No frame is pinned.` : 'Made on its own, starting on its frame.'
 }

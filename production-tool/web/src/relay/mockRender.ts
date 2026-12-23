@@ -405,7 +405,7 @@ async function renderClip(req: JobRequest, input: Input): Promise<RenderedOutput
       return out
     }
   }
-  if ((inp.mode === 'take' || inp.mode === 'take_refs') && inp.shots?.length) return renderTake(req, input)
+  if ((inp.mode === 'take' || inp.mode === 'take_refs' || inp.mode === 'continuous') && inp.shots?.length) return renderTake(req, input)
   const img = (await bitmap(input, inp.image?.sha256)) ?? (await bitmap(input, inp.refs?.[0]?.asset.sha256))
   const end = await keyframe(input, inp.lastFrame)
   const move = inp.shot?.camera.movement ?? 'push_in'
@@ -460,7 +460,10 @@ async function renderTake(req: JobRequest, input: Input): Promise<RenderedOutput
   const total = Math.min(TAKE_MAX_S, Math.ceil(sum - 1e-6))
   let at = 0
   const starts = inp.cuts?.map((c) => c.atS) ?? shots.map((s) => { const a = at; at += s.duration_s; return a })
-  const pics = inp.mode === 'take_refs'
+  // A continuous move (features/make-together-continuous.clan) passes through each shot's frame in order.
+  const pics = inp.mode === 'continuous'
+    ? await Promise.all((inp.continuous?.frames ?? []).map((f) => bitmap(input, f.sha256)))
+    : inp.mode === 'take_refs'
     ? await Promise.all((inp.refs ?? []).slice(0, shots.length).map((r) => bitmap(input, r.asset.sha256)))
     : [await bitmap(input, inp.image?.sha256)]
   return record(w, h, total, (ctx, t) => {

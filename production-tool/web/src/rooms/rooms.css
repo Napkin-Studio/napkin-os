@@ -775,3 +775,7 @@ html[data-theme='dark'] .rm-trkbooth .wave i.p { background: var(--ag-acc, var(-
 .rm-binmtext { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .rm-binmtext b { font-size: 13px; }
 .rm-binmtext small { font-size: 10.5px; color: var(--ink3); }
+
+/* Remake from part N of a continuous move (features/make-together-continuous.clan). */
+.jc-remake { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.jc-seg + .jc-seg { margin-top: 6px; }
