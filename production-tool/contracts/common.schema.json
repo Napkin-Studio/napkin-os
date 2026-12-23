@@ -520,11 +520,11 @@
       },
       "oneOf": [{ "required": ["option_id"], "not": { "required": ["text"] } }, { "required": ["text"], "not": { "required": ["option_id"] } }]
     },
-    "provider": { "enum": ["mock", "runway"], "description": "A provider the relay can route to." },
+    "provider": { "enum": ["mock", "runway", "elevenlabs"], "description": "A provider the relay can route to. elevenlabs: sound only." },
     "madeBy": { "type": "string", "pattern": "^[a-z][a-z0-9_-]{1,31}$", "description": "The provider that made an output, as recorded at the time. Free, not the routing enum." },
     "op": {
-      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read", "delayer"],
-      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan), or a media file (input.media, features/pt-media-inputs.clan): a video's stills and card, an audio file's length. delayer: Rhea splits a flat picture into layers (input.delayer step split, paid, on Seedream layers) and names them (step read, free; features/delayering.clan). Ops with no builder yet answer 422 capability_missing."
+      "enum": ["generate", "view", "shot_list", "frame", "region_edit", "clip", "clip_edit", "stitch", "frame_edit", "clip_patch", "cutout", "write", "resize", "cutdown", "upscale", "read", "delayer", "vo", "sfx", "music", "listen", "revoice", "voices", "audio_mix", "sound_plan", "readings", "sound_review"],
+      "description": "generate: a new image from 1-14 inputs. view: a turnaround view. shot_list: Dex plans shots from a script (no provider). frame: a storyboard frame. region_edit: edit inside a region of a still. clip: frame to video. clip_edit: change a clip. stitch: render the ad. frame_edit: change this frame. clip_patch: fix a moment's window and splice it. cutout: Rhea's cut-out. write: Skye drafts or rewrites. resize: Make all sizes on a still. cutdown: a video cut-down. upscale: Rhea upscales. read: Nell reads a document (a PDF or plain-text file) once and keeps its excerpt (features/claude-layer.clan), or a media file (input.media, features/pt-media-inputs.clan): a video's stills and card, an audio file's length. delayer: Rhea splits a flat picture into layers (input.delayer step split, paid, on Seedream layers) and names them (step read, free; features/delayering.clan). Sound (features/audio-studio.clan): vo, sfx, music: one spoken line, one effect or ambience, one piece of music for a cue. revoice: a recorded line in another voice, a take like vo's. listen: the words heard in a take, kept as its check; no take. voices: the voices there are, or a new one. audio_mix: an ad's sounds mixed into one file; no provider. sound_plan, readings, sound_review: Claude plans the sound, writes ways to say a line, reviews the result; no provider. Ops with no builder yet answer 422 capability_missing."
     },
     "continuity": {
       "type": "object",
@@ -563,7 +563,7 @@
       "additionalProperties": false
     },
     "quotaClass": {
-      "enum": ["image", "video", "render", "text"],
+      "enum": ["image", "video", "render", "text", "audio"],
       "description": "Which daily quota an op draws on: opQuotaClass."
     },
     "opQuotaClass": {
@@ -572,7 +572,8 @@
         "generate": "image", "view": "image", "frame": "image", "region_edit": "image", "frame_edit": "image", "cutout": "image", "resize": "image", "upscale": "image", "delayer": "image",
         "clip": "video", "clip_edit": "video", "clip_patch": "video", "cutdown": "video",
         "stitch": "render",
-        "shot_list": "text", "write": "text", "read": "text"
+        "vo": "audio", "sfx": "audio", "music": "audio", "listen": "audio", "revoice": "audio", "voices": "audio", "audio_mix": "audio",
+        "shot_list": "text", "write": "text", "read": "text", "sound_plan": "text", "readings": "text", "sound_review": "text"
       }
     },
     "jobState": {
@@ -587,6 +588,7 @@
         "reserved": { "type": "number", "minimum": 0 },
         "agentUsd": { "type": "number", "minimum": 0, "description": "What the agents' Claude calls for this job cost: their tokens at the model's price (relay agent_cost.py; config director.prices). Recorded and in the ledger, never shown in the UI. Added 2026-11-21 (pt-film-r2, F21), additive." },
         "confirmed": { "type": "number", "minimum": 0 },
+        "credits": { "type": "number", "minimum": 0, "description": "What the provider charged in its own credits, as it reported them (ElevenLabs; features/audio-studio.clan). Recorded, never shown in the UI." },
         "currency": { "const": "USD" },
         "unknown": { "type": "boolean" }
       },

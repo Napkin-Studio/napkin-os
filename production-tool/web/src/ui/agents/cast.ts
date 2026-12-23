@@ -77,6 +77,7 @@ export const MAKER_OF: Readonly<Record<DocJob['op'], CastKey>> = {
   generate: 'wren', view: 'wren', frame: 'wren', clip: 'wren', resize: 'wren', cutdown: 'wren',
   region_edit: 'rhea', cutout: 'rhea', upscale: 'rhea', delayer: 'rhea', // Rhea splits a picture into layers (features/delayering.clan)
   clip_edit: 'edie', clip_patch: 'edie', stitch: 'edie',
+  sound_plan: 'dex', readings: 'dex', vo: 'wren', sfx: 'wren', music: 'wren', revoice: 'wren', voices: 'wren', audio_mix: 'edie', listen: 'ellis', sound_review: 'jude', // sound (features/audio-studio.clan)
   read: 'ellis', // Nell reads a document (features/claude-layer.clan)
 }
 
