@@ -1414,6 +1414,46 @@
                 "pin",
                 "refs"
               ]
+            },
+            "keep": {
+              "type": "array",
+              "maxItems": 4,
+              "description": "Remake from segment N: segments 1 to N - 1 as they were made (from the job's continuous record and outputs), kept; the move starts again at segment N.",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "jobId": {
+                    "type": "string"
+                  },
+                  "video": {
+                    "$ref": "common.schema.json#/$defs/assetRef"
+                  },
+                  "endFrame": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "still": {
+                    "$ref": "common.schema.json#/$defs/assetRef"
+                  },
+                  "trimmedFrames": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "spike": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "jobId",
+                  "video",
+                  "endFrame",
+                  "still"
+                ],
+                "additionalProperties": false
+              }
             }
           },
           "required": [

@@ -51,6 +51,11 @@ def start_of(inp: dict) -> str:
     return (inp.get("continuous") or {}).get("start") or "pin"
 
 
+def kept(inp: dict) -> list[dict]:
+    """The segments a remake keeps (Remake from segment N: segments 1 to N - 1 as they were made)."""
+    return list((inp.get("continuous") or {}).get("keep") or [])
+
+
 def action(shot: dict, n: int) -> str:
     return (shot.get("action") or shot.get("direction") or f"Shot {n}.").strip()
 
@@ -71,6 +76,11 @@ def problems(inp: dict, sheet: dict, spec: dict) -> str | None:
     if len(frames) != len(shots) or not all(connected.is_picture(f) and str(f.get("mime", "image/")).startswith("image/")
                                             for f in frames):
         return "A continuous move needs every shot's storyboard frame."
+    keep = kept(inp)
+    if len(keep) >= len(shots) - 1:
+        return "A remake keeps fewer segments than the move has."
+    if not all(connected.is_picture(k.get("still") or {}) and (k.get("video") or {}).get("url") for k in keep):
+        return "A kept segment needs its clip and the frame it ended on."
     if start_of(inp) not in STARTS:
         return "A continuous move starts on the first frame (pin) or from the frames as references (refs)."
     video = sheet.get("video") or {}
@@ -81,9 +91,12 @@ def problems(inp: dict, sheet: dict, spec: dict) -> str | None:
     return None
 
 
-def steps(n: int) -> int:
-    """The steps a box of n shots takes: n - 1 segments, n - 2 redraws and the join."""
-    return 2 * n - 2
+def steps(n: int, kept_n: int = 0) -> int:
+    """The steps a box of n shots takes: n - 1 segments, n - 2 redraws and the join. Keeping the first m segments
+    leaves n - 1 - m segments and as many redraws (the first lands on a frame redrawn from segment m's end)."""
+    if not kept_n:
+        return 2 * n - 2
+    return 2 * (n - 1 - kept_n) + 1
 
 
 # ── the steps' own requests ────────────────────────────────────────────────
@@ -114,7 +127,8 @@ def segment_request(job: dict, k: int, start: dict | None, land: dict | None, se
     references alone); `land`: the frame it ends on."""
     inp = job["_req"]["input"]
     shots, frames = shots_of(inp), frames_of(inp)
-    shot = {**copy.deepcopy(shots[k - 1]), "duration_s": seconds}
+    # Silent (v1): the join keeps no sound, and one sound bed goes over the move in Edit.
+    shot = {**{f: v for f, v in copy.deepcopy(shots[k - 1]).items() if f != "beats"}, "duration_s": seconds}
     words = MOVE.format(now=action(shots[k - 1], k), next=action(shots[k], k + 1))
     body: dict = {"shot": shot, "text": f"{inp['text'].strip()} {words}".strip() if inp.get("text") else words,
                   "refs": copy.deepcopy(inp.get("refs") or [])}
@@ -207,13 +221,17 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
     seconds = segment_seconds(inp, spec)
     n = len(shots_of(inp))
     level = req.get("quality")
+    m = len(kept(inp))
+    for k in kept(inp):
+        if relay.blobs.key_for_url(k["video"]["url"]) is None or relay.blobs.key_for_url(k["still"]["url"]) is None:
+            raise ApiError("invalid_input", "A kept segment is not one of ours.")
     clip_usd = [relay._estimate("clip", provider, model, {**inp, "mode": "frames", "shot": {**shots_of(inp)[0], "duration_s": s}},
-                                seconds=s, level=level) for s in seconds]
+                                seconds=s, level=level) for s in seconds[m:]]
     edit = relay._chain(cfg, "frame_edit", None, allow, {"mode": "edit"})
     edit_usd = (relay._estimate("frame_edit", edit[0], relay._run_model(edit[0], "frame_edit", None, {"mode": "edit"}, allow, None),
                                 {"mode": "edit"}) if edit else (0.0, True))
-    estimate = sum(u for u, _ in clip_usd) + edit_usd[0] * (n - 2)
-    if start_of(inp) == "refs":  # a first segment that drifted is made again, pinned
+    estimate = sum(u for u, _ in clip_usd) + edit_usd[0] * (n - 2 if not m else n - 1 - m)
+    if start_of(inp) == "refs" and not m:  # a first segment that drifted is made again, pinned
         estimate += clip_usd[0][0]
     unknown = any(u for _, u in clip_usd) or edit_usd[1]
     tenant = who["tenant"]["id"]
@@ -226,15 +244,27 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
         "nonce": req["nonce"], "purpose": req.get("purpose"), "op": "clip", "quotaClass": "video", "state": "submitted",
         "inputHashes": input_hashes(inp), "model": model, "provider": None,
         "cost": {"estimate": round(estimate, 4), "reserved": 0, "currency": "USD", "unknown": unknown},
-        "progress": {"step": 1, "steps": steps(n)}, "createdAt": iso(now), "updatedAt": iso(now),
+        "progress": {"step": 1, "steps": steps(n, m)}, "createdAt": iso(now), "updatedAt": iso(now),
         "_req": req, "_day": relay._day(), "_counted": False, "_queue": "r", "_tenant": tenant, "_released": False,
         "_tried": [], "_month": month, "_free": True, "_stage": "cont", "_stageAt": now,
         "_who": {"pid": who["pid"], "h": who.get("h"), "t": who.get("t"), "tenant": {"id": tenant}},
-        "_cont": {"k": 1, "phase": "segment", "seconds": seconds, "steps": [], "ends": [], "child": None, "remade": False},
+        "_cont": {"k": m + 1, "phase": "segment", "seconds": seconds, "steps": [], "child": None, "remade": False,
+                  "ends": [{"jobId": k["jobId"], "key": relay.blobs.key_for_url(k["video"]["url"]), "url": k["video"]["url"],
+                            "endFrame": k["endFrame"], "trimmed": k.get("trimmedFrames", 0), "spike": k.get("spike"),
+                            "still": copy.deepcopy(k["still"])} for k in kept(inp)]},
     }
     if not relay.store.create_job(job):
         return relay._existing(who, relay.store.get_job(req["jobId"]))
-    relay._stage(job, "queued", quotaClass="video", continuous=n)
+    relay._stage(job, "queued", quotaClass="video", continuous=n, kept=m or None)
+    return _first(relay, job, cfg, now)
+
+
+def _first(relay, job: dict, cfg: dict, now: float) -> dict:
+    """The box's first step: segment 1, or for a remake the frame its first new segment lands on, redrawn from
+    where the last kept segment ended."""
+    m = len(kept(job["_req"]["input"]))
+    if m:
+        return _start(relay, job, cfg, now, redraw_request(job, m, job["_cont"]["ends"][-1]["still"]), "redraw", k=m)
     return _next(relay, job, cfg, now)
 
 
@@ -262,7 +292,8 @@ def _start(relay, job: dict, cfg: dict, now: float, req: dict, phase: str, **con
 
 
 def _steps(job: dict, state: dict) -> int:
-    return steps(len(shots_of(job["_req"]["input"]))) + (1 if state.get("remade") else 0)
+    inp = job["_req"]["input"]
+    return steps(len(shots_of(inp)), len(kept(inp))) + (1 if state.get("remade") else 0)
 
 
 def _next(relay, job: dict, cfg: dict, now: float) -> dict:
@@ -305,8 +336,8 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
     scratch = relay._scratch(job)
     inp = job["_req"]["input"]
     n = len(shots_of(inp))
-    if phase == "segment" and not st.get("child"):  # its first step could not start yet (the person's jobs were full)
-        return _next(relay, job, cfg, now)
+    if not st.get("child"):  # its first step could not start yet (the person's jobs were full)
+        return _first(relay, job, cfg, now)
     if phase in ("segment", "redraw"):
         child = relay.store.get_job(st["child"])
         if child is None:
