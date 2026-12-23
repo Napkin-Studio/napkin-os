@@ -15,8 +15,8 @@ import type { PlanTrack } from './timelineModel'
 export const RENDERING_WHY = 'Rendering: wait for it'
 
 /** A level slider that writes once, when let go (one undo step), showing its value as it moves. */
-export function LevelSlider({ value, onSet, label, disabledWhy, className = '' }: {
-  value: number; onSet: (db: number) => void; label: string; disabledWhy?: string; className?: string
+export function LevelSlider({ value, onSet, label, disabledWhy, className = '', max = LEVEL_MAX }: {
+  max?: number; value: number; onSet: (db: number) => void; label: string; disabledWhy?: string; className?: string
 }) {
   const [moving, setMoving] = useState<number | null>(null)
   const shown = moving ?? value
@@ -26,7 +26,7 @@ export function LevelSlider({ value, onSet, label, disabledWhy, className = '' }
   }
   return (
     <>
-      <input type="range" className={className} min={LEVEL_MIN} max={LEVEL_MAX} step={1} value={shown} aria-label={label} aria-valuetext={dbWords(shown)}
+      <input type="range" className={className} min={LEVEL_MIN} max={max} step={1} value={shown} aria-label={label} aria-valuetext={dbWords(shown)}
         disabled={!!disabledWhy} title={disabledWhy}
         onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}
         onChange={(e) => setMoving(Number(e.target.value))} onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
