@@ -331,6 +331,7 @@ def test_a_line_past_the_end_is_whole_and_reported(media):
     assert r["speech"][-1]["toS"] == pytest.approx(5 + r["overS"], abs=0.02)
     s = samples(out / "ad-voice.wav")
     assert level(s, 5.6, 5.95) > -35  # still talking
+    assert level(samples(out / "ad-music.wav"), 5.5, 5.8) > -50  # with its music still under it
     fits, _ = go(media, [layer("a", "voice", "line.wav", 2.8)], 5)  # its file is longer than the ad, its words are not
     assert fits["report"]["checks"]["length"] and "overS" not in fits["report"] and fits["report"]["seconds"] == 5
 
