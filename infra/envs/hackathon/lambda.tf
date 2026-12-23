@@ -1,4 +1,4 @@
-# Two functions. Terraform creates them with placeholder code; the deploy
+# Two functions, and the sound worker in worker.tf. Terraform creates them with placeholder code; the deploy
 # workflow (deploy-production-tool.yml) uploads the real code, publishes a
 # version and moves the `live` alias, and attaches the ffmpeg layer to stitch.
 # Rollback: point `live` back at the previous version.
@@ -17,6 +17,10 @@ data "archive_file" "placeholder" {
   }
   source {
     filename = "stitch.py"
+    content  = "def handler(event, context):\n    raise RuntimeError('not deployed yet')\n"
+  }
+  source {
+    filename = "worker.py"
     content  = "def handler(event, context):\n    raise RuntimeError('not deployed yet')\n"
   }
 }
@@ -65,7 +69,8 @@ data "aws_iam_policy_document" "relay" {
     actions = ["s3:GetObject", "s3:PutObject"]
     # dogfood/: the beta's record (features/production-tool-dogfood.clan)
     # tenants/: each agency's projects and library (features/os-sign-in.clan)
-    resources = [for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*"] : "${aws_s3_bucket.site.arn}/${p}"]
+    # work/: the sound worker's results, read; a cancel note, written (features/audio-elevenlabs.clan)
+    resources = [for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*", "work/*"] : "${aws_s3_bucket.site.arn}/${p}"]
   }
   statement {
     sid       = "Config"
@@ -80,7 +85,7 @@ data "aws_iam_policy_document" "relay" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*"]
+      values   = ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*", "work/*"]
     }
   }
   statement {
@@ -97,6 +102,11 @@ data "aws_iam_policy_document" "relay" {
     sid       = "StartStitch"
     actions   = ["lambda:InvokeFunction"]
     resources = [aws_lambda_function.stitch.arn, "${aws_lambda_function.stitch.arn}:*"]
+  }
+  statement {
+    sid       = "StartWorker"
+    actions   = ["lambda:InvokeFunction"]
+    resources = [aws_lambda_alias.worker_live.arn]
   }
   # The director may call Claude on Bedrock instead of with ANTHROPIC_API_KEY.
   statement {
@@ -146,7 +156,8 @@ resource "aws_lambda_function" "relay" {
       BLOCKED_TABLE         = aws_dynamodb_table.blocked.name
       TENANTS_TABLE         = aws_dynamodb_table.tenants.name
       STITCH_FUNCTION       = "${aws_lambda_function.stitch.function_name}:live"
-      STITCH_TIMEOUT_S      = tostring(aws_lambda_function.stitch.timeout) # how long the relay waits for a render
+      STITCH_TIMEOUT_S      = tostring(aws_lambda_function.stitch.timeout)       # how long the relay waits for a render
+      AUDIO_WORKER_FUNCTION = "${aws_lambda_function.worker.function_name}:live" # makes the sound (worker.tf); it alone has ElevenLabs' key
       SECRET_ARNS           = jsonencode({ for k, s in aws_secretsmanager_secret.relay : k => s.arn })
       NAPKIN_MODEL_API      = "bedrock" # the director calls Claude on Bedrock with the relay role (IAM), no API key
     }

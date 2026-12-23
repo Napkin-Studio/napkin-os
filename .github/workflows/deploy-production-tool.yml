@@ -9,7 +9,8 @@ name: Deploy production tool
 # stage; features/os-sign-in.clan), so the Deploy workflow ships it.
 #
 #   relay   package production-tool/relay (+ the contracts), update the code,
-#           publish a version, move the `live` alias
+#           publish a version, move the `live` alias; the same package goes to
+#           the sound worker (worker.py), when the stack has one
 #   stitch  the same for production-tool/stitch; builds and attaches the
 #           ffmpeg layer when the function has none (or when asked)
 #
@@ -48,6 +49,7 @@ env:
   BUCKET: ${{ vars.HACKATHON_BUCKET }}
   RELAY_FN: napkin-hackathon-relay
   STITCH_FN: napkin-hackathon-stitch
+  WORKER_FN: napkin-hackathon-worker
   LAYER: napkin-hackathon-ffmpeg
   PARTS: ${{ inputs.parts }}
 
@@ -117,6 +119,17 @@ jobs:
             --description "${GITHUB_REF_NAME}@${GITHUB_SHA::7}" --query Version --output text)
           aws lambda update-alias --function-name "$RELAY_FN" --name live --function-version "$ver" >/dev/null
           echo "relay: live → $ver (was $prev; roll back with update-alias --function-version $prev)" >> "$GITHUB_STEP_SUMMARY"
+          # The sound worker runs the same package (infra/envs/hackathon/worker.tf). Before its apply there is none.
+          if prev=$(aws lambda get-alias --function-name "$WORKER_FN" --name live --query FunctionVersion --output text); then
+            aws lambda update-function-code --function-name "$WORKER_FN" --zip-file "fileb://$build/relay.zip" >/dev/null
+            aws lambda wait function-updated-v2 --function-name "$WORKER_FN"
+            ver=$(aws lambda publish-version --function-name "$WORKER_FN" \
+              --description "${GITHUB_REF_NAME}@${GITHUB_SHA::7}" --query Version --output text)
+            aws lambda update-alias --function-name "$WORKER_FN" --name live --function-version "$ver" >/dev/null
+            echo "sound worker: live → $ver (was $prev)" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "sound worker: NOT deployed, its live alias could not be read (is worker.tf applied in infra/envs/hackathon?)" >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Package and deploy stitch
         if: env.PARTS == 'all' || env.PARTS == 'stitch'
