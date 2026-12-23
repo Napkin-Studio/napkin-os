@@ -11,7 +11,7 @@
 // script's words into the document (features/contract-v3.clan).
 
 import type { SerializedUndo } from '../../../clan-store/src'
-import type { ClipQuality, DelayerResult, DirectorCard, EditPlan, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
+import type { ClipQuality, DelayerResult, DirectorCard, EditPlan, Job, JobMix, JobRequest, Me, ModelChoice, Region, TimelineItem } from '../contracts/types'
 import type { ConfigChoice, ProviderChoice } from '../capabilities'
 import type { JobPurpose } from '../model/purpose'
 import type { EditSession } from '../stages/imageEditor/edits'
@@ -55,6 +55,11 @@ export interface JobLocal {
   /** A delayer job's layers (Job.layers; features/delayering.clan): a split's, then its read's names. The editor
    *  ingests them as the picture's working layers. */
   layers?: DelayerResult
+  /** A sound mix's files and what was measured on it, or the report of a render that carried one (Job.mix;
+   *  features/audio-studio.clan): the mix check reads it. */
+  mix?: JobMix
+  /** A voices job's list (Job.voices): the voice picker reads it. */
+  voices?: Job['voices']
 }
 
 /** A job's purpose (from the document) with what this browser keeps about it: what handlers get. */

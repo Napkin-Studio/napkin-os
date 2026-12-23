@@ -1,0 +1,175 @@
+{
+  "about": "Speech windows (seconds, ad time) and the duck envelope they must give, from audio-rules.json's duck table. stitch/mix.py duck_points and the web preview are both tested against it. Points are joined by straight lines in dB (Web Audio: exponentialRampToValueAtTime on the gain); before the first point the level is the first point's, after the last it is the last's, and no points means 0 dB throughout. Times to 0.0001 s, levels to 0.001 dB.",
+  "cases": [
+    {
+      "name": "silence",
+      "depthDb": -12,
+      "windows": [],
+      "points": []
+    },
+    {
+      "name": "one line",
+      "depthDb": -12,
+      "windows": [
+        { "fromS": 1.0, "toS": 2.5 }
+      ],
+      "points": [
+        { "atS": 0.86, "db": 0.0 },
+        { "atS": 0.895, "db": -1.875 },
+        { "atS": 0.93, "db": -6.0 },
+        { "atS": 0.965, "db": -10.125 },
+        { "atS": 1.0, "db": -12.0 },
+        { "atS": 2.55, "db": -12.0 },
+        { "atS": 2.6375, "db": -10.125 },
+        { "atS": 2.725, "db": -6.0 },
+        { "atS": 2.8125, "db": -1.875 },
+        { "atS": 2.9, "db": 0.0 }
+      ]
+    },
+    {
+      "name": "a breath under the merge gap is held",
+      "depthDb": -12,
+      "windows": [
+        { "fromS": 1.0, "toS": 2.0 },
+        { "fromS": 2.4, "toS": 3.2 }
+      ],
+      "points": [
+        { "atS": 0.86, "db": 0.0 },
+        { "atS": 0.895, "db": -1.875 },
+        { "atS": 0.93, "db": -6.0 },
+        { "atS": 0.965, "db": -10.125 },
+        { "atS": 1.0, "db": -12.0 },
+        { "atS": 3.25, "db": -12.0 },
+        { "atS": 3.3375, "db": -10.125 },
+        { "atS": 3.425, "db": -6.0 },
+        { "atS": 3.5125, "db": -1.875 },
+        { "atS": 3.6, "db": 0.0 }
+      ]
+    },
+    {
+      "name": "a short pause lifts it part of the way",
+      "depthDb": -12,
+      "windows": [
+        { "fromS": 1.0, "toS": 2.0 },
+        { "fromS": 2.7, "toS": 3.2 }
+      ],
+      "points": [
+        { "atS": 0.86, "db": 0.0 },
+        { "atS": 0.895, "db": -1.875 },
+        { "atS": 0.93, "db": -6.0 },
+        { "atS": 0.965, "db": -10.125 },
+        { "atS": 1.0, "db": -12.0 },
+        { "atS": 2.05, "db": -12.0 },
+        { "atS": 2.1375, "db": -11.148 },
+        { "atS": 2.225, "db": -9.273 },
+        { "atS": 2.3125, "db": -7.398 },
+        { "atS": 2.4, "db": -6.545 },
+        { "atS": 2.56, "db": -6.545 },
+        { "atS": 2.595, "db": -7.398 },
+        { "atS": 2.63, "db": -9.273 },
+        { "atS": 2.665, "db": -11.148 },
+        { "atS": 2.7, "db": -12.0 },
+        { "atS": 3.25, "db": -12.0 },
+        { "atS": 3.3375, "db": -10.125 },
+        { "atS": 3.425, "db": -6.0 },
+        { "atS": 3.5125, "db": -1.875 },
+        { "atS": 3.6, "db": 0.0 }
+      ]
+    },
+    {
+      "name": "a long gap lifts all the way",
+      "depthDb": -8,
+      "windows": [
+        { "fromS": 1.0, "toS": 2.0 },
+        { "fromS": 4.0, "toS": 5.0 }
+      ],
+      "points": [
+        { "atS": 0.86, "db": 0.0 },
+        { "atS": 0.895, "db": -1.25 },
+        { "atS": 0.93, "db": -4.0 },
+        { "atS": 0.965, "db": -6.75 },
+        { "atS": 1.0, "db": -8.0 },
+        { "atS": 2.05, "db": -8.0 },
+        { "atS": 2.1375, "db": -6.75 },
+        { "atS": 2.225, "db": -4.0 },
+        { "atS": 2.3125, "db": -1.25 },
+        { "atS": 2.4, "db": 0.0 },
+        { "atS": 3.86, "db": 0.0 },
+        { "atS": 3.895, "db": -1.25 },
+        { "atS": 3.93, "db": -4.0 },
+        { "atS": 3.965, "db": -6.75 },
+        { "atS": 4.0, "db": -8.0 },
+        { "atS": 5.05, "db": -8.0 },
+        { "atS": 5.1375, "db": -6.75 },
+        { "atS": 5.225, "db": -4.0 },
+        { "atS": 5.3125, "db": -1.25 },
+        { "atS": 5.4, "db": 0.0 }
+      ]
+    },
+    {
+      "name": "words at the very start find the bed already down",
+      "depthDb": -12,
+      "windows": [
+        { "fromS": 0.05, "toS": 1.0 }
+      ],
+      "points": [
+        { "atS": 0.0, "db": -12.0 },
+        { "atS": 1.05, "db": -12.0 },
+        { "atS": 1.1375, "db": -10.125 },
+        { "atS": 1.225, "db": -6.0 },
+        { "atS": 1.3125, "db": -1.875 },
+        { "atS": 1.4, "db": 0.0 }
+      ]
+    },
+    {
+      "name": "two voices at once are one window",
+      "depthDb": -12,
+      "windows": [
+        { "fromS": 1.0, "toS": 2.0 },
+        { "fromS": 1.5, "toS": 2.6 }
+      ],
+      "points": [
+        { "atS": 0.86, "db": 0.0 },
+        { "atS": 0.895, "db": -1.875 },
+        { "atS": 0.93, "db": -6.0 },
+        { "atS": 0.965, "db": -10.125 },
+        { "atS": 1.0, "db": -12.0 },
+        { "atS": 2.65, "db": -12.0 },
+        { "atS": 2.7375, "db": -10.125 },
+        { "atS": 2.825, "db": -6.0 },
+        { "atS": 2.9125, "db": -1.875 },
+        { "atS": 3.0, "db": 0.0 }
+      ]
+    },
+    {
+      "name": "windows out of order",
+      "depthDb": -12,
+      "windows": [
+        { "fromS": 4.0, "toS": 5.0 },
+        { "fromS": 1.0, "toS": 2.0 }
+      ],
+      "points": [
+        { "atS": 0.86, "db": 0.0 },
+        { "atS": 0.895, "db": -1.875 },
+        { "atS": 0.93, "db": -6.0 },
+        { "atS": 0.965, "db": -10.125 },
+        { "atS": 1.0, "db": -12.0 },
+        { "atS": 2.05, "db": -12.0 },
+        { "atS": 2.1375, "db": -10.125 },
+        { "atS": 2.225, "db": -6.0 },
+        { "atS": 2.3125, "db": -1.875 },
+        { "atS": 2.4, "db": 0.0 },
+        { "atS": 3.86, "db": 0.0 },
+        { "atS": 3.895, "db": -1.875 },
+        { "atS": 3.93, "db": -6.0 },
+        { "atS": 3.965, "db": -10.125 },
+        { "atS": 4.0, "db": -12.0 },
+        { "atS": 5.05, "db": -12.0 },
+        { "atS": 5.1375, "db": -10.125 },
+        { "atS": 5.225, "db": -6.0 },
+        { "atS": 5.3125, "db": -1.875 },
+        { "atS": 5.4, "db": 0.0 }
+      ]
+    }
+  ]
+}
