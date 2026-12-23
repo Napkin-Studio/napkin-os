@@ -176,7 +176,7 @@ export type View = (typeof VIEWS)[number]
 
 export interface Region { x: number; y: number; w: number; h: number }
 
-export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media'] as const
+export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media', 'radio'] as const
 export type LinkEndpointKind = (typeof LINK_ENDPOINT_KINDS)[number]
 export interface LinkEndpoint { kind: LinkEndpointKind; id: string }
 export type StructuralLinkRole = 'drives' | 'renders' | 'input' | 'note' | 'context' | 'brand' | 'master' | 'frame' | 'made_from' | 'note_on_shot' | 'brief'
@@ -218,15 +218,15 @@ export interface Question {
 }
 export type Answer = { option_id: string; text?: never } | { text: string; option_id?: never }
 
-export const PROVIDERS = ['mock', 'runway'] as const
+export const PROVIDERS = ['mock', 'runway', 'elevenlabs'] as const
 export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer', 'vo', 'sfx', 'music', 'listen', 'revoice', 'voices', 'audio_mix', 'sound_plan', 'readings', 'sound_review'] as const
 export type Op = (typeof OPS)[number]
 
-export type QuotaClass = 'image' | 'video' | 'render' | 'text'
+export type QuotaClass = 'image' | 'video' | 'render' | 'text' | 'audio'
 
 export const JOB_STATES = ['queued', 'submitting', 'submitted', 'fetching', 'validating', 'needs_input', 'completed', 'failed', 'cancelled', 'uncertain'] as const
 export type JobState = (typeof JOB_STATES)[number]
@@ -235,6 +235,8 @@ export interface Cost {
   estimate?: number
   reserved?: number
   confirmed?: number
+  /** What the provider charged in its own credits (ElevenLabs). Never shown. */
+  credits?: number
   /** The agents' Claude calls for the job (relay agent_cost.py; pt-film-r2 F21). */
   agentUsd?: number
   currency: 'USD'
@@ -606,7 +608,7 @@ export interface Prose { type: 'doc'; content?: Record<string, unknown>[] }
 export interface TextProblem { field: string; length: number; limit: number; message: string }
 export interface Pick { current: Id; alternates?: Id[] }
 export interface LibraryCopy { shelf: string; key: Key; ver: number; by: PersonRef; at: string }
-export type TargetKind = 'ref' | 'frame' | 'generation' | 'render' | 'video' | 'shot' | 'scene' | 'beat' | 'script' | 'storyboard' | 'size' | 'format_set' | 'sketch' | 'document' | 'board' | 'key' | 'brief'
+export type TargetKind = 'ref' | 'frame' | 'generation' | 'render' | 'video' | 'shot' | 'scene' | 'beat' | 'script' | 'storyboard' | 'size' | 'format_set' | 'sketch' | 'document' | 'board' | 'key' | 'brief' | 'radio'
 export interface Target { kind: TargetKind; id: Id }
 export interface NoteWindow { from_s: number; to_s: number }
 
@@ -839,6 +841,8 @@ export interface Video extends EntityBase {
   /** features/connected-video.clan: absent means film when flags.connectedVideo is on. */
   join?: VideoJoin
   runs?: Record<Id, VideoRun>
+  /** How its sound is mixed (features/audio-studio.clan); written part by part. */
+  mix?: VideoMix
 }
 export interface Render extends EntityBase { video_id: Id; version: number; parent_id?: Id; asset: Sha256; job_id: Id }
 export interface Review extends EntityBase {
@@ -864,7 +868,7 @@ export interface Link extends EntityBase {
   from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string
   /** A media file's link only (features/pt-media-inputs.clan, part 2): the part of the file that goes; absent: all of it. */
   window?: { in_s: number; out_s: number }
-  /** A track link into a Film only (features/pt-media-inputs.clan, part 3): its start under the film (ad time; absent 0) and its one level (absent 0 dB). */
+  /** A track link into a Film or a Radio only (features/pt-media-inputs.clan, part 3; features/audio-studio.clan): its start under the ad (ad time; absent 0) and its one level (absent 0 dB). */
   start_s?: number; gain_db?: number
 }
 /** A solid reference key: one character or object. */
@@ -936,6 +940,79 @@ export interface MediaFile extends EntityBase {
   /** The words in it that matter, typed by the person. */
   words?: { text: string }
   read: { state: 'unread' | 'reading' | 'read' | 'failed' }
+}
+// Sound (features/audio-studio.clan): document.schema.json voice, audio_cue, audio_take, radio, mix.
+/** A voice: the name people call it here and the ElevenLabs voice it speaks with. */
+export interface Voice extends EntityBase {
+  name: string
+  about?: string
+  provider: 'elevenlabs'
+  model: string
+  /** The ElevenLabs voice id. */
+  provider_voice: string
+  stability?: number
+}
+export const AUDIO_CUE_KINDS = ['line', 'sfx', 'ambience', 'music', 'pause'] as const
+export type AudioCueKind = (typeof AUDIO_CUE_KINDS)[number]
+/** What a cue plays in: a film or a radio ad. */
+export interface AudioOwner { kind: 'video' | 'radio'; id: Id }
+/** One sound of a film or a radio ad: a spoken line, an effect, an ambience, music, or a pause. */
+export interface AudioCue extends EntityBase {
+  owner: AudioOwner
+  kind: AudioCueKind
+  /** line: the script words, word for word. Else what it is, in words. */
+  text: string
+  who?: string
+  voice_id?: Id
+  /** Direction for the read; never spoken. */
+  note?: string
+  /** A line as sent to the voice: text with [tags], capitals and punctuation. */
+  performed?: string
+  order_key: Rank
+  /** Ad time. A film's cue always has one; absent on a radio's, it follows the item before it. */
+  at_s?: number
+  /** Never cuts a line, which plays its whole take. Longer than its take: it loops. */
+  length_s?: number
+  /** Radio: what follows does not wait for it. */
+  under?: boolean
+  /** Absent: 0. */
+  gain_db?: number
+  fade_in_s?: number
+  fade_out_s?: number
+  muted?: boolean
+  locked?: boolean
+  /** The take that plays (a take id, not a Pick). */
+  pick?: Id
+  /** An Audio file node's file played instead of a take; it wins over pick. */
+  media_id?: Id
+  /** The script it was made from (radioFromScript); absent: a person added it. */
+  script_id?: Id
+}
+/** One sound for one cue: made, uploaded or recorded. */
+export interface AudioTake extends EntityBase {
+  cue_id: Id
+  asset: Sha256
+  duration_s: number
+  /** Empty when it was uploaded or recorded. */
+  model: string
+  performed: string
+  /** The cue's text when it was made. */
+  words: string
+  seed?: number
+  check?: { ok: boolean; missed: string[]; added: string[] }
+  how: 'made' | 'uploaded' | 'recorded'
+}
+/** A radio ad: its booked length. What is heard is its cues. */
+export interface Radio extends EntityBase { title: string; length_s: number; target: 'radio' }
+export type MixTarget = 'online' | 'tv' | 'radio'
+export const MIX_BUSES = ['native', 'voice', 'effects', 'music'] as const
+export type MixBusName = (typeof MIX_BUSES)[number]
+/** How a film's sound is mixed. Absent parts: online, music -12, effects -8, every bus 0 dB and heard. */
+export interface VideoMix {
+  target?: MixTarget
+  music_under_db?: number
+  effects_under_db?: number
+  buses?: Partial<Record<MixBusName, { gain_db?: number; muted?: boolean }>>
 }
 /** A brief's spine (common.schema.json#/$defs/briefSpine; features/brief-node.clan): what every agent reads. */
 export interface BriefSpine {
@@ -1219,11 +1296,16 @@ export interface EntityMaps {
   stack_layers?: Record<Id, StackLayer>
   /** Optional: Video file and Audio file nodes (features/pt-media-inputs.clan); a document made before them has none. */
   media?: Record<Id, MediaFile>
+  /** Optional: sound (features/audio-studio.clan); a document made before it has none. */
+  voices?: Record<Id, Voice>
+  audio_cues?: Record<Id, AudioCue>
+  audio_takes?: Record<Id, AudioTake>
+  radios?: Record<Id, Radio>
 }
 export type MapName = keyof EntityMaps
 export const MAP_NAMES: readonly MapName[] = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
   'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports',
-  'layer_stacks', 'stack_layers', 'media']
+  'layer_stacks', 'stack_layers', 'media', 'voices', 'audio_cues', 'audio_takes', 'radios']
 
 export interface ProductionDocument extends EntityMaps {
   contract_version: ContractVersion
@@ -1246,7 +1328,7 @@ export type CustomData =
   | { kind: 'note'; id: Id }
   | { kind: 'gen'; id: Id; op: GenOp; parentIds: Id[]; state: JobState; asset?: Sha256; view?: View; shape?: string; mock?: boolean }
   | { kind: 'provenance'; from: Id; to: Id }
-  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'format_set' | 'suggestion'; id: Id }
+  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'radio' | 'format_set' | 'suggestion'; id: Id }
 
 // ── relay-api.schema.json ───────────────────────────────────────────────────
 

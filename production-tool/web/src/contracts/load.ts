@@ -14,7 +14,8 @@ import subprocessors from '../../../contracts/subprocessors.json'
 import type { Allow, CameraWords, CapabilitySheet, Config, ConfigFile, Flags, LinkRule, Op, OpReads, Provider, QuotaClass, RefRole, RefRoleLine } from './types'
 import { OPS } from './types'
 
-export const SHEETS: Record<Provider, CapabilitySheet> = {
+/** ElevenLabs (sound only) has no sheet here yet; every reader already takes a provider without one. */
+export const SHEETS: Record<Exclude<Provider, 'elevenlabs'>, CapabilitySheet> = {
   mock: mock as CapabilitySheet,
   runway: runway as CapabilitySheet,
 }

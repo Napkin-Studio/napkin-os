@@ -104,7 +104,7 @@ describe('integrity', () => {
     const d = ad()
     const film = first(d, 'videos').id
     add(d, 'links', { id: id('link', 86), from: { kind: 'video', id: film }, to: { kind: 'shot', id: first(d, 'shots').id }, role: 'input' })
-    expect(integrity(d).join('\n')).toMatch(/A video feeds only a script, a storyboard, a video or a sketch area/)
+    expect(integrity(d).join('\n')).toMatch(/A video feeds only a script, a storyboard, a video, a sketch area or a radio ad/)
     const e = ad()
     const renders = find(e, 'links', (l) => l.role === 'renders') as unknown as { from: { id: string }; to: { id: string } }
     add(e, 'links', { id: id('link', 87), from: { kind: 'video', id: renders.to.id }, to: { kind: 'storyboard', id: renders.from.id }, role: 'input' })

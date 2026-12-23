@@ -18,7 +18,7 @@ export type { ApplyOptions, EntityName, Patch, PatchBatch, PatchBus, PatchConfli
 export { LocalPatchBus, LEAF_TARGETS_MAX, expectHolds, type Expect } from './bus/local'
 export { LocalTextBus, type TextBus, type TextWindow } from './bus/text'
 export { LocalUndo, skippedNotice, MAX_STEPS, type SerializedUndo, type TextChange, type UndoStep } from './bus/undo'
-export { entityAddress, leafAddress, leafProblem, readPath, TEXT_OWNED } from './bus/leaf'
+export { entityAddress, isComposite, leafAddress, leafProblem, readPath, TEXT_OWNED } from './bus/leaf'
 export { checkpoint, hydrate, proseOf, proseHash, proseFromLines, fragmentName, shapeProblem, flatText, unknownNames, MAX_PROSE_BYTES, EMPTY_PROSE, LIMITS, type CheckpointResult, type Prose, type PMNode, type RefNames } from './text/checkpoint'
 export { TEXT_EXTENSIONS, FRAGMENT_BLOCKS, textSchema, type FragmentKind } from './text/extensions'
 export { landPlan, keepSuggestion, keepMine, markStale, moveShot, StaleSuggestion, type PlanLanding, type PlannedEntity, type ShotPlace } from './text/moves'
