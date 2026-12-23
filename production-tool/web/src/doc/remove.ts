@@ -11,8 +11,8 @@
 // picture and clip until Clean up (doc/gc.ts).
 
 import { newUlidId } from '../../../clan-store/src'
-import type { Generation, MapName, ProductionDocument, StaleMark, Target } from '../contracts/types'
-import { framesOf, refsList, shotName, takeNumber, takesOf } from '../model/selectors'
+import type { AudioCueKind, AudioOwner, Generation, MapName, ProductionDocument, StaleMark, Target } from '../contracts/types'
+import { audioCuesOf, audioTakesOf, cuesOfVoice, framesOf, refsList, shotName, takeNumber, takesOf } from '../model/selectors'
 import { repackByShots, shotSlot } from './cutWrites'
 import { describeRemoval } from './describe'
 import { systemUpdate, updateDoc } from './store'
@@ -20,7 +20,7 @@ import type { DocumentStore } from './types'
 
 type Doc = ProductionDocument
 type Entity = { id: string } & Record<string, unknown>
-export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | 'brand_clan' | 'media' | NodeRemovalKind
+export type RemovalKind = 'gen' | 'shot' | 'frame' | 'generation' | 'note' | 'ref' | 'sketch' | 'scene' | 'beat' | 'text' | 'brief' | 'brand_clan' | 'media' | 'radio' | 'cue' | 'audio_take' | 'voice' | NodeRemovalKind
 /** The document's nodes on the canvas (features/canvas-edit-tools.clan). */
 export type NodeRemovalKind = 'script' | 'storyboard' | 'video'
 
@@ -365,16 +365,95 @@ export function removeBrief(d: Doc, briefId: string): Removal {
   return r
 }
 
-/** A Video or Audio file node left the canvas (features/pt-media-inputs.clan): its media row goes with its links; its
- *  bytes stay until Clean up (undo brings both back). Jobs that read it stay on record. */
+/** A Video or Audio file node left the canvas (features/pt-media-inputs.clan): its media row goes with its links, and a
+ *  cue that played it plays its own take again; its bytes stay until Clean up (undo brings both back). Jobs that read it stay on record. */
 export function removeMedia(d: Doc, mediaId: string): Removal {
   const m = d.media?.[mediaId]
   const r = blank('media', mediaId, `media file ${m?.file_name ?? mediaId}`)
   if (!m) return r
   takeOut(d, r, 'media', mediaId)
   for (const x of Object.values(d.links)) if ((x.from.kind === 'media' && x.from.id === mediaId) || (x.to.kind === 'media' && x.to.id === mediaId)) takeOut(d, r, 'links', x.id)
+  for (const c of Object.values(d.audio_cues ?? {})) if (c.media_id === mediaId) modify(r, 'audio_cues', c, (x) => { delete x.media_id })
   r.ids = [mediaId]
   return r
+}
+
+// ── sound (features/audio-studio.clan) ──────────────────────────────────────
+
+const CUE_WORD: Record<AudioCueKind, string> = { line: 'line', sfx: 'sound effect', ambience: 'ambience', music: 'music', pause: 'pause' }
+
+/** The cues of a film or radio ad that is going, with their takes, into `r`; how many cues. */
+function takeCuesOut(d: Doc, r: Removal, owner: AudioOwner): number {
+  const cues = audioCuesOf(d, owner)
+  for (const c of cues) takeCueOut(d, r, c.id)
+  return cues.length
+}
+
+/** A cue and every take of it. */
+function takeCueOut(d: Doc, r: Removal, cueId: string) {
+  for (const t of audioTakesOf(d, cueId)) takeOut(d, r, 'audio_takes', t.id)
+  takeOut(d, r, 'audio_cues', cueId)
+}
+
+/** One sound of a film or radio ad (a line, an effect, music, a pause), with its takes. */
+export function removeCue(d: Doc, cueId: string): Removal {
+  const c = d.audio_cues?.[cueId]
+  if (!c) throw new Error('That sound is already gone.')
+  const r = blank('cue', cueId, `${CUE_WORD[c.kind]} ${cueId}`)
+  const words = c.text.replace(/\s+/g, ' ').trim()
+  if (words) r.note = `"${words.length > 120 ? `${words.slice(0, 119)}…` : words}"`
+  const takes = audioTakesOf(d, cueId).map((t) => t.id)
+  takeCueOut(d, r, cueId)
+  r.ids = [c.owner.id, cueId, ...takes]
+  return r
+}
+
+/** One take of a sound. If it was the one picked, the newest left is; with none left the cue has no sound yet. */
+export function removeAudioTake(d: Doc, takeId: string): Removal {
+  const t = d.audio_takes?.[takeId]
+  if (!t) throw new Error('That take is already gone.')
+  const r = blank('audio_take', takeId, `take ${takeId}`)
+  takeOut(d, r, 'audio_takes', takeId)
+  const cue = d.audio_cues?.[t.cue_id]
+  if (cue?.pick === takeId) {
+    const next = audioTakesOf(d, cue.id).at(-1)
+    modify(r, 'audio_cues', cue, (x) => { if (next) x.pick = next.id; else delete x.pick })
+  }
+  r.ids = [t.cue_id, takeId]
+  return r
+}
+
+/** A radio ad left the canvas: it goes with its sounds and their takes, its links, and the notes, marks and asks on it. */
+export function removeRadio(d: Doc, radioId: string): Removal {
+  const radio = d.radios?.[radioId]
+  const r = blank('radio', radioId, `radio ad${radio?.title.trim() ? ` "${radio.title.trim()}"` : ''}`)
+  if (!radio) return r
+  const cues = takeCuesOut(d, r, { kind: 'radio', id: radioId })
+  takeOut(d, r, 'radios', radioId)
+  takeOutAbout(d, r, 'radio', new Set([radioId]))
+  for (const a of Object.values(d.asks)) if (a.node.kind === 'radio' && a.node.id === radioId) takeOut(d, r, 'asks', a.id)
+  if (cues) r.note = `with ${plural(cues, 'sound')}`
+  r.ids = [radioId]
+  return r
+}
+
+/** A voice of the cast. The lines it read keep their takes and wait for another voice. */
+export function removeVoice(d: Doc, voiceId: string): Removal {
+  const v = d.voices?.[voiceId]
+  if (!v) throw new Error('That voice is already gone.')
+  const r = blank('voice', voiceId, `the voice ${v.name}`)
+  const lines = cuesOfVoice(d, voiceId)
+  takeOut(d, r, 'voices', voiceId)
+  for (const c of lines) modify(r, 'audio_cues', c, (x) => { delete x.voice_id })
+  if (lines.length) r.note = `${plural(lines.length, 'line')} ${lines.length === 1 ? 'needs' : 'need'} another voice`
+  r.ids = [voiceId, ...lines.map((c) => c.id)]
+  return r
+}
+
+/** The inline confirm when a voice in use goes; null when no line has it, so it can go at once. */
+export function voiceDeleteText(d: Doc, voiceId: string): string | null {
+  const n = cuesOfVoice(d, voiceId).length
+  return n ? `Delete this voice? ${plural(n, 'line')} will need another.` : null
 }
 
 /** Fold a sub-removal (a shot's) into `r`: what it took out, and what it changed the first time only. */
@@ -390,7 +469,8 @@ function absorb(r: Removal, sub: Removal) {
  * A Script, Storyboard or Film node left the canvas (features/canvas-edit-tools.clan; ui-behaviour
  * 3.3 Delete). The entity goes with what only it holds: a script's scenes (shots planned from them
  * keep their place, without the scene), a storyboard's shots with their frames, clips, beats and
- * place in the cut (as removeShot), a video's renders. Its links, the notes, marks, checks,
+ * place in the cut (as removeShot), a video's renders and its
+ * sounds with their takes. Its links, the notes, marks, checks,
  * suggestions and asks on any of them go too. Jobs stay on record (what was made and paid for),
  * and no bytes are touched. Undone by the canvas's Ctrl+Z (restoreTo) or the inline Undo.
  */
@@ -409,6 +489,8 @@ export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string, lineSc
   if (kind === 'script') {
     const scenes = new Set(Object.values(d.scenes).filter((x) => x.script_id === nodeId).map((x) => x.id))
     for (const sc of scenes) takeOut(d, r, 'scenes', sc)
+    // The sounds made from it stay as they are, no longer following it.
+    for (const c of Object.values(d.audio_cues ?? {})) if (c.script_id === nodeId) modify(r, 'audio_cues', c, (x) => { delete x.script_id })
     for (const sh of Object.values(d.shots)) if (sh.scene_id && scenes.has(sh.scene_id)) modify(r, 'shots', sh, (x) => { delete x.scene_id })
     takeOutAbout(d, r, 'scene', scenes)
     asksOn('scene', scenes)
@@ -430,6 +512,7 @@ export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string, lineSc
   } else {
     const renders = Object.values(d.renders).filter((x) => x.video_id === nodeId).map((x) => x.id)
     for (const id of renders) takeOut(d, r, 'renders', id)
+    const cues = takeCuesOut(d, r, { kind: 'video', id: nodeId })
     for (const x of Object.values(d.reviews)) if (x.video_id === nodeId) takeOut(d, r, 'reviews', x.id)
     takeOutAbout(d, r, 'render', new Set(renders))
     ids.push(...renders)
@@ -445,8 +528,8 @@ export function removeNode(d: Doc, kind: NodeRemovalKind, nodeId: string, lineSc
       takeOut(d, r, 'storyboards', sb.id)
       ids.push(sb.id)
     }
-    const parts = [renders.length && plural(renders.length, 'render'), shots && plural(shots, 'shot')].filter(Boolean)
-    if (parts.length) r.note = `with ${parts.join(' and ')}`
+    const parts = [renders.length && plural(renders.length, 'render'), shots && plural(shots, 'shot'), cues && plural(cues, 'sound')].filter(Boolean)
+    if (parts.length) r.note = `with ${parts.join(' and ').replace(/ and (?=.* and )/, ', ')}`
   }
   takeOutAbout(d, r, kind, new Set([nodeId]))
   asksOn(kind, new Set([nodeId]))

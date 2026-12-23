@@ -7,9 +7,9 @@
 //   - named references (refs: their picture, a typography ref's font file); a Brand Clan node's logo;
 //   - frames, generations (takes), ad renders, read documents, format sizes, a note's still,
 //     exports, finals;
+//   - every take of a sound, picked or not (features/audio-studio.clan);
 //   - layer stacks (features/delayering.clan): the picture each was split from and its composite, every layer's
 //     pixels and its earlier variants, and each relaid size's own background;
-//   - the takes of a film's or a radio ad's sounds, uploaded and recorded ones too;
 //   - jobs' outputs (the record of what was made and paid for).
 // Everything else (drawings re-exported since, pictures dropped and taken off
 // the canvas, a job's inputs) goes. Jobs stay.
@@ -31,7 +31,7 @@ export function roots(d: ProductionDocument, onCanvas: Iterable<Sha256>): Set<Sh
   for (const x of Object.values(d.documents)) add(x.asset)
   // A Video or Audio file node keeps its file, a video's poster and its read's stills (features/pt-media-inputs.clan).
   for (const m of Object.values(d.media ?? {})) { add(m.asset); add(d.assets[m.asset]?.poster); for (const s of m.stills ?? []) add(s.asset) }
-  for (const t of Object.values(d.audio_takes ?? {})) add(t.asset) // a cue's takes, the ones not picked too (features/audio-studio.clan)
+  for (const t of Object.values(d.audio_takes ?? {})) add(t.asset) // every take of a sound, picked or not (features/audio-studio.clan)
   for (const s of Object.values(d.sizes)) { add(s.asset); add(s.plate); add(s.full?.asset) } // a size's plate is what Edit type and the image editor draw on; its earlier versions are frames (size_id)
   for (const r of Object.values(d.reviews)) add(r.still)
   for (const e of Object.values(d.exports)) add(e.asset)

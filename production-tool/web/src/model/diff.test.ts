@@ -57,6 +57,27 @@ describe('changeOf', () => {
     expect(patches).toEqual([{ op: 'delete', entity: 'frames', id: f2.id, base_version: 4 }])
   })
 
+  it('a film\'s mix is set leaf by leaf, and a level taken away is one null (features/audio-studio.clan)', () => {
+    const { d } = base()
+    const v = mainVideo(d)!.id
+    const before = after(d, (x) => { x.videos[v].mix = { target: 'tv', buses: { voice: { gain_db: 2 } } } })
+    const { patches } = changeOf(before, after(before, (x) => { x.videos[v].mix = { target: 'tv', music_under_db: -14, buses: { voice: {}, music: { muted: true } } } }))
+    expect(patches.map((p) => [p.op, p.entity, p.path, p.value])).toEqual(expect.arrayContaining([
+      ['set', 'videos', 'mix/music_under_db', -14], ['set', 'videos', 'mix/buses/voice/gain_db', null], ['set', 'videos', 'mix/buses/music/muted', true],
+    ]))
+    expect(patches).toHaveLength(3)
+  })
+
+  it('a cue\'s pick is one leaf', () => {
+    const { d } = base()
+    const cue = { id: id('cue'), v: 2, field_v: {}, owner: { kind: 'video' as const, id: mainVideo(d)!.id }, kind: 'line' as const, text: 'Tea first.', order_key: 'a0', at_s: 0 }
+    const before = after(d, (x) => { x.audio_cues = { [cue.id]: cue } })
+    const take = id('atk')
+    expect(changeOf(before, after(before, (x) => { x.audio_cues![cue.id].pick = take })).patches).toEqual([
+      { op: 'set', entity: 'audio_cues', id: cue.id, path: 'pick', value: take, base_version: 2 },
+    ])
+  })
+
   it('the camera is set leaf by leaf', () => {
     const { d, s1 } = base()
     const { patches } = changeOf(d, after(d, (x) => {

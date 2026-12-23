@@ -7,9 +7,10 @@
 // Today's panels work on those three; the selectors find them through the
 // links, never by position.
 
+import { cuesOf } from '../../../clan-store/src/sound'
 import type {
-  Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, Link, NamedRef, ProductionDocument, Render, Review, Scene, Script, Shot, Size,
-  StaleMark, Storyboard, TimelineItem, Video,
+  AudioCue, AudioOwner, AudioTake, Beat, DocAsset, DocJob, Frame, Generation, GenerationSegment, Id, KeyEntry, Link, NamedRef, ProductionDocument, Radio, Render, Review, Scene, Script, Shot, Size,
+  StaleMark, Storyboard, TimelineItem, Video, Voice,
 } from '../contracts/types'
 
 type Doc = ProductionDocument
@@ -412,4 +413,38 @@ export function supersededJob(d: Doc, j: Doc['jobs'][string]): boolean {
 export function answeredElsewhere(d: Doc, sbId: string | undefined, plannedSince: readonly (string | undefined)[]): boolean {
   const driven = (id: string | undefined) => !!id && values(d.links).some((l) => l.role === 'drives' && l.to.kind === 'storyboard' && l.to.id === id)
   return !!sbId && !driven(sbId) && plannedSince.some((id) => id !== sbId && driven(id))
+}
+
+// ── sound (features/audio-studio.clan) ──────────────────────────────────────
+
+/** A film's or radio ad's cues, in their order. */
+export const audioCuesOf = (d: Doc, owner: AudioOwner): AudioCue[] => cuesOf(d, owner)
+
+/** Every take of a cue, oldest first: take n is the nth. */
+export function audioTakesOf(d: Doc, cueId: Id): AudioTake[] {
+  return values(d.audio_takes).filter((t) => t.cue_id === cueId).sort(byId)
+}
+
+/** The take a cue plays when it has no Audio file of its own. */
+export function pickedTake(d: Doc, cue: Pick<AudioCue, 'pick'> | undefined): AudioTake | undefined {
+  return cue?.pick ? d.audio_takes?.[cue.pick] : undefined
+}
+
+export function radiosList(d: Doc): Radio[] {
+  return values(d.radios).sort(byId)
+}
+
+export function voicesList(d: Doc): Voice[] {
+  return values(d.voices).sort(byId)
+}
+
+/** The lines a voice reads, in every film and radio ad. */
+export function cuesOfVoice(d: Doc, voiceId: Id): AudioCue[] {
+  return values(d.audio_cues).filter((c) => c.voice_id === voiceId).sort(byId)
+}
+
+/** The script linked into a radio ad. */
+export function scriptOfRadio(d: Doc, radioId: Id | undefined): Script | undefined {
+  const link = values(d.links).filter((l) => l.role === 'drives' && l.from.kind === 'script' && l.to.kind === 'radio' && l.to.id === radioId).sort(byId)[0]
+  return link && d.scripts[link.from.id]
 }
