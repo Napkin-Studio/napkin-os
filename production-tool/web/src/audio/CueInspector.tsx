@@ -15,6 +15,7 @@ import { cueName, KIND_WORD, moveCue, pickTake, setFades, setLevel, setLocked, s
 import { outstanding } from './kit'
 import { cueJobId, listenJobId, sendCue, sendListen } from './send'
 import { useJobNow, useRun, useSoundDeps, type JobNow } from './useSound'
+import { Readings } from './SoundHelp'
 import { VoicePicker } from './VoicePicker'
 import { checkWords, TODO } from './words'
 import '../rooms/rooms.css'
@@ -65,7 +66,7 @@ export function JobLine({ now, making = 'Making it…', onAgain }: { now: JobNow
 /**
  * `at`: where it plays in the ad, in words, for a sound with no start of its own (a radio ad's). `lengthS`: the ad's length,
  * for music made to fit it. `disabledWhy`: why nothing can be changed now. `onGone`: it was deleted. `children`: the
- * screen's own rows (the readings a line can have).
+ * screen's own rows.
  */
 export function CueInspector({ cueId, lengthS, at, disabledWhy, onGone, children }: {
   cueId: Id; lengthS?: number; at?: string; disabledWhy?: string; onGone?: () => void; children?: React.ReactNode
@@ -106,6 +107,7 @@ function Panel({ cue, lengthS, at, disabledWhy, onGone, children }: { cue: Audio
       {!pause && <Words value={cue.text} label={line ? 'Words' : 'What it is'} rows={line ? 3 : 2} max={2000} disabled={off}
         placeholder={line ? 'What is said, word for word' : cue.kind === 'music' ? 'Slow piano, one hand' : 'A kettle clicks off'} onSet={(v) => run(() => setWords(store, id, v))} />}
       {line && <Words value={cue.note ?? ''} label="How to say it" max={120} disabled={off} placeholder="Slower, a smile in it" onSet={(v) => run(() => setNote(store, id, v))} />}
+      {line && <Readings cueId={id} lengthS={lengthS} disabled={off} />}
       {children}
       {line && <VoicePicker value={cue.voice_id} disabled={off} onPick={(v) => run(() => setVoice(store, id, v))} />}
 
@@ -131,7 +133,7 @@ function Panel({ cue, lengthS, at, disabledWhy, onGone, children }: { cue: Audio
         {cue.at_s !== undefined && <Seconds label="Starts at" value={cue.at_s} disabled={off} onSet={(s) => run(() => moveCue(store, id, s))} />}
         {!line && <Seconds label="Plays for" value={cue.length_s} empty="All of it" min={0.2} disabled={off} onSet={(s) => run(() => trimCue(store, id, { lengthS: s }))} />}
         {!pause && <>
-          <div className="rm-trkrange"><LevelSlider value={cue.gain_db ?? 0} label="Level" disabledWhy={off ? disabledWhy ?? 'It is locked' : undefined} onSet={(v) => run(() => setLevel(store, id, v))} /></div>
+          <div className="au-level"><span className="rm-rowname">Level</span><div className="rm-trkrange"><LevelSlider value={cue.gain_db ?? 0} label="Level" disabledWhy={off ? disabledWhy ?? 'It is locked' : undefined} onSet={(v) => run(() => setLevel(store, id, v))} /></div></div>
           <Seconds label="Fade in" value={cue.fade_in_s ?? 0} disabled={off} onSet={(s) => run(() => setFades(store, id, { inS: s }))} />
           <Seconds label="Fade out" value={cue.fade_out_s ?? 0} disabled={off} onSet={(s) => run(() => setFades(store, id, { outS: s }))} />
         </>}

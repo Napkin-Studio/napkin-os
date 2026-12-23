@@ -160,7 +160,16 @@ export async function mockSound(req: JobRequest, input: GetInput): Promise<{ fil
       const t = i.reading?.text ?? ''
       return { files: [], answer: { readings: [{ label: 'Plain', performed: t, why: 'It trusts the words' }, { label: 'Closer', performed: `[softly] ${t}`, why: 'As if to one person' }] } }
     }
-    default:
-      return { files: [], answer: { soundReview: { fixes: [], verdict: 'The voice is easy to hear.' } } }
+    default: {
+      const r = i.soundReview
+      const music = r?.cues.find((c) => c.kind === 'music')
+      const sfx = r?.cues.find((c) => c.kind === 'sfx')
+      const fixes = [
+        ...(r?.takes ?? []).filter((t) => !t.check.ok).map((t) => ({ cueId: t.cueId, fix: 'Make this line again', why: 'Not every word was said' })),
+        ...(music && r && !r.report.checks.clear ? [{ cueId: music.id, fix: 'Bring the music down', why: 'It is close to the voice' }] : []),
+        ...(sfx ? [{ cueId: sfx.id, fix: 'Bring it in half a second sooner', why: 'It would lead into the line' }] : []),
+      ].slice(0, 5)
+      return { files: [], answer: { soundReview: { fixes, verdict: r?.report.checks.clear === false ? 'The music is close to the voice.' : 'The voice is easy to hear.' } } }
+    }
   }
 }

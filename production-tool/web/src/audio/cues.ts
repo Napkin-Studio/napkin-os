@@ -52,14 +52,14 @@ function put<K extends keyof AudioCue>(c: AudioCue, k: K, v: AudioCue[K] | undef
   else c[k] = v
 }
 
-export interface NewCue { kind: AudioCueKind; text?: string; atS?: number; lengthS?: number; voiceId?: Id; who?: string; note?: string; under?: boolean; after?: Id }
+export interface NewCue { kind: AudioCueKind; text?: string; atS?: number; lengthS?: number; voiceId?: Id; who?: string; note?: string; under?: boolean; after?: Id | null }
 
-/** Put sounds into a draft, each after `after` or the one before it, else last. Their ids, in order. */
+/** Put sounds into a draft, each after `after` (null: first), else last. Their ids, in order. */
 export function putCues(d: ProductionDocument, owner: AudioOwner, list: readonly NewCue[]): Id[] {
   return list.map((n) => {
     const id = newUlidId('cue')
     const all = cuesOf(d as { audio_cues?: Record<string, AudioCue> }, owner)
-    const i = n.after ? all.findIndex((c) => c.id === n.after) : all.length - 1
+    const i = n.after === null ? -1 : n.after ? all.findIndex((c) => c.id === n.after) : all.length - 1
     const cue: AudioCue = {
       id, v: 1, field_v: {}, owner: { ...owner }, kind: n.kind, text: (n.text ?? '').trim().slice(0, 2000),
       order_key: rankBetween(all[i]?.order_key ?? null, all[i + 1]?.order_key ?? null),
@@ -90,14 +90,14 @@ export const setWords = (store: DocumentStore, cueId: Id, text: string) => edit(
   c.text = text.trim().slice(0, 2000)
   if (c.performed && !sameWords(c.text, c.performed)) delete c.performed
 })
-/** How a line is said, in a few words ("slower, a smile in it"). */
-export const setNote = (store: DocumentStore, cueId: Id, note: string) => edit(store, cueId, (c) => `set how ${cueName(c)} is said`, (c) => put(c, 'note', note.trim().slice(0, 500) || undefined))
+/** How a line is said, in a few words ("slower, a smile in it"). It takes the place of a picked reading. */
+export const setNote = (store: DocumentStore, cueId: Id, note: string) => edit(store, cueId, (c) => `set how ${cueName(c)} is said`, (c) => { put(c, 'note', note.trim().slice(0, 500) || undefined); delete c.performed })
 /** The line marked up for the voice: its words with [tags], capitals and punctuation. Refused when it says other words. */
 export async function setPerformed(store: DocumentStore, cueId: Id, performed: string): Promise<unknown> {
   const t = performed.trim().slice(0, 4000)
   const c = store.get().audio_cues?.[cueId]
   if (c && t && !sameWords(c.text, t)) throw new Error('This must say the same words as the line. Change the words first.')
-  return edit(store, cueId, (x) => `set the reading of ${cueName(x)}`, (x) => put(x, 'performed', t && t !== x.text ? t : undefined))
+  return edit(store, cueId, (x) => `set the reading of ${cueName(x)}`, (x) => put(x, 'performed', t && (t !== x.text || x.note) ? t : undefined))
 }
 export const setWho = (store: DocumentStore, cueId: Id, who: string) => edit(store, cueId, (c) => `set who says ${cueName(c)}`, (c) => put(c, 'who', who.trim().slice(0, 60) || undefined))
 export const setVoice = (store: DocumentStore, cueId: Id, voiceId: Id) =>

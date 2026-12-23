@@ -9,7 +9,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { adTimeToSource } from '../../../clan-store/src'
 import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
 import { filmMix, heardLines, soundChecks, withoutMixedTracks } from '../audio/filmSound'
-import { sameWords } from '../audio/kit'
+import { cuesOf, sameWords } from '../audio/kit'
 import { useFilmSound } from '../audio/useFilmSound'
 import { isMoving, jobAt } from '../jobs/select'
 import { spokenOf } from '../campaign/film'
@@ -33,7 +33,7 @@ import { cardWordsChecks, compileWithEndLine, heardChecks } from './endLine'
 import { Viewer } from './Viewer'
 import { TrackBooth, RENDERING_WHY } from './TrackParts'
 import { dbWords, filmTracks, removeTrack, setTrackLevel, setTrackStart, trackTarget, type FilmTrack } from './tracks'
-import type { ProductionDocument, TimelinePlan } from '../contracts/types'
+import type { AudioCue, ProductionDocument, TimelinePlan } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { sendRender } from './renderSend'
 import { DownloadButton } from '../ui/Download'
@@ -88,6 +88,7 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
   const [muted, setMuted] = useState(() => loadPreviewMuted())
   const toggleMute = () => setMuted((m) => { savePreviewMuted(!m); return !m })
   // A film with sound of its own plays it here too, as the render mixes it (features/audio-studio.clan).
+  const cueCount = soundOn ? cuesOf(doc as { audio_cues?: Record<string, AudioCue> }, { kind: 'video', id: data.videoId }).length : 0
   const own = useFilmSound({ videoId: data.videoId, on: soundOn, plan, t, playing: playing && view === 'preview', muted })
   const [, rerender] = useState(0)
   const v1 = cut.v1
@@ -287,6 +288,7 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
       <div className="rm-tlwrap" style={tracks.length ? { height: `calc(var(--tl-h) + ${Math.min(3, tracks.length) * 52}px)` } : undefined}>
         <Timeline data={data} cut={cut} t={t} marks={marks} picked={picked} ripple={ripple} onRipple={setRipple} snap={snap} onSnap={setSnap}
           making={making} ready={ready} tools={toolSlot} fit={plan.lengthS > 0 ? fit : undefined} loses={assembleLoses(cut, data.gens)}
+          soundWords={cueCount ? `${cueCount} ${cueCount === 1 ? 'sound' : 'sounds'} in the Sound tab, heard in the preview once made` : undefined}
           tracks={tracks} planTracks={plan.tracks} trackWhy={rendering ? RENDERING_WHY : undefined}
           actions={{
             seek: (s) => { setPlaying(false); setT(Math.min(Math.max(0, s), Math.max(plan.lengthS, 0))) },
