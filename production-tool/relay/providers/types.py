@@ -119,6 +119,9 @@ class ProviderJob:
     # clip (features/pt-media-inputs.clan, part 2): the video and audio sent as themselves, [{id, kind, use, sha256,
     # url, seconds, window?}], set by the relay from the model's sheet `media` block.
     media: list[dict] = field(default_factory=list)
+    # A sound op (features/audio-elevenlabs.clan, audio.provider_job): what the sound adapter reads, {voice, stability,
+    # previousText, nextText, previousIds, language, loop, text, recording (a sha256), voices}. None on every other op.
+    sound: Optional[dict] = None
 
     @classmethod
     def from_director(cls, op: str, job: dict) -> "ProviderJob":
@@ -136,7 +139,7 @@ class ProviderJob:
             duration_s=job.get("durationS"), seed=job.get("seed"), audio=job.get("audio"),
             outputs=job.get("outputs"), strength=job.get("strength"), scale=job.get("scale"),
             quality=job.get("quality"), draft_task=job.get("draftTask"), resolution=job.get("resolution"),
-            media=list(job.get("media") or []),
+            media=list(job.get("media") or []), sound=job.get("sound"),
         )
 
 
@@ -153,6 +156,7 @@ class ProviderOutput:
     # delayer (features/delayering.clan): how the decomposer described this picture, {name, z, box, boxNorm}
     # (box [left, top, right, bottom] in the base's pixels; the base has none).
     layer: Optional[dict] = None
+    size: Optional[int] = None  # in bytes, when the output is already a file in our own store (the sound worker's)
 
 
 @dataclass
@@ -163,6 +167,10 @@ class Status:
     error: Optional[ProviderError] = None
     kind: Kind = "generated"
     cost_usd: Optional[float] = None
+    # A sound op (features/audio-elevenlabs.clan): what came back beside the file, {wordTimes?, heard?, voices?, voiceId?,
+    # providerId?}, and the credits the provider said it took.
+    facts: Optional[dict] = None
+    credits: Optional[float] = None
 
 
 # The relay resolves a content hash to the CloudFront URL providers read.

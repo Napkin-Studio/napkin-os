@@ -22,7 +22,7 @@
   },
   "tagSyntax": "none",
   "refs": {"max": 0, "maxCharacter": 0},
-  "seed": false,
+  "seed": true,
   "outputsPerCall": 1,
   "mask": "none",
   "segment": false,

@@ -92,7 +92,7 @@
       "description": "What sound may cost (features/audio-elevenlabs.clan), on top of the agency's month and the global stop. Optional, every key too. jobCapUsd: a job estimated above it is refused. dayCapUsd: an agency's sound in one UTC day; the next job past it is refused until tomorrow. A take already made with the same words, voice, settings and model is used again and costs nothing.",
       "properties": {
         "jobCapUsd": { "type": "number", "minimum": 0, "default": 1 },
-        "dayCapUsd": { "type": "number", "minimum": 0, "default": 20 }
+        "dayCapUsd": { "type": "number", "minimum": 0, "default": 5 }
       },
       "additionalProperties": false
     },
