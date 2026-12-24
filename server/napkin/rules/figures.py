@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import re
 
+from .quotes import find_quote
+
 NUM = re.compile(r"\d+(?:[.,]\d+)?")
 FALL = re.compile(r"\b(down|fell|fall(s|en|ing)?|declin\w*|decreas\w*|drop(s|ped|ping)?|lower|reduc\w*|"
                   r"contract\w*|shr[ai]nk\w*|slump\w*|minus|loss)\b|[-\u2212]\s?\d", re.I)
@@ -136,6 +138,26 @@ def numbers_in(quote: str) -> list[float]:
         else:
             out.append(x)
     return out
+
+
+# A figure as a page writes it: the digits with their decimal point and thousands commas, and the percent sign
+# or scale word right after them ("45%", "10.5%", "1,500", "€9 billion", "1.5m").
+_WHOLE = re.compile(r"\d+(?:[.,]\d+)*(?:[ \u00a0]?(?:%|per ?cent|percent|thousand|million|billion|(?:k|mn|m|bn|b)\b))?",
+                    re.I)
+
+
+def whole_quote(text: str, quote: str) -> str | None:
+    """`quotes.verbatim`, where the quote neither begins nor ends inside a figure of the text: "5%" is not a
+    quote of "45%", "12" of "2012", "0.5%" of "10.5%" or "€9" of "€9 billion" (stress test 2026-12-24: each
+    was verbatim, and the cut number then "supported" a value the page never gave). The first place the
+    quote stands whole, or None."""
+    at = 0
+    while isinstance(text, str) and (span := find_quote(text[at:], quote)):
+        start, end = at + span[0], at + span[1]
+        if not any(m.start() < edge < m.end() for m in _WHOLE.finditer(text) for edge in (start, end)):
+            return text[start:end]
+        at = start + 1
+    return None
 
 
 def quote_supports(value, unit: str, quote: str) -> bool:
