@@ -890,6 +890,17 @@ class PlannedBriefJob(BriefJob):
         return {"mandatories": entry} if entry["value"] != list(items) else {}
 
     # -- a thin ask (WP02, D8): asked first, never drafted on guesses ----------------------------
+    def _nothing_readable(self, tnotes):
+        """Not one material could be read, so nothing was typed either. With no part written and no fact held (Rule A's
+        own tests, intake.thin), there is nothing to build on: the job ends needs_ask before the plan, naming the files,
+        as the door refuses an unread file alone. A brief that holds something goes on without the stage, as before."""
+        held = [k for k in KEYS if k not in ("client", "project_name", "open_questions") and filled(get(self.data0, k))]
+        if self.task != "draft_brief" or held or self._held():
+            return super()._nothing_readable(tnotes)
+        self.caps.runlog.note("nothing_readable", files=len(self.mats), detail="; ".join(tnotes)[:300])
+        self._end_needs_ask("nothing could be read", f"{cap_stage.unread_note(self.mats)}, and there was nothing else to go on. "
+                            "Add a copy that holds text, or type what the brief is for and the one thing the work must do.")
+
     def _after_capture(self, cap):
         if self.task != "draft_brief":
             return cap
@@ -928,16 +939,19 @@ class PlannedBriefJob(BriefJob):
         self.intake_answered = {q["key"]: q["text"] for q in done}
         return cap
 
-    def _end_needs_ask(self, why):
+    def _end_needs_ask(self, why, message=None):
         """The job ends `cancelled` with reason needs_ask: nothing planned, researched or drafted, nothing written, and
-        never `done` or `failed`. The page goes back to the ask with the person's words and says what it needs."""
+        never `done` or `failed`. The page goes back to the ask with the person's words and says what it needs, and
+        names any file that could not be read."""
+        unread = cap_stage.unread_note(self.mats)
+        message = message or intake.NEEDS_ASK + (f" {unread}." if unread else "")
         self.caps.runlog.note("needs_ask", why=why)
         with self.lock:
             if self.state not in ("running", "queued"):
                 return
             self.state, self.finished_at, self.questions = "cancelled", iso(), []
             self.reason = "needs_ask"
-            self.error = {"type": "needs_ask", "message": intake.NEEDS_ASK}
+            self.error = {"type": "needs_ask", "message": message}
             self.caps.jobs.stop()
             self.cond.notify_all()
             for k, f in self.fields.items():

@@ -1,9 +1,15 @@
 """The Brief tool under stress (2026-12-24): each test is a finding of that run, with made-up clients. The planned flow
 runs with the test fakes, driven over HTTP as the host drives it."""
 
+import base64
+import hashlib
 import json
 
-from napkin.brief import checks
+import pytest
+
+from napkin.brief import checks, intake
+from napkin.brief.fields import ARRAY_KEYS
+from napkin.model import ModelError
 
 from conftest import Server
 from test_brief import Host, check_change_rules, retrieval, run
@@ -222,3 +228,89 @@ def test_a_profit_warning_in_the_ask_adds_nothing_to_mandatories(tmp_path):
     finally:
         s.stop()
     assert host.data["mandatories"] == rules
+
+
+# ── F2, F10: a file nobody could read ────────────────────────────────────────────────────────────────────────────────
+def pdf_file(name, raw=b"%PDF-1.4 garbage \x00\xff\xfe truncated"):
+    return {"name": name, "sha256": hashlib.sha256(raw + name.encode()).hexdigest(), "media_type": "application/pdf",
+            "document": {"media_type": "application/pdf", "data": base64.b64encode(raw).decode()}}
+
+
+def unreadable(m, how):
+    """`m`, whose reading of a file fails as the service does on one it cannot open ("raise"), or reads nothing ("empty")."""
+    def read(p):
+        if how == "raise":
+            raise ModelError("read_document: the model call failed (BadRequestError: Could not process PDF)", "invalid_request")
+        return {"text": "", "pages": 0}
+    m.overrides["read_document"] = read
+    return m
+
+
+def purposes(m):
+    return {c[0] for c in m.calls}
+
+
+def proposing(m):
+    """`m`, whose draft proposes every part asked for and needs no research fact to do it."""
+    m.overrides["draft_brief_whole"] = lambda p: {k: part([f"{k} item"] if k in ARRAY_KEYS else f"The {k} for Brewline", "assumption")
+                                                  for k in p["parts"]}
+    return m
+
+
+@pytest.mark.parametrize("how", ["raise", "empty"])
+def test_a_file_nobody_could_read_as_the_only_material_ends_before_the_plan(tmp_path, how):
+    """Rule A (a thin ask) covers it: nothing readable, no part written, no fact held. The door refuses an unread file
+    alone (400); a PDF that proves unreadable once the job reads it ends the same way, never as a brief from nothing."""
+    m = unreadable(proposing(planned_model({})), how)
+    s = planned(tmp_path, m)
+    try:
+        host = Host()
+        last = run(s, host, inp={"attachments": [pdf_file("brief.pdf")]})[-1]
+    finally:
+        s.stop()
+    job = last["job"]
+    assert job["state"] == "cancelled" and job["reason"] == "needs_ask"
+    assert job["error"]["type"] == "needs_ask" and job["error"]["message"].startswith("brief.pdf could not be read")
+    assert last["result"]["summary"] == job["error"]["message"]
+    assert purposes(m) <= {"read_document"}, "no plan, research, draft or review from nothing"
+    assert host.changes == [] and host.data == {}, "nothing is written"
+    assert len(notes(tmp_path, "needs_ask")) == 1
+
+
+def test_a_brief_that_holds_parts_still_goes_on_without_an_extract_that_read_nothing(tmp_path):
+    """No stage halts a brief: with parts to build on, an extract that could read nothing is a gap, as before."""
+    s = planned(tmp_path, unreadable(proposing(planned_model({})), "raise"))
+    try:
+        host = Host(data={"background": "Brewline is an Irish coffee chain with forty cafés."})
+        last = run(s, host, inp={"attachments": [pdf_file("brief.pdf")]})[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done" and last["result"]["gaps"][0]["stage"] == "extract"
+    assert "Went on without: extract" in last["result"]["summary"]
+    assert last["result"]["summary"].endswith("brief.pdf could not be read, so the brief was written without it.")
+
+
+def test_a_thin_ask_beside_a_file_nobody_could_read_names_the_file(tmp_path):
+    s = planned(tmp_path, unreadable(planned_model({}), "raise"))
+    try:
+        host = Host()
+        job = run(s, host, inp={"prompt": "Brewline", "attachments": [pdf_file("brief.pdf")]})[-1]["job"]
+    finally:
+        s.stop()
+    assert job["state"] == "cancelled" and job["reason"] == "needs_ask"
+    assert job["error"]["message"] == intake.NEEDS_ASK + " brief.pdf could not be read."
+    assert host.data == {}
+
+
+def test_a_file_nobody_could_read_beside_a_real_ask_still_drafts_and_the_summary_says_so(tmp_path):
+    s = planned(tmp_path, unreadable(planned_model({}), "raise"))
+    try:
+        host = Host()
+        last = run(s, host, inp={"prompt": THIN, "attachments": [pdf_file("client-brief.pdf")]})[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done" and host.data.get("insight")
+    assert last["result"]["summary"].endswith("client-brief.pdf could not be read, so the brief was written without it.")
+    captured = next(d for d in host.chain if d.get("action") == "capture")
+    assert "text layer was used" not in captured["reasoning"]["attention"], "it has no text layer"
+    assert "client-brief.pdf could not be read as pages" in captured["reasoning"]["attention"]
