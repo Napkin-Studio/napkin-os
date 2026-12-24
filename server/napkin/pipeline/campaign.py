@@ -781,8 +781,8 @@ class CampaignJob:
             stages = ", ".join(dict.fromkeys(g["stage"] for g in self.gaps))
             head = "Campaign ready: the report is in the document" if self.reported else \
                 "Campaign finished without a report"
-            lead = f"Research {self.research_note} " if self.research_note else ""
-            return f"{lead}{head}, with {len(self.gaps)} gap(s) ({stages}); each is named in the chat."
+            tail = f" Research {self.research_note}" if self.research_note else ""
+            return f"{head}, with {len(self.gaps)} gap(s) ({stages}); each is named in the chat.{tail}"
         if v["state"] == "failed":
             return f"Failed at {v['stage']}: {self.error['message']}"
         if v["state"] == "cancelled":
