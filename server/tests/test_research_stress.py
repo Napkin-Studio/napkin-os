@@ -360,8 +360,10 @@ def test_when_every_search_fails_the_chat_and_the_summary_say_research_could_not
                     "Nothing was looked up, which does not mean there is nothing to find; try again in a little while.")
     assert "502" not in " ".join(host.messages())  # the service's own words stay in the gap notes
     assert {"stage": "research", "reason": "could_not_run"} in job.gaps
-    assert job.summary().startswith("Research could not run: none of the 8 searches went through")
-    assert "(research, report)" in job.summary()
+    assert job.summary().startswith(("Campaign ready", "Campaign finished")) and "(research, report)" in job.summary()
+    assert job.summary().endswith("each is named in the chat. Research could not run: none of the 8 searches went "
+                                  "through (the web search did not answer). Nothing was looked up, which does not "
+                                  "mean there is nothing to find; try again in a little while.")
     assert any("We couldn't finish looking it up" in m for m in host.messages())
     assert all("research failed: research returned 502" in g["note"] for g in host.data["selection"]["gaps"])
 
@@ -373,7 +375,7 @@ def test_when_every_read_of_the_pages_fails_research_says_so_in_plain_words(stor
     said = next(m for m in host.messages() if m.startswith("Research:"))
     assert "could not run: the searches found pages, but none of the 8 sets could be read" in said
     assert "(the model would not answer)" in said and "refusal" not in said and "Error" not in said
-    assert job.summary().startswith("Research could not run")
+    assert "each is named in the chat. Research could not run: the searches found pages" in job.summary()
 
 
 def test_one_failed_search_among_others_is_still_only_a_gap(store):
