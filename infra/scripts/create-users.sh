@@ -8,6 +8,18 @@
 #
 # Modes:
 #
+#   AWS_PROFILE=napkin ./create-users.sh claim user@agency [...]
+#     The short way, UAT: one or more people from the People list sign in once
+#     with a BLANK password and choose their own. Finds UAT's pool
+#     (napkin-uat-studio) and claim secret (napkin-uat/web/claim-secret) itself
+#     and takes each display name from accounts.uat.tsv beside this script (else
+#     the handle). A missing account is made with the derived temporary password;
+#     an existing one has it set again (--claim and --claim --reset below, in one).
+#     NAPKIN_STACK=<name> points it at another stack's pool and secret.
+#     The server still decides: a person whose claim on the People list is
+#     closed (they signed in already) is refused a blank password; use --reset
+#     --out for them.
+#
 #   AWS_PROFILE=napkin ./create-users.sh <user-pool-id> accounts.tsv
 #     As always: makes the missing accounts and prints each temporary password
 #     once, on the terminal.
@@ -86,6 +98,15 @@ derive_temp() {
   printf 'Napkin-%s7' "$mac"
 }
 
+# The display name for a handle from accounts.uat.tsv beside this script (the
+# list UAT's People page was seeded from), else the handle itself.
+name_for() {
+  local file name
+  file="$(dirname "$0")/accounts.uat.tsv"
+  name="$(awk -F'\t' -v h="$1" '$1 !~ /^#/ && tolower($1) == h { print $2; exit }' "$file" 2>/dev/null)"
+  printf '%s' "${name:-$1}"
+}
+
 self_test() {
   # A made-up secret, safe to commit; the expected value is fixed in the contract.
   local want="Napkin-daa8bdb1a95430517" h got
@@ -96,6 +117,9 @@ self_test() {
       exit 1
     fi
   done
+  # `claim user@agency` names the account from accounts.uat.tsv, else the handle
+  [[ "$(name_for "mock@napkin")" == "Mock tester" ]] || { echo "self-test: FAILED: name_for mock@napkin" >&2; exit 1; }
+  [[ "$(name_for "nobody@nowhere")" == "nobody@nowhere" ]] || { echo "self-test: FAILED: name_for falls back to the handle" >&2; exit 1; }
   echo "self-test: ok"
   exit 0
 }
@@ -110,7 +134,13 @@ reset=""
 out=""
 perm_var=""
 claim_secret_id=""
-while [[ $# -gt 0 && "$1" == --* ]]; do
+quick=""
+if [[ "${1:-}" == claim ]]; then
+  quick=1
+  shift
+  [[ $# -gt 0 && "$1" != --* ]] || { echo "claim needs the accounts: ./create-users.sh claim user@agency [...]" >&2; exit 2; }
+fi
+while [[ -z "$quick" && $# -gt 0 && "$1" == --* ]]; do
   case "$1" in
     --self-test) self_test ;;
     --out)
@@ -134,7 +164,9 @@ while [[ $# -gt 0 && "$1" == --* ]]; do
 done
 
 refuse() { echo "$1" >&2; exit 2; }
-if [[ -n "$perm_var" ]]; then
+if [[ -n "$quick" ]]; then
+  mode=claim-quick
+elif [[ -n "$perm_var" ]]; then
   [[ -z "$claim$reset$out" ]] || refuse "--permanent-from-env goes alone (no --claim, --reset or --out)"
   mode=permanent
 elif [[ -n "$claim" ]]; then
@@ -149,8 +181,17 @@ else
 fi
 [[ -z "$claim_secret_id" || -n "$claim" ]] || refuse "--claim-secret-id goes with --claim"
 
-pool="${1:?user pool id (terraform output cognito_user_pool_id)}"
-shift
+if [[ "$mode" == claim-quick ]]; then
+  # The stack's pool and claim secret by name, so the person passes only handles.
+  stack="${NAPKIN_STACK:-napkin-uat}"
+  pool="$(aws cognito-idp list-user-pools --max-results 60 \
+    --query "UserPools[?Name=='${stack}-studio'].Id | [0]" --output text)"
+  [[ "$pool" =~ ^[a-z0-9-]+_[A-Za-z0-9]+$ ]] || { echo "refused: no user pool named ${stack}-studio (is AWS_PROFILE set and the SSO login fresh?)" >&2; exit 1; }
+  claim_secret_id="${stack}/web/claim-secret"
+else
+  pool="${1:?user pool id (terraform output cognito_user_pool_id)}"
+  shift
+fi
 
 # The --out file: refused if it exists or sits inside a git checkout; made
 # empty with mode 600 before any password is written to it.
@@ -198,6 +239,36 @@ read_claim_secret() {
 }
 
 case "$mode" in
+  claim-quick)
+    read_claim_secret
+    for user in "$@"; do
+      user="$(printf '%s' "$user" | tr -d '[:space:]' | tr '[:upper:]' '[:lower:]')"
+      valid_handle "$user" || continue
+      # The People list is the gate: someone who is not on it (or was added after
+      # passwords came in, so was never flagged claimable) is refused whatever the
+      # pool holds. accounts.uat.tsv is what the list was seeded from.
+      if [[ "$(name_for "$user")" == "$user" && -z "${NAPKIN_CLAIM_UNLISTED:-}" ]]; then
+        echo "not made: $user is not in accounts.uat.tsv, so the server will most likely refuse a blank password:" >&2
+        echo "  only people on the People list when passwords came in are claimable. For someone new, add them on" >&2
+        echo "  the People page, then ./create-users.sh --out <file> <pool-id> <tsv> and hand over the temporary password." >&2
+        echo "  (Added on the People page before passwords came in? Rerun with NAPKIN_CLAIM_UNLISTED=1.)" >&2
+        continue
+      fi
+      temp="$(derive_temp "$secret" "$user")"
+      if exists "$user"; then
+        aws cognito-idp admin-set-user-password \
+          --user-pool-id "$pool" \
+          --username "$user" \
+          --password "$temp" >/dev/null
+        echo "claim reset: $user (signs in once with a blank password, if their claim on the People list is still open)"
+      else
+        create "$user" "$(name_for "$user")" "$temp"
+        echo "claim: $user as $(name_for "$user") (signs in once with a blank password)"
+      fi
+    done
+    unset secret temp
+    ;;
+
   reset)
     [[ $# -gt 0 ]] || { echo "--reset needs the accounts to reset: user@agency ..." >&2; exit 2; }
     for user in "$@"; do
