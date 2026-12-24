@@ -22,7 +22,7 @@ from ..doc import (CAMPAIGN_FIELDS, LENS_TITLES, LENSES, ctx_data, ctx_facts, ct
                    market_list, out_of_use)
 from ..rules import layout as rule
 from ..rules.cite import clean_claim
-from ..model import why_in_words
+from ..in_words import why_in_words
 from ..rules.figures import usable_value
 from ..util import bad, canon_sha, iso
 from .. import reasoning as rsn
