@@ -12,7 +12,7 @@ from napkin.brief.fields import ARRAY_KEYS
 from napkin.model import ModelError
 
 from conftest import Server
-from test_brief import Host, check_change_rules, retrieval, run
+from test_brief import Host, check_change_rules, post, retrieval, run
 from test_planned_brief import THIN, planned_model
 
 
@@ -352,3 +352,20 @@ def test_a_brief_nobody_could_review_says_so_in_the_job_summary(tmp_path):
     assert last["job"]["state"] == "done" and len(notes(tmp_path, "judge_failed_placed_unreviewed")) == 1
     assert last["result"]["summary"].startswith("Brief drafted: ")
     assert last["result"]["summary"].endswith("The review could not run, so the brief stands as drafted and has not been reviewed.")
+
+
+# ── F12: a document nested deeper than can be copied is a bad request, not a fault ───────────────────────────────────
+def test_a_document_nested_too_deeply_is_refused_with_a_400(tmp_path):
+    deep = cur = {}
+    for _ in range(900):
+        cur["a"] = {}
+        cur = cur["a"]
+    s = planned(tmp_path, planned_model({}))
+    try:
+        clan = Host().clan()
+        clan["data"]["odd"] = deep
+        st, body = post(s, "draft_brief", {"prompt": THIN, "attachments": []}, clan)
+    finally:
+        s.stop()
+    assert st == 400 and body["error"]["type"] == "invalid_input"
+    assert "nested too deeply" in body["error"]["message"]

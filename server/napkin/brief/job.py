@@ -191,7 +191,10 @@ class BriefJob:
         self.caps, self.scope = caps, caps.scope
         self.mats, self.field, self.guidance = mats or [], field, guidance
         self.stages = ["extract", "context", "draft", "judge"] if task == "draft_brief" else ["draft", "judge"]
-        self.data0 = copy.deepcopy(ctx_data(req.clan))
+        try:
+            self.data0 = copy.deepcopy(ctx_data(req.clan))
+        except RecursionError:  # nested deeper than it can be copied: a bad document (400), not a fault here (500)
+            raise bad("the document's data is nested too deeply to read") from None
         self.W = copy.deepcopy(self.data0)
         self.chain = ctx_decisions(req.clan)
         self.fm = field_map(req.clan)
