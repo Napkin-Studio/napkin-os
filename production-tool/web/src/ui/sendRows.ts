@@ -45,7 +45,7 @@ export function sendRows(d: ProductionDocument, nodeId: Id | undefined, what: Se
 /**
  * The media files a job on `nodeId` reads (features/pt-media-inputs.clan part 1), each once: linked into it, or up its chain
  * (a shot reads its storyboard's and its films'). In part 1 every one goes as its words: a video's card, length and stills
- * (as pictures Claude may add), an audio file's length and the person's words; motion and a voice go as themselves on a clip
+ * (as pictures Claude may add), an audio file's length, the person's words and what was written down of it; motion and a voice go as themselves on a clip
  * whose model takes them (part 2). An op that reads
  * no media (its opReads row, jobs/context readsMedia) lists none.
  */
@@ -63,9 +63,11 @@ export function mediaSendRows(d: ProductionDocument, nodeId: Id, op?: Op): SendR
       // An input offers its read's stills; a motion offers up to 3 from its window where the clip's model cannot take it.
       const stills = it.role === 'motion' ? Math.min(3, m.stills?.length ?? 0) : it.frames?.length ?? 0
       const words = m.words?.text?.trim()
-      const detail = it.role === 'track' ? trackSendWords(m) : m.kind === 'video'
+      const about = it.linkId ? d.links[it.linkId]?.about : undefined
+      const detail = it.role === 'track' ? (about ? `your sound, to put in the ad as it is: “${about}”. Only your words about it go` : trackSendWords(m))
+        : it.role === 'like' ? `make it like this · ${m.heard ? 'its shape and pace, none of its words' : 'its length only: it is not written down yet'}` : m.kind === 'video'
         ? `${it.role} · ${it.role === 'motion' ? 'itself where the clip\'s model takes it, else ' : ''}${m.card?.text ? 'its card' : 'its name and length'}${stills ? ` and ${it.role === 'motion' ? 'up to ' : ''}${stills} stills Claude may add` : ''}`
-        : `${it.role} · ${it.role === 'voice' ? 'itself where the clip\'s model takes it, else ' : ''}${words ? 'your words and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}`
+        : `${it.role} · ${it.role === 'voice' ? 'itself where the clip\'s model takes it, else ' : ''}${words ? (m.heard ? 'your words, what was written down and its length' : 'your words and its length') : m.heard ? 'what was written down and its length' : m.has_speech === false ? 'its length: music or sound' : 'its name and length: no words typed'}`
       rows.push({ key: `media:${m.id}`, label: m.file_name, detail, ...(it.role === 'motion' || it.role === 'voice' ? {} : { tag: 'words' as const }) })
     }
   }

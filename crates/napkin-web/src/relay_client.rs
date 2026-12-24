@@ -241,6 +241,33 @@ impl RelayClient {
         )
     }
 
+    /// Send bytes to the place `POST /uploads` answered with (`putUrl`): a presigned link, so it
+    /// carries no credential of ours, only the content type and the `putHeaders` it was signed with.
+    pub async fn put(
+        &self,
+        put_url: &str,
+        mime: &str,
+        put_headers: &serde_json::Value,
+        bytes: Vec<u8>,
+    ) -> bool {
+        let mut out = self.http.put(put_url).header(header::CONTENT_TYPE, mime);
+        for (k, v) in put_headers.as_object().into_iter().flatten() {
+            out = out.header(k.as_str(), v.as_str().unwrap_or_default());
+        }
+        match out.body(bytes).send().await {
+            Ok(r) if r.status().is_success() => true,
+            Ok(r) => {
+                tracing::warn!(target: "napkin_web::production", status = r.status().as_u16(), "an upload was refused");
+                false
+            }
+            // without_url: the link is a credential until it expires
+            Err(e) => {
+                tracing::warn!(target: "napkin_web::production", error = %e.without_url(), "an upload did not go through");
+                false
+            }
+        }
+    }
+
     /// One call to the relay for `account` about `doc`. `path_and_query` is what
     /// the relay receives (`/api/jobs?x=1`). `headers` is the browser's own set:
     /// only [`FORWARD`] of it is sent, and never a credential.

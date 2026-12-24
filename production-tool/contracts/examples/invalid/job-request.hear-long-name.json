@@ -1,0 +1,34 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000HR01",
+  "op": "read",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_hearing01",
+  "purpose": "read",
+  "node": {
+    "kind": "media",
+    "id": "media_01K7B0000000000000000000HA"
+  },
+  "parentIds": [],
+  "input": {
+    "media": [
+      {
+        "id": "media_01K7B0000000000000000000HA",
+        "kind": "audio",
+        "asset": {
+          "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "url": "https://cdn.napkin.test/in/sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+          "mime": "audio/mpeg"
+        },
+        "fileName": "client-call.mp3",
+        "title": "client-call",
+        "durationS": 15.2,
+        "hear": {
+          "names": [
+            "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          ]
+        }
+      }
+    ]
+  }
+}

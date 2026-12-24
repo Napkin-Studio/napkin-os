@@ -8,8 +8,9 @@
 import type { DocJob, ProductionDocument } from '../../contracts/types'
 import { CAST, castOf, MAKER_OF } from '../../ui/agents/cast'
 import { shotNumber } from '../../model/selectors'
+import type { CardKind } from '../nodes/cardChrome'
 
-export type CardKind = 'script' | 'storyboard' | 'video'
+export type { CardKind }
 
 /** What is selected, as the bar reads it. */
 export interface SelInfo {
@@ -25,6 +26,8 @@ export interface SelInfo {
   locked: boolean
   /** Pictures and scamps among it, which Resize… makes at other shapes (features/resize-selection.clan). */
   pictures?: number
+  /** Sound is on (config flags.sound, features/audio-studio.clan): radio ads are offered. Off: nothing here makes one. */
+  sound?: boolean
   /** Actions that cannot run on this selection now, with why ("Write the script first"). */
   off?: Partial<Record<ActionId, string>>
 }
@@ -32,6 +35,7 @@ export interface SelInfo {
 export type ActionId =
   | 'open' | 'make-video' | 'plan-shots' | 'make-clips' | 'render-ad' | 'make-sizes'
   | 'generate' | 'convert' | 'group' | 'ungroup' | 'move-to-board' | 'delete' | 'stack' | 'spread' | 'resize'
+  | 'make-radio'
 
 export interface BarAction {
   id: ActionId
@@ -45,7 +49,7 @@ export interface BarAction {
 }
 
 export interface MoreAction {
-  id: 'copy-link' | 'duplicate' | 'lock' | 'unlock' | 'delete'
+  id: 'copy-link' | 'rename' | 'duplicate' | 'lock' | 'unlock' | 'delete'
   label: string
   off?: string
 }
@@ -86,16 +90,17 @@ export function barFor(s: SelInfo): BarAction[] {
   }
   if (only && s.units === 1) {
     switch (s.cards[0]) {
-      case 'script': return [act('open', 'Open'), act('plan-shots', 'Plan shots'), act('make-video', 'Make film')]
+      case 'script': return [act('open', 'Open'), act('plan-shots', 'Plan shots'), act('make-video', 'Make film'), ...(s.sound ? [act('make-radio', 'Make radio ad')] : [])]
       case 'storyboard': return [act('open', 'Open'), act('make-clips', 'Make clips…'), act('make-video', 'Make film')]
       case 'video': return [act('open', 'Open'), act('render-ad', 'Render ad…'), act('make-sizes', 'Art Director…')]
+      case 'radio': return [act('open', 'Open'), act('move-to-board', 'Move to board')]
     }
   }
   if (s.links === s.units) return [DELETE]
   // Two scripts or two storyboards (and no video): Make film asks which one drives (3.5).
   const scripts = s.cards.filter((c) => c === 'script').length
   const boards = s.cards.filter((c) => c === 'storyboard').length
-  if (only && !s.cards.includes('video') && scripts <= 3 && boards <= 3 && (scripts > 1 || boards > 1)) {
+  if (only && !s.cards.includes('video') && !s.cards.includes('radio') && scripts <= 3 && boards <= 3 && (scripts > 1 || boards > 1)) {
     return [act('make-video', 'Make film', { primary: true }), act('group', 'Group'), act('move-to-board', 'Move to board'), DELETE]
   }
   // Nodes with pictures among them: Resize… makes only the pictures at other shapes.
@@ -104,9 +109,12 @@ export function barFor(s: SelInfo): BarAction[] {
 
 /** More (⋯): on every bar with nodes or a single link, as 3.9 says. */
 export function moreFor(s: SelInfo): MoreAction[] {
+  // A radio ad (features/audio-studio.clan) is renamed and copied here; the other nodes' copies are not built yet.
+  const radio = s.units === 1 && s.cards.length === 1 && s.cards[0] === 'radio'
   return [
     { id: 'copy-link', label: 'Copy link to this', off: LATER },
-    { id: 'duplicate', label: 'Duplicate', off: LATER },
+    ...(radio ? [{ id: 'rename' as const, label: 'Rename' }] : []),
+    { id: 'duplicate', label: 'Duplicate', ...(radio && s.sound ? {} : { off: LATER }) },
     s.locked ? { id: 'unlock', label: 'Unlock' } : { id: 'lock', label: 'Lock' },
     { id: 'delete', label: 'Delete' },
   ]
@@ -129,6 +137,7 @@ function making(d: ProductionDocument, j: DocJob): string {
     case 'write': return 'a draft'
     case 'stitch': return 'the ad'
     case 'cutdown': return 'a version of the film'
+    case 'vo': case 'sfx': case 'music': case 'listen': case 'revoice': case 'audio_mix': return 'its sound'
     default: return 'a picture'
   }
 }

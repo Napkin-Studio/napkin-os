@@ -1,0 +1,35 @@
+{
+  "contractVersion": "3",
+  "provider": "elevenlabs",
+  "checked": "2026-12-23",
+  "usdPerCredit": 0.00008,
+  "sources": [{"url": "https://elevenlabs.io/openapi.json", "fetched": "2026-12-23"}, {"url": "https://elevenlabs.io/pricing/api", "fetched": "2026-12-23"}],
+  "ops": {
+    "vo": {"model": "eleven_v4", "endpoint": "POST /v1/text-to-speech/{voice_id}/with-timestamps", "format": "mp3_44100_128", "defaults": {"characters": 200}, "seed": true, "label": "Eleven v4", "note": "A line, directed with tags. Word times unproven on v4"},
+    "sfx": {"model": "eleven_text_to_sound_v3", "endpoint": "POST /v1/sound-generation", "format": "mp3_44100_128", "defaults": {"durationS": 5}, "minS": 0.5, "maxS": 30, "seed": false, "label": "Sound effects v3"},
+    "music": {"model": "music_v2_5", "endpoint": "POST /v1/music", "format": "mp3_44100_128", "defaults": {"durationS": 30}, "minS": 3, "maxS": 300, "seed": false, "label": "Music v2.5"},
+    "listen": {"model": "scribe_v3", "endpoint": "POST /v1/speech-to-text", "defaults": {"durationS": 30}, "minS": 0.1, "seed": false, "label": "Scribe v3"},
+    "revoice": {"model": "eleven_voice_changer_v2", "endpoint": "POST /v1/voice-changer/{voice_id}", "format": "mp3_44100_128", "defaults": {"durationS": 30}, "seed": true, "label": "Voice changer v2"},
+    "voices": {"model": "voices", "endpoint": "GET /v2/voices", "defaults": {}, "seed": false, "label": "Voices"}
+  },
+  "models": {
+    "eleven_v4": {"maker": "elevenlabs", "label": "Eleven v4", "endpoint": "POST /v1/text-to-speech/{voice_id}/with-timestamps", "promptMax": 10000, "pricing": {"unit": "character", "credits": 1, "source": ["$0.08 | Price per 1K characters"]}},
+    "eleven_text_to_sound_v3": {"maker": "elevenlabs", "label": "Sound effects v3", "endpoint": "POST /v1/sound-generation", "pricing": {"unit": "second", "credits": 25, "source": ["$0.12 | Price per minute"]}},
+    "music_v2_5": {"maker": "elevenlabs", "label": "Music v2.5", "endpoint": "POST /v1/music", "promptMax": 4100, "pricing": {"unit": "second", "credits": 31.25, "source": ["$0.15 | Price per minute"]}},
+    "scribe_v3": {"maker": "elevenlabs", "label": "Scribe v3", "endpoint": "POST /v1/speech-to-text", "pricing": {"unit": "second", "credits": 0.694445, "withNames": 0.173612, "source": ["$0.20 | Price per hour", "$0.05 | Price per hour, keyterms"]}},
+    "eleven_voice_changer_v2": {"maker": "elevenlabs", "label": "Voice changer v2", "endpoint": "POST /v1/voice-changer/{voice_id}", "pricing": {"unit": "second", "credits": 25, "source": ["$0.12 | Price per minute"]}},
+    "voices": {"maker": "elevenlabs", "label": "Voices", "endpoint": "GET /v2/voices", "pricing": {"unit": "character", "credits": 0, "source": []}}
+  },
+  "tagSyntax": "none",
+  "refs": {"max": 0, "maxCharacter": 0},
+  "seed": true,
+  "outputsPerCall": 1,
+  "mask": "none",
+  "segment": false,
+  "angles": false,
+  "series": 0,
+  "video": {"firstFrameWithRefs": false, "lastFrame": false, "regionEdit": "none", "feelEdit": "none", "audioDefault": true},
+  "inputs": {"headRequired": false, "followsRedirects": false},
+  "results": {"mode": "poll", "minPollS": 2, "idempotencyKey": false, "outputUrlTtlH": null, "cancel": false},
+  "concurrency": {"image": 0, "video": 0, "audio": 2, "note": "Sound only. Two at once until the plan is known: Free takes 2 lines and no music at once, Creator 5 and 2. The API answers 429 past it, and the worker waits and tries again."}
+}

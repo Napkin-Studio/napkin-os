@@ -1283,6 +1283,28 @@
   .ifiles .chip .x{width:auto;height:auto;padding:0;border-radius:0;font-size:12px;line-height:1.55;color:var(--nd-muted);opacity:0;transition:opacity .12s}
   .ifiles .chip:hover .x,.ifiles .chip .x:focus-visible{opacity:1}
   .ifiles .chip .x:hover{background:none;color:var(--nd-alert)}
+  /* a recording: how the listening goes, then its words to look at and correct (features/brief-audio.clan) */
+  .recs{display:grid;gap:10px}
+  .recs:empty{display:none}
+  .ifiles .recs{margin-top:12px}
+  #sheet .recs{margin:0 64px 20px}
+  @media (max-width:640px){ #sheet .recs{margin:0 16px 20px} }
+  .rec{display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-card);color:var(--nd-ink);font:400 14px/1.5 var(--font-ui)}
+  .rec p{margin:0;overflow-wrap:anywhere}
+  .rec .rc-why{color:var(--nd-muted);font-size:13px}
+  .rec .rc-live::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--ag-act);animation:rc-live 1.4s ease-in-out infinite}
+  @keyframes rc-live{50%{opacity:.25}}
+  @media (prefers-reduced-motion:reduce){.rec .rc-live::before{animation:none}}
+  .rec .rc-names{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px}
+  .rec .rc-names button{min-height:30px;padding:3px 11px;border:1px solid var(--nd-line);border-radius:99px;background:var(--nd-paper);color:var(--nd-ink);font:600 13px var(--font-ui);cursor:pointer}
+  .rec .rc-names button:hover{border-color:var(--nd-ink)}
+  .rec textarea{display:block;box-sizing:border-box;width:100%;min-height:150px;margin:0;padding:12px 14px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-paper);color:var(--nd-ink);font:400 15px/1.55 var(--font-serif);resize:vertical}
+  .rec .rc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+  .rec .rc-acts .side-link{padding:5px 0}
+  .rec .rc-save{min-height:36px;padding:0 14px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-paper);color:var(--nd-ink);font:600 13px var(--font-ui);cursor:pointer}
+  .rec .rc-save:hover{border-color:var(--nd-ink)}
+  .rec .rc-save:disabled{opacity:.5;cursor:default}
+  .rec button:focus-visible,.rec textarea:focus-visible{outline:2px solid var(--ag-act);outline-offset:2px}
   .cfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--nd-line)}
   .cfoot-l{display:flex;align-items:center;gap:10px}
   .cfoot-hint{display:none}
@@ -1492,6 +1514,7 @@
       <div class="ifiles" id="filesBox" hidden>
         <div class="plabel"><span>Attached files on the desk</span></div>
         <div class="chips" id="chips"></div>
+        <div class="recs" id="recs"></div>
       </div>
       <div class="cfoot" data-tour="brief.start">
         <div class="cfoot-l">
@@ -1552,6 +1575,7 @@
           <div class="sechead" id="boardsHead" style="display:none">Your pictures</div>
           <p class="pnote" id="boardsNote" hidden>From what you sent. Tap + to add more, or tap one to take it out.</p>
           <div class="boards" id="boards"></div>
+          <div class="recs" id="docRecs"></div>
           <footer class="b-foot" id="sheetFoot"></footer>
         </article>
       </div>
@@ -2881,6 +2905,7 @@
       c.querySelector('.x').addEventListener('click',function(){var n=(data().reference_assets||[]).slice();n.splice(i,1);patch('reference_assets',n);});
       chips.appendChild(c);
     });
+    renderRecs();
   }
   // ---------- the tool's header: where you are, and the three steps ----------
   // "CLIENT · PROJECT" over the tool's name; a brief nobody has named yet is a new brief.
@@ -2937,7 +2962,7 @@
   $('prompt').addEventListener('input', growPrompt);
   $('prompt').addEventListener('keydown',function(e){ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); $('genBtn').click(); } });
 
-  function fileType(f){var m=f.type||'';return m.indexOf('image/')===0?'image':m.indexOf('audio/')===0?'audio':m.indexOf('video/')===0?'video':'document';}
+  function fileType(f){var m=f.type||'';if(isTape(f)) return 'audio';return m.indexOf('image/')===0?'image':m.indexOf('audio/')===0?'audio':m.indexOf('video/')===0?'video':'document';}
   function uploadFiles(input, statusEl){ uploadList(input.files, statusEl, function(){ input.value=''; }); }
   // While files go up, Write the brief waits: a draft started now would go without them. A file that
   // could not be added is named, with why; "Adding…" never stays (UAT attachment journeys, 2026-11-12).
@@ -2956,7 +2981,7 @@
     var exts=[]; names.forEach(function(n){ var e=(n.split('.').length>1?n.split('.').pop():'').toLowerCase(); if(exts.indexOf(e)===-1) exts.push(e); });
     var what=exts.map(function(e){ return e?'.'+e:'files without a type'; }).join(' or ');
     return names.join(', ')+(names.length===1?' is':' are')+' added, but the agents can’t read '+what+(exts.length===1&&exts[0]?' files':'')
-      +'. They read PDF, Word, PowerPoint, pictures and text.';
+      +'. They read PDF, Word, PowerPoint, pictures and text.'+(/^(aac|aiff?|amr|flac|ogg|opus|wma|webm)$/.test(exts.join())?' Save the recording as an MP3, WAV or M4A and add that.':'');
   }
   function uploadList(list, statusEl, done){
     var files=Array.prototype.slice.call(list||[]); if(!files.length) return;
@@ -2965,15 +2990,16 @@
     if(statusEl){ statusEl.classList.remove('err'); statusEl.textContent='Adding '+files.length+' '+(files.length===1?'file':'files')+'…'; }
     files.reduce(function(p,file,i){return p.then(function(){
       if(!file.size){ failed.push(file.name+' (it is empty)'); return; }
-      var type=fileType(file), ext=(file.name.split('.').pop()||'bin').replace(/[^a-zA-Z0-9]/g,'').toLowerCase();
+      var type=fileType(file), tape=/\.(mp3|wav|m4a)$/i.test(file.name), ext=(file.name.split('.').pop()||'bin').replace(/[^a-zA-Z0-9]/g,'').toLowerCase();
       var name=type+'-'+Date.now()+'-'+i+'.'+ext;
       return file.arrayBuffer().then(function(buf){ return sha256Hex(buf).then(function(h){
           return fetch(clanScheme+'/upload-asset?name='+encodeURIComponent(name)+'&agent=human',{method:'POST',body:buf})
             .then(function(r){return r.json().catch(function(){ return {error:'the studio answered '+r.status}; });}).then(function(res){
               if(!(res&&res.internal_path)){ failed.push(file.name+' ('+upWhy(res, file)+')'); return; }
-              if(!READ_EXT.test(ext)) unread.push(file.name);
+              if(!tape&&!READ_EXT.test(ext)) unread.push(file.name);   // a recording says for itself how it is read
               var n=(data().reference_assets||[]).slice();n.push({type:type,name:name,path:res.internal_path,label:file.name,sha256:h,media_type:mediaTypeOf(file.name,file.type)});
               return Promise.resolve(patch('reference_assets',n)).then(function(){
+                if(tape) listen(name);   // not waited for: the next file goes up meanwhile
                 // Tell the shell a file is stored (it asks, once, whether a brand bible is a Brand Clan): contract middleware-api.md, brand section.
                 try{ if(window.parent&&window.parent!==window) window.parent.postMessage({type:'clan:file-added',name:name,label:file.name},'*'); }catch(_){}
               });
@@ -2989,6 +3015,129 @@
     });
   }
   $('addAny').addEventListener('change',function(){ uploadFiles(this, $('intakeStatus')); });
+
+  // ---------- a recording: listened to once, its words kept as the file's text (features/brief-audio.clan) ----------
+  // The host does the listening (POST /hear-asset starts it, GET says how it goes) and writes the words where every
+  // file's text is, so a draft reads them as it reads a PDF. This page shows how it goes, and lets a person correct
+  // the words, or type them when nobody can listen.
+  // One entry a file, by its stored name: {state, message, text, about, open, draft, saving, err, tries, lost}.
+  var REC={}, REC_WARNED='', REC_SAID='';
+  function isTape(f){ return /\.(mp3|wav|m4a)$/i.test(String(f&&f.name||'')); }
+  function tapes(){ return arr(data().reference_assets).filter(isTape); }
+  function tapeName(n){ var a=tapes().filter(function(x){ return x.name===n; })[0]; return a&&a.label||n; }
+  var REC_LOST='The studio could not be reached to see how the listening went. Try again, or type what was said.';
+  // How long it is, from the browser: the relay is told, and refuses one over an hour. 0 when it cannot say.
+  function tapeSeconds(name){
+    return new Promise(function(done){
+      var a=new Audio(), t=setTimeout(function(){ end(0); }, 8000);
+      function end(s){ clearTimeout(t); a.onloadedmetadata=a.onerror=null; a.removeAttribute('src'); done(isFinite(s)&&s>0?s:0); }
+      a.preload='metadata'; a.onloadedmetadata=function(){ end(a.duration); }; a.onerror=function(){ end(0); };
+      a.src=assetUrl(name);
+    });
+  }
+  function hearCall(name, method, more){
+    return fetch(clanScheme+'/hear-asset?name='+encodeURIComponent(name)+(more||''),{method:method})
+      .then(function(r){ return r.json().catch(function(){ return null; }).then(function(v){
+        if(v&&v.state) return v;
+        // a studio that cannot listen at all (the desktop app) does not know the route; its words are still kept
+        return r.status===404||r.status===405?{state:'off', message:'Listening is not set up here. Type what was said.'}:{state:'listening', poll_s:5, lost:true};
+      }); }, function(){ return {state:'listening', poll_s:5, lost:true}; });
+  }
+  function listen(name){
+    var r=REC[name]=REC[name]||{}; clearTimeout(r.t);
+    r.state='listening'; r.message=''; r.lost=0; r.tries=(r.tries||0)+1; renderRecs();
+    tapeSeconds(name).then(function(s){ return hearCall(name, 'POST', '&try='+r.tries+(s?'&seconds='+Math.round(s*10)/10:'')); })
+      .then(function(v){ onHeard(name, v); });
+  }
+  function onHeard(name, v){
+    var r=REC[name]; if(!r||r.state==='heard'||!tapes().some(function(a){ return a.name===name; })) return;   // a person wrote it, or took it out
+    if(v.state==='listening'){
+      r.state='listening'; r.lost=v.lost?(r.lost||0)+1:0;
+      if(r.lost>12){ r.state='refused'; r.message=REC_LOST; }
+      else { clearTimeout(r.t); r.t=setTimeout(function(){ hearCall(name, 'GET', '&try='+(r.tries||1)).then(function(x){ onHeard(name, x); }); }, (v.poll_s||3)*1000); }
+    }else{ r.state=v.state; r.message=v.message||''; if(v.state==='heard'){ r.text=v.text; r.about=v.about||{}; } }
+    renderRecs();
+  }
+  // A recording this page has not asked about yet (the brief was opened again): how it stands.
+  function lookAtTapes(){
+    tapes().forEach(function(a){ if(REC[a.name]) return; REC[a.name]={state:'asking', tries:1}; hearCall(a.name, 'GET', '&try=1').then(function(v){ onHeard(a.name, v); }); });
+  }
+  function tapeLength(s){ s=Math.round(+s||0); if(s<1) return ''; var h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return [h?h+' h':'', m?m+' min':'', x&&!h?x+' s':''].filter(Boolean).join(' '); }
+  function tapeLine(r){
+    var b=r.about||{}, n=+b.speakers||0, said=[tapeLength(b.seconds), n?n+' '+(n===1?'person':'people'):''].filter(Boolean).join(', ');
+    return said?'Read: '+said+(b.by==='person'?'. Checked by a person.':''):b.by==='person'?'Read: the words you typed.':'Read.';
+  }
+  function recHtml(a, r, locked){
+    var nm='<p><b>'+esc(a.label||a.name)+'</b></p>', chk=arr((r.about||{}).check).filter(function(x){ return typeof x==='string'&&x; });
+    var box=function(ph){ return '<textarea rows="6" aria-label="What was said in '+esc(a.label||a.name)+'" placeholder="'+esc(ph)+'"'+(locked?' readonly':'')+'></textarea>'; };
+    var err=r.err?'<p class="rc-why" role="alert">'+esc(r.err)+'</p>':'';
+    var save=function(w){ return locked?'':'<button type="button" class="rc-save" data-rec="save"'+(r.saving?' disabled':'')+'>'+(r.saving?'Saving…':w)+'</button>'; };
+    if(r.state==='heard') return nm+'<p role="status">'+esc(tapeLine(r))+'</p>'
+      +(chk.length&&!locked?'<div class="rc-names"><span>Check '+(chk.length===1?'this name':'these names')+':</span>'+chk.map(function(n){ return '<button type="button" data-name="'+esc(n)+'">'+esc(n)+'</button>'; }).join('')+'</div>':'')
+      +(r.open?box('')+err+'<div class="rc-acts">'+save('Save the words')+'<button type="button" class="side-link" data-rec="close">Close</button></div>'
+        :'<div class="rc-acts"><button type="button" class="side-link" data-rec="open">'+(locked?'See the words':'See and correct the words')+'</button></div>');
+    if(r.state==='listening') return nm+'<p class="rc-live" role="status">Listening…</p><p class="rc-why">Sent to ElevenLabs to be written down. This can take a few minutes; you can go on working.</p>';
+    if(r.state==='asking') return nm;
+    var none=r.state==='none';
+    return nm+'<p role="status">'+esc(none?'Nobody has listened to this yet.':r.message||'It could not be listened to. Type what was said.')+'</p>'
+      +(locked?'':box('Type what was said, or what matters in it')+err+'<div class="rc-acts">'+save('Save the words')
+        +(r.state==='off'?'':'<button type="button" class="side-link" data-rec="listen">'+(none?'Listen to it':'Try again')+'</button>')+'</div>'
+        +(none?'<p class="rc-why">Listening sends it to ElevenLabs to be written down.</p>':''));
+  }
+  // Each recording is drawn again only when something about it changed, so what is being typed keeps its place.
+  function renderRecs(){
+    lookAtTapes();
+    // what held a draft back is taken down once every recording has been read
+    if(REC_SAID&&$('intakeStatus').textContent===REC_SAID&&tapes().every(function(a){ return REC[a.name].state==='heard'; })) $('intakeStatus').textContent=REC_SAID='';
+    var box=$(phase==='doc'?'docRecs':'recs'), locked=docLocked(), list=tapes(); if(!box) return;
+    [].slice.call(box.children).forEach(function(el){ if(!list.some(function(a){ return a.name===el.getAttribute('data-n'); })) el.remove(); });
+    list.forEach(function(a){
+      var r=REC[a.name], el=[].filter.call(box.children, function(x){ return x.getAttribute('data-n')===a.name; })[0];
+      if(!el){ el=document.createElement('div'); el.className='rec'; el.setAttribute('data-n', a.name); box.appendChild(el); }
+      var html=recHtml(a, r, locked); if(el._html===html) return;
+      el._html=html; el.innerHTML=html;
+      var t=el.querySelector('textarea');
+      if(t){ t.value=r.draft!=null?r.draft:r.text||''; t.addEventListener('input',function(){ r.draft=t.value; }); }
+      el.querySelectorAll('[data-rec]').forEach(function(b){ b.addEventListener('click',function(){
+        var w=b.getAttribute('data-rec');
+        if(w==='save') saveWords(a.name, t.value); else if(w==='listen') listen(a.name);
+        else { r.open=w==='open'; if(!r.open){ r.draft=null; r.err=''; } renderRecs(); var f=el.querySelector(r.open?'textarea':'[data-rec=open]'); if(f){ if(r.open) f.setSelectionRange(0, 0); f.focus(); } }
+      }); });
+      // a name to check: its place in the words, selected
+      el.querySelectorAll('[data-name]').forEach(function(b){ b.addEventListener('click',function(){
+        r.open=true; renderRecs(); var x=el.querySelector('textarea'), n=b.getAttribute('data-name'), at=x.value.indexOf(n); x.setSelectionRange(Math.max(at, 0), at<0?0:at+n.length); x.focus();
+      }); });
+    });
+  }
+  function saveWords(name, text){
+    var r=REC[name]; if(r.saving) return Promise.resolve(false);
+    if(!String(text||'').trim()){ r.err='Type what was said first.'; renderRecs(); return Promise.resolve(false); }
+    r.draft=text; r.saving=true; r.err=''; renderRecs();
+    return hostPost('/set-asset-text?name='+encodeURIComponent(name), {text:text}).then(function(res){
+      r.saving=false;
+      if(!(res&&res.ok)){ r.err=hostErrText(res); renderRecs(); return false; }
+      clearTimeout(r.t); r.state='heard'; r.text=res.text; r.about=res.about||{}; r.draft=null; r.open=false; renderRecs(); toast('The words are kept.');
+      return true;
+    }, function(){ r.saving=false; r.err='That did not go through. Check your connection and try again.'; renderRecs(); return false; });
+  }
+  // Words typed under a recording and not saved yet go with the draft: they are saved first.
+  function typedWords(r){ return !!(r&&r.draft!=null&&r.draft.trim()&&r.draft!==r.text); }
+  function saveTyped(){
+    return tapes().reduce(function(p, a){ var r=REC[a.name]; if(!typedWords(r)) return p;
+      return p.then(function(ok){ return ok?saveWords(a.name, r.draft):false; }); }, Promise.resolve(true));
+  }
+  // Why a draft should not start yet, or '': `alone`, when the recordings are all there is to read. With other
+  // material the person is told once, and may go on without them.
+  function tapesHold(alone){
+    var un=tapes().filter(function(a){ return (REC[a.name]||{}).state!=='heard'; });
+    var names=function(l){ return l.map(function(a){ return a.label||a.name; }).join(', '); };
+    var live=un.filter(function(a){ return /^(listening|asking)$/.test((REC[a.name]||{}).state); });
+    if(alone&&un.length&&un.length===tapes().length) return live.length?'Still listening to '+names(live)+'. You can write the brief when it has been read.'
+      :'The agents have no words from '+names(un)+' yet. Type what was said in it, or say what the brief is.';
+    var key=live.map(function(a){ return a.name; }).join();
+    if(!key||key===REC_WARNED) return '';
+    REC_WARNED=key; return 'Still listening to '+names(live)+'. Wait for it, or press again to go on without it.';
+  }
   // Files dropped anywhere on the page are added, as the attach button adds
   // them (not while the crew is working).
   var dragN=0;
@@ -3564,7 +3713,7 @@
   function mediaTypeOf(name, given){
     if(given) return given;
     var e=(/\.([a-z0-9]+)$/i.exec(name||'')||[])[1]||'';
-    return {pdf:'application/pdf', txt:'text/plain', md:'text/markdown', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp',
+    return {pdf:'application/pdf', mp3:'audio/mpeg', wav:'audio/wav', m4a:'audio/mp4', txt:'text/plain', md:'text/markdown', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp',
       docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[e.toLowerCase()]||'application/octet-stream';
   }
   // In a brief started from research, the client's files that came with it
@@ -3592,6 +3741,7 @@
     if(STARTING) return;   // the first click is still reading the files: one run per click
     if(noMiddleware()){ renderIntake(); return; }
     if(!ask&&!(data().reference_assets||[]).length&&!upMaterials().length){ $('intakeStatus').textContent='Say what the brief is, or attach the client’s material.'; return; }
+    if(tapesFirst(ask, prompt, inPlace)) return;
     $('intakeStatus').classList.remove('err'); $('intakeStatus').textContent='';
     // The ask is the planner's own words: theirs to write.
     var why=typed||!isResearchFed()?'The ask, in the planner’s words':'The ask that started the research “'+(upTitle()||'it')+'”, in the planner’s words';
@@ -3599,6 +3749,18 @@
     STARTING=true; $('genBtn').disabled=true;
     ready.then(attachmentsFor).then(function(atts){ STARTING=false; genOff(); startDraft(ask, atts, null, !!inPlace&&phase==='doc'); })
       .catch(function(e){ STARTING=false; genOff(); $('intakeStatus').textContent='Could not read the attachments: '+(e&&e.message||e); $('intakeStatus').classList.add('err'); });
+  }
+  // True when the recordings hold this start back: what is typed under one is saved first (and the draft then
+  // starts), and one still being listened to is said before a run is paid for.
+  function tapesFirst(ask, prompt, inPlace){
+    if(tapes().some(function(a){ return typedWords(REC[a.name]); })){
+      STARTING=true; saveTyped().then(function(ok){ STARTING=false; if(ok) draftNow(prompt, inPlace); });
+      return true;
+    }
+    var other=arr(data().reference_assets).some(function(a){ return !isTape(a); })||upMaterials().length>0;
+    var hold=REC_SAID=tapesHold(!ask&&!other);
+    if(hold){ if(phase==='doc') toast(hold); else $('intakeStatus').textContent=hold; }
+    return !!hold;
   }
   $('genBtn').addEventListener('click',function(){ draftNow($('prompt').value.trim()); });
 
@@ -4046,6 +4208,7 @@
     $('boardsNote').hidden=!showBoards;
     $('boards').classList.toggle('on',showBoards);
     if(showBoards) renderBoards(false);
+    renderRecs();
     renderLock(); renderLinkNote(); renderUpNote($('upNote'));
     renderCrewline(); renderReview();
     renderLook(); renderSelPart(); scheduleBreaks(); markSweep();

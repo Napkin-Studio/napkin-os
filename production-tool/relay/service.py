@@ -44,8 +44,10 @@ import unicodedata
 from datetime import datetime, timezone
 from urllib.parse import parse_qs, unquote
 
+import audio
 from aspect import crop_png, measure, target_aspect
 import dogfood
+import hearing
 import identity
 import jobtrace
 import library
@@ -71,6 +73,7 @@ import sized
 import time_rules
 import timeline_layers
 import sound
+import sounddirector
 import mp4
 import agent_cost
 from blobs import checksum_header
@@ -79,15 +82,15 @@ from contracts_dir import contracts_dir, pricing
 from director.director import ROOM_S, DirectorError, say_unrecognisable
 import shotfit
 from director.base import Director, PassthroughDirector, PromptTooOld, fit_duration, new_id
-from ledger import Ledger, LimitReached, SpendStop
+from ledger import DayReached, Ledger, LimitReached, SpendStop
 from providers import Registry
 from providers.base import CapabilityMissing, Moderated, ProviderError, set_job_context
-from providers.types import effective_sheet, op_models, quality_choice, tier_label
+from providers.types import effective_sheet, op_models, prompt_max, quality_choice, tier_label
 from runtime import with_defaults
 
 log = logging.getLogger("relay")
 
-PROVIDER_NAMES = {"runway": "Runway", "mock": "Mock"}
+PROVIDER_NAMES = {"runway": "Runway", "mock": "Mock", "elevenlabs": "ElevenLabs"}
 
 # What to change when a step asks for more than the provider takes (features/harness-refusals.clan).
 SHEET_HINTS = (
@@ -135,6 +138,12 @@ BUDGET_USED = "The generation budget is used up."
 CLAUDE_OFF_PLAN = "Dex plans shots with Claude, which your agency has turned off."
 CLAUDE_OFF_WRITE = "Skye writes with Claude, which your agency has turned off."
 CLAUDE_OFF_READ = "Nell reads files with Claude, which your agency has turned off."
+CLAUDE_OFF_SOUND = "Sound is planned and reviewed with Claude, which your agency has turned off."
+SOUND_OFF = "Sound is switched off for now."
+SOUND_DAY = "Your agency's limit for sound today is reached, so nothing was made. It opens again tomorrow."
+SOUND_JOB = "This is over the limit for a single sound, so nothing was made. Make it shorter."
+SOUND_CAPS = {"jobCapUsd": 1.0, "dayCapUsd": 5.0}   # config sound, when it says nothing
+NOT_OUR_SOUND = "A sound in this mix is not one of yours; upload it first."
 # Auto (features/claude-layer.clan): the ops where Dex may pick the model, and what History says when the month's limit left
 # room for the routed model only.
 AUTO_OPS = ("generate", "frame", "region_edit", "clip")
@@ -145,8 +154,9 @@ CONTRACT = _COMMON["contractVersion"]["const"]  # "3"
 STALE_BUILD = "This build reads contract 3; reload the page."
 # Each op's daily quota class (common opQuotaClass).
 QUOTA_CLASS = dict(_COMMON["opQuotaClass"]["const"])
-# No provider: the director, the stitch Lambda, Skye (writer.py) or Nell reading a document (docread.py).
-INTERNAL_OPS = {"shot_list", "stitch", "write", "read"}
+# No provider: the director, the stitch Lambda, Skye (writer.py), Nell reading a document (docread.py), the sound director
+# (sounddirector.py) or the mix, which stitch makes.
+INTERNAL_OPS = {"shot_list", "stitch", "write", "read", "audio_mix", *audio.CLAUDE_OPS}
 # The start of the request a job is being worked in (features/claude-layer.clan): every POST /jobs runs in one Lambda, so
 # each Claude step gets what is left of the request's room (REQUEST_ROOM, else director.ROOM_S). None: no request clock.
 REQUEST_T0: contextvars.ContextVar[float | None] = contextvars.ContextVar("relay_request_t0", default=None)
@@ -211,7 +221,7 @@ def words_for_remove(inp: dict) -> dict:
 
 
 BUILT_OPS = {"generate", "view", "shot_list", "frame", "region_edit", "frame_edit", "clip", "clip_edit", "clip_patch",
-             "stitch", "write", "upscale", "resize", "cutdown", "read", "delayer"}
+             "stitch", "write", "upscale", "resize", "cutdown", "read", "delayer", *audio.SOUND_OPS}
 # cutout (Remove background) is not built: the editor no longer offers it (owner, 2026-10-16). The op stays
 # in the contract for the cut-out jobs older documents hold.
 # Ops whose request shows Dex the pictures it is about (features/claude-layer.clan; a frame_edit and a clip_patch fetch their
@@ -269,7 +279,8 @@ def crew_for(op: str, inp: dict | None = None) -> str:
         return "dex"
     return {"shot_list": "dex", "frame_edit": "dex", "write": "skye", "cutout": "rhea", "upscale": "rhea",
             "region_edit": "rhea", "clip_patch": "edie", "stitch": "edie", "cutdown": "edie", "read": "ellis",
-            "delayer": "rhea"}.get(op, "wren")
+            "delayer": "rhea", "sound_plan": "dex", "readings": "dex", "sound_review": "jude", "listen": "ellis",
+            "audio_mix": "edie"}.get(op, "wren")
 
 
 def auto_eligible(op: str, inp: dict) -> bool:
@@ -295,7 +306,8 @@ FLOOR = "runway"
 NO_FALLBACK = {"moderated", "invalid_input"}  # the floor would refuse the same
 UNKNOWN_PRICE_USD = 1.0      # reserved for an op whose sheet has no price
 # How long a queued job may wait for a free provider slot, per class, when config.json sets no queueTimeoutS.
-QUEUE_TIMEOUT_S = {"image": 1800, "video": 1800}
+QUEUE_TIMEOUT_S = {"image": 1800, "video": 1800, "audio": 1800}
+AUDIO_TIMEOUT_S = 960        # the sound worker's 900 s and a minute (infra worker.tf), when config names none
 NOT_ON = "The Production Tool is not on for your agency yet."
 TENANT_TTL_S = 30
 KEY = re.compile(r"^[a-z][a-z0-9]{1,23}$")
@@ -646,6 +658,9 @@ class Relay:
             whole = [m for m in whole_picture_models(sheet, op) if self._model_on(provider, m, allow)]
             if whole:
                 return pick["model"] if pick and pick["provider"] == provider and pick["model"] in whole else whole[0]
+        if op in audio.PROVIDER_OPS and not pick:  # a voice line names its voice's model; the mock speaks for any
+            model = inp["model"] if inp.get("model") in op_models(sheet, op) else spec["model"]
+            return model if self._model_on(provider, model, allow) else None
         if pick and pick["provider"] == provider:
             model = pick["model"] if self._model_on(provider, pick["model"], allow) else None
         elif op == "clip_edit" and (inp.get("region") or inp.get("mask")) and spec.get("regionModel"):
@@ -675,9 +690,10 @@ class Relay:
 
     def _picked(self, job: dict, provider: str) -> str | None:
         """What effective_sheet takes for `provider`: the model to run when it is not the op's own."""
-        model = self._run_model(provider, job["op"], job["_req"].get("modelChoice"), job["_req"].get("input") or {},
+        op = self._runs_as(job)
+        model = self._run_model(provider, op, job["_req"].get("modelChoice"), job["_req"].get("input") or {},
                                 self._policy(job.get("_tenant"))["allow"], self._level(job))
-        spec = ((self.registry.sheet(provider) or {}).get("ops") or {}).get(job["op"]) or {}
+        spec = ((self.registry.sheet(provider) or {}).get("ops") or {}).get(op) or {}
         return None if model in (None, spec.get("model"), spec.get("regionModel")) else model
 
     def _tenant_on(self, who: dict) -> None:
@@ -977,10 +993,14 @@ class Relay:
         if op == "write" and not allow["claude"]:
             # Script text is the agency's: it goes to the text model only where the agency allows Claude.
             raise ApiError("not_allowed", CLAUDE_OFF_WRITE)
+        if op in audio.CLAUDE_OPS and not allow["claude"]:
+            raise ApiError("not_allowed", CLAUDE_OFF_SOUND)
         if op == "read" and not allow["claude"] and not req["input"].get("media"):
             # A media file is read with Claude off too: an audio file is heard by no model, and a video keeps its
             # stills with no card (features/pt-media-inputs.clan).
             raise ApiError("not_allowed", CLAUDE_OFF_READ)
+        if hearing.wanted(req) and self._chain(cfg, "listen", None) and not self._chain(cfg, "listen", None, allow):
+            raise ApiError("not_allowed", hearing.OFF_BY_AGENCY)  # features/audio-inputs.clan
         if op in INTERNAL_OPS or free_resize(req):  # a crop or a layout runs on our server, on no model
             return
         if pick and not self._model_on(pick["provider"], pick["model"], allow):
@@ -992,8 +1012,14 @@ class Relay:
         if self._chain(cfg, op, pick) and not self._chain(cfg, op, pick, allow, req["input"]):
             raise ApiError("not_allowed", "Your agency has turned off every model that can make this step.")
 
+    @staticmethod
+    def _runs_as(job: dict) -> str:
+        """The op a job runs as at a provider: its own, but a read that hears a recording runs as the listener's
+        (features/audio-inputs.clan): its routing, model, price and places. Heard before, it runs as a read: free."""
+        return "listen" if job["op"] == "read" and hearing.wanted(job.get("_req") or {}) and not job.get("_heardKey") else job["op"]
+
     def _job_candidates(self, cfg: dict, job: dict) -> list[str]:
-        return self._chain(cfg, job["op"], job["_req"].get("modelChoice"), self._policy(job.get("_tenant"))["allow"],
+        return self._chain(cfg, self._runs_as(job), job["_req"].get("modelChoice"), self._policy(job.get("_tenant"))["allow"],
                            job["_req"].get("input") or {})
 
     def _sheet(self, job: dict, provider: str | None = None) -> dict | None:
@@ -1005,7 +1031,11 @@ class Relay:
     def _check_flags(self, cfg: dict, req: dict) -> None:
         op, inp, flags = req["op"], req["input"], cfg["flags"]
         off = None
-        if op == "delayer" and not flags.get("layers"):  # features/delayering.clan: off until the owner's UAT walk
+        if (op in audio.SOUND_OPS or (op == "stitch" and inp.get("mix"))) and not flags.get("sound"):
+            off = SOUND_OFF  # features/audio-studio.clan
+        elif hearing.wanted(req):  # a recording heard is sound's (features/audio-inputs.clan), whoever asks
+            off = None if flags.get("sound") else SOUND_OFF
+        elif op == "delayer" and not flags.get("layers"):  # features/delayering.clan: off until the owner's UAT walk
             off = "Splitting into layers is switched off for now."
         elif op == "read" and inp.get("media") and not flags.get("mediaInputs"):  # features/pt-media-inputs.clan
             off = "Video and audio files are switched off for now."
@@ -1032,6 +1062,8 @@ class Relay:
         The rest are the op's defaults. Audio is on only where sound.py turns it on (a clip with a line, a VO or
         a sound beat, on a model with the switch)."""
         settings: dict = {}
+        if op in audio.PROVIDER_OPS:
+            return audio.settings(op, inp)
         if "more_options" in (inp.get("chips") or []):
             settings["outputs"] = max(spec.get("outputs") or [sheet.get("outputsPerCall", 1)])
         if op == "clip_patch":
@@ -1248,7 +1280,8 @@ class Relay:
                 raise ApiError("capability_missing", NOT_YET_METHOD.format(method=method.capitalize()))
         if op == "upscale":
             self._check_upscale(req["input"])
-        qclass = QUOTA_CLASS[op]
+        hears = hearing.wanted(req)
+        qclass = QUOTA_CLASS["listen" if hears else op]
         self._check_flags(cfg, req)
         pick = req.get("modelChoice")
         self._check_pick(cfg, op, pick, req["input"])
@@ -1263,12 +1296,25 @@ class Relay:
             self._check_media(cfg, req, pick, policy["allow"])
         if op == "clip" and connected.asks_connected(req["input"]):
             self._check_connected(cfg, req, pick, policy["allow"])
+        reuse = None
+        if op in audio.PROVIDER_OPS:
+            req, reuse = self._check_sound(cfg, tenant, req, pick, policy["allow"])
+            free = reuse is not None  # made before: nothing is sent, nothing is paid
+        heard_key = None
+        if hears:
+            req, heard_key = self._check_hearing(cfg, tenant, req, policy["allow"])
+            free = heard_key is not None  # heard before: the same
         try:  # a misspelt @name is the person's to fix: say so now, not as a failed job
-            names.to_wire(op, req["input"])
+            if op not in audio.SOUND_OPS:  # a line may have an @ of its own, and names no pictures
+                names.to_wire(op, req["input"])
         except (names.UnknownName, ValueError) as e:
             raise ApiError("invalid_input", str(e)) from None
         patch = self._patch_admit(cfg, req) if op == "clip_patch" else None
         estimate, unknown = 0.0, False
+        if hears and not free:
+            prices = [self._estimate("listen", p, self._run_model(p, "listen", None, {}, policy["allow"]), hearing.as_listen(req["input"]))
+                      for p in self._chain(cfg, "listen", None, policy["allow"])]
+            estimate, unknown = max(p for p, _ in prices), any(u for _, u in prices)
         if op not in INTERNAL_OPS and not free:
             # Reserved at the dearest provider it may run on, with the model it would run there.
             candidates = self._chain(cfg, op, pick, policy["allow"], req["input"])
@@ -1297,6 +1343,15 @@ class Relay:
         routed_estimate = estimate
         if auto:
             estimate = max(estimate, *(c["usd"] for c in auto))
+        sound_day = None
+        if (hears or op in audio.PROVIDER_OPS) and not free:  # both caps stop the job here, before anything is sent
+            caps = {**SOUND_CAPS, **(cfg.get("sound") or {})}
+            if estimate > caps["jobCapUsd"]:
+                raise ApiError("limit_reached", SOUND_JOB)
+            try:
+                sound_day = self.ledger.reserve_sound(tenant, estimate, caps["dayCapUsd"])
+            except DayReached:
+                raise ApiError("limit_reached", SOUND_DAY) from None
         # Admitted only when this job fits under the agency's month and the global stop, atomically
         # (ledger.py): two batches at once cannot both take the last of either.
         pid = who["pid"]
@@ -1307,6 +1362,7 @@ class Relay:
             month = self._reserve(tenant, estimate, cfg, policy)
         except ApiError as e:
             if not (auto and e.code == "limit_reached"):
+                self.ledger.adjust_sound(tenant, sound_day, -estimate)
                 self._release_take(patch, req["jobId"])
                 raise
             # The month has room for the routed model only: the job runs on it, and History says Auto was off.
@@ -1316,16 +1372,18 @@ class Relay:
             auto, auto_media = None, False
         if not free and not self.store.incr(f"inflight#{pid}", "n", 1, cfg["inFlightPerParticipant"]):
             self.ledger.adjust(tenant, month, -estimate)
+            self.ledger.adjust_sound(tenant, sound_day, -estimate)
             self._release_take(patch, req["jobId"])
             raise ApiError("queue_full", f"You have {cfg['inFlightPerParticipant']} jobs running; wait for one to finish.",
                            retryable=True, retry_after=10)
         day = self._day()
         # Counted always, enforced only while the agency's daily quotas are on (off by default).
-        counted = qclass in cfg["quotas"] and not free
+        counted = qclass in cfg["quotas"] and not free and op not in ("voices", "audio_mix")  # a list and a mix are free
         limit = cfg["quotas"][qclass] if counted and policy["dailyQuotas"] else None
         if counted and not self.store.incr(f"{pid}#{day}", qclass, 1, limit):
             self.store.incr(f"inflight#{pid}", "n", -1)
             self.ledger.adjust(tenant, month, -estimate)
+            self.ledger.adjust_sound(tenant, sound_day, -estimate)
             self._release_take(patch, req["jobId"])
             raise ApiError("quota_exhausted", f"You have used today's {qclass} quota.")
 
@@ -1342,6 +1400,12 @@ class Relay:
         }
         if free:
             job["_free"] = True
+        if sound_day:
+            job["_soundDay"] = sound_day
+        if reuse:
+            job["_reuse"] = reuse
+        if heard_key:
+            job["_heardKey"] = heard_key
         if remade:  # what it was made from and what changed (public), and the clip request held for the next change
             job.update(remake=remade["record"], _clip=remade["clip"])
             if remade["seed"] is not None:
@@ -1365,6 +1429,7 @@ class Relay:
             if counted:
                 self.store.incr(f"{pid}#{day}", qclass, -1)
             self.ledger.adjust(tenant, month, -estimate)
+            self.ledger.adjust_sound(tenant, sound_day, -estimate)
             return self._existing(who, self.store.get_job(req["jobId"]))
         self._dog_job(job, None)
         self._stage(job, "queued", quotaClass=qclass, pick=(pick or {}).get("model"))
@@ -1608,6 +1673,7 @@ class Relay:
                 self.store.incr(f"{job['participantId']}#{job['_day']}", job["quotaClass"], -1)
             # Settled in the month the reservation was made in, at what the provider charged, past any cap.
             self.ledger.adjust(job.get("_tenant"), job.get("_month"), spend_delta)
+            self.ledger.adjust_sound(job.get("_tenant"), job.get("_soundDay"), spend_delta)
             if paid and confirmed is not None:
                 log.info("job %s settled: confirmed %.4f of reserved %.4f (ratio %.2f)", job["jobId"], confirmed,
                          job["cost"].get("reserved", 0),
@@ -1656,6 +1722,8 @@ class Relay:
 
     def _timeout_s(self, cfg: dict, job: dict) -> int:
         t = cfg["jobTimeoutS"]
+        if job["quotaClass"] == "audio":
+            return t.get("audio", AUDIO_TIMEOUT_S)
         return t["image"] if job["quotaClass"] in ("image", "text") else t["video"]
 
     def _queue_timeout_s(self, cfg: dict, job: dict) -> int:
@@ -1663,19 +1731,22 @@ class Relay:
         than its running limit. Separate from jobTimeoutS: in a busy room a clip waits its turn instead of
         failing after 10 minutes of queue (2026-10-09, sized for 100 people)."""
         t = cfg.get("queueTimeoutS") or QUEUE_TIMEOUT_S
+        if job["quotaClass"] == "audio":
+            return max(t.get("audio", QUEUE_TIMEOUT_S["audio"]), self._timeout_s(cfg, job))
         wait = t["image"] if job["quotaClass"] in ("image", "text") else t["video"]
         return max(wait, self._timeout_s(cfg, job))
 
     # ── the queue ───────────────────────────────────────────────────────────
     def _slot_class(self, op: str) -> str:
-        return "video" if QUOTA_CLASS[op] == "video" else "image"
+        """video, audio, or image for the rest: a sound never takes a picture's or a clip's place at a provider."""
+        return QUOTA_CLASS[op] if QUOTA_CLASS[op] in ("video", "audio") else "image"
 
     def _queue_position(self, job: dict) -> int:
         """Fair share: people with fewer jobs at a provider go first, then
         the oldest job. Counted among queued jobs of the same slot class."""
-        cls = self._slot_class(job["op"])
-        queued = [j for j in self.store.list_active("q") if j["op"] not in INTERNAL_OPS
-                  and self._slot_class(j["op"]) == cls]
+        cls = self._slot_class(self._runs_as(job))
+        queued = [j for j in self.store.list_active("q") if self._runs_as(j) not in INTERNAL_OPS
+                  and self._slot_class(self._runs_as(j)) == cls]
         running: dict[str, int] = {}
         for j in self.store.list_active("r"):
             running[j["participantId"]] = running.get(j["participantId"], 0) + 1
@@ -1693,13 +1764,19 @@ class Relay:
     def _dispatch(self, job: dict, cfg: dict) -> dict:
         if job["state"] != "queued":
             return self._with_poll(job)
-        op = job["op"]
+        op = self._runs_as(job)
         if op == "shot_list":
             return self._run_shot_list(job, cfg)
         if op == "write":
             return self._run_write(job)
         if op == "read":
             return self._run_read(job)
+        if op in audio.CLAUDE_OPS:
+            return self._run_sound_step(job)
+        if op == "audio_mix":
+            return self._run_audio_mix(job)
+        if job.get("_reuse"):
+            return self._land_reused(job)
         if job.get("_free") and op == "region_edit" and job["_req"]["input"].get("editPlan"):
             return self._run_edit_plan(job, cfg)
         if job.get("_free") and op == "frame" and job["_req"]["input"].get("check"):
@@ -1830,8 +1907,10 @@ class Relay:
         auto = job.get("_auto") if provider == job.get("_autoProvider") else None
         if auto:
             picked = None
-        sheet = effective_sheet(self.registry.sheet(provider), job["op"], picked)
-        estimate, unknown = self._estimate(job["op"], provider, picked, job["_req"]["input"], seconds=self._cut_seconds(job),
+        op, hears = self._runs_as(job), hearing.wanted(job["_req"])
+        sheet = effective_sheet(self.registry.sheet(provider), op, picked)
+        priced = hearing.as_listen(job["_req"]["input"]) if hears else job["_req"]["input"]
+        estimate, unknown = self._estimate(op, provider, picked, priced, seconds=self._cut_seconds(job),
                                            level=self._level(job))
         if auto:
             estimate, unknown = max(estimate, *(c["usd"] for c in auto)), unknown
@@ -1841,7 +1920,7 @@ class Relay:
             return refused
         month = new_month or job.get("_month")
         cost = {**job["cost"], "estimate": estimate, "reserved": estimate, "unknown": unknown}
-        model = sheet["ops"][job["op"]]["model"]
+        model = sheet["ops"][op]["model"]
         first = job.get("_first") or {"provider": provider, "model": model}
         moved = {"fallbackFrom": first} if first["provider"] != provider else {}
         shape = target_aspect(job["op"], job["_req"].get("input") or {})
@@ -1855,11 +1934,17 @@ class Relay:
             return self._reload(job)
         if not new_month:  # the reservation it holds moves to this provider's price, in its own month
             self.ledger.adjust(job.get("_tenant"), month, estimate - job["cost"].get("reserved", 0))
+            self.ledger.adjust_sound(job.get("_tenant"), job.get("_soundDay"), estimate - job["cost"].get("reserved", 0))
         job = saved
 
         reused = self._promote_job(job, provider, model) if job["_req"].get("promoteFrom") else None
         try:
-            directed, block = ({"providerJob": reused[0]}, reused[1]) if reused else self._direct(job, sheet, auto=auto)
+            if hears:
+                directed, block = {"providerJob": hearing.provider_job(job["_req"]["input"], provider, model)}, None
+            elif job["op"] in audio.PROVIDER_OPS:  # sent as it was written: no director between the words and the voice
+                directed, block = {"providerJob": audio.provider_job(job["op"], job["_req"]["input"], provider, model)}, None
+            else:
+                directed, block = ({"providerJob": reused[0]}, reused[1]) if reused else self._direct(job, sheet, auto=auto)
         except ApiError as e:
             return self._fail(job, e.code, e.message, paid=False, refund=True)
         if job.get("_autoOff"):
@@ -1871,7 +1956,7 @@ class Relay:
             job, sheet, model = self._settle_auto(job, provider, auto, directed["providerJob"], model)
         # Change this frame runs as the op Dex resolved (features/frame-change-edit.clan): the adapter,
         # its sheet and its price are that op's, and a change of camera movement only draws nothing.
-        run_as = job["op"]
+        run_as = op
         if job["op"] == "frame_edit":
             run_as = (directed.get("frameEdit") or {}).get("runAs") or "frame"
             if run_as == "none":
@@ -2759,8 +2844,8 @@ class Relay:
                 "rationale": rationale[:2000], "latencyMs": latency}
 
     def _run_media_read(self, job: dict) -> dict:
-        """op read with input.media: an audio file lands its length at once (no model hears it; its words are the
-        person's); a video is cut into stills by stitch (stage stills), then Claude looks at them once (stage look). A
+        """op read with input.media: an audio file lands its length at once (unless it is heard, which runs at the sound
+        provider: _runs_as, _land_hearing; heard before, it lands here for free); a video is cut into stills by stitch (stage stills), then Claude looks at them once (stage look). A
         file read before answers from what was kept, for free. Our own store only, and only a file the agency holds; no
         provider, nothing counted; Claude's look is booked on the job (agentUsd)."""
         saved = self._save(job, state="submitting", _queue="r")
@@ -2772,10 +2857,12 @@ class Relay:
         if self.blobs.key_for_url(asset.get("url") or "") is None or not self.store.holds(saved.get("_tenant"), sha):
             return self._fail(saved, "invalid_input", "Nell reads only files uploaded to this project. Upload it first.",
                               paid=False, refund=True)
+        if saved.get("_heardKey"):
+            return self._land_heard_before(saved)
         if item["kind"] == "audio":
             media = {"kind": "audio", "durationS": round(float(item.get("durationS") or 0), 3), "stills": []}
-            block = self._media_block("No model hears audio and nothing transcribes it: the read keeps its length, and its "
-                                      "words are only the ones the person types.", "none", 0)
+            block = self._media_block("No model hears audio in this read: it keeps the file's length. It is written down only "
+                                      "when that is asked for.", "none", 0)
             return self._finish(saved, "completed", media=media, director=block, outputs=[], kind="generated", paid=False)
         try:
             kept = self.blobs.get_json(self._media_read_key(sha))
@@ -4279,13 +4366,17 @@ class Relay:
             clips.append({"key": key, **{k: c[k] for k in ("trimS", "inS", "outS", "transition") if k in c}})
         if not clips:
             return self._fail(job, "invalid_input", "Stitch needs at least one clip.", paid=False, refund=True)
+        mix = self._mix_of(job)
+        if mix is False:
+            return self._fail(job, "invalid_input", NOT_OUR_SOUND, paid=False, refund=True)
         now = self.clock()
         saved = self._save(job, state="submitted", model="ffmpeg", requestId=job["jobId"], _queue="r",
                            _submittedAt=now, _nextCheckAt=now + 3)
         if saved is None:
             return self._reload(job)
         try:
-            self.stitch({"jobId": job["jobId"], "clips": clips, "outKey": f"ads/{job['jobId']}.mp4", "resultKey": f"ads/{job['jobId']}.json"})
+            self.stitch({"jobId": job["jobId"], "clips": clips, "outKey": f"ads/{job['jobId']}.mp4", "resultKey": f"ads/{job['jobId']}.json",
+                         **({"mix": mix} if mix else {})})
         except Exception as e:
             log.exception("stitch invoke failed")
             return self._fail(saved, "provider_unavailable", f"Stitching could not start ({type(e).__name__}).",
@@ -4315,6 +4406,12 @@ class Relay:
             if not key:
                 return self._fail(job, "invalid_input", "A track is not one of ours; upload it first.", paid=False, refund=True)
             tracks.append({"key": key, **{k: t[k] for k in ("startS", "inS", "outS", "gainDb")}})
+        mix = self._mix_of(job)  # the ad's sound (features/audio-studio.clan)
+        if mix is False:
+            return self._fail(job, "invalid_input", NOT_OUR_SOUND, paid=False, refund=True)
+        if mix:  # a file that is a track and a layer of the mix plays once: as the mix has it
+            layered = {layer["key"] for layer in mix["layers"]}
+            tracks = [t for t in tracks if t["key"] not in layered]
         size = timeline_layers.film_size(inp.get("ratio"))
         texts, card = [], None
         try:
@@ -4340,6 +4437,7 @@ class Relay:
         # clip cropped to fill it. With no ratio stitch keeps the first clip's size, as before.
         event = {"jobId": job["jobId"], "mode": "timeline", "clips": clips, "texts": texts, **({"endCard": card} if card else {}),
                  **({"tracks": tracks} if tracks else {}), **({"size": list(size)} if inp.get("ratio") else {}),
+                 **({"mix": mix} if mix else {}),
                  "lengthS": plan["lengthS"], "outKey": f"ads/{job['jobId']}.mp4", "resultKey": f"ads/{job['jobId']}.json"}
         try:
             self.stitch(event)
@@ -4348,6 +4446,254 @@ class Relay:
             return self._fail(saved, "provider_unavailable", f"Stitching could not start ({type(e).__name__}).",
                               retryable=True, paid=False, refund=True)
         return self._with_poll(saved)
+
+    # ── sound (features/audio-studio.clan, features/audio-elevenlabs.clan) ───
+    def _check_sound(self, cfg: dict, tenant: str, req: dict, pick: dict | None, allow: dict) -> tuple[dict, dict | None]:
+        """A sound job before any quota or spend: (the request as it will run, the take already made for it or None).
+        Refused here: words that are not the script's, a voice or a recording that is not the agency's, a length or a model
+        the provider does not take. Said plainly when no sound provider is set up."""
+        op, inp = req["op"], req["input"]
+        why = audio.problem(op, inp)
+        if why:
+            raise ApiError("invalid_input", why)
+        chain = self._chain(cfg, op, pick, allow, inp)
+        if not chain:
+            raise ApiError("capability_missing", audio.NOT_SET_UP)
+        if inp.get("audio"):  # the one file sent on: the agency's, by our own address, whatever address came with it
+            key = self._held_key(tenant, inp["audio"]["sha256"])
+            if not key:
+                raise ApiError("invalid_input", "This recording is not one of yours; upload it first.")
+            inp = {**inp, "audio": {**inp["audio"], "url": self.blobs.public_url(key)}}
+            req = {**req, "input": inp}
+        for provider in chain:
+            sheet = self.registry.sheet(provider)
+            if provider != "mock":
+                if inp.get("model") and inp["model"] not in op_models(sheet, op):
+                    raise ApiError("invalid_input", f"{inp['model']} is not a model we can use here. Pick another.")
+                if inp.get("voice") and not self._voice_on(tenant, inp["voice"]):
+                    raise ApiError("invalid_input", "This voice is not one your agency has. Pick it from the list, or add it first.")
+            model = self._run_model(provider, op, pick, inp, allow)
+            spec = effective_sheet(sheet, op, model)["ops"][op]
+            why = audio.length_problem(inp.get("durationS"), spec.get("minS"), spec.get("maxS"))
+            limit = prompt_max(sheet, model)
+            if limit and len(inp.get("performed") or inp.get("prompt") or "") > limit:
+                why = f"These words are too long: {limit} characters at most."
+            if why:
+                raise ApiError("invalid_input", why)
+        if op not in audio.TAKE_OPS or inp.get("again"):
+            return req, None
+        made = self.blobs.get_json(self._take_key(tenant, op, inp, chain[0], self._run_model(chain[0], op, pick, inp, allow)))
+        return req, made if made and self._held_key(tenant, (made.get("output") or {}).get("sha256")) else None
+
+    def _take_key(self, tenant: str, op: str, inp: dict, provider: str, model: str) -> str:
+        spec = effective_sheet(self.registry.sheet(provider), op, model)["ops"][op]
+        return audio.take_key(tenant, op, audio.provider_job(op, inp, provider, model), spec.get("format"))
+
+    # ── a recording heard once (features/audio-inputs.clan; hearing.py) ──────
+    def _check_hearing(self, cfg: dict, tenant: str, req: dict, allow: dict) -> tuple[dict, str | None]:
+        """A read that hears, before any quota or spend: (the request as it will run, where what was heard is kept when
+        the agency had this file heard with these names before, or None). Refused here: not an audio file, over an hour,
+        not the agency's file, or no sound provider set up."""
+        item = req["input"]["media"][0]
+        why = hearing.problem(item)
+        if why:
+            raise ApiError("invalid_input", why)
+        sha = item["asset"]["sha256"]
+        key = self._held_key(tenant, sha)
+        if not key:
+            raise ApiError("invalid_input", "This recording is not one of yours; upload it first.")
+        names = hearing.names_of(item["hear"])
+        # by our own address, whatever address came with it, and with the names as they are sent
+        item = {**item, "asset": {**item["asset"], "url": self.blobs.public_url(key)}, "hear": {"names": names}}
+        req = {**req, "input": {**req["input"], "media": [item]}}
+        kept = hearing.kept_key(tenant, sha, names)
+        if self.blobs.exists(kept):
+            return req, kept
+        if not self._chain(cfg, "listen", None, allow):
+            raise ApiError("capability_missing", audio.NOT_SET_UP)
+        return req, None
+
+    def _land_heard_before(self, job: dict) -> dict:
+        kept = self.blobs.get_json(job["_heardKey"])
+        if not kept:
+            return self._fail(job, "internal", "What was heard before could not be read. Try again.", retryable=True, paid=False, refund=True)
+        return self._finish(job, "completed", media={**kept["media"], "cached": True}, outputs=[], kind=kept.get("kind") or "generated",
+                            provider=kept.get("provider"), model=kept.get("model"), paid=False)
+
+    def _land_hearing(self, job: dict, st) -> dict:
+        """A recording written down: Job.media.heard, kept for this agency so the same file and names are free next time."""
+        item, tenant = job["_req"]["input"]["media"][0], job.get("_tenant")
+        if st.credits is not None:
+            job = {**job, "cost": {**job["cost"], "credits": st.credits}}
+        names = hearing.names_of(item["hear"])
+        seconds = float(st.facts.get("durationS") or item.get("durationS") or 0)
+        kind = "mock" if job["provider"] == "mock" else "generated"
+        try:
+            media = {"kind": "audio", "durationS": round(seconds, 3), "stills": [], "heard": hearing.heard_of(st.facts, names, seconds)}
+            errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/media", media)
+            if errors:
+                raise ValueError(errors[0])
+        except Exception as e:
+            log.exception("job %s: what was heard could not be read", job["jobId"])
+            return self._fail(job, "internal", f"What was heard could not be written out ({type(e).__name__}). Try again.", retryable=True, refund=True)
+        try:
+            self.blobs.put(hearing.kept_key(tenant, item["asset"]["sha256"], names),
+                           json.dumps({"media": media, "kind": kind, "provider": job["provider"], "model": job["model"]}, ensure_ascii=False).encode(),
+                           "application/json")
+        except Exception as e:  # it lands all the same; it is only not found again
+            log.warning("job %s: what was heard could not be kept (%s)", job["jobId"], type(e).__name__)
+        result = self._finish(job, "completed", media=media, outputs=[], kind=kind, confirmed=st.cost_usd)
+        if st.credits is not None and result["state"] == "completed":
+            self.ledger.took(tenant, job["provider"], st.credits)
+        return result
+
+    def _voice_on(self, tenant: str, voice: str) -> bool:
+        """A voice the agency may use: one it has added, or a ready-made one its list has shown. Every agency shares one
+        ElevenLabs account, so another agency's voice is refused here, never there."""
+        if not audio.VOICE_ID.fullmatch(voice):
+            return False
+        ready = self.blobs.get_json(f"tenants/{tenant}/voices/ready.json") or {}
+        return voice in (ready.get("ids") or []) or self.blobs.exists(f"tenants/{tenant}/voices/{voice}.json")
+
+    def _land_reused(self, job: dict) -> dict:
+        """The same sound was made before for this agency: that file, this cue, nothing paid."""
+        made = job["_reuse"]
+        sound = {**(made.get("sound") or {}), "cueId": job["_req"]["input"]["cueId"], "reused": True}
+        return self._finish(job, "completed", outputs=[made["output"]], sound=sound, kind=made.get("kind") or "generated",
+                            provider=made.get("provider"), model=made.get("model"), paid=False)
+
+    def _land_sound(self, job: dict, outputs: list[dict], st) -> dict:
+        """A finished sound job: the take with its word times, the word check, or the voices. What the provider took is
+        recorded in its credits, and the take is noted so the same request finds it again."""
+        op, inp, tenant, facts = job["op"], job["_req"]["input"], job.get("_tenant"), st.facts or {}
+        kind = "mock" if job["provider"] == "mock" else "generated"
+        if st.credits is not None:
+            job = {**job, "cost": {**job["cost"], "credits": st.credits}}
+        if op == "voices":
+            result = self._finish(job, "completed", outputs=[], voices=self._voices_for(job, facts), kind=kind, confirmed=0.0)
+        else:
+            sound = {"cueId": inp["cueId"], **{k: facts[k] for k in ("wordTimes", "providerId", "heard") if facts.get(k)}}
+            if op == "vo":
+                sound["performed"] = inp["performed"]
+            if op in ("vo", "revoice") and inp.get("seed") is not None:
+                sound["seed"] = inp["seed"]
+            if op == "listen":
+                sound["check"] = audio.heard_check(inp["text"], facts.get("heard") or "")
+            if outputs and op in audio.TAKE_OPS and tenant:
+                note = {"output": outputs[0], "sound": {k: v for k, v in sound.items() if k != "cueId"}, "kind": kind,
+                        "provider": job["provider"], "model": job["model"], "jobId": job["jobId"], "at": iso(self.clock())}
+                try:
+                    self.blobs.put(self._take_key(tenant, op, inp, job["provider"], job["model"]), json.dumps(note).encode(), "application/json")
+                except Exception as e:  # the take is made all the same; it is only not found again
+                    log.warning("job %s: the take could not be noted (%s)", job["jobId"], type(e).__name__)
+            result = self._finish(job, "completed", outputs=outputs, sound=sound, kind=kind, confirmed=st.cost_usd)
+        if st.credits is not None and result["state"] == "completed":
+            self.ledger.took(tenant, job["provider"], st.credits)
+        return result
+
+    def _voices_for(self, job: dict, facts: dict) -> dict:
+        """The voices as this agency sees them. The account is shared, so a voice that is neither ready-made nor added by
+        this agency is left out; the ready-made ones seen are remembered as usable. from add: the voice is the agency's."""
+        ask, base = job["_req"]["input"]["voices"], f"tenants/{job['_tenant']}/voices/"
+        got = facts.get("voices") or {}
+        items = got.get("items") or []
+        if ask["from"] == "library":
+            return {"items": items, "more": bool(got.get("more"))}
+        if ask["from"] == "add":
+            voice = str(facts.get("voiceId") or "")
+            if not audio.VOICE_ID.fullmatch(voice):
+                raise ValueError("no id for the added voice")
+            self.blobs.put(f"{base}{voice}.json", json.dumps({"voiceId": voice, "source": "library", "from": ask["voiceId"], "name": ask["name"],
+                           "createdBy": job["startedBy"], "createdAt": iso(self.clock())}).encode(), "application/json")
+            return {"items": [{"id": voice, "name": ask["name"], "kind": "own"}]}
+        ready = [v for v in items if v["kind"] == "ready"]
+        known = set((self.blobs.get_json(f"{base}ready.json") or {}).get("ids") or [])
+        if {v["id"] for v in ready} - known:
+            self.blobs.put(f"{base}ready.json", json.dumps({"ids": sorted(known | {v["id"] for v in ready})}).encode(), "application/json")
+        listed, mine = {v["id"]: v for v in items}, []
+        narrowed = any(ask.get(k) for k in ("search", "gender", "age", "accent", "language", "useCase"))
+        for entry in self.blobs.list_keys(base):
+            voice = entry["key"][len(base):].removesuffix(".json")
+            if voice == "ready" or not audio.VOICE_ID.fullmatch(voice) or (narrowed and voice not in listed):
+                continue
+            name = (self.blobs.get_json(entry["key"]) or {}).get("name") or "Voice"
+            mine.append({**listed.get(voice, {"id": voice}), "name": name, "kind": "own"})
+        own = {v["id"] for v in mine}
+        return {"items": (mine + [v for v in ready if v["id"] not in own])[:200]}
+
+    def _mix_of(self, job: dict) -> dict | bool | None:
+        """The job's mix as stitch reads it; None when it has none; False when a sound in it is not the agency's."""
+        mix = job["_req"]["input"].get("mix")
+        if not mix:
+            return None
+        return audio.mix_event(mix, lambda asset: self._held_key(job.get("_tenant"), asset["sha256"])) or False
+
+    def _run_audio_mix(self, job: dict) -> dict:
+        """Every sound of an ad mixed to its loudness by stitch (stitch/mix.py): a WAV, an MP3 and, when asked, the stems.
+        It has the stitch Lambda's whole time, as a film's render does."""
+        if self.stitch is None:
+            return self._fail(job, "provider_unavailable", "Mixing is not available here.", paid=False, refund=True)
+        inp, base = job["_req"]["input"], f"ads/{job['jobId']}"
+        mix = self._mix_of(job)
+        if mix is False:
+            return self._fail(job, "invalid_input", NOT_OUR_SOUND, paid=False, refund=True)
+        now = self.clock()
+        saved = self._save(job, state="submitted", model="ffmpeg", requestId=job["jobId"], _queue="r",
+                           _submittedAt=now, _nextCheckAt=now + 2)
+        if saved is None:
+            return self._reload(job)
+        event = {"jobId": job["jobId"], "mode": "audio", "mix": mix, "outKey": f"{base}.wav", "mp3Key": f"{base}.mp3", "resultKey": f"{base}.json",
+                 **({"lengthS": inp["lengthS"]} if inp.get("lengthS") is not None else {}), **({"stems": True} if inp.get("stems") else {})}
+        try:
+            self.stitch(event)
+        except Exception as e:
+            log.exception("audio mix invoke failed")
+            return self._fail(saved, "provider_unavailable", f"The mix could not start ({type(e).__name__}).",
+                              retryable=True, paid=False, refund=True)
+        return self._with_poll(saved)
+
+    def _mixed(self, result: dict) -> dict:
+        """What an audio_mix lands (Job.mix) from stitch's result. Raises when it is not on the contract."""
+        seconds = result.get("durationS")
+
+        def out(f: dict, mime: str) -> dict:
+            return {"sha256": f["sha256"], "url": self.blobs.public_url(f["key"]), "mime": mime, "bytes": f["bytes"],
+                    **({"durationS": seconds} if seconds is not None else {})}
+        mix = {"wav": out(result["wav"], "audio/wav"), "mp3": out(result["mp3"], "audio/mpeg"), "report": result["report"]}
+        if result.get("stems"):
+            mix["stems"] = {k: out(f, "audio/wav") for k, f in result["stems"].items()}
+        errors = self.contracts.errors("relay-api.schema.json#/$defs/Job/properties/mix", mix)
+        if errors:
+            raise ValueError(errors[0])
+        return mix
+
+    def _run_sound_step(self, job: dict) -> dict:
+        """The sound director (sounddirector.py): a sound plan, three readings of a line, or a review of the mix from its
+        numbers. No provider; Claude's cost is booked on the job. It never makes a sound, adds a voice or spends on one."""
+        saved = self._save(job, state="submitting", _queue="r")
+        if saved is None:
+            return self._reload(job)
+        op, start = saved["op"], self.clock()
+        director = sounddirector.make(self.director)
+        self._use_director_config(self.director)
+        room = self._room()
+        field = sounddirector.FIELD[op]
+        try:
+            out = director.run(op, {**saved["_req"], "jobId": saved["jobId"]}, effort=self._effort(op),
+                               room_s=ROOM_S if room is None else room)
+            errors = self.contracts.errors(f"relay-api.schema.json#/$defs/Job/properties/{field}", out[field])
+            if errors:
+                raise sounddirector.NoAnswer(f"off the contract: {errors[0]}", out.get("_usage"))
+        except Exception as e:
+            log.warning("sound step %s of %s failed: %s: %s", op, saved["jobId"], type(e).__name__, str(e)[:300])
+            self._agent_spend(saved, getattr(e, "usage", None), director.model)  # what the calls spent
+            return self._fail(saved, "internal", sounddirector.FAILED[op], retryable=True, paid=False, refund=True)
+        latency, usage = int((self.clock() - start) * 1000), out.get("_usage")
+        self._agent_spend(saved, usage, director.model)
+        version = sounddirector.VERSION[op]
+        jobtrace.trace("director", saved["jobId"], op=op, model=director.model, promptVersion=version, latencyMs=latency, usage=usage)
+        block = {"model": director.model, "promptVersion": version, "output": {}, "rationale": out.get("rationale") or "", "latencyMs": latency}
+        return self._finish(saved, "completed", director=block, outputs=[], kind="generated", paid=False, **{field: out[field]})
 
     # ── polling ─────────────────────────────────────────────────────────────
     def advance(self, job: dict) -> dict:
@@ -4375,7 +4721,7 @@ class Relay:
         if state == "fetching" and job.get("_leaseUntil", 0) > now:
             return self._with_poll(job)
         # submitted, or fetching with an expired lease
-        if job["op"] == "stitch" or (job["op"] == "cutdown" and job.get("_free")):
+        if job["op"] in ("stitch", "audio_mix") or (job["op"] == "cutdown" and job.get("_free")):
             return self._advance_stitch(job, cfg, now)
         if job["op"] == "clip_patch" and job.get("_stage") in ("cut", "splice"):
             return self._advance_patch(job, cfg, now)
@@ -4417,6 +4763,14 @@ class Relay:
             saved = self._save(job, state="submitted", queuePosition=st.queue_position, _nextCheckAt=now + min_poll,
                                _ran=bool(job.get("_ran")) or st.state == "running")
             return self._with_poll(saved or job)
+        if self._runs_as(job) in audio.PROVIDER_OPS and st.state in ("failed", "moderated", "cancelled"):
+            # The worker knows whether ElevenLabs may have billed it: cost 0 when it refused or never ran.
+            free = {"paid": False, "refund": True} if st.cost_usd == 0 else {"refund": st.source != "input"}
+            if st.state == "cancelled":
+                return self._finish(job, "cancelled", **free)
+            return self._fail(job, st.error_code if st.error_code in STATUS_ERRORS else "provider_failed",
+                              st.error_message or "This sound could not be made.", retryable=bool(st.retryable),
+                              provider_code=st.provider_code, **free)
         if st.state == "moderated":
             if job["op"] == "clip" and soften.text_refusal(st.provider_code, st.error_message):
                 # Runway takes the task, then its text check refuses it on the next status (2026-10-19): the same
@@ -4450,7 +4804,7 @@ class Relay:
         except Exception:
             log.exception("status from %s raised", job["provider"])
             return None
-        return st if st.state == "succeeded" and st.outputs else None
+        return st if st.state == "succeeded" and (st.outputs or st.facts) else None
 
     def _fetch(self, job: dict, st, now: float) -> dict:
         if job["op"] == "delayer":  # every layer copied and normalised, resumable across polls (features/delayering.clan)
@@ -4463,6 +4817,12 @@ class Relay:
         try:
             outputs = []
             for o in st.outputs:
+                kept = self.blobs.key_for_url(o["url"]) if job["op"] in audio.PROVIDER_OPS else None
+                if kept and re.fullmatch(r"out/sha256:[0-9a-f]{64}", kept):  # the sound worker put it there under its own hash
+                    outputs.append({"sha256": kept[4:], **{k: o[k] for k in ("url", "mime", "bytes", "durationS") if o.get(k) is not None}})
+                    if job.get("_tenant"):
+                        self.store.hold(job["_tenant"], kept[4:])
+                    continue
                 data = self.blobs.fetch(o["url"])
                 sha = "sha256:" + hashlib.sha256(data).hexdigest()
                 mime = o.get("mime") or "application/octet-stream"
@@ -4479,10 +4839,14 @@ class Relay:
                     seconds = mp4.duration_s(data)  # the file's own length, never the plan's (F4)
                     if seconds:
                         out["durationS"] = seconds
+                if mime.startswith("audio/") and out.get("durationS") is None:
+                    seconds = audio.length_s(data)
+                    if seconds:
+                        out["durationS"] = seconds
                 if mime.startswith("image/"):
                     out = self._true_shape(out, data, job.get("_aspect"))
                 outputs.append(out)
-            if not outputs:
+            if not outputs and not (self._runs_as(job) in ("listen", "voices") and st.facts):
                 raise ValueError("the provider reported success with no outputs")
         except Exception as e:
             log.exception("copying outputs of %s failed", job["jobId"])
@@ -4497,6 +4861,10 @@ class Relay:
         claimed["_fetchedAt"] = self.clock()  # kept by the next save, for landed's ms (a take's cuts land later)
         self._stage(claimed, "fetched", since=now, taskId=job.get("requestId"), outputs=len(outputs),
                     bytes=sum(o.get("bytes") or 0 for o in outputs))
+        if job["op"] in audio.PROVIDER_OPS:
+            return self._land_sound(claimed, outputs, st)
+        if self._runs_as(job) == "listen":
+            return self._land_hearing(claimed, st)
         if job["op"] == "clip_patch":  # the model's window, spliced back into the take before it lands
             return self._run_splice(claimed, outputs[0], st.cost_usd)
         if job["op"] == "resize":  # cropped to the exact shape, scaled to the preview, the type drawn
@@ -4538,16 +4906,37 @@ class Relay:
         # No result by the stitch Lambda's limit and a little after: it was stopped before it could write one.
         if result is None:
             if now - job.get("_submittedAt", now) > self.stitch_timeout_s + STITCH_REPORT_S:
+                if job["op"] == "audio_mix":
+                    return self._fail(job, "timeout", "The mix took too long and was stopped. Try again.", retryable=True, paid=False, refund=True)
                 minutes = max(1, round(self.stitch_timeout_s / 60))
                 return self._fail(job, "timeout", f"Stitching ran past its {minutes} minutes and was stopped. Try again.",
                                   retryable=True, paid=False, refund=True)
             return self._with_poll(job)
         if not result.get("ok"):
+            if result.get("code") == "bad_layer":  # a sound of the mix it cannot read or place: the same again fails the same
+                return self._fail(job, "invalid_input", result.get("error", "A sound in the mix could not be read.")[:300],
+                                  provider_code=f"bad_layer:{result.get('layer') or ''}"[:80], paid=False, refund=True)
             if result.get("code") == STITCH_BAD_CLIP:  # a clip it cannot read: render again fails the same way
                 return self._fail(job, "invalid_input", result.get("error", "A clip could not be read.")[:300],
                                   paid=False, refund=True)
             return self._fail(job, "provider_failed", result.get("error", "Stitching failed.")[:300],
                               retryable=True, paid=False, refund=True)
+        if result.get("report"):  # the detail is for the log only
+            log.info(json.dumps({"kind": "sound_mix", "jobId": job["jobId"], "detail": result.get("detail")}, default=str)[:4000])
+        if job["op"] == "audio_mix":
+            try:
+                mix = self._mixed(result)
+            except (KeyError, TypeError, ValueError) as e:
+                log.error("audio mix %s: stitch's answer is off the contract: %s", job["jobId"], str(e)[:300])
+                return self._fail(job, "internal", "The mix came back in a way we could not read. Try again.", retryable=True, paid=False, refund=True)
+            return self._finish(job, "completed", outputs=[mix["wav"], mix["mp3"]], mix=mix, kind="generated", paid=False)
+        mixed = {}
+        if result.get("report"):
+            errors = self.contracts.errors("relay-api.schema.json#/$defs/SoundReport", result["report"])
+            if errors:  # the film is made: it lands without the numbers
+                log.error("stitch %s: the sound report is off the contract: %s", job["jobId"], errors[0])
+            else:
+                mixed = {"mix": {"report": result["report"]}}
         out = {"sha256": result["sha256"], "url": self.blobs.public_url(f"{base}.mp4"),
                "mime": "video/mp4", "bytes": result["bytes"]}
         for k in ("w", "h", "durationS"):
@@ -4555,7 +4944,7 @@ class Relay:
                 out[k] = result[k]
         if result.get("seams"):  # Jude's seam scores (connected-video phase 1): logged only, until tuned
             log.info(json.dumps({"kind": "stitch_seams", "jobId": job["jobId"], "seams": result["seams"]}))
-        return self._finish(job, "completed", outputs=[out], kind="generated", paid=False)
+        return self._finish(job, "completed", outputs=[out], kind="generated", paid=False, **mixed)
 
     def _cancel_waiting(self, job: dict, **changes) -> dict:
         """A job waiting for a person, cancelled: it held nothing but the day's quota, which comes back."""
@@ -4581,7 +4970,7 @@ class Relay:
         if state == "submitted" and job["op"] == "clip" and job.get("_stage") in ("take_cuts", "land"):
             return self._finish(job, "cancelled", confirmed=job.get("_confirmed"))  # the take is made and billed
         if state in ("submitted", "uncertain"):
-            if job["op"] == "stitch":  # our own Lambda, no provider bill: the render comes back
+            if job["op"] in ("stitch", "audio_mix"):  # our own Lambda, no provider bill: the render comes back
                 return self._finish(job, "cancelled", paid=False, refund=True)
             # Uncertain: no answer in time, so the provider may have it. Stop waiting: cancel it there
             # if we know its id, and never send it again (2026-10-09: a 30 s upload left a job
@@ -4589,6 +4978,9 @@ class Relay:
             if job.get("provider") and job.get("requestId"):
                 try:
                     self._adapter(job).cancel(job["requestId"])
+                    if self._runs_as(job) in audio.PROVIDER_OPS and self._adapter(job).status(job["requestId"]).state == "queued":
+                        # The worker had not started it, and with the cancel written it never will: nothing is paid.
+                        return self._finish(job, "cancelled", paid=False, refund=True)
                 except Exception:
                     log.exception("provider cancel failed")
             return self._finish(job, "cancelled")

@@ -86,7 +86,7 @@ describe('the tables in common.schema.json', () => {
     expect(Object.values(REF_ROLE_TABLE).filter((r) => r.picker === 'main')).toHaveLength(10)
   })
   it('has a quota class for every op', () => {
-    for (const op of OPS) expect(['image', 'video', 'render', 'text']).toContain(quotaClassOf(op))
+    for (const op of OPS) expect(['image', 'video', 'render', 'text', 'audio']).toContain(quotaClassOf(op))
     expect(quotaClassOf('clip_patch')).toBe('video')
     expect(quotaClassOf('shot_list')).toBe('text')
     expect(quotaClassOf('read')).toBe('text') // Nell reads a document (features/claude-layer.clan)

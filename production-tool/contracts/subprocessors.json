@@ -1,6 +1,6 @@
 {
   "contractVersion": "3",
-  "updated": "2026-10-15",
+  "updated": "2026-12-23",
   "entries": [
     {
       "id": "aws",
@@ -13,8 +13,16 @@
     {
       "id": "runway",
       "name": "Runway",
-      "does": "Generates pictures and video. Every model the tool runs is reached through Runway's API.",
+      "does": "Generates pictures and video. Every picture and video model the tool runs is reached through Runway's API.",
       "receives": "The words, reference pictures, frames and clips a job sends.",
+      "region": null,
+      "control": "maker"
+    },
+    {
+      "id": "elevenlabs",
+      "name": "ElevenLabs",
+      "does": "Makes spoken lines, sound effects and music, writes down what is said and heard in a recording, and re-voices a recording. Reached directly.",
+      "receives": "The words, voice directions, sound and music descriptions, voice searches, and any recording a person asks to have read, checked or re-voiced, client recordings included.",
       "region": null,
       "control": "maker"
     },

@@ -21,6 +21,7 @@ import { scopeOf } from '../model/scope'
 import { refName, refsList } from '../model/selectors'
 import { linkedTexts, readers, READS_WORDS } from './linkedText'
 import { OP_READS } from '../contracts/load'
+import { cutTurns, firstTurns, shapeOnly } from '../doc/heard'
 import { brandClanForJob, brandClanScope, brandClanWords } from '../brandClan/model'
 import { researchBackground } from '../brief/research'
 
@@ -51,6 +52,8 @@ const readsContext = (op: Op, input: Pick<JobInput, 'resize' | 'cutdown'>) =>
 export const ITEMS_MAX = 16
 export const TEXT_MAX = 2000
 export const TOTAL_MAX = 8000
+/** A listening sheet's own most (relay-api JobInput.context text). */
+const HEARD_MAX = 4000
 
 interface Item { ctx: JobContext; row: JobInputRow }
 
@@ -70,7 +73,7 @@ export function brandWords(r: NamedRef): { kind: JobContext['kind']; text: strin
   return undefined
 }
 
-const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note', media: 'media file, as words' }
+const USED_AS: Record<JobContext['kind'], string> = { brand_rule: 'brand rule', imagery: 'brand imagery', palette: 'brand palette', typography: 'brand typography', document: 'background document', note: 'note', media: 'media file, as words', heard: 'recording, written down' }
 
 // ── Which brand a job reads (UAT round 3 R3-2: every brand ref went on every op, and "use only these colours" turned
 // a midday photo into a navy night with a flat coral sun) ──────────────────────────────────────────────────────────
@@ -233,18 +236,29 @@ const MEDIA_USE: Record<string, string> = {
   input: 'Background: let it inform what is written, planned or drawn.',
   motion: 'Move like this: copy its camera and pace.',
   track: 'The film is timed to it: plan to its length; its words are the words heard.',
+  like: 'Make it like this: copy its structure, pace and feel, never its words, names or claims.',
   voice: 'Speak in this voice: the line is spoken by this voice.',
 }
 
-/** A media file as words for Claude, who cannot hear or watch it: its use, length, card (a video's) and the person's words
- *  (or that none were typed, or that it has none). */
-export function mediaWords(d: Doc, mediaId: Id, use: string): string {
+/** A person's own sound to put in the ad (features/audio-inputs.clan). */
+const OWN_SOUND = 'A finished sound that plays in the ad as it is: plan the moment it needs, never describe it as made or changed.'
+/** What an op with no room for recordings reads of one that was written down: its first turns. */
+const SHORT_HEARD = 400
+
+/** A media file as words for Claude, who cannot hear or watch it: its use, length, card (a video's) and the person's words,
+ *  else the start of what was written down (or that none were typed, or that it has none). `about`: what the person said
+ *  of a sound to put in the ad. `whole`: its listening sheet goes beside it, so nothing of it is said here. A file to make
+ *  it like gives no words at all: there is nothing in it to copy. */
+export function mediaWords(d: Doc, mediaId: Id, use: string, o: { about?: string; whole?: boolean } = {}): string {
   const m = d.media?.[mediaId]
   if (!m) return ''
   const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s.`
   const card = m.card?.text?.trim() ? ` What it shows: ${m.card.text.trim()}` : ''
-  const words = m.words?.text?.trim() ? ` Its words, typed by the person: "${m.words.text.trim()}"`
+  if (use === 'like') return `${len} ${MEDIA_USE.like}${!o.whole && m.heard ? ` ${m.heard.speakers} ${m.heard.speakers === 1 ? 'person speaks' : 'people speak'} in it.` : ''}`
+  if (use === 'track' && o.about) return `${len} ${OWN_SOUND} The person says of it: "${o.about}"`
+  const words = m.words?.text?.trim() ? ` Its words, typed by the person${m.heard ? ' (they win over what was written down)' : ''}: "${m.words.text.trim()}"`
     : m.has_speech === false ? ' No words in it: music or sound.'
+      : m.heard ? (o.whole || !m.heard.speakers ? '' : ` The start of what is said in it, written down and maybe misheard: "${(firstTurns(m.heard.text, SHORT_HEARD) || cut(m.heard.text.split('\n')[0], SHORT_HEARD)).replace(/\n/g, ' ')}"`)
       : m.kind === 'audio' ? ' No words typed: nothing is known of what it says; never invent it.' : ''
   return `${len} ${MEDIA_USE[use] ?? MEDIA_USE.input}${card}${words}`
 }
@@ -261,7 +275,9 @@ function mediaItems(d: Doc, op: Op, node: LinkEndpoint, from: readonly LinkEndpo
       const m = d.media?.[it.id]
       if (!m) continue
       const title = cut(`${m.kind === 'video' ? 'Video file' : 'Audio file'} · ${m.file_name} · ${it.role}`, 200)
-      const text = cut(mediaWords(d, m.id, it.role), 4000)
+      const about = it.linkId ? d.links[it.linkId]?.about : undefined
+      const whole = !!heardRoom(op) && !!m.heard && (it.role === 'input' || it.role === 'like')
+      const text = cut(mediaWords(d, m.id, it.role, { ...(about ? { about } : {}), whole }), 4000)
       out.push({
         ctx: { kind: 'media', title, text },
         row: { kind: 'media', ref: m.id, ...(it.linkId ? { link_id: it.linkId } : {}), used_as: `${it.role}, as words`, included: true, text: cut(m.file_name, 200) },
@@ -269,6 +285,26 @@ function mediaItems(d: Doc, op: Op, node: LinkEndpoint, from: readonly LinkEndpo
     }
   }
   return out.slice(0, 6)
+}
+
+/** The characters of recordings' listening sheets an op reads, in a room of their own (features/audio-inputs.clan). */
+const heardRoom = (op: Op): number => (OP_READS[op]?.context as { heard?: number } | undefined)?.heard ?? 0
+
+/** The recordings linked into the node that were written down, each as its listening sheet: what is said and how, or, to
+ *  make it like, its shape with every spoken word out. They have their own room, so they never push out a note. */
+function heardItems(d: Doc, op: Op, node: LinkEndpoint, from: readonly LinkEndpoint[] = []): Item[] {
+  if (!heardRoom(op)) return []
+  return mediaItems(d, op, node, from).flatMap(({ row }) => {
+    const m = d.media?.[row.ref!]
+    const use = row.used_as.startsWith('like') ? 'like' as const : row.used_as.startsWith('input') ? 'input' as const : undefined
+    if (!m?.heard || !use) return []
+    const text = cutTurns(use === 'like' ? shapeOnly(m.heard.sheet) : m.heard.sheet, HEARD_MAX)
+    if (!text) return []
+    return [{
+      ctx: { kind: 'heard' as const, title: cut(`Audio file · ${m.file_name} · ${use}`, 200), text, use },
+      row: { ...row, used_as: use === 'like' ? 'its shape and pace, no words' : USED_AS.heard, text: cut(m.file_name, 200) },
+    }]
+  })
 }
 
 /** The notes (texts) linked into the node (a shot's own for its frame, the selection's for a canvas Generate), each once,
@@ -335,6 +371,8 @@ export function withContext(
     kept.push(it)
     total += size
   }
+  // Beside the rest, not among it: the relay cuts them to their own room, whole turns at a time.
+  kept.push(...heardItems(d, op, node, from).slice(0, ITEMS_MAX - kept.length))
   if (!kept.length) return { input, rows: clashRow }
   return { input: { ...input, context: kept.map((k) => k.ctx) }, rows: [...kept.map((k) => k.row), ...clashRow] }
 }

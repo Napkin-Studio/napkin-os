@@ -18,6 +18,10 @@ a conditional ADD on the global total (under the stop), and the first is undone 
 refuses. Two batches at once cannot both take the last of either. A reservation already held moves
 with adjust() in the month it was made in (the job's _month), never in the current one.
 
+Sound (features/audio-elevenlabs.clan) keeps two more: spend#<tenantId>#sound#<YYYY-MM-DD>, the agency's sound in one UTC
+day, which config sound.dayCapUsd stops; and credits#<provider>#<tenantId>#<YYYY-MM> (attribute credits), what the provider
+said it took. Neither moves the two above.
+
 Costs are recorded, never shown: no screen reads these counters (no prices in the UI).
 """
 
@@ -35,6 +39,10 @@ class LimitReached(Exception):
 
 class SpendStop(Exception):
     """The global total is at the stop."""
+
+
+class DayReached(Exception):
+    """The agency's sound for today is at its cap."""
 
 
 def month_of(ts: float) -> str:
@@ -76,6 +84,25 @@ class Ledger:
         if tenant and month:
             self.store.incr(month_key(tenant, month), ATTR, delta)
         self.store.incr(GLOBAL, ATTR, delta)
+
+    def day(self) -> str:
+        return datetime.fromtimestamp(self.clock(), timezone.utc).strftime("%Y-%m-%d")
+
+    def reserve_sound(self, tenant: str, usd: float, cap_day: float | None) -> str:
+        """Count `usd` of new sound for the agency today; the day it was counted in. DayReached past its cap."""
+        day = self.day()
+        if usd > 0 and not self.store.incr(f"{GLOBAL}#{tenant}#sound#{day}", ATTR, usd, cap_day):
+            raise DayReached()
+        return day
+
+    def adjust_sound(self, tenant: str | None, day: str | None, delta: float) -> None:
+        if tenant and day and delta:
+            self.store.incr(f"{GLOBAL}#{tenant}#sound#{day}", ATTR, delta)
+
+    def took(self, tenant: str | None, provider: str, credits: float) -> None:
+        """The credits a provider said one job took."""
+        if tenant and credits:
+            self.store.incr(f"credits#{provider}#{tenant}#{self.month()}", "credits", credits)
 
     def month_used(self, tenant: str, month: str | None = None) -> float:
         return float(self.store.counters(month_key(tenant, month or self.month())).get(ATTR, 0))

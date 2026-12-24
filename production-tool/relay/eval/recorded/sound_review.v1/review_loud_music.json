@@ -1,0 +1,5 @@
+{
+ "version": "sound_review.v1",
+ "model": "hand-written 2026-12-23 from the case (no model call)",
+ "reply": "{\"fixes\": [{\"cueId\": \"cue_01K7A0000000000000000000A1\", \"fix\": \"Turn the music down by 8 dB from 2 to 5 seconds.\", \"why\": \"The voice is only 3.1 dB above the music and the clear check failed.\"}, {\"cueId\": \"cue_01K7A0000000000000000000B2\", \"fix\": \"Listen to this take for the word \\\"blended\\\", and make it again if it is not there.\", \"why\": \"The word check did not find it.\"}], \"verdict\": \"Length, loudness and peak passed; the music covers the voice. A person should listen to the line itself.\"}"
+}

@@ -1360,6 +1360,17 @@ freely, never redefine.
   `/verify`, `/approve`, `/unapprove` (§7.6), `/history`, `/timeline`, `/open`, `/stale`,
   `/upstream` (§8.1), `/client-review`, `/client-review/confirm` and
   `/client-review/reopen` (§8.2), and `/cite` (§8.3).
+- New (2026-12-23, features/brief-audio.clan): a recording's words (`.mp3`, `.wav`, `.m4a` in this
+  document; another name is `400`, a file not here `404`). They are kept as the file's extracted text
+  (`human/assets/.extracted/<name>.txt`), so every reader of a file's text reads them, with
+  `<name>.about.json` beside it (`{seconds, speakers, language, check, by?}`).
+  - `/asset-text?name=` answers `{ok, name, text, about}`; `text` is null while nothing is written down.
+  - `/set-asset-text?name=` `{text}`: a person's words, written or corrected. One decision; `about.by`
+    becomes `person` and `check` goes; refused `409` once the document is locked.
+  - `/hear-asset?name=&try=&seconds=` is napkin-web's own (another shell answers `404`): `POST` has the
+    recording listened to by the Production relay, `GET` says how it goes. Always `200` with `state`:
+    `heard {text, about}`, `listening {poll_s, lost}`, `refused {message}`, `off {message}`, `none`.
+    Words already in the document stand: a hearing never replaces them.
 - Landed (2026-09-28), each a person's decision — a process is refused `403` —
   recording one decision as the person in `Ctx` with what it changes, in one
   generation; refused `409` once the document is locked (a reopened part's

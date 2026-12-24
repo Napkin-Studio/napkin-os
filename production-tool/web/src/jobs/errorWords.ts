@@ -21,8 +21,14 @@ function runwayWords(status: number, detail: string): string {
   return `Runway refused this (${status}). Try again in a moment.`
 }
 
+/** Sound's ops (features/audio-studio.clan), and what they say while the workspace may not use them. */
+const SOUND_OPS: readonly (Op | undefined)[] = ['vo', 'sfx', 'music', 'listen', 'revoice', 'voices', 'audio_mix', 'sound_plan', 'readings', 'sound_review']
+export const SOUND_OFF = 'Sound is not switched on for this workspace yet.'
+const OFF: readonly ContractError['code'][] = ['not_allowed', 'flag_off', 'capability_missing']
+
 /** The error with plain words in place of the relay's internal ones, where it has some. */
 export function plainJobError(error: ContractError, op: Op | undefined): ContractError {
+  if (SOUND_OPS.includes(op) && OFF.includes(error.code)) return { ...error, message: SOUND_OFF, retryable: false }
   const r = RUNWAY.exec(error.message ?? '')
   if (r) return { ...error, message: runwayWords(Number(r[1]), r[2] ?? '') }
   const m = DIRECTOR.exec(error.message ?? '')

@@ -300,7 +300,9 @@ export class JobRunner {
     }
     const rows = [...purposeInputs(purpose), ...inputRows(input), ...briefed.rows, ...contexted.rows].slice(0, 32)
     if (rows.length) entry.inputs = rows
-    if (input.text) entry.text = input.text
+    // An effect's or music's words are its prompt (features/audio-studio.clan); a job keeps at most 1000 characters.
+    const said = input.text ?? input.prompt
+    if (said) entry.text = said.slice(0, 1000)
     if (input.chips?.length) entry.chips = input.chips
     if (input.region) entry.region = input.region as Region
     this.ui.update((u) => {
@@ -793,7 +795,7 @@ export class JobRunner {
           await putBlobAs(o.sha256, blob)
           const a: DocAsset = {
             sha256: o.sha256,
-            kind: o.mime.startsWith('video/') ? 'video' : 'image',
+            kind: o.mime.startsWith('video/') ? 'video' : o.mime.startsWith('audio/') ? 'audio' : 'image',
             mime: o.mime as Mime,
             origin: job.kind === 'mock' ? 'mock' : 'generated',
             job_id: job.jobId,

@@ -40,10 +40,11 @@ const audioOf = (d: ProductionDocument, l: Link): MediaFile | undefined => {
   return m?.kind === 'audio' ? m : undefined
 }
 
-/** The track links into a node, oldest first (link ids are time-ordered). */
+/** The track links into a node, oldest first (link ids are time-ordered). One the person said something of (its `about`,
+ *  features/audio-inputs.clan) is a sound to place in the ad, not one that plays under all of it: the Sound tab has it. */
 function trackLinks(d: ProductionDocument, kind: Link['to']['kind'], id: Id | undefined): Link[] {
   if (!id) return []
-  return Object.values(d.links ?? {}).filter((l) => l.role === 'track' && l.to.kind === kind && l.to.id === id && !!audioOf(d, l)).sort(byId)
+  return Object.values(d.links ?? {}).filter((l) => l.role === 'track' && l.to.kind === kind && l.to.id === id && !l.about && !!audioOf(d, l)).sort(byId)
 }
 
 /** The audio files linked into a Film as tracks, in lane order (the first linked is Track 1). */

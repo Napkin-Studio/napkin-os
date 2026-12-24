@@ -3,7 +3,7 @@
 // limits checkLink applies on a graph.
 
 import { describe, expect, it } from 'vitest'
-import { canLink, checkLink, LINK_TABLE, LOOP, REFUSALS, type LinkEnd, type LinkGraph, type LinkKind, type LinkRole } from './links'
+import { canLink, checkLink, LINK_TABLE, LOOP, RADIO_TAKES, REFUSALS, type LinkEnd, type LinkGraph, type LinkKind, type LinkRole } from './links'
 import { GENERATING_KINDS } from './nodes'
 import linksJson from '../../../../contracts/examples/links.json'
 
@@ -81,6 +81,19 @@ const CASES: Case[] = [
   ['Brand Clan → Format set', 'brand_clan', 'format_set', ['brand']],
   ['Brand Clan → Note', 'brand_clan', 'note', ['brand']],
   ['Anything → Brand Clan (refused)', 'script', 'brand_clan', 'A script cannot feed a brand clan'],
+  // features/audio-studio.clan: a radio ad is sound only, and nothing is made from it yet.
+  ['Script → Radio ad', 'script', 'radio', ['drives']],
+  ['Brief → Radio ad', 'brief', 'radio', ['brief']],
+  ['Brand Clan → Radio ad', 'brand_clan', 'radio', ['brand']],
+  ['Film → Radio ad', 'video', 'radio', ['input']],
+  ['Audio file → Radio ad', { kind: 'media', mediaKind: 'audio' }, 'radio', ['track', 'input', 'like']],
+  ['Video file → Radio ad (refused)', { kind: 'media', mediaKind: 'video' }, 'radio', `A video file cannot feed a radio ad. ${RADIO_TAKES}`],
+  ['Storyboard → Radio ad (refused)', 'storyboard', 'radio', `A storyboard cannot feed a radio ad. ${RADIO_TAKES}`],
+  ['Reference → Radio ad (refused)', 'picture', 'radio', `A reference cannot feed a radio ad. ${RADIO_TAKES}`],
+  ['Note → Radio ad (refused)', 'note', 'radio', `A note cannot feed a radio ad. ${RADIO_TAKES}`],
+  ['Board → Radio ad (refused)', brand, 'radio', `A brand board cannot feed a radio ad. ${RADIO_TAKES}`],
+  ['Radio ad → Film (refused)', 'radio', 'video', 'Nothing is made from a radio ad yet.'],
+  ['Radio ad → Reference (refused)', 'radio', 'picture', 'A radio ad cannot feed a reference'],
 ]
 
 describe('canLink: every row of 3.4', () => {
@@ -90,16 +103,18 @@ describe('canLink: every row of 3.4', () => {
     else expect(got).toEqual({ ok: true, roles: want })
   })
 
-  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film and media file rows: twenty-two rows, three refusals', () => {
+  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film, media file and Radio ad rows: twenty-nine rows, four refusals', () => {
     expect(LINK_TABLE.map((r) => r.fromTo)).toEqual([
       'Script → Storyboard', 'Storyboard → Video', 'Script → Video', 'Reference → any generating node, or a Shot', 'Board or group → any generating node',
       'Note, ink group or Document → any generating node', 'Brand board → any generating node', 'Brand board → Note', 'Frame, key visual or Video → Format set',
       'Image, frame or generated picture → Shot', 'Sketch area → Frame', 'Ink group → Shot', 'Brief → Script, Storyboard, Video or Format set',
       'Brief → Sketch area', 'Note or Document → Shot', 'Film → Script, Storyboard, Film or Sketch area', 'Brand Clan → any generating node or Note',
       'Video file → Script, Storyboard, Film, Sketch area or Shot', 'Video file → Storyboard, Film or Shot', 'Audio file → Script or Storyboard', 'Audio file → Film', 'Audio file → Film or Shot',
+      'Audio file → Radio ad', 'Audio file → Script, Storyboard, Film, Shot or Radio ad', 'Audio file → Script, Storyboard, Film or Radio ad',
+      'Script → Radio ad', 'Brief → Radio ad', 'Brand Clan → Radio ad', 'Film → Radio ad',
     ])
     expect(REFUSALS.map((r) => r.fromTo)).toEqual([
-      'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', 'A link that would form a loop',
+      'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', 'Film → anything but a Script, Storyboard, Film, Sketch area, Format set or Radio ad', 'Radio ad → anything', 'A link that would form a loop',
     ])
     expect(LINK_TABLE.find((r) => r.fromTo === 'Sketch area → Frame')!.allowed).toBe('Created by the system only')
   })
@@ -111,14 +126,14 @@ describe('canLink: every row of 3.4', () => {
   })
 
   // features/pt-media-inputs.clan: each kind of media file has its own uses; nothing links into one.
-  it('a video file feeds as an input or motion, an audio file as a track or a voice', () => {
+  it('a video file feeds as an input or motion, an audio file as a track or a voice, or to be read or copied', () => {
     const video = { kind: 'media', mediaKind: 'video' } as const
     const audio = { kind: 'media', mediaKind: 'audio' } as const
     expect(canLink(video, 'shot')).toEqual({ ok: true, roles: ['input', 'motion'] })
     expect(canLink(video, 'script')).toEqual({ ok: true, roles: ['input'] })
     expect(canLink(video, 'sketch')).toEqual({ ok: true, roles: ['input'] })
-    expect(canLink(audio, 'video')).toEqual({ ok: true, roles: ['track', 'voice'] })
-    expect(canLink(audio, 'shot')).toEqual({ ok: true, roles: ['voice'] })
+    expect(canLink(audio, 'video')).toEqual({ ok: true, roles: ['track', 'voice', 'input', 'like'] })
+    expect(canLink(audio, 'shot')).toEqual({ ok: true, roles: ['voice', 'input'] })
     expect(canLink(audio, 'sketch')).toEqual({ ok: false, reason: 'Not a target for an audio file' })
     expect(canLink('script', video)).toEqual({ ok: false, reason: 'A script cannot feed a video file' })
     const g = { nodes: [{ id: 'a', ...audio }, { id: 'b', ...audio }, { id: 'f', kind: 'video' as const }], links: [{ from: 'a', to: 'f', role: 'voice' as const }] }
@@ -138,8 +153,8 @@ describe('canLink: every row of 3.4', () => {
     expect(checkLink(g, 'b', 's', 'track')).toEqual({ ok: false, reason: 'This already has a track.' })
   })
 
-  it('a reference feeds every generating node', () => {
-    for (const k of GENERATING_KINDS) expect(canLink('picture', k)).toEqual({ ok: true, roles: ['reference'] })
+  it('a reference feeds every generating node but a radio ad', () => {
+    for (const k of GENERATING_KINDS.filter((x) => x !== 'radio')) expect(canLink('picture', k)).toEqual({ ok: true, roles: ['reference'] })
   })
 
   it('a film feeds a script, a storyboard, a film or a sketch area, and a format set only as its master', () => {
@@ -192,6 +207,18 @@ describe('checkLink: the limits', () => {
   it('one brand link', () => {
     const g = graph([['b1', 'board', 'brand'], ['b2', 'board', 'brand'], ['s', 'script']], [['b1', 's', 'brand']])
     expect(checkLink(g, 'b2', 's', 'brand')).toEqual({ ok: false, reason: 'This already has a brand board.' })
+  })
+
+  it('a radio ad takes one script, one brief and one Brand Clan, and any number of films and audio files', () => {
+    const audio = { kind: 'media', mediaKind: 'audio' } as const
+    const g: LinkGraph = {
+      nodes: [{ id: 's1', kind: 'script' }, { id: 's2', kind: 'script' }, { id: 'v1', kind: 'video' }, { id: 'v2', kind: 'video' }, { id: 'a', ...audio }, { id: 'b', ...audio }, { id: 'r', kind: 'radio' }],
+      links: [{ from: 's1', to: 'r', role: 'drives' }, { from: 'v1', to: 'r', role: 'input' }, { from: 'a', to: 'r', role: 'track' }],
+    }
+    expect(checkLink(g, 's2', 'r', 'drives')).toEqual({ ok: false, reason: 'This radio ad already has a script.' })
+    expect(checkLink(g, 'v2', 'r', 'input')).toEqual({ ok: true })
+    expect(checkLink(g, 'b', 'r', 'track')).toEqual({ ok: true })
+    expect(checkLink(g, 'a', 'r', 'track')).toEqual({ ok: false, reason: 'These are already linked.' })
   })
 
   it('one brief per node; one brief feeds many nodes (a main film and its cut-down each take their own)', () => {
@@ -288,7 +315,7 @@ describe('canLink agrees with examples/links.json', () => {
   }
   const end = (kind: string, purpose?: string, mediaKind?: string): LinkEnd =>
     CORE[kind] ?? { kind: kind as LinkKind, ...(purpose ? { purpose } : {}), ...(mediaKind ? { mediaKind: mediaKind as 'video' | 'audio' } : {}) }
-  const STRUCTURAL = ['drives', 'renders', 'input', 'note', 'context', 'brand', 'master', 'made_from', 'note_on_shot', 'brief', 'motion', 'voice', 'track']
+  const STRUCTURAL = ['drives', 'renders', 'input', 'note', 'context', 'brand', 'master', 'made_from', 'note_on_shot', 'brief', 'motion', 'voice', 'track', 'like']
   // A reference's own role (character, lighting, …) is `reference` to the rules; frame and layout into a shot are their own.
   const role = (r: string, from: string, to: string): LinkRole =>
     ((from === 'ref' || from === 'key') && !STRUCTURAL.includes(r) && !(to === 'shot' && (r === 'frame' || r === 'layout')) ? 'reference' : r) as LinkRole

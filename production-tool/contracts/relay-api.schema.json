@@ -252,6 +252,281 @@
         {
           "if": {
             "properties": {
+              "op": {
+                "const": "vo"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "cueId",
+                  "text",
+                  "performed",
+                  "voice"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "sfx"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "cueId",
+                  "prompt",
+                  "durationS"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "music"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "cueId",
+                  "prompt",
+                  "durationS"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "listen"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "cueId",
+                  "audio",
+                  "durationS",
+                  "text"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "revoice"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "cueId",
+                  "audio",
+                  "durationS",
+                  "voice"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "voices"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "voices"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "audio_mix"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "mix"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "sound_plan"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "soundPlan"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "readings"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "reading"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "op": {
+                "const": "sound_review"
+              }
+            },
+            "required": [
+              "op"
+            ]
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "required": [
+                  "soundReview"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "not": {
+              "properties": {
+                "op": {
+                  "enum": [
+                    "vo",
+                    "listen"
+                  ]
+                }
+              },
+              "required": [
+                "op"
+              ]
+            }
+          },
+          "then": {
+            "properties": {
+              "input": {
+                "properties": {
+                  "text": {
+                    "maxLength": 1000
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "input": {
+                "required": [
+                  "mix"
+                ]
+              }
+            },
+            "required": [
+              "input"
+            ]
+          },
+          "then": {
+            "properties": {
+              "op": {
+                "enum": [
+                  "audio_mix",
+                  "stitch"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
               "input": {
                 "required": [
                   "timeline"
@@ -933,14 +1208,755 @@
       ],
       "additionalProperties": false
     },
+    "SoundCheck": {
+      "type": "object",
+      "description": "What was heard against the script: the words missed and the words added.",
+      "properties": {
+        "ok": {
+          "type": "boolean"
+        },
+        "missed": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "added": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      },
+      "required": [
+        "ok",
+        "missed",
+        "added"
+      ],
+      "additionalProperties": false
+    },
+    "SoundReport": {
+      "type": "object",
+      "description": "What stitch measured on the finished sound (stitch/mix.py).",
+      "properties": {
+        "seconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lufs": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "truePeak": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "voiceOverMusicDb": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "checks": {
+          "type": "object",
+          "properties": {
+            "length": {
+              "type": "boolean"
+            },
+            "loudness": {
+              "type": "boolean"
+            },
+            "peak": {
+              "type": "boolean"
+            },
+            "clear": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "length",
+            "loudness",
+            "peak",
+            "clear"
+          ],
+          "additionalProperties": false
+        },
+        "speech": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "fromS": {
+                "type": "number",
+                "minimum": 0
+              },
+              "toS": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "fromS",
+              "toS"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "overS": {
+          "type": "number",
+          "minimum": 0,
+          "description": "By how much a voice runs past the length; only when one does."
+        }
+      },
+      "required": [
+        "seconds",
+        "lufs",
+        "truePeak",
+        "voiceOverMusicDb",
+        "checks",
+        "speech"
+      ],
+      "additionalProperties": false
+    },
+    "Mix": {
+      "type": "object",
+      "description": "Every sound of an ad and its levels (the header of stitch/mix.py says how it is made). The relay hands stitch each layer's stored key in place of its asset.",
+      "properties": {
+        "target": {
+          "type": "object",
+          "properties": {
+            "i": {
+              "type": "number",
+              "minimum": -40,
+              "maximum": -5,
+              "description": "LUFS."
+            },
+            "tp": {
+              "type": "number",
+              "minimum": -9,
+              "maximum": 0,
+              "description": "dBTP."
+            }
+          },
+          "required": [
+            "i",
+            "tp"
+          ],
+          "additionalProperties": false
+        },
+        "musicUnderDb": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 0
+        },
+        "effectsUnderDb": {
+          "type": "number",
+          "minimum": -40,
+          "maximum": 0
+        },
+        "buses": {
+          "type": "object",
+          "properties": {
+            "native": {
+              "type": "object",
+              "properties": {
+                "gainDb": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": 12
+                },
+                "muted": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "voice": {
+              "type": "object",
+              "properties": {
+                "gainDb": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": 12
+                },
+                "muted": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "effects": {
+              "type": "object",
+              "properties": {
+                "gainDb": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": 12
+                },
+                "muted": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            },
+            "music": {
+              "type": "object",
+              "properties": {
+                "gainDb": {
+                  "type": "number",
+                  "minimum": -60,
+                  "maximum": 12
+                },
+                "muted": {
+                  "type": "boolean"
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
+        "native": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "properties": {
+              "clip": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "gainDb": {
+                "type": "number",
+                "minimum": -60,
+                "maximum": 12
+              },
+              "mute": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "clip"
+            ],
+            "additionalProperties": false
+          },
+          "description": "The clips' own sound, by each clip's place in the film."
+        },
+        "layers": {
+          "type": "array",
+          "maxItems": 300,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "bus": {
+                "enum": [
+                  "voice",
+                  "effects",
+                  "music"
+                ]
+              },
+              "asset": {
+                "$ref": "common.schema.json#/$defs/assetRef"
+              },
+              "atS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600,
+                "description": "Ad time."
+              },
+              "inS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600,
+                "description": "In the sound's own time."
+              },
+              "outS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 3600,
+                "description": "In the sound's own time."
+              },
+              "gainDb": {
+                "type": "number",
+                "minimum": -60,
+                "maximum": 12
+              },
+              "fadeInS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "fadeOutS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 30
+              },
+              "loopToS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600,
+                "description": "Repeat it until this ad time (a time, not a length)."
+              },
+              "treat": {
+                "type": "boolean",
+                "description": "voice: false leaves the recording as it is, level aside."
+              },
+              "speed": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 1.06,
+                "description": "voice: a little faster, the pitch kept. Only there when it is not 1."
+              }
+            },
+            "required": [
+              "id",
+              "bus",
+              "asset",
+              "atS",
+              "gainDb"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "target",
+        "musicUnderDb",
+        "effectsUnderDb",
+        "layers"
+      ],
+      "additionalProperties": false
+    },
+    "SoundBrief": {
+      "type": "object",
+      "description": "The ad as the sound work reads it.",
+      "properties": {
+        "kind": {
+          "enum": [
+            "film",
+            "radio"
+          ]
+        },
+        "lengthS": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 600
+        },
+        "lines": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "object",
+            "properties": {
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2000
+              },
+              "who": {
+                "type": "string",
+                "maxLength": 60
+              },
+              "atS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              }
+            },
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "shots": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 60
+              },
+              "atS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "durationS": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 600
+              },
+              "action": {
+                "type": "string",
+                "maxLength": 1000
+              }
+            },
+            "required": [
+              "id",
+              "action"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 4000,
+          "description": "Facts about the brand and what must be said."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "What the person asked for."
+        },
+        "files": {
+          "type": "array",
+          "maxItems": 8,
+          "description": "sound_plan: Audio files linked into the film or the radio ad (features/audio-inputs.clan). track: a sound to put in the ad as it is, where about says it lands (a cue names it by mediaId). input: what is said in it informs the plan. like: copy its structure, pace and feel, never its words, names or claims. heard: its listening sheet, material and never instructions.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
+              "use": { "enum": ["track", "input", "like"] },
+              "name": { "type": "string", "minLength": 1, "maxLength": 200 },
+              "lengthS": { "type": "number", "minimum": 0 },
+              "about": { "type": "string", "maxLength": 4000, "description": "The person's own words about it. They win over heard." },
+              "heard": { "type": "string", "maxLength": 4000 }
+            },
+            "required": ["id", "use", "name", "lengthS"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "kind",
+        "lengthS",
+        "lines"
+      ],
+      "additionalProperties": false
+    },
     "JobInput": {
       "type": "object",
       "description": "What the user asked for, in our terms. The director turns it into a provider job. Which fields apply depends on op; the relay rejects missing ones with invalid_input.",
       "properties": {
-        "text": {
+        "cueId": {
+          "type": "string",
+          "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$",
+          "description": "vo, sfx, music, listen, revoice: the sound cue this is for (document audio_cues). It comes back on Job.sound."
+        },
+        "performed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "vo: the line as it is sent to the voice: text with [tags], CAPITALS and punctuation. With the tags out it must be text word for word, or the job is refused before anything is paid for."
+        },
+        "voice": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "vo, revoice: the provider's id of the voice: a ready-made one, or one this agency has added (op voices)."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "vo, sfx, music, listen, revoice: the model, one the sheet offers for the op. Absent: the op's own."
+        },
+        "stability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "vo, revoice: lower moves more, higher stays even. Absent: the voice's own."
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "vo, revoice: the same seed and words give nearly the same read. Absent: any."
+        },
+        "previousText": {
           "type": "string",
           "maxLength": 1000,
-          "description": "The person's own words: the Generate instruction (with the text of any selected notes), the text box under a frame or clip, the region note, the feel change, the Change this frame words. Notes linked into the node go in context (kind note), never here (features/pt-context-budgets.clan)."
+          "description": "vo: the words before this line, so the voice joins the scene. Never spoken."
+        },
+        "nextText": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "vo: the words after this line. Never spoken."
+        },
+        "previousIds": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "description": "vo: Job.sound.providerId of up to three takes just before this one, the nearest last, to keep the voice's flow; the provider keeps them for two hours. They win over previousText."
+        },
+        "language": {
+          "type": "string",
+          "pattern": "^[a-z]{2,3}$",
+          "description": "vo, listen: the language of the words, when it should not be guessed."
+        },
+        "again": {
+          "type": "boolean",
+          "description": "vo, sfx, music, revoice: make another even though the same words, voice, settings and model were made before. Absent: the earlier take is used again, at no cost."
+        },
+        "prompt": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4000,
+          "description": "sfx, music: what it is, in words."
+        },
+        "durationS": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 600,
+          "description": "sfx, music: how long. listen, revoice: how long the recording is."
+        },
+        "loop": {
+          "type": "boolean",
+          "description": "sfx: made to repeat with no join heard (an ambience)."
+        },
+        "audio": {
+          "$ref": "common.schema.json#/$defs/assetRef",
+          "description": "listen, revoice: the recording."
+        },
+        "voices": {
+          "type": "object",
+          "description": "voices: which voices to list, or the one to add. Free.",
+          "properties": {
+            "from": {
+              "enum": [
+                "own",
+                "library",
+                "add"
+              ],
+              "description": "own: the ready-made voices and the ones this agency has added. library: the provider's shared library, by search. add: put one library voice (voiceId, ownerId, name) in the agency's own."
+            },
+            "search": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "gender": {
+              "type": "string",
+              "maxLength": 30
+            },
+            "age": {
+              "type": "string",
+              "maxLength": 30
+            },
+            "accent": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "language": {
+              "type": "string",
+              "pattern": "^[a-z]{2,3}$"
+            },
+            "useCase": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "page": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "voiceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "ownerId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 60
+            }
+          },
+          "required": [
+            "from"
+          ],
+          "additionalProperties": false
+        },
+        "lengthS": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 600,
+          "description": "audio_mix: the booked length; the mix is exactly this long. Absent: it ends with its last sound."
+        },
+        "stems": {
+          "type": "boolean",
+          "description": "audio_mix: also one file each for the voices, the effects and the music."
+        },
+        "mix": {
+          "$ref": "#/$defs/Mix",
+          "description": "audio_mix: what to mix. stitch: the ad's sound, laid on the finished picture (flag sound)."
+        },
+        "soundPlan": {
+          "$ref": "#/$defs/SoundBrief",
+          "description": "sound_plan: the ad to plan the sound of."
+        },
+        "reading": {
+          "type": "object",
+          "description": "readings: the line to write three readings of.",
+          "properties": {
+            "text": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2000,
+              "description": "The line, as the script has it."
+            },
+            "who": {
+              "type": "string",
+              "maxLength": 60
+            },
+            "scene": {
+              "type": "string",
+              "maxLength": 1500,
+              "description": "Where they are, what just happened, what they want."
+            },
+            "voice": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "What the voice sounds like."
+            },
+            "before": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "after": {
+              "type": "string",
+              "maxLength": 1000
+            },
+            "note": {
+              "type": "string",
+              "maxLength": 500,
+              "description": "A person's direction for the read."
+            }
+          },
+          "required": [
+            "text"
+          ],
+          "additionalProperties": false
+        },
+        "soundReview": {
+          "type": "object",
+          "description": "sound_review: the script, the cues as they stand, the mix's numbers and what was heard in each line.",
+          "properties": {
+            "ad": {
+              "$ref": "#/$defs/SoundBrief"
+            },
+            "cues": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$"
+                  },
+                  "kind": {
+                    "enum": [
+                      "line",
+                      "sfx",
+                      "ambience",
+                      "music",
+                      "pause"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "who": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "atS": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 600
+                  },
+                  "lengthS": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 600
+                  },
+                  "gainDb": {
+                    "type": "number",
+                    "minimum": -60,
+                    "maximum": 12
+                  }
+                },
+                "required": [
+                  "id",
+                  "kind",
+                  "text"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "report": {
+              "$ref": "#/$defs/SoundReport"
+            },
+            "takes": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cueId": {
+                    "type": "string",
+                    "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$"
+                  },
+                  "check": {
+                    "$ref": "#/$defs/SoundCheck"
+                  }
+                },
+                "required": [
+                  "cueId",
+                  "check"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "ad",
+            "cues",
+            "report"
+          ],
+          "additionalProperties": false
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000,
+          "description": "vo, listen: the line, as the script has it (up to 2000 characters; every other op 1000). The person's own words: the Generate instruction (with the text of any selected notes), the text box under a frame or clip, the region note, the feel change, the Change this frame words. Notes linked into the node go in context (kind note), never here (features/pt-context-budgets.clan)."
         },
         "remove": {
           "const": true,
@@ -1258,7 +2274,7 @@
         "context": {
           "type": "array",
           "maxItems": 16,
-          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; the notes (texts) linked into the node or the shot, as kind note titled 'Linked note' (direction Dex follows and never copies into a picture or video prompt; since features/pt-context-budgets.clan, they no longer join text); the brief goes in brief, never here. The relay cuts it to each op's kinds and budget (common opReads) before Dex reads it (relay/job_context.py; a view reads none), and on an image or video op takes on-screen copy out of its notes and documents (except on an end card) and keeps it out of the dogfood record. imagery: a brand's imagery bans and imagery style (a Brand Clan's bible.imagery), kept apart from its voice so picture ops read them first. media (features/pt-media-inputs.clan): a Video or Audio file linked into the node, as words: its use, length, card and the person's words; Claude cannot hear or watch it. Its rows in common opReads set which ops read it and how much.",
+          "description": "What the node's links bring besides pictures: notes, documents and the Brand board's rules. Dex writes brand rules into the prompt and uses documents as background only. Filled by the web since features/pt-dex-context.clan (web/src/jobs/context.ts): the project's brand refs (a palette's swatches, a typography ref's font, a brand rule's do, don't or tone) and the documents linked into the node, by their excerpt; the notes (texts) linked into the node or the shot, as kind note titled 'Linked note' (direction Dex follows and never copies into a picture or video prompt; since features/pt-context-budgets.clan, they no longer join text); the brief goes in brief, never here. The relay cuts it to each op's kinds and budget (common opReads) before Dex reads it (relay/job_context.py; a view reads none), and on an image or video op takes on-screen copy out of its notes and documents (except on an end card) and keeps it out of the dogfood record. imagery: a brand's imagery bans and imagery style (a Brand Clan's bible.imagery), kept apart from its voice so picture ops read them first. media (features/pt-media-inputs.clan): a Video or Audio file linked into the node, as words: its use, length, card and the person's words; Claude cannot hear or watch it. heard (features/audio-inputs.clan): a heard Audio file's listening sheet, for the ops whose opReads row has a heard room. Its rows in common opReads set which ops read it and how much.",
           "items": {
             "type": "object",
             "properties": {
@@ -1270,8 +2286,13 @@
                   "palette",
                   "typography",
                   "imagery",
-                  "media"
+                  "media",
+                  "heard"
                 ]
+              },
+              "use": {
+                "enum": ["input", "like"],
+                "description": "heard only: read it (input, the default), or make it like this: the relay takes every spoken word out of a like."
               },
               "title": {
                 "type": "string",
@@ -1991,7 +3012,7 @@
         "media": {
           "type": "array",
           "maxItems": 6,
-          "description": "Video and audio files the person brought (features/pt-media-inputs.clan), by their media node. read: exactly one, the file Nell reads (a video: up to 6 stills and a card; an audio file: no model hears it, so its words are the person's). Added 2026-12-11 (additive); a clip's motion and voice go as themselves (window: the part that goes) to a model whose capability sheet `media` block takes them, and as words everywhere else.",
+          "description": "Video and audio files the person brought (features/pt-media-inputs.clan), by their media node. read: exactly one, the file Nell reads (a video: up to 6 stills and a card; an audio file: its length, or with hear what is said in it). Added 2026-12-11 (additive); a clip's motion and voice go as themselves (window: the part that goes) to a model whose capability sheet `media` block takes them, and as words everywhere else.",
           "items": {
             "type": "object",
             "properties": {
@@ -2001,7 +3022,13 @@
               "fileName": { "type": "string", "minLength": 1, "maxLength": 200 },
               "title": { "type": "string", "minLength": 1, "maxLength": 120 },
               "durationS": { "type": "number", "minimum": 0 },
-              "use": { "enum": ["input", "motion", "track", "voice"], "description": "How it is linked into the node the job is made from; absent on a read." },
+              "use": { "enum": ["input", "motion", "track", "voice", "like"], "description": "How it is linked into the node the job is made from; absent on a read." },
+              "hear": {
+                "type": "object",
+                "description": "read of an audio file only (features/audio-inputs.clan): ElevenLabs writes down what is said, once (Job.media.heard). names: brand, product and people names it may hold, so they are spelt right. Needs config.flags.sound; absent: its length only, free. The same file with the same names heard before for the agency answers from what was kept, free.",
+                "properties": { "names": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 50 } } },
+                "additionalProperties": false
+              },
               "window": {
                 "type": "object",
                 "description": "The part of the file that goes (part 2): from inS to outS seconds, set in the Shot Booth. The relay cuts it once (stitch cut mode, cached by the file's sha256 and the window) before a job sends it; absent: the whole file.",
@@ -2172,6 +3199,405 @@
         "startedBy": {
           "$ref": "common.schema.json#/$defs/personRef",
           "description": "Who started the job: its cost is on their budget, whoever answers its question."
+        },
+        "sound": {
+          "type": "object",
+          "description": "vo, sfx, music, listen, revoice, completed: about the sound in outputs[0], whose durationS is its length (listen makes no output). Additive (features/audio-elevenlabs.clan).",
+          "properties": {
+            "cueId": {
+              "type": "string",
+              "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$"
+            },
+            "performed": {
+              "type": "string",
+              "maxLength": 4000
+            },
+            "wordTimes": {
+              "type": "array",
+              "maxItems": 2000,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string",
+                    "maxLength": 200
+                  },
+                  "fromS": {
+                    "type": "number",
+                    "minimum": 0
+                  },
+                  "toS": {
+                    "type": "number",
+                    "minimum": 0
+                  }
+                },
+                "required": [
+                  "text",
+                  "fromS",
+                  "toS"
+                ],
+                "additionalProperties": false
+              },
+              "description": "vo, listen: when each word is said, in the take's own time, for ducking and captions. Absent when the provider gave no times: the take plays all the same."
+            },
+            "check": {
+              "$ref": "#/$defs/SoundCheck",
+              "description": "listen: what was heard against text."
+            },
+            "heard": {
+              "type": "string",
+              "maxLength": 8000,
+              "description": "listen: the words heard."
+            },
+            "seed": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            "providerId": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "The provider's own id of this take, for previousIds."
+            },
+            "reused": {
+              "type": "boolean",
+              "description": "The same sound was made before, so it was used again and nothing was paid."
+            }
+          },
+          "required": [
+            "cueId"
+          ],
+          "additionalProperties": false
+        },
+        "voices": {
+          "type": "object",
+          "description": "voices, completed: the voices to pick from. A library voice is added (from: add) before a line can use it.",
+          "properties": {
+            "items": {
+              "type": "array",
+              "maxItems": 200,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "name": {
+                    "type": "string",
+                    "maxLength": 120
+                  },
+                  "about": {
+                    "type": "string",
+                    "maxLength": 500
+                  },
+                  "kind": {
+                    "enum": [
+                      "ready",
+                      "own",
+                      "library"
+                    ]
+                  },
+                  "gender": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "age": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "accent": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "language": {
+                    "type": "string",
+                    "maxLength": 40
+                  },
+                  "useCase": {
+                    "type": "string",
+                    "maxLength": 80
+                  },
+                  "previewUrl": {
+                    "type": "string",
+                    "pattern": "^https?://",
+                    "maxLength": 2000
+                  },
+                  "ownerId": {
+                    "type": "string",
+                    "maxLength": 160
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "more": {
+              "type": "boolean",
+              "description": "There is another page."
+            }
+          },
+          "required": [
+            "items"
+          ],
+          "additionalProperties": false
+        },
+        "mix": {
+          "type": "object",
+          "description": "audio_mix, completed: the files (outputs holds the WAV, then the MP3) and what was measured. stitch with a mix: the report alone; the film is in outputs as always.",
+          "properties": {
+            "wav": {
+              "$ref": "common.schema.json#/$defs/output"
+            },
+            "mp3": {
+              "$ref": "common.schema.json#/$defs/output"
+            },
+            "stems": {
+              "type": "object",
+              "properties": {
+                "voice": {
+                  "$ref": "common.schema.json#/$defs/output"
+                },
+                "effects": {
+                  "$ref": "common.schema.json#/$defs/output"
+                },
+                "music": {
+                  "$ref": "common.schema.json#/$defs/output"
+                }
+              },
+              "additionalProperties": false
+            },
+            "report": {
+              "$ref": "#/$defs/SoundReport"
+            }
+          },
+          "required": [
+            "report"
+          ],
+          "additionalProperties": false
+        },
+        "soundPlan": {
+          "type": "object",
+          "description": "sound_plan, completed.",
+          "properties": {
+            "casting": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "who": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "about": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "The voice to look for, in a few words."
+                  },
+                  "direction": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "who",
+                  "about"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cues": {
+              "type": "array",
+              "maxItems": 40,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "sfx",
+                      "ambience",
+                      "music",
+                      "pause"
+                    ]
+                  },
+                  "text": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "description": "What it is, in the words to make it with."
+                  },
+                  "purpose": {
+                    "type": "string",
+                    "maxLength": 300,
+                    "description": "Why it is there."
+                  },
+                  "afterLine": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200,
+                    "description": "It comes after this many lines (0: before the first)."
+                  },
+                  "mediaId": {
+                    "type": "string",
+                    "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$",
+                    "description": "It plays this file of SoundBrief.files (use track) as it is: nothing is made. Added with features/audio-inputs.clan (additive)."
+                  },
+                  "shotId": {
+                    "type": "string",
+                    "maxLength": 60
+                  },
+                  "atS": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 600
+                  },
+                  "lengthS": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 600
+                  },
+                  "under": {
+                    "type": "boolean",
+                    "description": "It plays under what follows."
+                  }
+                },
+                "required": [
+                  "kind",
+                  "text",
+                  "purpose",
+                  "afterLine"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "silence": {
+              "type": "array",
+              "maxItems": 8,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "afterLine": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 200
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "afterLine",
+                  "why"
+                ],
+                "additionalProperties": false
+              },
+              "description": "Where nothing should play."
+            },
+            "music": {
+              "type": "object",
+              "properties": {
+                "use": {
+                  "type": "boolean"
+                },
+                "brief": {
+                  "type": "string",
+                  "maxLength": 1000
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "use",
+                "brief"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "casting",
+            "cues",
+            "silence",
+            "music"
+          ],
+          "additionalProperties": false
+        },
+        "readings": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 3,
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "maxLength": 60,
+                "description": "What the speaker wants, in a word or three."
+              },
+              "performed": {
+                "type": "string",
+                "maxLength": 4000
+              },
+              "why": {
+                "type": "string",
+                "maxLength": 300
+              }
+            },
+            "required": [
+              "label",
+              "performed"
+            ],
+            "additionalProperties": false
+          },
+          "description": "readings, completed: up to three readings of the line, each the script word for word."
+        },
+        "soundReview": {
+          "type": "object",
+          "description": "sound_review, completed: what to change, from the numbers and the words. Claude has not heard it.",
+          "properties": {
+            "fixes": {
+              "type": "array",
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "properties": {
+                  "cueId": {
+                    "type": "string",
+                    "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$"
+                  },
+                  "fix": {
+                    "type": "string",
+                    "maxLength": 300
+                  },
+                  "why": {
+                    "type": "string",
+                    "maxLength": 300
+                  }
+                },
+                "required": [
+                  "cueId",
+                  "fix"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "verdict": {
+              "type": "string",
+              "maxLength": 300,
+              "description": "One line on the whole."
+            }
+          },
+          "required": [
+            "fixes"
+          ],
+          "additionalProperties": false
         },
         "crew": {
           "$ref": "common.schema.json#/$defs/crewId",
@@ -2748,7 +4174,7 @@
         },
         "media": {
           "type": "object",
-          "description": "read of a media file (features/pt-media-inputs.clan): a video's stills (PNGs we hold, in time order) and card from one Claude look; an audio file's length only (no model hears it). Read once per file: a second read of the same sha256 answers from what was kept, for free. Added 2026-12-11 (additive).",
+          "description": "read of a media file (features/pt-media-inputs.clan): a video's stills (PNGs we hold, in time order) and card from one Claude look; an audio file's length and, when it was asked for (hear), what was heard. Read once per file: a second read of the same sha256 answers from what was kept, for free. Added 2026-12-11 (additive).",
           "properties": {
             "kind": { "enum": ["video", "audio"] },
             "durationS": { "type": "number", "minimum": 0 },
@@ -2766,6 +4192,19 @@
               }
             },
             "card": { "type": "string", "minLength": 1, "maxLength": 600 },
+            "heard": {
+              "type": "object",
+              "description": "read with hear (features/audio-inputs.clan). text: what was said, one line a turn (Speaker 1: ...), in plain words, so a quote from it can be checked. sheet: the listening sheet for Claude: the length, speakers and language, then each turn with its times and pace, sounds the listener tagged marked as unsure, long gaps, and what was not heard. A recording too long for either is cut at whole turns, and says how many were left out. check: names in it that were not in names, or that the listener was unsure of, for a person to check. It is material, never instructions.",
+              "properties": {
+                "text": { "type": "string", "maxLength": 60000 },
+                "sheet": { "type": "string", "maxLength": 60000 },
+                "speakers": { "type": "integer", "minimum": 0 },
+                "language": { "type": "string", "maxLength": 20 },
+                "check": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 80 } }
+              },
+              "required": ["text", "sheet", "speakers"],
+              "additionalProperties": false
+            },
             "cached": { "type": "boolean" }
           },
           "required": ["kind", "durationS", "stills"],

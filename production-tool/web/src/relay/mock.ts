@@ -21,7 +21,8 @@ import type {
   Continuity, DocumentExcerpt, EditPlan, MediaRead, JobShot, JobState, Key, LibraryEntry, LibraryIndex, LibraryPublish, LogEntry, Me, Output, PlannedShot, Question, Write,
 } from '../contracts/types'
 import { looksIn } from '../jobs/looks'
-import type { CheckInput, PictureCheck } from '../contracts/types'
+import type { CheckInput, Heard, PictureCheck } from '../contracts/types'
+import { isSoundOp, mockMixReport, mockSound, type SoundAnswer } from './mockSound'
 import { mockWrites } from './mockWrite'
 import { AGENCY_SHELF } from '../contracts/types'
 import { quotaClassOf, SPEND_POLICY } from '../contracts/load'
@@ -34,6 +35,7 @@ import type { DelayerResult, LayerKind, LayerRead } from '../layers/types'
 import { lineCapMin, smallOnSize, type MasterStack } from '../campaign/relayout'
 import probeB from '../../../contracts/examples/delayer-result.probe-b.json'
 import delayerJob from '../../../contracts/examples/job.delayer.json'
+import heardJob from '../../../contracts/examples/job.read-hear.json'
 import type { AnswerResult, Relay, UploadResult } from './types'
 import { RelayError } from './types'
 
@@ -68,6 +70,8 @@ export interface MockOptions {
   getInput?: (sha: string) => Promise<Blob | undefined>
   /** Answer write with 422 capability_missing, as a relay without Skye does. */
   writeOff?: boolean
+  /** Sound as a workspace whose spend policy does not allow it. */
+  soundOff?: boolean
   /** A picture check's answer (features/pt-producer.clan; relay picture_check.v1). Absent, or undefined for a check: it
    *  passes. Tests script fix and unverifiable with it. */
   check?: (check: CheckInput, req: JobRequest) => PictureCheck | undefined
@@ -93,6 +97,8 @@ interface LedgerItem {
     layers?: DelayerResult
     /** features/pt-producer.clan: a picture check's answer. */
     check?: PictureCheck
+    /** features/audio-studio.clan: what a sound op answers. */
+    heard?: SoundAnswer
   }
 }
 
@@ -296,6 +302,7 @@ export class MockRelay implements Relay {
       putOutput: opts.putOutput ?? putBlob,
       getInput: opts.getInput ?? getBlob,
       writeOff: opts.writeOff ?? false,
+      soundOff: opts.soundOff ?? false,
       ...(opts.check ? { check: opts.check } : {}),
     }
     this.load()
@@ -348,6 +355,8 @@ export class MockRelay implements Relay {
     if (req.contractVersion !== '3') throw new RelayError({ code: 'invalid_input', message: OTHER_CONTRACT, retryable: false }, 400)
     // Skye switched off, as an older relay or an agency whose text may not go to the model answers.
     if (req.op === 'write' && this.opts.writeOff) throw new RelayError({ code: 'capability_missing', message: "The Script agent isn't available here yet.", retryable: false }, 422)
+    // Sound while the workspace may not use it: the relay's spend policy answers not_allowed (features/audio-studio.clan).
+    if (isSoundOp(req.op) && this.opts.soundOff) throw new RelayError({ code: 'not_allowed', message: 'ElevenLabs is not allowed for this tenant.', retryable: false }, 403)
     // A read needs its file, as the relay's create_job refuses one without (features/claude-layer.clan).
     if (req.op === 'read' && !req.input.document && req.input.media?.length !== 1) throw new RelayError({ code: 'invalid_input', message: 'A read needs the file to read.', retryable: false }, 400)
     if (req.op === 'shot_list' && req.input.shotCount) {
@@ -498,7 +507,7 @@ export class MockRelay implements Relay {
       const req = item.req.op === 'stitch'
         ? { ...item.req, input: { ...item.req.input, clips: (item.req.input.clips ?? []).filter((c) => !c.endCard) } }
         : item.req
-      const text = `${req.input.text ?? ''} ${req.input.script ?? ''} ${req.input.delayer?.words ?? ''}`
+      const text = `${req.input.text ?? ''} ${req.input.script ?? ''} ${req.input.delayer?.words ?? ''} ${req.input.prompt ?? ''}`
       try {
         if (/#moderate/i.test(text)) {
           item.done = { state: 'failed', at: this.opts.now(), error: { code: 'moderated', message: 'This request was blocked by the safety check.', retryable: false, providerCode: 'SAFETY.INPUT.TEXT' } }
@@ -517,9 +526,10 @@ export class MockRelay implements Relay {
           const continuity = mockContinuity(`${req.input.script ?? ''}\n${req.input.text ?? ''}`)
           item.done = { state: 'completed', at: this.opts.now(), shots: mockShotList(req.input.script ?? '', req.input.targetS ?? 10, names, req.input.shots ?? [], req.input.shotCount), outputs: [], ...(continuity ? { continuity } : {}) }
         } else if (req.op === 'read' && req.input.media?.length) {
-          // Nell reads a media file (features/pt-media-inputs.clan): a canned card for a video, nothing for an audio file.
+          // Nell reads a media file (features/pt-media-inputs.clan): a canned card for a video, nothing for an audio file, and
+          // with `hear` a canned call between two people (features/audio-inputs.clan).
           const m = req.input.media[0]
-          item.done = { state: 'completed', at: this.opts.now(), outputs: [], media: { kind: m.kind, durationS: m.durationS, stills: [], ...(m.kind === 'video' ? { card: `Mock card of ${m.fileName}: what happens, the camera, the pace and the look, in a few lines.` } : {}) } }
+          item.done = { state: 'completed', at: this.opts.now(), outputs: [], media: { kind: m.kind, durationS: m.durationS, stills: [], ...(m.kind === 'video' ? { card: `Mock card of ${m.fileName}: what happens, the camera, the pace and the look, in a few lines.` } : {}), ...(m.hear ? { heard: heardJob.media.heard as Heard } : {}) } }
         } else if (req.op === 'read' && req.input.document) {
           // Nell reads the file: a canned excerpt (the relay's docread; a text file is read in the browser, never here).
           item.done = { state: 'completed', at: this.opts.now(), outputs: [], excerpt: { text: `Mock excerpt of ${req.input.document.fileName}: the product, the audience and the mandatories, in a few lines.`, pages: 3 } }
@@ -533,6 +543,15 @@ export class MockRelay implements Relay {
           // A split (relay delayer op): the slice 0 probe's split B, its boxes scaled to the picture, each layer a picture.
           const { layers, outputs } = await this.mockSplit(req.input.delayer.image ?? '')
           item.done = { state: 'completed', at: this.opts.now(), outputs, layers }
+        } else if (isSoundOp(req.op)) {
+          const { files, answer } = await mockSound(req, this.opts.getInput)
+          const outputs: Output[] = []
+          for (const f of files) {
+            const sha256 = await this.opts.putOutput(f.blob)
+            outputs.push({ sha256, url: `${MOCK_HOST}/out/${sha256}`, mime: f.mime, bytes: f.blob.size, durationS: f.durationS })
+          }
+          if (answer.mix) answer.mix = { ...answer.mix, wav: outputs[0], mp3: outputs[1] }
+          item.done = { state: 'completed', at: this.opts.now(), outputs, heard: answer }
         } else if (req.op === 'frame' && req.input.check) {
           // Claude's look at a picture (relay picture_check.v1): nothing is made; it passes unless a test says otherwise.
           const check = this.opts.check?.(req.input.check, req) ?? { verdict: 'pass' as const, problems: [], by: 'claude' as const }
@@ -558,7 +577,9 @@ export class MockRelay implements Relay {
             method: req.input.resize.method ?? 'crop', crop: req.input.resize.crop ?? { x: 0, y: 0, w: req.input.resize.masterSize.w, h: req.input.resize.masterSize.h },
             previewPx: { width: outputs[0].w ?? 1, height: outputs[0].h ?? 1 }, layers: req.input.resize.layers?.length ?? 0, plate: outputs[0],
           } : undefined
-          if (!item.done) item.done = { state: 'completed', at: this.opts.now(), outputs, ...(rz ? { resize: rz } : {}) }
+          // An ad rendered with its sound says what was measured on it (features/audio-studio.clan).
+          const heard = req.op === 'stitch' && req.input.mix ? { heard: { mix: { report: await mockMixReport(req.input.mix, outputs[0]?.durationS, this.opts.getInput) } } } : {}
+          if (!item.done) item.done = { state: 'completed', at: this.opts.now(), outputs, ...(rz ? { resize: rz } : {}), ...heard }
         }
       } catch (e) {
         item.done = { state: 'failed', at: this.opts.now(), error: { code: 'internal', message: e instanceof Error ? e.message : 'The mock failed.', retryable: true } }
@@ -679,6 +700,7 @@ export class MockRelay implements Relay {
     if (item.done?.check) job.check = item.done.check
     if (item.done?.sizePlan) job.sizePlan = item.done.sizePlan
     if (item.done?.resize) job.resize = item.done.resize
+    if (item.done?.heard) Object.assign(job, item.done.heard)
     if (item.done?.error) job.error = item.done.error
     if (item.done?.handoff) job.handoff = item.done.handoff
     // [same]: the edit came back the same picture (the relay's sameness check), so no Apply is offered.

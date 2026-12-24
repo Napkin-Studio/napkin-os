@@ -15,20 +15,20 @@
 
 import { defaultWindow } from '../../jobs/mediaSend'
 import { currentRender, keyNamed, mainScript, mainStoryboard, mainVideo, refsList, scenesOf, shotsOf, storyboardOfScript, storyboardOfVideo } from '../../model/selectors'
-import type { Link, LinkEndpoint, LinkRole, ProductionDocument, RefRole, Script, Sha256, Storyboard, Video } from '../../contracts/types'
+import type { Link, LinkEndpoint, LinkRole, ProductionDocument, Radio, RefRole, Script, Sha256, Storyboard, Video } from '../../contracts/types'
 import { newId } from '../../lib/ulid'
 import { systemUpdate, updateDoc } from '../../doc/store'
 import type { DocumentStore } from '../../doc/types'
 import type { CanvasAdapter, CanvasElement, Pt } from '../core/canvasAdapter'
 import { canLink, checkLink, endName, type LinkEnd as CoreEnd, type LinkGraph, type LinkKind, type LinkRole as CoreRole } from '../core/links'
-import type { CardKind } from './cardChrome'
+import type { CardKind, FilmCardKind } from './cardChrome'
 import { adLayout, CARD_SIZE } from '../boards/layout'
 import { boardAt, clearOffset, fitInto, tellFull, withFields } from '../boards/fitting'
 import { isKeyGroup, keyViews, putNamedRef, suggestName, type PictureName } from '../../lib/names'
 import { keyGroupId } from './keyGroups'
 import { newCardHeight } from './shown'
 
-export const CARD_KINDS: readonly CardKind[] = ['script', 'storyboard', 'video']
+export const CARD_KINDS: readonly CardKind[] = ['script', 'storyboard', 'video', 'radio']
 
 const tag = (e: Pick<CanvasElement, 'customData'> | undefined): { kind?: string; id?: string } => {
   const c = e?.customData as { kind?: unknown; id?: unknown } | undefined
@@ -36,7 +36,7 @@ const tag = (e: Pick<CanvasElement, 'customData'> | undefined): { kind?: string;
 }
 
 const entityIn = (doc: ProductionDocument, c: { kind: CardKind; id: string }) =>
-  !!(c.kind === 'script' ? doc.scripts : c.kind === 'storyboard' ? doc.storyboards : doc.videos)?.[c.id]
+  !!(c.kind === 'script' ? doc.scripts : c.kind === 'storyboard' ? doc.storyboards : c.kind === 'radio' ? doc.radios : doc.videos)?.[c.id]
 
 /** The card a node element shows, if it is one of the document's nodes. */
 export function cardOf(e: CanvasElement): { kind: CardKind; id: string } | null {
@@ -61,7 +61,7 @@ export function seedNodes(canvas: CanvasAdapter, doc: ProductionDocument): Canva
   const boxes = adLayout(els, doc).nodes
   // A video's own shot list has no node (decided 2026-10-15).
   const sb = mainStoryboard(doc)
-  const entities: [CardKind, { id: string } | undefined][] = [['script', mainScript(doc)], ['storyboard', sb?.implicit ? undefined : sb], ['video', mainVideo(doc)]]
+  const entities: [FilmCardKind, { id: string } | undefined][] = [['script', mainScript(doc)], ['storyboard', sb?.implicit ? undefined : sb], ['video', mainVideo(doc)]]
   const made = new Map<string, CanvasElement>()
   const out: CanvasElement[] = []
   for (const [kind, ent] of entities) {
@@ -172,7 +172,7 @@ function unnamedEnd(e: CanvasElement, doc: ProductionDocument, t: { kind?: strin
 
 const isEnd = (x: ReturnType<typeof endOf>): x is LinkEndOnCanvas => !!x && !('refuse' in x)
 const endInDoc = (doc: ProductionDocument, x: LinkEndOnCanvas) =>
-  x.doc.kind === 'script' || x.doc.kind === 'storyboard' || x.doc.kind === 'video' ? entityIn(doc, { kind: x.doc.kind, id: x.doc.id }) : true
+  x.doc.kind === 'script' || x.doc.kind === 'storyboard' || x.doc.kind === 'video' || x.doc.kind === 'radio' ? entityIn(doc, { kind: x.doc.kind, id: x.doc.id }) : true
 
 /** The element on the canvas that stands for a document endpoint, if it is there. */
 export function elementOfEnd(els: readonly CanvasElement[], doc: ProductionDocument, end: LinkEndpoint): CanvasElement | undefined {
@@ -368,13 +368,16 @@ export function reconcileLinks(els: readonly CanvasElement[], doc: ProductionDoc
 
 // ── New nodes (+ Node; ui-behaviour 3.3 Creating nodes) ─────────────────────
 
-const WORD: Record<CardKind, string> = { script: 'Script', storyboard: 'Storyboard', video: 'Film' }
+const WORD: Record<CardKind, string> = { script: 'Script', storyboard: 'Storyboard', video: 'Film', radio: 'Radio' }
+/** A new radio ad's booked length: the usual spot. */
+const RADIO_LENGTH_S = 30
 
 /** A new, empty document entity for a node of this kind: "Script 2", at the project's ratio and length. */
-export function newEntity(doc: ProductionDocument, kind: CardKind): { kind: CardKind; entity: Script | Storyboard | Video } {
+export function newEntity(doc: ProductionDocument, kind: CardKind): { kind: CardKind; entity: Script | Storyboard | Video | Radio } {
   // A video's own shot list has no node and no name on the canvas: it is not counted.
-  const n = (kind === 'script' ? Object.values(doc.scripts ?? {}) : kind === 'storyboard' ? Object.values(doc.storyboards ?? {}).filter((x) => !x.implicit) : Object.values(doc.videos ?? {})).length
+  const n = (kind === 'script' ? Object.values(doc.scripts ?? {}) : kind === 'storyboard' ? Object.values(doc.storyboards ?? {}).filter((x) => !x.implicit) : kind === 'radio' ? Object.values(doc.radios ?? {}) : Object.values(doc.videos ?? {})).length
   const title = n ? `${WORD[kind]} ${n + 1}` : WORD[kind]
+  if (kind === 'radio') return { kind, entity: { id: newId('rad'), v: 1, field_v: {}, title, length_s: RADIO_LENGTH_S, target: 'radio' } }
   const sb = mainStoryboard(doc)
   const target_s = sb?.target_s ?? mainScript(doc)?.target_s ?? 15
   const ratio = sb?.ratio ?? '16:9'
@@ -430,6 +433,7 @@ export async function createNode(env: NodeEnv, kind: CardKind, at?: Pt): Promise
   await systemUpdate(env.doc, (d) => {
     if (made.kind === 'script') d.scripts[made.entity.id] = made.entity as Script
     else if (made.kind === 'storyboard') d.storyboards[made.entity.id] = made.entity as Storyboard
+    else if (made.kind === 'radio') (d.radios ??= {})[made.entity.id] = made.entity as Radio
     else d.videos[made.entity.id] = made.entity as Video
   }, `add a ${kind}`)
   const { box, board } = placeNode(canvas, env.doc.get(), kind, at)
@@ -452,7 +456,7 @@ export async function createNode(env: NodeEnv, kind: CardKind, at?: Pt): Promise
 /**
  * Is this node still empty, so its card offers a start (ui-behaviour 3.3 Empty; the chrome's PromptStart
  * slot): a script with no words and no shots, a storyboard with no shots, a video with no shots to cut
- * and no render.
+ * and no render, a radio ad with nothing in it.
  */
 export function isEmptyNode(doc: ProductionDocument, kind: CardKind, id: string): boolean {
   if (kind === 'script') {
@@ -461,6 +465,7 @@ export function isEmptyNode(doc: ProductionDocument, kind: CardKind, id: string)
     return !words && !(sb && shotsOf(doc, sb.id).length)
   }
   if (kind === 'storyboard') return shotsOf(doc, id).length === 0
+  if (kind === 'radio') return !Object.values(doc.audio_cues ?? {}).some((c) => c.owner.kind === 'radio' && c.owner.id === id)
   const sb = storyboardOfVideo(doc, id)
   return !(sb && shotsOf(doc, sb.id).length) && !currentRender(doc, id)
 }
@@ -504,6 +509,7 @@ function docEnd(doc: ProductionDocument, e: LinkEndpoint): { core: CoreEnd; refR
     case 'script': return doc.scripts?.[e.id] ? { core: { kind: 'script' } } : null
     case 'storyboard': return doc.storyboards?.[e.id] ? { core: { kind: 'storyboard' } } : null
     case 'video': return doc.videos?.[e.id] ? { core: { kind: 'video' } } : null
+    case 'radio': return doc.radios?.[e.id] ? { core: { kind: 'radio' } } : null
     case 'sketch': return doc.sketches?.[e.id] ? { core: { kind: 'sketch' } } : null
     case 'shot': return doc.shots?.[e.id] ? { core: { kind: 'shot' } } : null
     case 'format_set': return doc.format_sets?.[e.id] ? { core: { kind: 'format_set' } } : null
@@ -544,10 +550,30 @@ export function linkInputCheck(doc: ProductionDocument, from: LinkEndpoint, to: 
 function linkWords(doc: ProductionDocument, link: Link): string {
   const m = link.from.kind === 'media' && link.role === 'track' ? doc.media?.[link.from.id] : undefined
   if (!m) return `link ${link.from.kind} to ${link.to.kind}`
+  if (link.about) return `put \u201c${m.file_name}\u201d in the ad: ${link.about.slice(0, 120)}`
   const len = `${(Math.round(m.duration_s * 10) / 10).toFixed(1)} s`
   return link.to.kind === 'video'
     ? `put \u201c${m.file_name}\u201d under the film as a track: it plays from the start at 0 dB (its ${len}); its start and level are set in the Edit room`
     : `time the film to \u201c${m.file_name}\u201d: its ${len} and its words go to the script and the shot plan`
+}
+
+/** Change what a linked media file is for, or what is said of a sound (features/audio-inputs.clan): the link is made again
+ *  with its new use, one undo step. */
+export async function changeUse(store: DocumentStore, linkId: string, role: LinkRole, about?: string): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
+  const d = store.get()
+  const was = d.links[linkId]
+  if (!was) return { ok: false, reason: 'That link is gone.' }
+  const { [linkId]: _was, ...links } = d.links
+  const check = linkInputCheck({ ...d, links }, was.from, was.to, role)
+  if (!check.ok) return check
+  if (check.role !== role) return { ok: false, reason: 'It cannot be used that way here.' }
+  const link: Link = withWindow(d, { id: newId('link'), v: 1, field_v: {}, from: was.from, to: was.to, role, ...(about && role === 'track' ? { about } : {}) })
+  await updateDoc(store, (x) => {
+    delete x.links[linkId]
+    x.links[link.id] = link
+    if (role === 'voice') impliedSpeech(x, link.from.id)
+  }, linkWords(d, link))
+  return { ok: true, link }
 }
 
 /**
@@ -555,10 +581,10 @@ function linkWords(doc: ProductionDocument, link: Link): string {
  * undo step. Only the document is written; the canvas draws its arrow on its next reconcile
  * (reconcileLinks draw), as for any link written off the canvas, and takes it away again on undo.
  */
-export async function linkInput(store: DocumentStore, doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint, role?: LinkRole): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
+export async function linkInput(store: DocumentStore, doc: ProductionDocument, from: LinkEndpoint, to: LinkEndpoint, role?: LinkRole, about?: string): Promise<{ ok: true; link: Link } | { ok: false; reason: string }> {
   const check = linkInputCheck(doc, from, to, role)
   if (!check.ok) return check
-  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role })
+  const link: Link = withWindow(doc, { id: newId('link'), v: 1, field_v: {}, from: { kind: from.kind, id: from.id }, to: { kind: to.kind, id: to.id }, role: check.role, ...(about && check.role === 'track' ? { about } : {}) })
   await updateDoc(store, (d) => {
     d.links[link.id] = link
     if (link.role === 'voice' && link.from.kind === 'media') impliedSpeech(d, link.from.id)

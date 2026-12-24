@@ -10,7 +10,7 @@ import { keysList, refsList } from '../../model/selectors'
 import { boardFrames } from '../chrome/boards'
 import { elementBounds } from '../core/geometry'
 import type { CanvasElement } from '../core/canvasAdapter'
-import type { CardKind } from '../nodes/cardChrome'
+import type { CardKind, FilmCardKind } from '../nodes/cardChrome'
 
 export type Rect = { x: number; y: number; w: number; h: number }
 
@@ -23,6 +23,7 @@ export const CARD_SIZE: Record<CardKind, { w: number; h: number }> = {
   script: { w: 236, h: 250 },
   storyboard: { w: 480, h: 194 },
   video: { w: 252, h: 268 },
+  radio: { w: 300, h: 214 },
 }
 
 const PURPOSE_OF: Partial<Record<RefRole, BoardPurpose>> = { character: 'character', location: 'location', product: 'product' }
@@ -52,7 +53,7 @@ export interface AdLayout {
   /** Board rects by purpose; picture boards only where they have pictures. */
   boards: Partial<Record<BoardPurpose, Rect>>
   /** The node cards' boxes. */
-  nodes: Record<CardKind, Rect>
+  nodes: Record<FilmCardKind, Rect>
   pictures: Map<BoardPurpose, CanvasElement[]>
 }
 
@@ -69,7 +70,7 @@ export function adLayout(els: readonly CanvasElement[], doc: ProductionDocument)
   const frames = boardFrames(groups)
   const boards: Partial<Record<BoardPurpose, Rect>> = {}
   for (const f of frames) boards[(f.holds === 'pictures' ? f.id : f.holds) as BoardPurpose] = f.rect
-  const inside = (k: CardKind): Rect => {
+  const inside = (k: FilmCardKind): Rect => {
     const r = boards[k]!
     return { x: r.x + CARD_INSET.x, y: r.y + CARD_INSET.top, ...CARD_SIZE[k] }
   }

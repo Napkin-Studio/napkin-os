@@ -41,6 +41,16 @@ output "stitch_function" {
   value = aws_lambda_function.stitch.function_name
 }
 
+output "worker_function" {
+  description = "The sound worker (worker.tf)"
+  value       = aws_lambda_function.worker.function_name
+}
+
+output "worker_secret_id" {
+  description = "ElevenLabs' key, put by hand (worker.tf); PLACEHOLDER or no value turns sound off"
+  value       = aws_secretsmanager_secret.worker.name
+}
+
 output "deploy_role_arn" {
   description = "Repository variable AWS_DEPLOY_ROLE_ARN_HACKATHON"
   value       = aws_iam_role.deploy.arn

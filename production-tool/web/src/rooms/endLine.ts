@@ -40,18 +40,19 @@ export function withEndLineSuper(plan: Plan, end: EndLine | undefined): Plan {
 }
 
 /** The brief's end line for a video's film and where it is now; undefined when the brief names none. */
-function endLineOfVideo(d: ProductionDocument, videoId: Id, plan: Pick<Plan, 'texts' | 'endCard'>): EndLine | undefined {
+function endLineOfVideo(d: ProductionDocument, videoId: Id, plan: Pick<Plan, 'texts' | 'endCard'>, heard: readonly string[]): EndLine | undefined {
   const line = endLineOf(briefForJob(d, { kind: 'video', id: videoId })?.brief.spine)
   if (!line) return undefined
   const sb = storyboardOfVideo(d, videoId)
   const voiced = lineFacts(d, videoId, sb ? shotsOf(d, sb.id).map((s) => s.id) : []).filter((f) => f.voiced).map((f) => f.text)
-  return endLineIn(plan, line, voiced)
+  return endLineIn(plan, line, [...voiced, ...heard])
 }
 
-/** compileFor with the brief's end line as a super when nothing says it: what the preview plays and Render ad sends. */
-export function compileWithEndLine(d: ProductionDocument, videoId: Id): Plan & { endLine?: EndLine } {
+/** compileFor with the brief's end line as a super when nothing says it: what the preview plays and Render ad sends.
+ *  `heard`: the lines the film's own sound says (audio/filmSound.ts). */
+export function compileWithEndLine(d: ProductionDocument, videoId: Id, heard: readonly string[] = []): Plan & { endLine?: EndLine } {
   const plan = compileFor(d, videoId)
-  const end = endLineOfVideo(d, videoId, plan)
+  const end = endLineOfVideo(d, videoId, plan, heard)
   return { ...withEndLineSuper(plan, end), ...(end ? { endLine: end } : {}) }
 }
 

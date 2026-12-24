@@ -176,12 +176,14 @@ export type View = (typeof VIEWS)[number]
 
 export interface Region { x: number; y: number; w: number; h: number }
 
-export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media'] as const
+export const LINK_ENDPOINT_KINDS = ['board', 'group', 'note', 'ink', 'script', 'storyboard', 'video', 'ref', 'key', 'frame', 'render', 'sketch', 'document', 'format_set', 'shot', 'text', 'brief', 'brand_clan', 'media', 'radio'] as const
 export type LinkEndpointKind = (typeof LINK_ENDPOINT_KINDS)[number]
 export interface LinkEndpoint { kind: LinkEndpointKind; id: string }
 export type StructuralLinkRole = 'drives' | 'renders' | 'input' | 'note' | 'context' | 'brand' | 'master' | 'frame' | 'made_from' | 'note_on_shot' | 'brief'
   /** A media file's uses (features/pt-media-inputs.clan): move like this, speak in this voice, the sound the film is timed to. */
   | 'motion' | 'voice' | 'track'
+  /** An audio file to make it like (features/audio-inputs.clan): its structure, pace and feel, never its words. */
+  | 'like'
 export type LinkRole = StructuralLinkRole | RefRole
 export interface LinkRuleEntry {
   from: LinkEndpointKind[]
@@ -218,15 +220,15 @@ export interface Question {
 }
 export type Answer = { option_id: string; text?: never } | { text: string; option_id?: never }
 
-export const PROVIDERS = ['mock', 'runway'] as const
+export const PROVIDERS = ['mock', 'runway', 'elevenlabs'] as const
 export type Provider = (typeof PROVIDERS)[number]
 /** madeBy: the provider that made an output, as recorded then. Free text, not Provider. */
 export type MadeBy = string
 
-export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer'] as const
+export const OPS = ['generate', 'view', 'shot_list', 'frame', 'region_edit', 'clip', 'clip_edit', 'stitch', 'frame_edit', 'clip_patch', 'cutout', 'write', 'resize', 'cutdown', 'upscale', 'read', 'delayer', 'vo', 'sfx', 'music', 'listen', 'revoice', 'voices', 'audio_mix', 'sound_plan', 'readings', 'sound_review'] as const
 export type Op = (typeof OPS)[number]
 
-export type QuotaClass = 'image' | 'video' | 'render' | 'text'
+export type QuotaClass = 'image' | 'video' | 'render' | 'text' | 'audio'
 
 export const JOB_STATES = ['queued', 'submitting', 'submitted', 'fetching', 'validating', 'needs_input', 'completed', 'failed', 'cancelled', 'uncertain'] as const
 export type JobState = (typeof JOB_STATES)[number]
@@ -235,6 +237,8 @@ export interface Cost {
   estimate?: number
   reserved?: number
   confirmed?: number
+  /** What the provider charged in its own credits (ElevenLabs). Never shown. */
+  credits?: number
   /** The agents' Claude calls for the job (relay agent_cost.py; pt-film-r2 F21). */
   agentUsd?: number
   currency: 'USD'
@@ -445,7 +449,7 @@ export interface CapabilitySheet {
   }
   inputs: { headRequired: boolean; followsRedirects: boolean; maxImageMb?: number; maxVideoMb?: number }
   results: { mode: 'poll' | 'webhook' | 'poll_or_webhook'; minPollS: number; idempotencyKey: boolean; outputUrlTtlH?: number | null; cancel?: boolean }
-  concurrency: { image: number; video: number; note?: string }
+  concurrency: { image: number; video: number; audio?: number; note?: string }
 }
 
 // ── config.schema.json ──────────────────────────────────────────────────────
@@ -480,6 +484,8 @@ export interface Flags {
   producer?: boolean
   /** Video and audio files as inputs on the canvas (features/pt-media-inputs.clan; default off). */
   mediaInputs?: boolean
+  /** Voices, effects, music, the mix and the sound plan (features/audio-studio.clan; default off). */
+  sound?: boolean
   /** Claude decides on every step: the step runs and the card rows (features/pt-step-controls.clan; default off). */
   stepControls?: boolean
 }
@@ -606,7 +612,7 @@ export interface Prose { type: 'doc'; content?: Record<string, unknown>[] }
 export interface TextProblem { field: string; length: number; limit: number; message: string }
 export interface Pick { current: Id; alternates?: Id[] }
 export interface LibraryCopy { shelf: string; key: Key; ver: number; by: PersonRef; at: string }
-export type TargetKind = 'ref' | 'frame' | 'generation' | 'render' | 'video' | 'shot' | 'scene' | 'beat' | 'script' | 'storyboard' | 'size' | 'format_set' | 'sketch' | 'document' | 'board' | 'key' | 'brief'
+export type TargetKind = 'ref' | 'frame' | 'generation' | 'render' | 'video' | 'shot' | 'scene' | 'beat' | 'script' | 'storyboard' | 'size' | 'format_set' | 'sketch' | 'document' | 'board' | 'key' | 'brief' | 'radio'
 export interface Target { kind: TargetKind; id: Id }
 export interface NoteWindow { from_s: number; to_s: number }
 
@@ -839,6 +845,8 @@ export interface Video extends EntityBase {
   /** features/connected-video.clan: absent means film when flags.connectedVideo is on. */
   join?: VideoJoin
   runs?: Record<Id, VideoRun>
+  /** How its sound is mixed (features/audio-studio.clan); written part by part. */
+  mix?: VideoMix
 }
 export interface Render extends EntityBase { video_id: Id; version: number; parent_id?: Id; asset: Sha256; job_id: Id }
 export interface Review extends EntityBase {
@@ -864,8 +872,10 @@ export interface Link extends EntityBase {
   from: LinkEndpoint; to: LinkEndpoint; role: LinkRole; label?: string
   /** A media file's link only (features/pt-media-inputs.clan, part 2): the part of the file that goes; absent: all of it. */
   window?: { in_s: number; out_s: number }
-  /** A track link into a Film only (features/pt-media-inputs.clan, part 3): its start under the film (ad time; absent 0) and its one level (absent 0 dB). */
+  /** A track link into a Film or a Radio only (features/pt-media-inputs.clan, part 3; features/audio-studio.clan): its start under the ad (ad time; absent 0) and its one level (absent 0 dB). */
   start_s?: number; gain_db?: number
+  /** A track link only (features/audio-inputs.clan): what the sound is and when it lands, in the person's words. */
+  about?: string
 }
 /** A solid reference key: one character or object. */
 export interface KeyEntry extends EntityBase { key: Key; role: RefRole; library?: LibraryCopy }
@@ -914,6 +924,10 @@ export interface DocDocument extends EntityBase {
   excerpt?: string
   read: { state: 'unread' | 'reading' | 'read' | 'failed'; pages_read: number }
 }
+/** What was heard in a recording: `text` one line a turn (Speaker 1: ...), `sheet` the listening sheet Claude reads. */
+export interface Heard { text: string; sheet: string; speakers: number; language?: string; check?: string[] }
+/** document.schema media.heard: with the names it was sent with, and whether a person changed the words. */
+export interface MediaHeard extends Heard { names?: string[]; corrected?: boolean }
 /** A Video file or an Audio file node (document.schema media; features/pt-media-inputs.clan). */
 export type MediaKind = 'video' | 'audio'
 export interface MediaFile extends EntityBase {
@@ -935,7 +949,82 @@ export interface MediaFile extends EntityBase {
   card?: { text: string }
   /** The words in it that matter, typed by the person. */
   words?: { text: string }
+  /** An audio file's recording as ElevenLabs wrote it down (features/audio-inputs.clan), as a person may have corrected it. */
+  heard?: MediaHeard
   read: { state: 'unread' | 'reading' | 'read' | 'failed' }
+}
+// Sound (features/audio-studio.clan): document.schema.json voice, audio_cue, audio_take, radio, mix.
+/** A voice: the name people call it here and the ElevenLabs voice it speaks with. */
+export interface Voice extends EntityBase {
+  name: string
+  about?: string
+  provider: 'elevenlabs'
+  model: string
+  /** The ElevenLabs voice id. */
+  provider_voice: string
+  stability?: number
+}
+export const AUDIO_CUE_KINDS = ['line', 'sfx', 'ambience', 'music', 'pause'] as const
+export type AudioCueKind = (typeof AUDIO_CUE_KINDS)[number]
+/** What a cue plays in: a film or a radio ad. */
+export interface AudioOwner { kind: 'video' | 'radio'; id: Id }
+/** One sound of a film or a radio ad: a spoken line, an effect, an ambience, music, or a pause. */
+export interface AudioCue extends EntityBase {
+  owner: AudioOwner
+  kind: AudioCueKind
+  /** line: the script words, word for word. Else what it is, in words. */
+  text: string
+  who?: string
+  voice_id?: Id
+  /** Direction for the read; never spoken. */
+  note?: string
+  /** A line as sent to the voice: text with [tags], capitals and punctuation. */
+  performed?: string
+  order_key: Rank
+  /** Ad time. A film's cue always has one; absent on a radio's, it follows the item before it. */
+  at_s?: number
+  /** Never cuts a line, which plays its whole take. Longer than its take: it loops. */
+  length_s?: number
+  /** Radio: what follows does not wait for it. */
+  under?: boolean
+  /** Absent: 0. */
+  gain_db?: number
+  fade_in_s?: number
+  fade_out_s?: number
+  muted?: boolean
+  locked?: boolean
+  /** The take that plays (a take id, not a Pick). */
+  pick?: Id
+  /** An Audio file node's file played instead of a take; it wins over pick. */
+  media_id?: Id
+  /** The script it was made from (radioFromScript); absent: a person added it. */
+  script_id?: Id
+}
+/** One sound for one cue: made, uploaded or recorded. */
+export interface AudioTake extends EntityBase {
+  cue_id: Id
+  asset: Sha256
+  duration_s: number
+  /** Empty when it was uploaded or recorded. */
+  model: string
+  performed: string
+  /** The cue's text when it was made. */
+  words: string
+  seed?: number
+  check?: { ok: boolean; missed: string[]; added: string[] }
+  how: 'made' | 'uploaded' | 'recorded'
+}
+/** A radio ad: its booked length. What is heard is its cues. */
+export interface Radio extends EntityBase { title: string; length_s: number; target: 'radio' }
+export type MixTarget = 'online' | 'tv' | 'radio'
+export const MIX_BUSES = ['native', 'voice', 'effects', 'music'] as const
+export type MixBusName = (typeof MIX_BUSES)[number]
+/** How a film's sound is mixed. Absent parts: online, music -12, effects -8, every bus 0 dB and heard. */
+export interface VideoMix {
+  target?: MixTarget
+  music_under_db?: number
+  effects_under_db?: number
+  buses?: Partial<Record<MixBusName, { gain_db?: number; muted?: boolean }>>
 }
 /** A brief's spine (common.schema.json#/$defs/briefSpine; features/brief-node.clan): what every agent reads. */
 export interface BriefSpine {
@@ -1219,11 +1308,16 @@ export interface EntityMaps {
   stack_layers?: Record<Id, StackLayer>
   /** Optional: Video file and Audio file nodes (features/pt-media-inputs.clan); a document made before them has none. */
   media?: Record<Id, MediaFile>
+  /** Optional: sound (features/audio-studio.clan); a document made before it has none. */
+  voices?: Record<Id, Voice>
+  audio_cues?: Record<Id, AudioCue>
+  audio_takes?: Record<Id, AudioTake>
+  radios?: Record<Id, Radio>
 }
 export type MapName = keyof EntityMaps
 export const MAP_NAMES: readonly MapName[] = ['boards', 'sketches', 'scripts', 'scenes', 'storyboards', 'shots', 'beats', 'frames', 'videos', 'generations', 'renders', 'reviews',
   'links', 'keys', 'refs', 'documents', 'texts', 'briefs', 'brand_clans', 'finals', 'format_sets', 'sizes', 'checks', 'asks', 'suggestions', 'spin_ins', 'jobs', 'stale', 'exports',
-  'layer_stacks', 'stack_layers', 'media']
+  'layer_stacks', 'stack_layers', 'media', 'voices', 'audio_cues', 'audio_takes', 'radios']
 
 export interface ProductionDocument extends EntityMaps {
   contract_version: ContractVersion
@@ -1246,7 +1340,7 @@ export type CustomData =
   | { kind: 'note'; id: Id }
   | { kind: 'gen'; id: Id; op: GenOp; parentIds: Id[]; state: JobState; asset?: Sha256; view?: View; shape?: string; mock?: boolean }
   | { kind: 'provenance'; from: Id; to: Id }
-  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'format_set' | 'suggestion'; id: Id }
+  | { kind: 'board' | 'sketch' | 'script' | 'storyboard' | 'video' | 'link' | 'document' | 'media' | 'radio' | 'format_set' | 'suggestion'; id: Id }
 
 // ── relay-api.schema.json ───────────────────────────────────────────────────
 
@@ -1320,13 +1414,13 @@ export interface JobShot {
 
 /** imagery (features/claude-layer.clan): a brand's imagery bans and imagery style, kept apart from its voice so picture
  *  ops read them first. */
-export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media'; title?: string; text: string }
+export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imagery' | 'palette' | 'typography' | 'media' | 'heard'; title?: string; text: string; /** heard only: read it, or make it like this (its words are taken out). */ use?: 'input' | 'like' }
 /** What one step's agent reads of the words linked to a job (common opReads; features/pt-context-budgets.clan): the brief's
  *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
  *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */
 export interface OpRead {
   brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
-  context: { chars: number; kinds: JobContext['kind'][] }
+  context: { chars: number; kinds: JobContext['kind'][]; /** Characters of recordings' listening sheets, in a room of their own (features/audio-inputs.clan). */ heard?: number }
   paints?: boolean
   /** The most candidates one job of this op offers Claude (JobInput.offered; features/pt-claude-picks.clan); absent: none. */
   offers?: number
@@ -1413,6 +1507,144 @@ export interface JobInput {
   delayer?: DelayerInput
   /** frame, picture check (features/pt-producer.clan; relay picture_check.v1): Claude looks at a picture; nothing is made. */
   check?: CheckInput
+  // Sound (features/audio-studio.clan). vo and listen also read `text`: the line as the script has it.
+  /** vo, sfx, music, listen, revoice: the sound cue this is for; it comes back on Job.sound. */
+  cueId?: Id
+  /** vo: the line as it is sent to the voice; with its [tags] out it is `text` word for word. */
+  performed?: string
+  /** vo, revoice: the provider's id of the voice. */
+  voice?: string
+  model?: string
+  stability?: number
+  seed?: number
+  /** vo: the words before and after this line, never spoken. */
+  previousText?: string
+  nextText?: string
+  /** vo: Job.sound.providerId of up to three takes just before this one. */
+  previousIds?: string[]
+  language?: string
+  /** vo, sfx, music, revoice: make another even though the same was made before. Absent: the earlier one is used again. */
+  again?: boolean
+  /** sfx, music: what it is, in words. */
+  prompt?: string
+  /** sfx, music: how long. listen, revoice: how long the recording is. */
+  durationS?: number
+  /** sfx: made to repeat with no join heard. */
+  loop?: boolean
+  /** listen, revoice: the recording. */
+  audio?: AssetRef
+  voices?: VoicesQuery
+  /** audio_mix: the booked length. Absent: it ends with its last sound. */
+  lengthS?: number
+  /** audio_mix: also one file each for the voices, the effects and the music. */
+  stems?: boolean
+  /** audio_mix: what to mix. stitch: the ad's sound, laid on the finished picture. */
+  mix?: MixInput
+  soundPlan?: SoundBrief
+  reading?: { text: string; who?: string; scene?: string; voice?: string; before?: string; after?: string; note?: string }
+  soundReview?: {
+    ad: SoundBrief
+    cues: { id: Id; kind: AudioCueKind; text: string; who?: string; atS?: number; lengthS?: number; gainDb?: number }[]
+    report: SoundReport
+    takes?: { cueId: Id; check: SoundCheck }[]
+  }
+}
+
+// Sound on the relay (relay-api.schema.json Mix, SoundReport, SoundCheck, SoundBrief, Job.sound, Job.voices, Job.soundPlan).
+/** voices: which voices to list, or the one to add. A library voice is added before a line can use it. */
+export interface VoicesQuery {
+  from: 'own' | 'library' | 'add'
+  search?: string
+  gender?: string
+  age?: string
+  accent?: string
+  language?: string
+  useCase?: string
+  page?: number
+  voiceId?: string
+  ownerId?: string
+  name?: string
+}
+export interface VoiceOption {
+  id: string
+  name: string
+  /** ready: the provider's own; own: one this agency added; library: to be added first. */
+  kind: 'ready' | 'own' | 'library'
+  about?: string
+  gender?: string
+  age?: string
+  accent?: string
+  language?: string
+  useCase?: string
+  previewUrl?: string
+  ownerId?: string
+}
+export type LayerBus = Exclude<MixBusName, 'native'>
+/** One sound of a mix. atS and loopToS are ad time; inS and outS the sound's own. */
+export interface MixLayer {
+  id: string
+  bus: LayerBus
+  asset: AssetRef
+  atS: number
+  inS?: number
+  outS?: number
+  gainDb: number
+  fadeInS?: number
+  fadeOutS?: number
+  loopToS?: number
+  treat?: boolean
+  speed?: number
+}
+export interface MixInput {
+  target: { i: number; tp: number }
+  musicUnderDb: number
+  effectsUnderDb: number
+  buses?: Partial<Record<MixBusName, { gainDb?: number; muted?: boolean }>>
+  /** The clips' own sound, by each clip's place in the film. */
+  native?: { clip: number; gainDb?: number; mute?: boolean }[]
+  layers: MixLayer[]
+}
+/** What was measured on the finished sound. overS: only when a voice runs past the length. */
+export interface SoundReport {
+  seconds: number
+  lufs: number | null
+  truePeak: number | null
+  voiceOverMusicDb: number | null
+  checks: { length: boolean; loudness: boolean; peak: boolean; clear: boolean }
+  speech: { fromS: number; toS: number }[]
+  overS?: number
+}
+export interface SoundCheck { ok: boolean; missed: string[]; added: string[] }
+/** The ad as the sound work reads it. */
+export interface SoundBrief {
+  kind: 'film' | 'radio'
+  lengthS: number
+  lines: { text: string; who?: string; atS?: number }[]
+  shots?: { id: string; atS?: number; durationS?: number; action: string }[]
+  brand?: string
+  note?: string
+  /** Audio files linked into it (features/audio-inputs.clan): a sound to place as it is, or a recording to read or copy the feel of. */
+  files?: SoundBriefFile[]
+}
+export interface SoundBriefFile { id: Id; use: 'track' | 'input' | 'like'; name: string; lengthS: number; about?: string; heard?: string }
+/** Job.sound: about the sound in outputs[0], whose durationS is its length (listen makes no output). */
+export interface JobSound {
+  cueId: Id
+  performed?: string
+  wordTimes?: { text: string; fromS: number; toS: number }[]
+  check?: SoundCheck
+  heard?: string
+  seed?: number
+  providerId?: string
+  reused?: boolean
+}
+/** Job.mix: audio_mix's files (outputs: the WAV, then the MP3) and what was measured; a stitch with a mix, the report alone. */
+export interface JobMix { wav?: Output; mp3?: Output; stems?: Partial<Record<LayerBus, Output>>; report: SoundReport }
+export interface SoundPlan {
+  casting: { who: string; about: string; direction?: string }[]
+  cues: { kind: Exclude<AudioCueKind, 'line'>; text: string; purpose: string; afterLine: number; /** It plays this uploaded file as it is. */ mediaId?: Id; shotId?: string; atS?: number; lengthS?: number; under?: boolean }[]
+  silence: { afterLine: number; why: string }[]
+  music: { use: boolean; brief: string; why?: string }
 }
 
 /** relay-api JobInput.check: the picture, what it should show, the references it should match. */
@@ -1443,7 +1675,9 @@ export interface JobMedia {
   fileName: string
   title?: string
   durationS: number
-  use?: 'input' | 'motion' | 'track' | 'voice'
+  use?: 'input' | 'motion' | 'track' | 'voice' | 'like'
+  /** read of an audio file: write down what is said in it (features/audio-inputs.clan). */
+  hear?: { names?: string[] }
   /** The part of the file that goes (part 2); absent: the whole file. */
   window?: { inS: number; outS: number }
   hasSpeech?: boolean
@@ -1455,6 +1689,8 @@ export interface MediaRead {
   durationS: number
   stills: { asset: Output; atS: number }[]
   card?: string
+  /** An audio file read with `hear` (features/audio-inputs.clan). */
+  heard?: Heard
   cached?: boolean
 }
 
@@ -1748,6 +1984,13 @@ export interface Job {
   media?: MediaRead
   /** delayer: the layers a split landed, and after the read step their names, kinds and words. */
   layers?: DelayerResult
+  /** vo, sfx, music, listen, revoice (features/audio-studio.clan). */
+  sound?: JobSound
+  voices?: { items: VoiceOption[]; more?: boolean }
+  mix?: JobMix
+  soundPlan?: SoundPlan
+  readings?: { label: string; performed: string; why?: string }[]
+  soundReview?: { fixes: { cueId: Id; fix: string; why?: string }[]; verdict?: string }
   createdAt: string
   updatedAt: string
 }

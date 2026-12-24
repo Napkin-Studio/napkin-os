@@ -1290,3 +1290,29 @@ fn unapprove_on_a_document_never_locked_is_refused() {
         409
     );
 }
+
+/// The words of a recording a locked brief was written from stay as they were (features/brief-audio.clan).
+#[test]
+fn a_locked_document_keeps_the_words_of_its_recordings() {
+    let f = open();
+    f.session
+        .upload_asset("call.mp3", None, b"sound".to_vec())
+        .unwrap();
+    let set = |text: &str| {
+        handle(
+            &f.session,
+            &NoConfig,
+            HostRequest::new(
+                "/set-asset-text",
+                "name=call.mp3",
+                json!({ "text": text }).to_string().into_bytes(),
+            ),
+        )
+        .status
+    };
+    assert_eq!(set("Speaker 1: On a Tuesday."), 200);
+    f.post_ok("/approve", json!({}));
+    assert_eq!(set("Speaker 1: On a Friday."), 409);
+    let kept = f.session.asset_text("call.mp3").unwrap();
+    assert_eq!(kept["text"], "Speaker 1: On a Tuesday.");
+}

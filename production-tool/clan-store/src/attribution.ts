@@ -53,25 +53,30 @@ export const CREW = ['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude'] as 
 /** The collab.md verb a job's landing records, by op. */
 export function opVerb(op: string): string {
   switch (op) {
-    case 'shot_list': return 'plan'
+    case 'shot_list': case 'sound_plan': return 'plan'
+    // Sound (features/audio-studio.clan): ways to say a line, and what was heard or thought of it.
+    case 'readings': return 'write'
+    case 'listen': case 'sound_review': return 'check'
     case 'write': return 'write'
     // Rhea splits a picture into layers (features/delayering.clan): a retouch, like a cut-out.
     case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'retouch'
-    case 'clip_patch': case 'stitch': return 'edit'
+    case 'clip_patch': case 'stitch': case 'audio_mix': return 'edit'
     // Nell reads a document once and keeps its excerpt (features/claude-layer.clan).
-    case 'read': return 'read'
+    case 'read': case 'voices': return 'read'
     default: return 'render'
   }
 }
 
-/** Who works an op (ui-behaviour 5.1). */
+/** Who works an op (ui-behaviour 5.1). Sound (features/audio-studio.clan): Dex plans it and how its lines
+ *  are said, Wren makes it, Ellis listens to it, Edie mixes it, Jude reviews it. */
 export function crewFor(op: string): (typeof CREW)[number] {
   switch (op) {
-    case 'shot_list': case 'frame_edit': return 'dex'
+    case 'shot_list': case 'frame_edit': case 'sound_plan': case 'readings': return 'dex'
     case 'write': return 'skye'
     case 'cutout': case 'upscale': case 'region_edit': case 'delayer': return 'rhea'
-    case 'clip_patch': case 'stitch': case 'cutdown': return 'edie'
-    case 'read': return 'ellis'
+    case 'clip_patch': case 'stitch': case 'cutdown': case 'audio_mix': return 'edie'
+    case 'read': case 'listen': return 'ellis'
+    case 'sound_review': return 'jude'
     default: return 'wren'
   }
 }

@@ -14,6 +14,8 @@ export type LinkRole =
   | 'master' | 'frame' | 'layout' | 'made_from' | 'note_on_shot' | 'brief'
   /** A media file's uses (features/pt-media-inputs.clan). */
   | 'motion' | 'voice' | 'track'
+  /** A recording to make it like (features/audio-inputs.clan): its structure, pace and feel, never its words. */
+  | 'like'
 
 /** One end of a link: a kind, a board's purpose ('brand'), or a reference's role ('product', 'key_visual'). */
 export interface LinkEnd {
@@ -42,7 +44,7 @@ export interface LinkRow {
   effect: string
   // The machine columns.
   sources: readonly Match[]
-  /** 'generating' stands for every generating node. */
+  /** 'generating' stands for every generating node but a radio ad, which has rows of its own. */
   targets: readonly (Match | 'generating')[]
   /** The roles, per source kind where they differ. */
   roles: readonly LinkRole[]
@@ -195,12 +197,53 @@ export const LINK_TABLE: readonly LinkRow[] = [
     sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'video' }, { kind: 'shot' }],
     roles: ['voice'], limit: 'one-per-target',
   },
+  // Into a radio ad a sound to play is the first of its uses.
+  {
+    fromTo: 'Audio file → Radio ad', roleLabel: '`track`', allowed: 'Any number; one per file',
+    effect: 'A sound the ad can use: a cue plays the file as it is.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'radio' }], roles: ['track'], limit: 'many',
+  },
+  // What a recording is for (features/audio-inputs.clan): both send it once to ElevenLabs to be written down.
+  {
+    fromTo: 'Audio file → Script, Storyboard, Film, Shot or Radio ad', roleLabel: '`input`', allowed: 'Any number; one per file',
+    effect: 'Read it: what is said in it informs the work.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'shot' }, { kind: 'radio' }],
+    roles: ['input'], limit: 'many',
+  },
+  {
+    fromTo: 'Audio file → Script, Storyboard, Film or Radio ad', roleLabel: '`like`', allowed: 'Any number; one per file',
+    effect: 'Make it like this: its structure, pace and feel, never its words, names or claims.',
+    sources: [{ kind: 'media', mediaKind: 'audio' }], targets: [{ kind: 'script' }, { kind: 'storyboard' }, { kind: 'video' }, { kind: 'radio' }],
+    roles: ['like'], limit: 'many',
+  },
+  // A radio ad (features/audio-studio.clan): sound only, so pictures, boards and notes do not feed it.
+  {
+    fromTo: 'Script → Radio ad', roleLabel: '`drives`', allowed: 'One script per radio ad',
+    effect: 'Its lines, voice-over and sounds become the ad\'s cues when the person asks for it.',
+    sources: [{ kind: 'script' }], targets: [{ kind: 'radio' }], roles: ['drives'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Brief → Radio ad', roleLabel: '`brief`', allowed: 'One brief per radio ad',
+    effect: 'The ad is made for this brief.',
+    sources: [{ kind: 'brief' }], targets: [{ kind: 'radio' }], roles: ['brief'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Brand Clan → Radio ad', roleLabel: '`brand`', allowed: 'One Brand Clan per radio ad',
+    effect: 'The ad is made for this brand.',
+    sources: [{ kind: 'brand_clan' }], targets: [{ kind: 'radio' }], roles: ['brand'], limit: 'one-per-target',
+  },
+  {
+    fromTo: 'Film → Radio ad', roleLabel: '`input`', allowed: 'One link per Film',
+    effect: 'The film the radio ad goes with.',
+    sources: [{ kind: 'video' }], targets: [{ kind: 'radio' }], roles: ['input'], limit: 'one-per-source',
+  },
 ]
 
 /** The refusals of 3.4, as written. */
 export const REFUSALS = [
   { fromTo: 'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', allowed: 'Refused', effect: 'These are inputs only.' },
-  { fromTo: 'Film → anything but a Script, Storyboard, Film, Sketch area or Format set', allowed: 'Refused', effect: 'A film feeds the next thing made as its frames, or a cut-down set as its master.' },
+  { fromTo: 'Film → anything but a Script, Storyboard, Film, Sketch area, Format set or Radio ad', allowed: 'Refused', effect: 'A film feeds the next thing made as its frames, or a cut-down set as its master.' },
+  { fromTo: 'Radio ad → anything', allowed: 'Refused', effect: 'Nothing is made from a radio ad yet.' },
   { fromTo: 'A link that would form a loop', allowed: 'Refused', effect: '"That would make a loop."' },
 ] as const
 
@@ -220,7 +263,7 @@ export function endName(end: LinkEnd): string {
 
 const matches = (m: Match | 'generating', e: LinkEnd) =>
   m === GENERATING
-    ? (GENERATING_KINDS as readonly string[]).includes(e.kind)
+    ? e.kind !== 'radio' && (GENERATING_KINDS as readonly string[]).includes(e.kind)
     : m.kind === e.kind && (m.purpose === undefined || m.purpose === e.purpose) && (m.role === undefined || m.role === e.role)
       && (m.mediaKind === undefined || m.mediaKind === e.mediaKind)
 
@@ -228,7 +271,10 @@ const matches = (m: Match | 'generating', e: LinkEnd) =>
 const inputOnly = (e: LinkEnd) => e.kind === 'picture' || e.kind === 'document' || e.kind === 'media' || e.kind === 'brief' || e.kind === 'brand_clan' || (e.kind === 'board' && e.purpose === 'brand')
 
 /** What a Film may feed: the next thing made (its frames), or a cut-down set (as its master, the system's). */
-const FILM_FEEDS: readonly LinkKind[] = ['script', 'storyboard', 'video', 'sketch', 'format_set']
+const FILM_FEEDS: readonly LinkKind[] = ['script', 'storyboard', 'video', 'sketch', 'format_set', 'radio']
+
+/** What a radio ad takes, said when anything else is linked into it. */
+export const RADIO_TAKES = 'Link a script, a brief, a Brand Clan, a film or an audio file.'
 
 const SYSTEM_REASON: Partial<Record<LinkRole, string>> = {
   master: 'Made only by Art Director.',
@@ -254,8 +300,10 @@ export function canLink(fromIn: LinkKind | LinkEnd, toIn: LinkKind | LinkEnd, op
   const from = toEnd(fromIn)
   const to = toEnd(toIn)
   if (inputOnly(to)) return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
+  if (from.kind === 'radio') return { ok: false, reason: 'Nothing is made from a radio ad yet.' }
   if (from.kind === 'video' && !FILM_FEEDS.includes(to.kind)) return { ok: false, reason: `${cap(endName(from))} cannot feed ${endName(to)}` }
   const rows = rowsFor(from, to)
+  if (!rows.length && to.kind === 'radio') return { ok: false, reason: `${cap(endName(from))} cannot feed a radio ad. ${RADIO_TAKES}` }
   if (!rows.length) return { ok: false, reason: `Not a target for ${endName(from)}` }
   const people = opts.system ? rows : rows.filter((r) => !r.system)
   if (!people.length) return { ok: false, reason: SYSTEM_REASON[rows[0].roles[0]] ?? 'Made only by the system.' }

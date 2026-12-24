@@ -1,0 +1,61 @@
+/* The shared parts of the sound screens (features/audio-studio.clan): the voice picker, a sound's panel, the mix check. */
+.au-cue, .au-mixcheck { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.au-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.au-head > b { font-size: 14px; }
+.au-todo { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--soft); font-size: 12.5px; line-height: 1.45; color: var(--ink); }
+.au-todo.warn { background: var(--warn-bg); border: 1px solid var(--warn-border); }
+.au-voices { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.au-voices legend { padding: 0; margin-bottom: 6px; }
+.au-voices > .btn { align-self: flex-start; }
+.au-voice { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 10px; border: 1px solid var(--line-soft); border-radius: 10px; cursor: pointer; font-size: 13px; }
+.au-voice.on { border-color: var(--tool); background: var(--tool-soft); }
+.au-voices:disabled .au-voice { cursor: default; opacity: 0.65; }
+.au-voice span, .au-found li > span { display: flex; flex-direction: column; min-width: 0; }
+.au-voice small, .au-found small { color: var(--ink2); font-size: 12px; }
+.au-finder { display: flex; flex-direction: column; gap: 10px; padding: 10px; border: 1px solid var(--line-soft); border-radius: 10px; }
+.au-finder .rm-seg button { min-height: 32px; }
+.au-finder .rm-input { height: 34px; }
+.au-found { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; max-height: 260px; overflow-y: auto; }
+.au-found li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 6px 0; font-size: 13px; }
+.au-found audio { grid-column: 1 / -1; width: 100%; height: 32px; }
+.au-takes, .au-mix { display: flex; flex-direction: column; gap: 8px; }
+.au-take { display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: 10px; }
+.au-take.on { border-color: var(--tool); }
+.au-take > .rm-note, .au-take > .rm-error, .au-check { grid-column: 2 / -1; justify-self: start; }
+.au-check { margin: 0; font-size: 12px; color: var(--ink2); text-align: left; white-space: normal; }
+.btn.au-check { height: auto; padding: 0; }
+.au-check.warn { color: var(--warn); }
+.au-play { width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line); background: var(--card); color: var(--ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+.au-play:disabled { opacity: 0.45; cursor: not-allowed; }
+.au-play svg { width: 12px; height: 12px; }
+.au-busy { display: flex; align-items: center; gap: 8px; }
+.au-mix .rm-num { display: grid; grid-template-columns: minmax(0, 1fr) 32px 76px 32px; }
+.au-mix .rm-num input:not([type='color']) { height: 32px; width: 76px; }
+.au-mix .rm-iconbtn { width: 32px; height: 32px; min-width: 0; min-height: 0; }
+.au-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.au-rows li { display: grid; grid-template-columns: 118px minmax(0, 1fr); gap: 8px; padding: 7px 0; border-top: 1px solid var(--line-soft); font-size: 12.5px; line-height: 1.4; }
+.au-rows.old { opacity: 0.6; }
+.au-verdict { color: var(--success); }
+.au-rows .warn .au-verdict { color: var(--warn); }
+.au-help { display: flex; flex-direction: column; gap: 10px; min-width: 0; align-items: stretch; }
+.au-help > .btn { align-self: flex-start; }
+.au-own { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.au-ask { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.au-ask .rm-input { width: 100%; }
+.au-plan { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; }
+.au-plan legend { padding: 0; margin-bottom: 2px; }
+.au-item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: start; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 1.4; }
+label.au-item { cursor: pointer; }
+.au-item input { width: 18px; height: 18px; margin: 0; accent-color: var(--tool); }
+.au-tip { width: 18px; text-align: center; color: var(--ink3); }
+.au-item > span:last-child, .au-options li > span:first-child { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.au-item b, .au-options b { font-weight: 600; }
+.au-item small, .au-options small { font-size: 12px; color: var(--ink2); }
+.au-readings { display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.au-readings > .btn { align-self: flex-start; }
+.au-readings .rm-note .btn { height: auto; padding: 0; }
+.au-options { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.4; }
+.au-options li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.au-options q { font-size: 12.5px; color: var(--ink2); }
+.au-verdictline { margin: 0; font-size: 13px; line-height: 1.45; }
+.au-level { display: flex; flex-direction: column; font-size: 12.5px; }

@@ -108,6 +108,18 @@ pub fn sanitize_asset_name(name: &str) -> Option<String> {
     Some(n.to_string())
 }
 
+/// Whether a file is a recording whose words can be written down (features/brief-audio.clan):
+/// the kinds the relay hears. No text can be pulled out of one on upload, so its words come later,
+/// from the listener or from a person, into the same sidecar an upload's text goes to.
+pub fn is_recording(name: &str) -> bool {
+    matches!(
+        name.rsplit_once('.')
+            .map(|(_, e)| e.to_ascii_lowercase())
+            .as_deref(),
+        Some("mp3" | "wav" | "m4a")
+    )
+}
+
 /// Pull readable text out of an uploaded asset so the agent sees document
 /// *contents*, not just a filename. Plain-text family is decoded directly;
 /// PDFs go through `pdf_extract` (wrapped in `catch_unwind` — malformed PDFs
@@ -164,6 +176,9 @@ pub fn content_type_for(rel: &str) -> &'static str {
         Some("css") => "text/css",
         Some("js") => "text/javascript",
         Some("json") => "application/json",
+        Some("mp3") => "audio/mpeg",
+        Some("wav") => "audio/wav",
+        Some("m4a") => "audio/mp4",
         Some("woff2") => "font/woff2",
         Some("woff") => "font/woff",
         _ => "application/octet-stream",

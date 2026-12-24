@@ -3,7 +3,7 @@
 // '/production/' behind napkin-web, which serves index.html for any /production/* path).
 //
 // The open project has its own route, /d/:doc (the canvas), /d/:doc/storyboard and
-// /d/:doc/video (the editors over it), so a reload, a link or Share returns there (live test
+// /d/:doc/video and /d/:doc/radio (the editors over it), so a reload, a link or Share returns there (live test
 // 2026-11-16: all of them stayed at the base). The Film editor's rooms each have one too,
 // /d/:doc/video/make, /edit and /sound, so Back and a reload come back to the same room.
 // The Script editor is /d/:doc/script/:script.
@@ -16,7 +16,7 @@
 // openFromServer opens it "under the same id"), never the document's proj_ id.
 
 /** The editors over the canvas with a route of their own (the canvas is the project's route). */
-export type StageRoute = 'storyboard' | 'video'
+export type StageRoute = 'storyboard' | 'video' | 'radio'
 
 /** The Film editor's rooms (rooms/Rooms.tsx): Make, Edit, and Sound over them. */
 export type RoomRoute = 'make' | 'edit' | 'sound'
@@ -63,6 +63,7 @@ export function parseRoute(url: { pathname: string; search?: string }, base: str
       return { kind: 'project', projectId: parts[1], stage: 'storyboard', ...(frame && ID.test(frame) ? { frame } : {}) }
     }
     if (parts.length === 3 && parts[2] === 'video') return { kind: 'project', projectId: parts[1], stage: 'video' }
+    if (parts.length === 3 && parts[2] === 'radio') return { kind: 'project', projectId: parts[1], stage: 'radio' }
     if (parts.length === 4 && parts[2] === 'video' && (ROOMS as readonly string[]).includes(parts[3])) return { kind: 'project', projectId: parts[1], stage: 'video', room: parts[3] as RoomRoute }
     if (parts.length === 4 && parts[2] === 'script' && ID.test(parts[3])) {
       const shot = new URLSearchParams(url.search ?? '').get('shot')

@@ -231,6 +231,50 @@
       },
       "maxProperties": 64
     },
+    "voices": {
+      "type": "object",
+      "description": "The voices the project speaks in (features/audio-studio.clan): one per person or part. Optional: a document made before sound has none.",
+      "propertyNames": {
+        "pattern": "^vce_[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/voice"
+      },
+      "maxProperties": 64
+    },
+    "audio_cues": {
+      "type": "object",
+      "description": "The sound of a film or a radio ad, one entity per line, effect, ambience, music or pause (features/audio-studio.clan), so two people editing two cues never conflict. Optional.",
+      "propertyNames": {
+        "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/audio_cue"
+      },
+      "maxProperties": 1000
+    },
+    "audio_takes": {
+      "type": "object",
+      "description": "Every sound made, uploaded or recorded for a cue, each once (features/audio-studio.clan). A new one never replaces an old one: the cue's pick says which plays. Optional.",
+      "propertyNames": {
+        "pattern": "^atk_[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/audio_take"
+      },
+      "maxProperties": 2000
+    },
+    "radios": {
+      "type": "object",
+      "description": "Radio nodes (features/audio-studio.clan): a radio ad of a booked length, its cues in audio_cues. Its place on the canvas is its element's (customData {kind: radio, id}). Optional.",
+      "propertyNames": {
+        "pattern": "^rad_[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "additionalProperties": {
+        "$ref": "#/$defs/radio"
+      },
+      "maxProperties": 16
+    },
     "brand_clans": {
       "type": "object",
       "description": "Brand Clan nodes (Brand Clan phase 2, DESIGN 4a, owner 2026-11-23): each a frozen, read-only copy of one of the client's Brand Clans at the version taken. Placed for the client's default (not linked), or picked by a person; a second beside it compares two looks. Linked into a Script, Storyboard, Video or Format set (role brand), it carries downstream and the nearest link up the canvas wins for each step. Optional: a document made before it has none. Until Production is a CLAN app (Stage 2/3) the copy lives here, as a Brief node's does.",
@@ -567,7 +611,8 @@
             "document",
             "board",
             "key",
-            "brief"
+            "brief",
+            "radio"
           ]
         },
         "id": {
@@ -1793,6 +1838,9 @@
           },
           "maxProperties": 300
         },
+        "mix": {
+          "$ref": "#/$defs/mix"
+        },
         "end_card": {
           "$ref": "#/$defs/endCard"
         },
@@ -2078,13 +2126,19 @@
           "type": "number",
           "minimum": 0,
           "maximum": 600,
-          "description": "A track link into a Film only (features/pt-media-inputs.clan, part 3): where the audio file starts under the film, in ad time. Absent: 0. It plays from its own start until the film ends."
+          "description": "A track link into a Film or a Radio only (features/pt-media-inputs.clan, part 3; features/audio-studio.clan): where the audio file starts under the ad, in ad time. Absent: 0. It plays from its own start until the film ends."
         },
         "gain_db": {
           "type": "number",
           "minimum": -40,
           "maximum": 12,
-          "description": "A track link into a Film only: the one level of the whole track, mixed with the clips' own sound at it (no ducking; audio-mix adds that). Absent: 0 dB."
+          "description": "A track link into a Film or a Radio only: the one level of the whole track, mixed with the clips' own sound at it (no ducking; audio-mix adds that). Absent: 0 dB."
+        },
+        "about": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400,
+          "description": "A track link only (features/audio-inputs.clan): what the sound is and when it lands, in the person's words (our lid click, on the last shot). Claude places the file by it; the file itself is never made again."
         }
       },
       "required": [
@@ -2097,13 +2151,14 @@
       ],
       "if": {
         "not": {
-          "properties": { "role": { "const": "track" }, "to": { "properties": { "kind": { "const": "video" } } } },
+          "properties": { "role": { "const": "track" }, "to": { "properties": { "kind": { "enum": ["video", "radio"] } } } },
           "required": ["role", "to"]
         }
       },
       "then": {
         "not": { "anyOf": [{ "required": ["start_s"] }, { "required": ["gain_db"] }] }
       },
+      "dependentSchemas": { "about": { "properties": { "role": { "const": "track" } } } },
       "additionalProperties": false
     },
     "key": {
@@ -2264,7 +2319,7 @@
     },
     "media": {
       "type": "object",
-      "description": "A Video file or Audio file node (features/pt-media-inputs.clan): an .mp4 (H.264), .mp3, .wav or .m4a the person brought, at most 32 MB. Nell reads it once (op read with input.media): a video gets up to 6 stills (stitch cut mode) and a card of what Claude sees in them; an audio file is heard by no model, so its words are only the ones the person types (words) and has_speech is the person's answer (or implied by a voice link). Linked, it goes to jobs as its card and words, and its stills as pictures Claude may add.",
+      "description": "A Video file or Audio file node (features/pt-media-inputs.clan): an .mp4 (H.264), .mp3, .wav or .m4a the person brought, at most 32 MB. Nell reads it once (op read with input.media): a video gets up to 6 stills (stitch cut mode) and a card of what Claude sees in them; an audio file is written down by ElevenLabs once a person links it to be read or copied (heard, features/audio-inputs.clan), and until then its words are only the ones the person types (words, which always win) and has_speech is the person's answer (or implied by a voice link). Linked, it goes to jobs as its card and words, and its stills as pictures Claude may add.",
       "properties": {
         "id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$" },
         "v": { "$ref": "#/$defs/v" },
@@ -2300,9 +2355,24 @@
         },
         "words": {
           "type": "object",
-          "description": "The words in it that matter, typed by the person (nothing transcribes): a voice's line, a song's lyrics. They win over anything else said about the file.",
+          "description": "The words in it that matter, typed by the person: a voice's line, a song's lyrics. They win over anything else said about the file.",
           "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 4000 } },
           "required": ["text"],
+          "additionalProperties": false
+        },
+        "heard": {
+          "type": "object",
+          "description": "An audio file's recording written down once by ElevenLabs (features/audio-inputs.clan; op read with hear), which a person may correct: text, one line a turn (Speaker 1: ...); sheet, the listening sheet Claude reads (the same turns with their times and pace, sounds marked as unsure, what was not heard). names: those sent with it, to spell them right. check: names in it for a person to check. corrected: a person changed the words.",
+          "properties": {
+            "text": { "type": "string", "maxLength": 60000 },
+            "sheet": { "type": "string", "maxLength": 60000 },
+            "speakers": { "type": "integer", "minimum": 0 },
+            "language": { "type": "string", "maxLength": 20 },
+            "names": { "type": "array", "maxItems": 50, "items": { "type": "string", "minLength": 1, "maxLength": 50 } },
+            "check": { "type": "array", "maxItems": 12, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+            "corrected": { "type": "boolean" }
+          },
+          "required": ["text", "sheet", "speakers"],
           "additionalProperties": false
         },
         "read": {
@@ -2383,6 +2453,127 @@
         "pages",
         "read"
       ],
+      "additionalProperties": false
+    },
+    "voice": {
+      "type": "object",
+      "description": "A voice (features/audio-studio.clan): the name people call it here and the ElevenLabs voice it speaks with.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^vce_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "v": { "$ref": "#/$defs/v" },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "about": { "type": "string", "maxLength": 500, "description": "What it sounds like, in a few words." },
+        "provider": { "const": "elevenlabs" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The speech model its lines are made with (eleven_v4)." },
+        "provider_voice": { "type": "string", "minLength": 1, "maxLength": 120, "description": "The ElevenLabs voice id." },
+        "stability": { "type": "number", "minimum": 0, "maximum": 1 }
+      },
+      "required": ["id", "v", "field_v", "name", "provider", "model", "provider_voice"],
+      "additionalProperties": false
+    },
+    "audio_cue": {
+      "type": "object",
+      "description": "One sound of a film or a radio ad (features/audio-studio.clan): a spoken line, an effect, an ambience, a piece of music, or a pause. Its takes are in audio_takes by cue_id. A film's cue sits at at_s in ad time; a radio's follows the item before it in order_key order, unless it has an at_s of its own.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "v": { "$ref": "#/$defs/v" },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "owner": {
+          "type": "object",
+          "description": "The film or the radio ad it plays in. Set whole.",
+          "properties": { "kind": { "enum": ["video", "radio"] }, "id": { "type": "string", "pattern": "^(video|rad)_[0-9A-HJKMNP-TV-Z]{26}$" } },
+          "required": ["kind", "id"],
+          "additionalProperties": false
+        },
+        "kind": { "enum": ["line", "sfx", "ambience", "music", "pause"] },
+        "text": { "type": "string", "maxLength": 2000, "description": "line: the script words, word for word. sfx, ambience, music: what it is, in words. pause: empty, or why." },
+        "who": { "type": "string", "maxLength": 60, "description": "Who says a line, as the script names them; absent on a voice-over with no name." },
+        "voice_id": { "type": "string", "pattern": "^vce_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "note": { "type": "string", "maxLength": 500, "description": "Direction for the read, for people and the agent; never spoken." },
+        "performed": { "type": "string", "maxLength": 4000, "description": "A line as it is sent to the voice: text with [tags], capitals and punctuation for the performance. Without them it is text word for word (clan-store sameWords). Absent: text is sent as it is." },
+        "order_key": { "$ref": "common.schema.json#/$defs/rank", "description": "Its place in the order of its owner's cues." },
+        "at_s": { "type": "number", "minimum": 0, "maximum": 600, "description": "Where it starts, in ad time. A film's cue always has one. Absent on a radio's cue: it follows the item before it." },
+        "length_s": { "type": "number", "exclusiveMinimum": 0, "maximum": 600, "description": "How long it plays: a pause's length, an effect's, ambience's or music's part (longer than its take: it loops). It never cuts a line, which plays its whole take. Absent: its take's length." },
+        "under": { "type": "boolean", "description": "Radio: it plays under what follows, which does not wait for it." },
+        "gain_db": { "type": "number", "minimum": -60, "maximum": 12, "description": "Absent: 0." },
+        "fade_in_s": { "type": "number", "minimum": 0, "maximum": 30 },
+        "fade_out_s": { "type": "number", "minimum": 0, "maximum": 30 },
+        "muted": { "type": "boolean", "description": "Not heard; it keeps its place." },
+        "locked": { "type": "boolean", "description": "A person keeps it as it is: nothing but a person changes it or takes it out." },
+        "pick": { "type": "string", "pattern": "^atk_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The take that plays: one of this cue's own. Set whole." },
+        "media_id": { "type": "string", "pattern": "^media_[0-9A-HJKMNP-TV-Z]{26}$", "description": "An Audio file node's file played instead of a take; it wins over pick." },
+        "script_id": { "type": "string", "pattern": "^script_[0-9A-HJKMNP-TV-Z]{26}$", "description": "The script it was made from (clan-store radioFromScript), which keeps it in step with that script. Absent: a person added it, and a script never moves or removes it." }
+      },
+      "required": ["id", "v", "field_v", "owner", "kind", "text", "order_key"],
+      "additionalProperties": false
+    },
+    "audio_take": {
+      "type": "object",
+      "description": "One sound for one cue (features/audio-studio.clan): made by a model, uploaded or recorded. Never changed after it lands, but for its check.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^atk_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "v": { "$ref": "#/$defs/v" },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "cue_id": { "type": "string", "pattern": "^cue_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "asset": { "$ref": "common.schema.json#/$defs/sha256" },
+        "duration_s": { "type": "number", "minimum": 0, "maximum": 600 },
+        "model": { "type": "string", "maxLength": 120, "description": "The model that made it; empty when it was uploaded or recorded." },
+        "performed": { "type": "string", "maxLength": 4000, "description": "The words exactly as they were sent (a line with its tags; an effect's or music's prompt)." },
+        "words": { "type": "string", "maxLength": 2000, "description": "The cue's text when it was made: when the text is other words now, the take is out of date (clan-store staleCue)." },
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "check": {
+          "type": "object",
+          "description": "What was heard against the words: the ones missed and the ones added. Set whole.",
+          "properties": {
+            "ok": { "type": "boolean" },
+            "missed": { "type": "array", "maxItems": 100, "items": { "type": "string", "maxLength": 80 } },
+            "added": { "type": "array", "maxItems": 100, "items": { "type": "string", "maxLength": 80 } }
+          },
+          "required": ["ok", "missed", "added"],
+          "additionalProperties": false
+        },
+        "how": { "enum": ["made", "uploaded", "recorded"] }
+      },
+      "required": ["id", "v", "field_v", "cue_id", "asset", "duration_s", "model", "performed", "words", "how"],
+      "additionalProperties": false
+    },
+    "radio": {
+      "type": "object",
+      "description": "A radio ad (features/audio-studio.clan): its booked length; what is heard is its cues.",
+      "properties": {
+        "id": { "type": "string", "pattern": "^rad_[0-9A-HJKMNP-TV-Z]{26}$" },
+        "v": { "$ref": "#/$defs/v" },
+        "field_v": { "$ref": "#/$defs/field_v" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "length_s": { "type": "number", "minimum": 10, "maximum": 120, "description": "The booked length: the ad is exactly this long." },
+        "target": { "const": "radio", "description": "The loudness it is delivered at: radio, -16 LUFS and -1 dBTP." }
+      },
+      "required": ["id", "v", "field_v", "title", "length_s", "target"],
+      "additionalProperties": false
+    },
+    "mix": {
+      "type": "object",
+      "description": "How a film's sound is mixed (features/audio-studio.clan). Written part by part (mix/target, mix/music_under_db, mix/buses/voice/gain_db). Every part is optional: absent, its default.",
+      "properties": {
+        "target": { "enum": ["online", "tv", "radio"], "description": "The loudness it is delivered at: online -14 LUFS, tv -23, radio -16, each at -1 dBTP. Absent: online." },
+        "music_under_db": { "type": "number", "minimum": -40, "maximum": 0, "description": "How far the music goes down under speech. Absent: -12." },
+        "effects_under_db": { "type": "number", "minimum": -40, "maximum": 0, "description": "How far effects and ambience go down under speech. Absent: -8." },
+        "buses": {
+          "type": "object",
+          "description": "The level and mute of everything of one kind: the clips' own sound, the voices, the effects with the ambience, the music.",
+          "properties": { "native": { "$ref": "#/$defs/mixBus" }, "voice": { "$ref": "#/$defs/mixBus" }, "effects": { "$ref": "#/$defs/mixBus" }, "music": { "$ref": "#/$defs/mixBus" } },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "mixBus": {
+      "type": "object",
+      "properties": {
+        "gain_db": { "type": "number", "minimum": -60, "maximum": 12, "description": "Absent: 0." },
+        "muted": { "type": "boolean" }
+      },
       "additionalProperties": false
     },
     "brand_clan": {

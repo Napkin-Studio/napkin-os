@@ -7,6 +7,7 @@ import copy
 import json
 import re
 
+import audio
 from conftest import Harness, asset
 from contracts import Contracts
 from contracts_dir import contracts_dir
@@ -19,6 +20,8 @@ LIVE = json.loads((EXAMPLES / "config.live.json").read_text())
 BEFORE = {"generate": ["runway"], "view": ["runway"], "shot_list": [], "frame": ["runway"], "region_edit": ["runway"],
           "frame_edit": ["runway"], "clip": ["runway"], "clip_edit": ["runway"], "clip_patch": ["runway"], "stitch": [],
           "upscale": ["runway"], "resize": ["runway"], "cutdown": ["runway"], "cutout": [], "read": []}
+# Sound (features/audio-elevenlabs.clan): made by ElevenLabs or by our own steps, never by Runway.
+SOUND = {**{op: ["elevenlabs"] for op in audio.PROVIDER_OPS}, "audio_mix": [], **{op: [] for op in audio.CLAUDE_OPS}}
 
 
 def minimal(**over) -> dict:
@@ -34,7 +37,20 @@ def test_the_default_routing_is_the_live_routing_and_anything_else_goes_to_runwa
     routing = with_defaults(LIVE)["routing"]
     assert set(routing) == set(OPS)
     for op in OPS:
-        assert routing[op] == BEFORE.get(op, ["runway"]), op
+        assert routing[op] == {**BEFORE, **SOUND}.get(op, ["runway"]), op
+
+
+def test_no_sound_ever_goes_to_runway_whatever_the_deployed_file_says(monkeypatch):
+    import runtime
+    said = minimal(routing={"vo": ["runway"], "sfx": ["runway", "elevenlabs"], "audio_mix": ["runway"], "clip": ["runway"], "music": ["mock"]})
+    routing = with_defaults(said)["routing"]
+    assert routing["vo"] == [] and routing["sfx"] == ["elevenlabs"] and routing["audio_mix"] == [] and routing["music"] == ["mock"]
+    assert routing["clip"] == ["runway"]
+    # A default routing that forgot them leaves them off, never on the Runway fallback.
+    monkeypatch.setattr(runtime, "DEFAULT_ROUTING", BEFORE)
+    routing = with_defaults(minimal())["routing"]
+    assert {op: routing[op] for op in audio.SOUND_OPS} == {op: [] for op in audio.SOUND_OPS}
+    assert routing["generate"] == ["runway"]
 
 
 def test_a_routing_entry_overrides_its_op_only():
@@ -46,7 +62,8 @@ def test_a_routing_entry_overrides_its_op_only():
 def test_the_flag_defaults():
     assert DEFAULT_FLAGS == {"video": True, "videoRegionEdit": False, "feelEdit": False, "moreOptions": False,
                              "dogfood": False, "clipPatch": False, "connectedVideo": True, "artDirectorPlan": True,
-                             "autoModel": True, "layers": False, "producer": False, "mediaInputs": False, "stepControls": False}
+                             "autoModel": True, "layers": False, "producer": False, "mediaInputs": False, "stepControls": False,
+                             "sound": False}
     assert with_defaults(minimal(flags={"video": False}))["flags"] == {**DEFAULT_FLAGS, "video": False}
 
 

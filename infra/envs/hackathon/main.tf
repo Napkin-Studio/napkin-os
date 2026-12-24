@@ -6,6 +6,7 @@
 #
 #   storage.tf        S3 (web/, in/, out/, ads/, clan/, config.json) + CloudFront
 #   data.tf           DynamoDB: jobs ledger, quotas and counters, blocked handles
+#   worker.tf         the sound worker, its role and its own secret
 #   secrets.tf        Secrets Manager entries (values put by hand, never here)
 #   lambda.tf         relay (Function URL, alias live) and stitch, the sweep
 #   observability.tf  log groups (14 d) and the saved Logs Insights queries

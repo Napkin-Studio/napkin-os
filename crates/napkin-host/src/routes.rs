@@ -411,6 +411,24 @@ fn route(ctx: &Ctx, session: &Session, cfg: &dyn HostConfig, req: HostRequest) -
             }
         }
 
+        // The words written down from a recording: read them, or keep a person's own or corrected
+        // ones (features/brief-audio.clan). Having one listened to is the shell's (`/hear-asset`).
+        "/asset-text" => {
+            match session.asset_text(&query_param(&req.query, "name").unwrap_or_default()) {
+                Ok(v) => HostResponse::json(200, &v),
+                Err(e) => e.into(),
+            }
+        }
+        "/set-asset-text" => {
+            let name = query_param(&req.query, "name").unwrap_or_default();
+            let body = req.body_json();
+            let text = body.get("text").and_then(|t| t.as_str()).unwrap_or("");
+            match session.set_asset_text_as(ctx, &name, text, None) {
+                Ok(done) => HostResponse::json(200, &done.reply).with_events(done.events),
+                Err(e) => e.into(),
+            }
+        }
+
         "/chain" => match session.chain_json() {
             Ok(v) => HostResponse::json(200, &v),
             Err(e) => e.into(),
