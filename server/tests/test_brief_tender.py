@@ -90,7 +90,7 @@ FACTS = [
     ("budget", "excluded", "Media buying is NOT included and is contracted separately."),
     ("budget", "value", "Tenders that exceed the budget ceiling of EUR 480,000 excluding VAT will be rejected."),
     ("timeline", "clarification_deadline", "Deadline for clarification questions: 17:00 on Monday 8 February 2027."),
-    ("constraints", "method", "Questions must be submitted through the tender portal messaging facility only."),
+    ("constraints", "how_to_send", "Questions must be submitted through the tender portal messaging facility only."),
     ("timeline", "submission_deadline", "Deadline for receipt of tenders: 12:00 noon on Friday 19 February 2027."),
     ("timeline", "presentation", "Presentations by shortlisted tenderers (up to three): Tuesday 9 March 2027"),
     ("timeline", "award", "Anticipated contract award: Monday 22 March 2027, following a 14-day standstill period."),
@@ -116,7 +116,7 @@ FACTS = [
     ("evaluation_criteria", "pass_mark", "Pass mark: tenderers must score at least 60% of the marks available under EACH quality sub-criterion (8.1 to 8.4)."),
     ("constraints", "format_limit", "The quality response must not exceed 20 A4 pages, in a font no smaller than 11 point."),
     ("constraints", "format_limit", "CVs (maximum 2 pages each) and the mandatory documents at section 7 are excluded from the page limit."),
-    ("constraints", "method", "Tenders must be submitted electronically through the tender portal in PDF format; tenders by email or post will not be accepted."),
+    ("constraints", "how_to_send", "Tenders must be submitted electronically through the tender portal in PDF format; tenders by email or post will not be accepted."),
     ("constraints", "validity", "Tenders must remain valid for 90 days from the tender deadline."),
     ("constraints", "contact", "Canvassing any employee of the Trust will result in disqualification."),
     ("decision_makers", "panel", "The Trust's evaluation panel is chaired by the Head of Communications."),
@@ -239,6 +239,19 @@ def test_an_untagged_capture_is_sorted_by_rule_and_by_key():
         assert creative not in everything, creative
 
 
+def test_a_tag_gives_way_only_to_a_two_signal_rule_its_own_rule_does_not_answer():
+    def kind(key, tag, quote):
+        return tender.kind_of({"key": key, "value": quote, "status": "fact", "quote": quote, "material_id": MID}, tag)
+    award = "The contract will be awarded to the most economically advantageous tender, on the following criteria and weightings:"
+    assert kind("evaluation_criteria", "how_to_send", award) == "criterion", "the real run's mistake"
+    # a tag with no rule of its own stands, and so does one its own rule answers
+    over = "Tenders that exceed the budget ceiling of EUR 480,000 excluding VAT will be rejected."
+    assert kind("budget", "requirement", over) == "requirement" and kind("budget", "value", over) == "value"
+    assert kind("constraints", "insurance", "Confirmation that cover will be in place at contract award is acceptable.") == "insurance"
+    assert kind("constraints", "contact", "Questions must be submitted through the tender portal messaging facility only.") == "contact"
+    assert kind("evaluation_criteria", "criterion", "A minimum score of 50% applies to quality.") == "criterion", "one signal is not enough"
+
+
 def test_an_inference_or_an_unquoted_item_is_never_a_row():
     items, tags, mats = captured()
     guess = cap_id("budget", "Probably EUR 500,000", MID)
@@ -263,7 +276,7 @@ def test_a_fact_the_tender_does_not_state_is_a_question_for_the_buyer():
     assert by["pass_fail"]["rows"] == [] and by["dates"]["rows"] == [] and by["submit"]["rows"] == []
     missing = {m["kind"] for g in groups for m in g["missing"]}
     assert missing == {"price_formula", "format_limit", "pass_fail", "clarification_deadline", "submission_deadline",
-                       "value_vat", "value_media", "term", "method"}
+                       "value_vat", "value_media", "term", "how_to_send"}
     assert "pass_mark" not in missing, "stated, though the capture tagged it as a criterion"
     assert "criterion" not in missing and "value" not in missing
     asked = tender.asks(groups)

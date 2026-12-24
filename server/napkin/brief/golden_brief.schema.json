@@ -1103,12 +1103,12 @@
           "label": "How to submit",
           "kinds": [
             {
-              "id": "method",
+              "id": "how_to_send",
               "label": "How to send it",
               "ask": "How must the tender be sent: through a portal, by email or by post? — Not stated in the tender: ask the buyer."
             },
             {
-              "id": "format",
+              "id": "file_format",
               "label": "File format"
             },
             {
@@ -1136,7 +1136,7 @@
         "format_limit",
         "pass_mark",
         "price_formula",
-        "method",
+        "how_to_send",
         "term",
         "pass_fail"
       ],

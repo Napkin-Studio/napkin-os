@@ -106,10 +106,11 @@ _RULES = (
     ("reference", _rx(r"\b(?:RFT|RFP|RFQ|ITT|PQQ|tender|contract|notice)\s+(?:reference|ref\b\.?|number|no\b\.?|id)\b|\breference\s+(?:number|no\b\.?)"), None),
     ("validity", _rx(r"\bremain\s+valid\b|\bvalid\s+for\b|\bvalidity\b"), None),
     ("contact", _rx(r"\bcanvass\w*\b|\ball\s+communications?\b|\blobby\w*\b"), None),
-    ("method", _rx(r"\bportal\b|\bby\s+(?:e-?mail|post|hand)\b|\b(?:submitted|uploaded|sent|returned)\s+(?:electronically|through|via|to)\b|\bhard\s+cop(?:y|ies)\b"), None),
-    ("format", _rx(r"\bPDF\b|\bfile\s+format\b"), None),
+    ("how_to_send", _rx(r"\bportal\b|\bby\s+(?:e-?mail|post|hand)\b|\b(?:submitted|uploaded|sent|returned)\s+(?:electronically|through|via|to)\b|\bhard\s+cop(?:y|ies)\b"), None),
+    ("file_format", _rx(r"\bPDF\b|\bfile\s+format\b"), None),
     ("language", _rx(rf"{_SENDING}.*\bin\s+(?:English|Irish|Welsh|French|German|Spanish)\b|\blanguage\s+of\s+the\s+(?:tender|response|submission)\b"), None),
 )
+_RULED = {kind for kind, _, _ in _RULES}
 # Loop-1 keys whose items may be bid facts when the capture gave no tag, and the kind one is when no rule names it.
 # None: a row only when a rule names the kind (a creative constraint is not a bid fact).
 _BY_KEY = {"evaluation_criteria": "criterion", "budget": "value", "timeline": "date", "constraints": None,
@@ -133,8 +134,15 @@ def states(kind: str, words: str) -> bool:
 
 def kind_of(item: dict, tag=None) -> str | None:
     """The kind of bid fact a capture item is, or None when it is not one. The capture's tag when it is one of the
-    kinds; else a rule on the item's own words; else its key's default."""
+    kinds; else a rule on the item's own words; else its key's default. A tag gives way only when its own rule does
+    not see that kind in the words and a two-signal rule (a criterion with its weight, a value with its money, a
+    deadline with its date) sees another: the real run of 24 Dec 2026 tagged "The contract will be awarded … on the
+    following criteria and weightings" as how to send the tender."""
     if tag in KINDS:
+        words = item.get("quote") or ""
+        sure = next((k for k, rx, also in _RULES if also is not None and rx.search(words) and also.search(words)), None)
+        if sure and sure != tag and tag in _RULED and not states(tag, words):
+            return sure
         return tag
     if item.get("status") != "fact" or not item.get("quote"):
         return None  # an inference is never a fact of the tender

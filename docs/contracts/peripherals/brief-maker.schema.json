@@ -354,7 +354,7 @@
                   "additionalProperties": false,
                   "required": ["kind", "label", "words", "cap", "material_id"],
                   "properties": {
-                    "kind": { "type": "string", "enum": ["criterion", "pass_mark", "price_formula", "format_limit", "panel", "turnover", "insurance", "experience", "document", "requirement", "clarification_deadline", "submission_deadline", "presentation", "award", "contract_start", "date", "value", "term", "lots", "procedure", "reference", "excluded", "method", "format", "validity", "language", "contact"] },
+                    "kind": { "type": "string", "enum": ["criterion", "pass_mark", "price_formula", "format_limit", "panel", "turnover", "insurance", "experience", "document", "requirement", "clarification_deadline", "submission_deadline", "presentation", "award", "contract_start", "date", "value", "term", "lots", "procedure", "reference", "excluded", "how_to_send", "file_format", "validity", "language", "contact"] },
                     "label": { "type": "string", "minLength": 1 },
                     "words": { "type": "string", "minLength": 1, "$comment": "the tender's own sentence, as written in the material" },
                     "cap": { "type": "string", "pattern": "^cap_[0-9a-f]{16}$", "$comment": "the capture.items entry it came from" },
