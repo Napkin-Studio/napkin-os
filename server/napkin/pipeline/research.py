@@ -46,7 +46,7 @@ from ..layers import layer_source_record, origin_uri
 from ..layers.http import LayersError
 from ..measures import BY_NAME, MEASURES, SYNONYM, UNITS as MEASURE_UNITS
 from ..metrics import UNIT, emit
-from ..model import why_in_words
+from ..in_words import why_in_words
 from ..rules import merge as merge_rules
 from ..rules.confidence import coverage_of, fact_confidence, merge_coverage
 from ..rules.figures import quote_supports, usable_number, usable_value, whole_quote

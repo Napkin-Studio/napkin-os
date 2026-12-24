@@ -26,7 +26,8 @@ import threading
 import time
 import traceback
 
-from .model import ModelError, why_in_words
+from .in_words import why_in_words
+from .model import ModelError
 from .util import TaskError, iso, rid
 
 log = logging.getLogger("napkin.jobs")

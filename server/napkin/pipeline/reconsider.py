@@ -40,7 +40,7 @@ from .. import origin
 from ..doc import CONF, LENSES, ctx_data, ctx_decisions, ctx_facts, ctx_findings, decision, field_value, \
     lens_of_key, out_of_use, read_of
 from ..jev import JevError, noul
-from ..model import why_in_words
+from ..in_words import why_in_words
 from ..rules import layout as rule
 from ..rules.cite import clean_claim
 from ..rules.confidence import finding_confidence
