@@ -70,12 +70,24 @@ def remake_of(inp: dict) -> dict | None:
     return (inp.get("continuous") or {}).get("remake")
 
 
+def size_gap(a: dict, b: dict) -> int:
+    """How many steps along LADDER shot a's camera is from shot b's (0 when either is off it)."""
+    sa, sb = (a.get("camera") or {}).get("size"), (b.get("camera") or {}).get("size")
+    return abs(LADDER.index(sa) - LADDER.index(sb)) if sa in LADDER and sb in LADDER else 0
+
+
 def bridges_of(inp: dict) -> list[int]:
-    """The in-between frames each join asks for (0 to MAX_BRIDGES; absent, 0). A start from references does not land
-    on frame 2, so its first join has nothing to bridge."""
-    n = len(shots_of(inp))
+    """The in-between frames each join asks for (0 to MAX_BRIDGES; absent, 0). A join after the first lands on a frame
+    redrawn at the next shot's own camera, not on its storyboard frame, so alike storyboard frames do not make it a
+    small change: it takes at least one in-between frame for every two camera sizes it crosses (live check
+    2026-12-24: alike frames, medium to close). A start from references does not land on frame 2, so its first join
+    has nothing to bridge."""
+    shots = shots_of(inp)
+    n = len(shots)
     asked = list((inp.get("continuous") or {}).get("bridges") or [])
     out = [max(0, min(MAX_BRIDGES, int(asked[i]) if i < len(asked) else 0)) for i in range(max(0, n - 1))]
+    for i in range(1, len(out)):
+        out[i] = max(out[i], min(MAX_BRIDGES, size_gap(shots[i], shots[i + 1]) // 2))
     if out and start_of(inp) == "refs":
         out[0] = 0
     return out

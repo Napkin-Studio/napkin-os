@@ -385,6 +385,22 @@ def test_partway_walks_the_camera_sizes():
     assert continuous.partway(a, b, 1, 2)["camera"]["movement"] == "push_in"
 
 
+def test_a_later_join_crossing_camera_sizes_is_bridged_however_alike_its_frames():
+    inp = box()  # all medium: nothing to bridge
+    assert continuous.bridges_of(inp) == [0, 0]
+    shots = continuous.shots_of(inp)
+    shots[0]["camera"] = {"size": "extreme_wide"}  # the first join lands on frame 2: its frames decide
+    shots[2]["camera"] = {"size": "close"}  # medium to close: two sizes, one in-between frame
+    assert continuous.bridges_of(inp) == [0, 1]
+    shots[2]["camera"] = {"size": "medium_close"}  # one size: none
+    assert continuous.bridges_of(inp) == [0, 0]
+    shots[1]["camera"], shots[2]["camera"] = {"size": "extreme_wide"}, {"size": "extreme_close"}
+    assert continuous.bridges_of(inp) == [0, 2]  # never more than MAX_BRIDGES
+    shots[2]["camera"] = {"size": "over_shoulder"}  # off the ladder: the frames decide
+    inp["continuous"]["bridges"] = [1, 1]
+    assert continuous.bridges_of(inp) == [1, 1]
+
+
 def test_a_move_started_before_bridges_carries_on():
     old = {"k": 1, "phase": "redraw", "seconds": [5.0, 5.0], "ends": [{"jobId": "j", "still": F1}], "steps": ["a", "b"],
            "child": "c", "remade": False}
