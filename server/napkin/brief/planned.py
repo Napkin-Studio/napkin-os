@@ -716,6 +716,8 @@ class PlannedBriefJob(BriefJob):
             pins.append(r._pin(row, c, dec["id"], t))
         if merged["contests"]:
             rl.note("research_contests", left_out=[ct["key"] for ct in merged["contests"]])
+        if merged["earlier"]:  # a value for an earlier year than the one pinned: the brief takes the latest
+            rl.note("research_earlier_years", left_out=[(c["key"], c["as_of"]) for c in merged["earlier"]])
         kept = self._keep_unlisted(r, unlisted, dec["id"], t, pinned, held, pins) if unlisted else []
         srcs = {s["sid"]: s for u in units for s in u["sources"]}
         self.new_pins = pins + kept

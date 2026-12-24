@@ -109,6 +109,8 @@ UNLISTED = "not on the measure list: proposed"
 # a fact resting on a part marked Confidential (no_layers) is kept in the document, never filed or proposed
 KEPT_OUT_WRITE = "kept out of the knowledge layers: it rests on a part marked Confidential"
 KEPT_OUT_PROPOSE = ": kept here, not proposed (it rests on a part marked Confidential)"
+# a value for an earlier year than the one the merge lets stand (rules/merge.py latest_year)
+EARLIER = "an earlier year of a measure that has a value for {year}: kept here as history, not pinned"
 
 SYSTEM = """You extract facts for an advertising agency's research layer from web sources.
 You are given ONE research lens and ONE market, the campaign's subject brand, comparators and
@@ -720,10 +722,11 @@ class Researcher:
         if not sources:
             return None
         retrieved_at = max(retrieved)
-        as_of = f.get("as_of")
+        # where the date comes from: the source stated the period, else the day it was published, else read
+        as_of, as_of_from = f.get("as_of"), "stated"
         if not _date_ok(as_of):
             pub = [by_sid[s]["published_at"] for s in sources if _date_ok(by_sid[s]["published_at"])]
-            as_of = min(pub) if pub else retrieved_at
+            as_of, as_of_from = (min(pub), "published") if pub else (retrieved_at, "read")
         if as_of > retrieved_at:
             return None  # a fact cannot be true after it was learned
         mk = market if f.get("market_specific", True) else None
@@ -736,6 +739,7 @@ class Researcher:
         return {"entity": entity, "key": key, "market": mk, "value": value, "unit": unit, "as_of": as_of,
                 "retrieved_at": retrieved_at, "layer": "brand" if confidential else layer, "lens": lens,
                 "run": f"{lens}/{market}", "sources": sources, "quotes": quotes, "method": "report",
+                "as_of_from": as_of_from,
                 "listed": why is None, **({"unlisted_why": why} if why else {}),
                 **({"confidential": True} if confidential else {}),
                 "records": [{"id": s, "tier": by_sid[s]["tier"], "domain": by_sid[s]["domain"],
@@ -905,7 +909,10 @@ class Researcher:
                 coverage[lens] = merge_coverage(vals)
         run_keys = {(r["lens"], r["market"]) for r in runs}
         all_runs = [x for x in (sel.get("lenses_run") or []) if (x.get("lens"), x.get("market")) not in run_keys] + runs
-        gaps += [n for n in notes if n["id"] not in {g["id"] for g in gaps}]
+        # an earlier year of a measure is history beside the later one: a note with the fact, never a contest
+        history = list({n["id"]: n for n in (self._fact_note(c, EARLIER.format(year=c["later_as_of"][:4]))
+                                             for c in merged["earlier"])}.values())
+        gaps += [n for n in notes + history if n["id"] not in {g["id"] for g in gaps}]
         camp_patch, comp_decs, found_gaps = self.competitor_patch(facts_append, t_now)
         gaps += [g for g in found_gaps if g["id"] not in {x["id"] for x in gaps}]
         gap_ids = {g["id"] for g in gaps}
@@ -938,7 +945,13 @@ class Researcher:
                                        f"(not on the measure list, or refused by the layers).")
         merge_dec["fields_changed"] = ["selection.coverage", "selection.coverage_by_market"] + \
             (["selection.gaps"] if notes else [])
-        rsn.give(merge_dec, merge_reasoning(facts_append, contests, gaps, len(units), n_reused, notes))
+        if history:
+            merge_dec["targets"] += [f"{doc}#selection.gaps[{n['id']}]" for n in history]
+            merge_dec["rationale"] += (f" {len(history)} value(s) for an earlier year of a measure were kept as "
+                                       f"notes beside the later year's.")
+            if "selection.gaps" not in merge_dec["fields_changed"]:
+                merge_dec["fields_changed"].append("selection.gaps")
+        rsn.give(merge_dec, merge_reasoning(facts_append, contests, gaps, len(units), n_reused, notes, history))
         srcs = {s["sid"]: s for u in units for s in u["sources"]}
         self.read_sources = list(srcs.values())
         data_patch = {"selection": sel_patch, **({"campaign": camp_patch} if camp_patch else {})}
@@ -1244,7 +1257,7 @@ def run_reasoning(u, cov, reuse_days, doc, held) -> dict:
                     rejected=rejected, attention=attention)
 
 
-def merge_reasoning(pins, contests, gaps, n_units, n_reused, notes=()) -> dict:
+def merge_reasoning(pins, contests, gaps, n_units, n_reused, notes=(), history=()) -> dict:
     """The merge: which facts were pinned and on what evidence. Certainty is
     the lowest derived confidence of the pins (source tier + independent
     corroboration), never an average and never the model's."""
@@ -1264,6 +1277,11 @@ def merge_reasoning(pins, contests, gaps, n_units, n_reused, notes=()) -> dict:
                                  f"list (proposed for a planner) or the layers refused them", [n["id"] for n in notes]))
         rejected.append(rsn.rej("file a fact under a name the measure list does not have",
                                 "the layers speak only the measure list; a new measure is a planner's call"))
+    if history:
+        because.append(rsn.point(f"{len(history)} value(s) are for an earlier year of a measure that has a later "
+                                 f"one: kept as notes, each with its date", [n["id"] for n in history]))
+        rejected.append(rsn.rej("open a contest between two years of one measure",
+                                "values for different years do not disagree; the latest year stands"))
     counts = {l: sum(1 for f in pins if f["confidence"] == l) for l in rsn.LEVELS}
     level = rsn.lowest(f["confidence"] for f in pins) if pins else "low"
     basis = ("lowest derived confidence of the pins (source tier + independent corroboration): "
