@@ -878,12 +878,18 @@ class Researcher:
             rsn.give(cdec, contest_reasoning(ct["key"], cid, vals))
             contest_decs.append(cdec)
 
-        # What the document holds once this change is applied. A run's decision cites nothing else: a fact that
-        # passed the quote check may still not be pinned (kept as a note, refused by the layers, already held,
-        # or a contest that came to one value), and its source then reaches the document nowhere.
+        # an earlier year of a measure is history beside the later one: a note with the fact, never a contest
+        history = list({n["id"]: n for n in (self._fact_note(c, EARLIER.format(year=c["later_as_of"][:4]))
+                                             for c in merged["earlier"])}.values())
+        # What a run's reasoning may cite: what the document holds once this change is applied (the contract's
+        # rule, middleware-api.md section 3). A fact that passed the quote check is not always pinned (kept as
+        # a note, refused by the layers, already held, or a contest that came to one value), and the source
+        # of one that is not reaches the document under no pin: its note, which carries the page and the
+        # quote, is cited in its place.
         held = ({x for f in existing + facts_append for x in [f.get("id"), *(f.get("sources") or [])]}
                 | {x for c in (sel.get("contested") or []) + contests for v in c.get("values") or []
-                   for x in [v.get("fact_id"), *(v.get("sources") or [])]})
+                   for x in [v.get("fact_id"), *(v.get("sources") or [])]}
+                | {n["id"] for n in notes + history})
         # selection
         by_market, runs, run_decs, gaps = {}, [], [], []
         for u in units:
@@ -902,10 +908,10 @@ class Researcher:
                 f"{u['lens']}/{u['market']}: {how}; coverage {cov}; {len(u['gaps'])} gap(s)"
                 + (f"; failed: {u['error']}" if u["error"] else "") + ".",
                 [f"selection.lenses_run[{u['lens']}/{u['market']}]"] + [f"selection.gaps[{g['id']}]" for g in u["gaps"]],
-                [s["sid"] for s in u["sources"] if s["sid"] in held], timestamp=t_now,
+                [s["sid"] for s in u["sources"]], timestamp=t_now,
                 fields_changed=["selection.lenses_run", "selection.coverage_by_market"]
                 + (["selection.gaps"] if u["gaps"] else []),
-                reasoning=run_reasoning(u, cov, self.reuse_days, doc, held)))
+                reasoning=run_reasoning(u, cov, self.reuse_days, doc, held, self._note_id)))
         old_cbm = sel.get("coverage_by_market") or {}
         cbm_all = {m: dict(old_cbm.get(m) or {}) for m in old_cbm}
         for m, v in by_market.items():
@@ -917,9 +923,6 @@ class Researcher:
                 coverage[lens] = merge_coverage(vals)
         run_keys = {(r["lens"], r["market"]) for r in runs}
         all_runs = [x for x in (sel.get("lenses_run") or []) if (x.get("lens"), x.get("market")) not in run_keys] + runs
-        # an earlier year of a measure is history beside the later one: a note with the fact, never a contest
-        history = list({n["id"]: n for n in (self._fact_note(c, EARLIER.format(year=c["later_as_of"][:4]))
-                                             for c in merged["earlier"])}.values())
         gaps += [n for n in notes + history if n["id"] not in {g["id"] for g in gaps}]
         camp_patch, comp_decs, found_gaps = self.competitor_patch(facts_append, t_now)
         gaps += [g for g in found_gaps if g["id"] not in {x["id"] for x in gaps}]
@@ -1091,12 +1094,15 @@ class Researcher:
         name = c["key"].split(".", 1)[1]
         said = (f"{reason}. The fact: {c['key']} for {c['entity']} = {c['value']}{unit}, as of {c['as_of']}"
                 + (f", from {uris[0]}" if uris else "") + (f': "{quote[:300]}"' if quote else "") + ".")
-        return {"id": lid("gap_", self.doc, "note", c["entity"], c["key"], c.get("market"), repr(c["value"]),
-                          c["as_of"]),
+        return {"id": self._note_id(c),
                 "key": f"{c['entity']}:{c['key']}", "lens": c["lens"], "market": market,
                 "searched": f"{name.replace('_', ' ').replace('.', ': ')} for {c['entity']} in "
                             f"{market_list([market])}",
                 "sources_tried": uris or [f"research:{c['run']}"], "note": said[:900]}
+
+    def _note_id(self, c: dict) -> str:
+        """The id of the note a fact is kept as, when it is (`_fact_note`): seeded by the document and the fact."""
+        return lid("gap_", self.doc, "note", c["entity"], c["key"], c.get("market"), repr(c["value"]), c["as_of"])
 
     def _fact_body(self, c: dict) -> dict:
         """The fact as the layers take it (Layers.append's `fact`)."""
@@ -1205,12 +1211,13 @@ def _fact_line(f) -> str:
     return f"{f['entity']} {f['key']}{_where(f.get('market'))} is {f['value']}{unit}"
 
 
-def run_reasoning(u, cov, reuse_days, doc, held) -> dict:
+def run_reasoning(u, cov, reuse_days, doc, held, note_of=lambda c: None) -> dict:
     """One lens x market run: what came back, what passed the quote check,
     what was not found. Certainty from coverage: every fact corroborated
     (filled) is high, some single-source (thin) medium, nothing (empty) low.
-    `held`: the pin and source ids the document holds after the merge. A point
-    cites only those, and the run's own entry when none of its ids is held."""
+    `held`: the pin, source and note ids the document holds after the merge. A
+    point cites only those (for a fact kept as a note, `note_of` it), and the
+    run's own entry when none of its ids is held."""
     lens, market = u["lens"], u["market"]
     run_addr = f"{doc}#selection.lenses_run[{lens}/{market}]"
 
@@ -1243,7 +1250,7 @@ def run_reasoning(u, cov, reuse_days, doc, held) -> dict:
         if passed:
             because.append(rsn.point(f"{len(passed)} fact(s) passed the quote check: the quote is verbatim in "
                                      f"the source and the figure is in the quote",
-                                     in_doc(s for c in passed for s in c["sources"])))
+                                     in_doc(x for c in passed for x in [*c["sources"], note_of(c)])))
         rejected.append(rsn.rej("keep what the model read but the source does not say",
                                 "a fact is kept only when its quote is in the source's excerpts"))
     if u["gaps"]:

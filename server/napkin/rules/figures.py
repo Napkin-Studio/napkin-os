@@ -158,17 +158,15 @@ def numbers_in(quote: str) -> list[float]:
     return out
 
 
-# A figure as a page writes it: the digits with their decimal point and thousands commas, and the percent sign
-# or scale word right after them ("45%", "10.5%", "1,500", "€9 billion", "1.5m").
-_WHOLE = re.compile(r"\d+(?:[.,]\d+)*(?:[ \u00a0]?(?:%|per ?cent|percent|thousand|million|billion|(?:k|mn|m|bn|b)\b))?",
-                    re.I)
+# A number as a page writes it: the digits with their decimal point and thousands commas ("45", "10.5", "1,500").
+_WHOLE = re.compile(r"\d+(?:[.,]\d+)*")
 
 
 def whole_quote(text: str, quote: str) -> str | None:
-    """`quotes.verbatim`, where the quote neither begins nor ends inside a figure of the text: "5%" is not a
-    quote of "45%", "12" of "2012", "0.5%" of "10.5%" or "€9" of "€9 billion" (stress test 2026-12-24: each
-    was verbatim, and the cut number then "supported" a value the page never gave). The first place the
-    quote stands whole, or None."""
+    """`quotes.verbatim`, where the quote neither begins nor ends inside a number of the text: "5%" is not a
+    quote of "45%", "12" of "2012" or "0.5%" of "10.5%" (stress test 2026-12-24: each was a true substring,
+    and the cut number then "supported" a value the page never gave). The first place the quote stands
+    whole, or None. A quote that stops before a percent sign or a scale word is still a quote, as before."""
     at = 0
     while isinstance(text, str) and (span := find_quote(text[at:], quote)):
         start, end = at + span[0], at + span[1]

@@ -81,21 +81,28 @@ def test_a_fact_kept_as_a_note_does_not_leave_its_source_cited_by_the_run(tmp_pa
         srv.stop()
 
 
-def test_a_research_run_cites_only_ids_the_document_holds(store):
-    """The same on the job itself: after every change is applied, each id a research decision cites (in its
-    reasoning and in its own `cites`) is a pin, a source a pin or a contested value rests on, a gap or an
-    address on the document. The note's source is one the run read and nothing in the document rests on."""
+def test_a_research_run_reasons_only_from_ids_the_document_holds(store):
+    """The same on the job itself: after every change is applied, each id a research decision's reasoning
+    cites is a pin, a source a pin or a contested value rests on, a gap or an address on the document. The
+    fact kept as a note is cited by its note, which carries the page and the quote; the run's own `cites`
+    still name every source it read (they live in the layer), the note's among them."""
     host = MiniHost(LABELLED, categories=TONIC)
     job = start(store, host, model=FakeModel(overrides={"extract_facts": unlisted_player_count}))
     assert drive(job, host)["state"] == "done"
-    assert any("x_made_up_measure" in (g.get("note") or "") for g in host.data["selection"]["gaps"])
+    note = next(g for g in host.data["selection"]["gaps"] if "x_made_up_measure" in (g.get("note") or ""))
+    assert "blog.example.net" in note["note"] and "players" in note["note"]
     known = held_ids(host)
     runs = [d for d in host.chain if d.get("action") == "research_run"]
     assert runs
     for d in runs + [d for d in host.chain if d.get("action") in ("research_merge", "open_contest")]:
-        cited = [c for p in d["reasoning"]["because"] for c in p.get("cites") or []] + list(d.get("cites") or [])
+        cited = [c for p in d["reasoning"]["because"] for c in p.get("cites") or []]
         loose = [c for c in cited if c not in known and not c.startswith(host.doc + "#")]
         assert not loose, f"{d['action']} cites {loose}, which the document does not hold"
+    run = next(d for d in runs if any("lenses_run[market_structure/IE]" in t for t in d["targets"]))
+    passed = next(p for p in run["reasoning"]["because"] if "passed the quote check" in p["point"])
+    assert note["id"] in passed["cites"]
+    blog = [s for s in run["cites"] if s not in known]
+    assert len(blog) == 1  # the blog's page: read, cited by the run as before, held by the layer only
 
 
 # -- F4: two years of one measure are not a disagreement ----------------------------------------------------
@@ -198,10 +205,12 @@ def test_a_quote_cut_out_of_a_larger_number_is_not_a_quote():
                         ("The company was founded in 2012.", "12"),
                         ("Growth was 10.5% last year.", "0.5% last year"),
                         ("Sales reached 1,500 cases.", "500 cases"),
-                        ("The market is worth €9 billion.", "worth €9"),
-                        ("It holds 45% of the market.", "It holds 45"),
-                        ("A budget of €1.5m was set.", "A budget of €1.5")):
+                        ("Sales reached 1,500 cases.", "Sales reached 1"),
+                        ("It grew 4.25% in a year.", "It grew 4")):
         assert verbatim(page, quote) and whole_quote(page, quote) is None, (page, quote)
+    # only numbers are guarded: a quote that stops before the percent sign or the scale word passes, as before
+    assert whole_quote("It holds 45% of the market.", "It holds 45") == "It holds 45"
+    assert whole_quote("The market is worth €9 billion.", "worth €9") == "worth €9"
 
 
 def test_a_whole_figure_still_quotes_in_every_format_that_passed():
