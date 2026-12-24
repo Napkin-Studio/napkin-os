@@ -8,10 +8,12 @@ agencies = {
   sandbox = { slot = 20 }
 }
 
-# No certificate yet: UAT answers over HTTP on the load balancer's own name
-# (terraform output studio_url). Put an ACM certificate ARN here when the
-# address is chosen, and the URL turns https.
-# certificate_arn = ""
+# UAT's own name (features/uat-address.clan). Without these two UAT answers over
+# HTTP on the load balancer's own name (terraform output studio_url). Set them
+# together: an issued ACM certificate for the name (eu-west-1), and the name.
+# The CNAME for the name is at the DNS host and points at the load balancer.
+# certificate_arn = "arn:aws:acm:eu-west-1:<account>:certificate/<id>"
+# studio_url      = "https://uat.napkin.ie"
 
 # No budget_emails: the two budgets are account-wide and staging already has them.
 

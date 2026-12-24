@@ -109,6 +109,16 @@ variable "certificate_arn" {
   default     = ""
 }
 
+variable "studio_url" {
+  description = "UAT's own address, such as https://uat.napkin.ie (features/uat-address.clan): what emails link to and where the middleware reports spend. Set it with certificate_arn; the DNS record for the name lives at the DNS host and points at the load balancer. Empty: the load balancer's own name."
+  type        = string
+  default     = ""
+  validation {
+    condition     = var.studio_url == "" || can(regex("^https://[a-z0-9.-]+$", var.studio_url))
+    error_message = "studio_url is https://<name> with no path or trailing slash, such as https://uat.napkin.ie."
+  }
+}
+
 variable "middleware_count" {
   description = "Middleware tasks (the knowledge layers run in it, on Aurora: server/napkin/layers/pg.py)"
   type        = number

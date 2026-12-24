@@ -243,7 +243,11 @@ Then put the Tavily and jev secret values (`napkin-uat/research/*`) and any
 provider keys by hand (UAT-only, low cap), make the roster for UAT, and set the
 repository variable `AWS_DEPLOY_ROLE_ARN_UAT` from `terraform output
 deploy_role_arn`. `terraform output studio_url` is the address: plain HTTP on
-the load balancer's own name until a certificate ARN is set in `tfvars`.
+the load balancer's own name until `certificate_arn` and `studio_url` are set in
+`tfvars` (`features/uat-address.clan`). The name's records are at the DNS host
+(Blacknight), not in this stack: a CNAME from the name to the load balancer, and
+the certificate's validation CNAME. If the load balancer is ever replaced, the
+first CNAME must follow it.
 
 To put a branch on UAT: Actions → Deploy → Run workflow, **run from develop**,
 environment `uat`, and the branch, tag or commit in `ref`. The run summary

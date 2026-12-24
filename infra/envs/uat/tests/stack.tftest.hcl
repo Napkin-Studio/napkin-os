@@ -350,3 +350,45 @@ run "uat_keeps_spend_and_caps" {
     error_message = "napkin-web reads the same spend key"
   }
 }
+
+# features/uat-address.clan: with a certificate UAT answers at its own name over
+# https, and everything that is told the studio's address is told that name.
+run "uat_answers_at_its_own_name" {
+  command = plan
+  variables {
+    certificate_arn = "arn:aws:acm:eu-west-1:111111111111:certificate/uat"
+    studio_url      = "https://uat.napkin.ie"
+  }
+  assert {
+    condition     = module.services.web_environment["NAPKIN_STUDIO_URL"] == "https://uat.napkin.ie"
+    error_message = "emails link to UAT's own name"
+  }
+  assert {
+    condition     = module.services.middleware_environment["NAPKIN_USAGE_URL"] == "https://uat.napkin.ie"
+    error_message = "the middleware reports spend to UAT's own name"
+  }
+  assert {
+    condition     = output.studio_url == "https://uat.napkin.ie"
+    error_message = "the address output is UAT's own name"
+  }
+  assert {
+    condition     = one(module.services.http_redirect_host) == "uat.napkin.ie"
+    error_message = "the old HTTP link redirects to https://uat.napkin.ie, not to the load balancer's own name"
+  }
+}
+
+run "a_certificate_without_its_name_is_refused" {
+  command = plan
+  variables {
+    certificate_arn = "arn:aws:acm:eu-west-1:111111111111:certificate/uat"
+  }
+  expect_failures = [output.studio_url]
+}
+
+run "uat_without_its_name_keeps_plain_http" {
+  command = plan
+  assert {
+    condition     = length(module.services.http_redirect_host) == 0
+    error_message = "with no certificate, port 80 forwards as before"
+  }
+}
