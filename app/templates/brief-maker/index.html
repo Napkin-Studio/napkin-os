@@ -711,6 +711,29 @@
   @media (max-width:1100px){ #structured .bdesk{grid-template-columns:minmax(0,1fr)} }
   #structured .sheetcol{padding-top:16px}
 
+  /* the tender switch on the ask, and the tender part under the sheet (features/brief-tender-switch) */
+  .tsw{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 4px 2px;font-size:13.5px;line-height:1.45;color:var(--ink3)}
+  .tsw label{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--ink);cursor:pointer}
+  .tsw input{width:16px;height:16px;margin:0;accent-color:var(--create)}
+  .tpart{max-width:794px;margin:18px 0 0;padding:28px 32px 30px;background:#FFFDF8;color:#2A2620;border:1px solid var(--line);border-radius:3px;font-family:var(--ui)}
+  .tpart-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+  .tpart-h h3{font:700 12px/1.2 var(--ui);letter-spacing:.12em;text-transform:uppercase;color:#9E321A;margin:0}
+  .tpart-n{font-size:13.5px;color:#6D655A}
+  .tpart-h .sp-btn{margin-left:auto}
+  .tpart-why{font-size:13.5px;line-height:1.5;color:#6D655A;margin:6px 0 0}
+  .tpart-warn{font-size:13.5px;line-height:1.5;color:#704C00;background:#F4E7C6;border-radius:8px;padding:8px 12px;margin:10px 0 0}
+  .tgroup{margin:22px 0 0}
+  .tgroup h4{font:700 11px/1.2 var(--ui);letter-spacing:.1em;text-transform:uppercase;color:#2A2620;margin:0;padding-bottom:7px;border-bottom:1px solid rgba(42,38,32,.16)}
+  .tgroup dl{margin:0}
+  .trow{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);column-gap:16px;align-items:start;padding:9px 0;border-bottom:1px solid rgba(42,38,32,.08)}
+  .trow dt{font-size:13px;line-height:1.5;color:#6D655A}
+  .trow dd{margin:0;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
+  .trow .tsrc{display:block;font-size:12.5px;color:#6D655A;margin-top:2px}
+  .trow.miss dd{color:#704C00}
+  .tnone{font-size:14px;line-height:1.5;color:#6D655A;font-style:italic;margin:0;padding:9px 0}
+  .tpart-off{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:13.5px;color:#6D655A}
+  @media (max-width:640px){.tpart{padding:20px 16px}.trow{grid-template-columns:1fr}}
+
   /* the folder tab over the sheet */
   #structured .sheettab{left:24px;top:0;height:17px;padding:0 10px;display:inline-flex;align-items:center;border:1px solid #C4AA75;border-bottom:0;border-radius:4px 4px 0 0;background:#E7D5AC;color:#5A4A2A!important;font:600 10.5px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;box-shadow:none;max-width:60%}
 
@@ -1516,6 +1539,9 @@
         <div class="chips" id="chips"></div>
         <div class="recs" id="recs"></div>
       </div>
+      <!-- The tender switch (features/brief-tender-switch): ticked, every bid fact is kept in its own section. Left alone,
+           the middleware turns it on when what was sent reads as a tender (middleware-api.md §10.1). -->
+      <div class="tsw" id="tenderRow"><label for="tenderSw"><input type="checkbox" id="tenderSw" aria-describedby="tenderNote" /><span>This is a tender</span></label><span class="tsw-n" id="tenderNote"></span></div>
       <div class="cfoot" data-tour="brief.start">
         <div class="cfoot-l">
           <label class="attach" title="Add the client’s files"><span aria-hidden="true">+</span><span class="sr">Add the client’s files</span><input type="file" class="sr" id="addAny" multiple /></label>
@@ -1578,6 +1604,8 @@
           <div class="recs" id="docRecs"></div>
           <footer class="b-foot" id="sheetFoot"></footer>
         </article>
+        <!-- The tender part (features/brief-tender-switch): every bid fact, in the tender's own words; not on the sheet. -->
+        <section class="tpart" id="tenderPart" hidden aria-label="The tender: every bid fact"></section>
       </div>
 
       <aside class="stab" id="stab" data-tour="booth" aria-label="Booth: the brief’s controls">
@@ -2881,7 +2909,7 @@
       }).join('');
   }
   function renderIntake(){
-    buildIntroCrew(); syncKind(); renderFromUp();
+    buildIntroCrew(); syncKind(); renderFromUp(); syncTenderPick();
     var nm=$('noMw'), off=noMiddleware();
     // The button is drawn disabled and turned on here, once its click is wired: a page still
     // loading must not offer a press that does nothing (UAT round 5).
@@ -3637,8 +3665,76 @@
   // In place (Draft it again on a drafted brief, features/brief-redraft-in-place): the same job and the same
   // polling, but the sheet stays on screen. Each part the run is writing sweeps (markSweep), the agent at work
   // is in the side panel (sideAgent), and the agents ask nothing (intake false: their defaults apply).
-  // The client the desk already names rides with the draft, so intake does not ask who the brief is for.
-  function withClient(input){ var c=clientName(); if(c) input.client=c; return input; }
+  // The client the desk already names rides with the draft, so intake does not ask who the brief is for. So does the
+  // tender switch, when a person touched it (withTender, below).
+  function withClient(input){ var c=clientName(); if(c) input.client=c; return withTender(input); }
+  // ---------- the tender switch and the tender part (features/brief-tender-switch; middleware-api.md §10.1, §10.4) ----------
+  // What the person chose on the ask: true, false, or null (not touched: the middleware turns the switch on when what was
+  // sent reads as a tender). It rides with the first draft only: a draft made again keeps the choice stored in the brief.
+  var TENDER_PICK=null;
+  var TENDER_NONE='Not stated in the tender';
+  function withTender(input){ if(input.redraft!==true&&(TENDER_PICK===true||TENDER_PICK===false)) input.tender=TENDER_PICK; return input; }
+  function tenderPickNote(pick){
+    return pick===true?'On. Every bid fact is kept in its own section: marking, pass or fail, dates, the contract and how to submit.'
+      :pick===false?'Off. This will be written as an ordinary brief.'
+      :'Left alone, it turns on by itself when what you send reads as a tender. You can turn it off after.';
+  }
+  function syncTenderPick(){ var sw=$('tenderSw'), n=$('tenderNote'); if(!sw||!n) return; sw.checked=TENDER_PICK===true; n.textContent=tenderPickNote(TENDER_PICK); }
+  // Where a row came from, in words: the file's name, or what was typed.
+  function tenderSource(row, mats){ var m=(mats||{})[row&&row.material_id]; return !m?'':m.kind==='prompt'?'what you typed':String(m.label||m.name||''); }
+  // The five groups. Pure: it reads only what it is given. Each row is a label and the tender's own words; a fact a bid
+  // needs that the tender does not state is a row that says so, with its question for the buyer; a group with neither
+  // says "Not stated in the tender".
+  function tenderGroupsHtml(t, mats){
+    return arr(t&&t.groups).map(function(g){
+      var rows=arr(g.rows).map(function(r){ var src=tenderSource(r, mats);
+        return '<div class="trow"><dt>'+esc(r.label)+'</dt><dd>'+esc(r.words)+(src?'<span class="tsrc">From '+esc(src)+'</span>':'')+'</dd></div>'; });
+      var miss=arr(g.missing).map(function(m){ var q=String(m.ask||'').split(' — ')[0];
+        return '<div class="trow miss"><dt>'+esc(m.label)+'</dt><dd>'+esc(TENDER_NONE)+(q?'<span class="tsrc">Ask the buyer: '+esc(q)+'</span>':'')+'</dd></div>'; });
+      return '<div class="tgroup"><h4>'+esc(g.label)+'</h4>'
+        +(rows.length||miss.length?'<dl>'+rows.join('')+miss.join('')+'</dl>':'<p class="tnone">'+esc(TENDER_NONE)+'</p>')+'</div>';
+    }).join('');
+  }
+  function tenderCount(t){ var n=0; arr(t&&t.groups).forEach(function(g){ n+=arr(g.rows).length; }); return n; }
+  // The tender part under the sheet. Pure. Nothing for a brief that is no tender. Turned off by a person, it is one line
+  // and a way back (the rows are kept). A locked brief shows it without the switch.
+  function tenderHtml(t, mats, lockedNow){
+    if(!t||typeof t!=='object'||!arr(t.groups).length) return '';
+    if(t.on!==true) return '<div class="tpart-off"><span>The tender part is hidden: this brief was marked as not a tender.</span>'
+      +(lockedNow?'':'<button type="button" class="sp-btn" data-tender="on">Show it</button>')+'</div>';
+    var n=tenderCount(t);
+    return '<div class="tpart-h"><h3>Tender</h3><span class="tpart-n">'+n+' bid '+(n===1?'fact':'facts')+', in the tender’s own words</span>'
+      +(lockedNow?'':'<button type="button" class="sp-btn" data-tender="off">This is not a tender</button>')+'</div>'
+      +'<p class="tpart-why">'+(t.set_by==='material'?'Turned on because what you sent reads as a tender. ':'')
+      +'Bid rules are kept here, not in Mandatories or Budget &amp; scope. Nothing here is rewritten.</p>'
+      +(t.partial?'<p class="tpart-warn">The tender is longer than was read in one go. Check the rest of it by hand.</p>':'')
+      +tenderGroupsHtml(t, mats);
+  }
+  function renderTender(){
+    var el=$('tenderPart'); if(!el) return;
+    var h=tenderHtml(get('tender'), get('materials'), docLocked());
+    el.hidden=!h; el.innerHTML=h;
+  }
+  // A person turns the part off or back on. Only on and set_by are written; the rows stay as the middleware built them.
+  function setTender(on){
+    TENDER_PICK=null;
+    return patch({tender:{on:!!on, set_by:'person'}}, {actor:'human', pinned:false, action:on?'show the tender part':'mark the brief as not a tender'});
+  }
+  // The tender part in the Text-only PDF: after the brief, starting on a page of its own. Pure. The two-page sheet and
+  // the client copy do not carry it (the sheet is two pages and a back page, always).
+  function tenderExportHtml(t, mats){
+    if(!t||typeof t!=='object'||t.on!==true||!arr(t.groups).length) return '';
+    return '<section class="tender"><h2>Tender</h2><p class="tnote">Every bid fact, in the tender’s own words. Bid rules are kept here, not in Mandatories or Budget &amp; scope.</p>'
+      +(t.partial?'<p class="tnote">The tender is longer than was read in one go. Check the rest of it by hand.</p>':'')
+      +tenderGroupsHtml(t, mats)+'</section>';
+  }
+  var TENDER_EXPORT_CSS=".tender{page-break-before:always;break-before:page;page-break-inside:auto;break-inside:auto}"
+    +".tender .tnote{font-size:10pt;color:#555;margin:0 0 6px}"
+    +".tgroup{margin:16px 0 0}.tgroup h4{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#333;border-bottom:1px solid #e2e2e2;padding-bottom:4px}"
+    +".tgroup dl{margin:0}.trow{display:grid;grid-template-columns:42mm 1fr;column-gap:5mm;padding:5px 0;border-bottom:1px solid #eee;page-break-inside:avoid;break-inside:avoid}"
+    +".trow dt{font-size:9pt;color:#666}.trow dd{margin:0;font-size:10.5pt;line-height:1.45}.trow .tsrc{display:block;font-size:8pt;color:#767676}"
+    +".tnone{font-size:10pt;color:#666;font-style:italic;padding:5px 0}";
+
   function startDraft(prompt, atts, resumeId, inPlace){
     var j=DRAFT={task:'draft_brief', fields:{}, inPlace:!!inPlace, onUpdate:inPlace?draftInPlace:renderProc, onEnd:function(j){
       linkRunEnded(j);
@@ -3763,6 +3859,9 @@
     return !!hold;
   }
   $('genBtn').addEventListener('click',function(){ draftNow($('prompt').value.trim()); });
+  $('tenderSw').addEventListener('change',function(){ TENDER_PICK=!!this.checked; syncTenderPick(); });
+  $('tenderPart').addEventListener('click',function(e){ var b=e.target&&e.target.closest?e.target.closest('[data-tender]'):null; if(!b||docLocked()) return;
+    var p=setTender(b.getAttribute('data-tender')==='on'); if(p&&p.then) p.then(function(){ renderTender(); }); });
 
   // On open, and while the brief is open: the runs still going on it. The shell says which of the
   // document's jobs the host has not seen finish (clan:jobs, ids only), on load and whenever its
@@ -4168,6 +4267,7 @@
     try{ sideAgent(); }catch(e){}
     $('docIdent').innerHTML=IDENT;
     renderMadeFrom();
+    renderTender();
     var pn=shortName(get('project_name')), dt=pn?'':derivedTitle();
     $('hProj').textContent=pn||dt||'Untitled campaign';
     $('hProj').classList.toggle('derived', !pn&&!!dt);
@@ -4736,13 +4836,14 @@
         +".fn{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:7.5pt;color:#767676;margin-left:2px}.mk{margin-top:-6px}"
         +".srcs ol{margin:0 0 0 22px;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:9pt;line-height:1.5;color:#333}.srcs li{margin:4px 0}"
         +".srcs li,.srcs a,a{overflow-wrap:anywhere;word-break:break-word}.srcs a{color:#1a1a1a}"
-        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;color:#767676;text-align:center}";
+        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;color:#767676;text-align:center}"
+        +TENDER_EXPORT_CSS;
       // NB: keep closing tags escaped (<\/head>, <\/body>) so the host's
       // bridge/style injectors can never mistake these literals for the
       // document's real closing tags.
       return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+proj+'</title><style>'+css+'</style><\/head><body>'
         +'<header>'+(logos.length?'<div class="logos" style="display:flex;gap:14px;align-items:center;margin-bottom:14px">'+logos.filter(function(l){ return dataImage(l.src); }).map(function(l){ return '<img src="'+esc(dataImage(l.src))+'" alt="'+esc(l.alt)+'" style="height:34px;max-width:140px;object-fit:contain">'; }).join('')+'</div>':'')+'<div class="ey">Creative brief</div><h1>'+proj+'</h1>'+(client?'<div class="cli">'+client+'</div>':'')+'</header>'
-        +body+boards
+        +body+boards+tenderExportHtml(get('tender'), get('materials'))
         +'<footer>'+(CHAIN.state==='unavailable'?'Sources could not be read for this export. ':'')+'Generated with Napkin · powered by CLAN · '+esc(date)+'</footer>'
         +'<\/body><\/html>';
     });
