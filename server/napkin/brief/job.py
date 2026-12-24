@@ -136,12 +136,58 @@ def _snapshot(d):
     return s
 
 
+# A model error that passes (a rate limit, an overload, a server error, a time-out) is asked again, with a growing wait,
+# before the stage loses the brief over it (limit tests F36/F38, 4 Dec 2026: one 429 ended the extract or the plan). A
+# reply cut off at max_tokens is asked again once with twice the room. Brief jobs only; the port's own retry is unchanged.
+TRANSIENT = ("rate_limited", "overloaded", "server", "timeout")
+BACKOFF = (2.0, 6.0, 15.0)  # seconds before each further try: at most three more, a timeout at most two
+MAX_TOKENS_CAP = 64000
+# calls that give a cut-off reply more room themselves (planned.py, checkloop.py), and say so on the run log
+OWN_ROOM = ("draft_brief_whole", "review_brief", "review_brief_again", "explain_flags")
+
+
+class PatientModel:
+    """The job's model, asked again on a passing error (TRANSIENT, BACKOFF) and once more with room on a cut-off.
+    Everything else is the model's own: the same purposes, routes, usage and run log."""
+
+    def __init__(self, model, stopped=None, runlog_of=lambda: runlog.NULL, sleep=None):
+        self._m, self._stopped, self._log = model, stopped, runlog_of
+        self._sleep = sleep or (lambda s: stopped.wait(s) if stopped is not None else time.sleep(s))
+
+    def __getattr__(self, name):
+        return getattr(self._m, name)
+
+    def structured(self, purpose, system, payload, schema, max_tokens=None, **kw):
+        tries, roomed = 0, False
+        while True:
+            try:
+                return self._m.structured(purpose, system, payload, schema, max_tokens=max_tokens, **kw)
+            except ModelError as e:
+                kind = getattr(e, "kind", None)
+                if kind == "truncated" and not roomed and max_tokens and purpose not in OWN_ROOM:
+                    roomed, max_tokens = True, min(MAX_TOKENS_CAP, int(max_tokens) * 2)
+                    self._log().note("model_retry", purpose=purpose, kind=kind, max_tokens=max_tokens)
+                    continue
+                limit = 2 if kind == "timeout" else len(BACKOFF)
+                if kind not in TRANSIENT or tries >= limit or (self._stopped is not None and self._stopped.is_set()):
+                    raise
+                wait = BACKOFF[tries]
+                tries += 1
+                self._log().note("model_retry", purpose=purpose, kind=kind, attempt=tries + 1, wait_s=wait)
+                self._sleep(wait)
+                if self._stopped is not None and self._stopped.is_set():
+                    raise
+
+
 class BriefJob:
     kind = "brief"
 
     def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None):
         self.id, self.task, self.handler = jid, task, handler
         self.doc, self.base, self.clan = req.doc, req.base, req.clan
+        if hasattr(caps, "model") and not isinstance(caps.model, PatientModel):  # a passing model error never loses the brief
+            caps.model = PatientModel(caps.model, getattr(getattr(caps, "jobs", None), "stopped", None),
+                                      lambda: caps.runlog)
         self.caps, self.scope = caps, caps.scope
         self.mats, self.field, self.guidance = mats or [], field, guidance
         self.stages = ["extract", "context", "draft", "judge"] if task == "draft_brief" else ["draft", "judge"]
@@ -153,6 +199,8 @@ class BriefJob:
         self.cond = threading.Condition(self.lock)
         self.questions, self.questions_id, self.answers = [], None, None  # intake's, while state is needs_input
         self.unattended = False  # the wait ran out: the job went on without answers
+        self.ask_end, self.ask_ceiling, self.ask_step = 0.0, 0.0, 0.0  # the open wait's deadline (monotonic), its ceiling, one extension
+        self.reason = None  # why a job ended without drafting: "needs_ask" (a thin ask nobody answered; WP02)
         self.state, self.stage_idx = "queued", 0
         self.started_at, self.finished_at, self.error = iso(), None, None
         self.chunks: list[Chunk] = []
@@ -257,15 +305,16 @@ class BriefJob:
         """Pause for the person (intake): the job is `needs_input` with `questions` until `answer` arrives,
         cancel_job, or `wait` seconds pass. -> ({question id: answer or None}, timed_out). Called from a
         stage; the wait is bounded by `wait`, never by STAGE_TIMEOUT."""
-        end = time.monotonic() + wait
         with self.lock:
             if self.state != "running":
                 return {}, False  # cancelled before it asked
+            t0 = time.monotonic()
+            self.ask_end, self.ask_step, self.ask_ceiling = t0 + wait, wait, t0 + 3 * wait  # "Wait for me": +wait, to 3x
             self.questions, self.answers = copy.deepcopy(questions), None
             self.questions_id = uid("qs_", self.doc, self.id, *[q["id"] for q in questions])
             self.state = "needs_input"
-            while self.state == "needs_input" and time.monotonic() < end:
-                self.cond.wait(timeout=end - time.monotonic())
+            while self.state == "needs_input" and time.monotonic() < self.ask_end:
+                self.cond.wait(timeout=self.ask_end - time.monotonic())
             timed_out = self.state == "needs_input"
             if timed_out:
                 self.state, self.unattended = "running", True
@@ -282,6 +331,10 @@ class BriefJob:
                 raise TaskError(409, "job_state", f"job {self.id} is {self.state}, not waiting for an answer{why}")
             if inp.get("questions_id") != self.questions_id:
                 raise bad("questions_id is not the job's open questions")
+            if inp.get("extend") is True:  # "Wait for me": more time, no answer; the questions stay open
+                self.ask_end = min(self.ask_end + self.ask_step, self.ask_ceiling)
+                self.cond.notify_all()
+                return
             given = inp.get("answers")
             if not isinstance(given, dict):
                 raise bad("answers must be an object: {question id: text, or null to skip}")
@@ -291,6 +344,9 @@ class BriefJob:
                     raise bad(f"{k} is not one of the job's questions")
                 if v is not None and not isinstance(v, str):
                     raise bad("an answer is text, or null to skip the question")
+            for q in self.questions:  # a question that cannot be skipped (a thin ask's first) needs words
+                if q.get("skippable") is False and not str(given.get(q["id"]) or "").strip():
+                    raise bad(f"{q['id']} needs an answer: {q.get('text') or 'it cannot be skipped'}")
             self.answers = given
             self.state = "running"
             self.cond.notify_all()
@@ -322,7 +378,10 @@ class BriefJob:
             return
         with self.lock:
             if self.state not in ("cancelled", "failed"):
-                if self.stage_errors and not self._has_output():
+                unfinished = self._unfinished()
+                if unfinished is not None:  # a brief never ends done with a part empty (WP02): only an outage fails it
+                    self._fail(self.stages[min(self.stage_idx, len(self.stages) - 1)], "incomplete", unfinished)
+                elif self.stage_errors and not self._has_output():
                     # every stage that could write failed and nothing came of the job: `failed`, with the
                     # first real error (owner, 2026-11-12); a job with any output ends `done` with its gaps
                     stage, message = self.stage_errors[0]
@@ -332,6 +391,11 @@ class BriefJob:
                     self.stage_idx = len(self.stages)
                     self.state, self.finished_at = "done", iso()
         self._log_end()
+
+    def _unfinished(self):
+        """(Under the lock.) Why the job may not end `done` though every stage ran, or None. The field-by-field
+        job has no such rule; the planned job's is in planned.py."""
+        return None
 
     def _has_output(self) -> bool:
         """(Under the lock.) The job wrote something into the brief: a chunk with a patch or a pin."""
@@ -465,8 +529,15 @@ class BriefJob:
                                 else self.stage_idx, "total": n},
                    "stage": self.stages[min(self.stage_idx, n - 1)], "question": None,
                    "started_at": self.started_at, "finished_at": self.finished_at, "error": self.error}
+            if self.task == "draft_brief":  # additive: a page coming back tells a draft in place from a first draft
+                out["redraft"] = bool(getattr(self, "redraft", False))
             if self.state == "needs_input":  # `question` stays null: it is the Research Tool's one question
                 out["questions_id"], out["questions"] = self.questions_id, copy.deepcopy(self.questions)
+                # the wait's clock, additive (middleware-api §10.6): seconds left now, and whether "Wait for me" still adds time
+                out["questions_left_s"] = max(0, round(self.ask_end - time.monotonic()))
+                out["questions_can_extend"] = self.ask_end < self.ask_ceiling
+            if self.reason:  # additive (middleware-api §10, S3): why it ended without a draft
+                out["reason"] = self.reason
             return out
 
     def result(self):
@@ -483,6 +554,8 @@ class BriefJob:
                 else self._regen_summary(fields)
         elif v["state"] == "failed":
             s = f"Failed at {v['stage']}: {self.error['message']}"
+        elif v["state"] == "cancelled" and self.reason == "needs_ask":
+            s = (self.error or {}).get("message") or "Nothing drafted: the ask needs a little more."
         elif v["state"] == "cancelled":
             s = f"Cancelled at the {v['stage']} stage: what finished before it is in the brief."
         elif v["state"] == "needs_input":
@@ -522,7 +595,7 @@ class BriefJob:
         readable = [m for m in self.mats if m.readable]
         if not readable:
             raise TaskError(400, "invalid_input", "nothing readable: " + "; ".join(tnotes or ["no text"]))
-        # the capture and the client brief's scorecard read the same material: both at once
+        # Capture and scorecard read the same source material concurrently.
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as ex:
             f_score = ex.submit(cap_stage.run_scorecard, view, self.mats)
@@ -536,6 +609,10 @@ class BriefJob:
                 self.gaps.append({"stage": "extract", "reason": kind, "detail": f"the scorecard: {detail[:180]}"})
             score = None
             tnotes = list(tnotes) + [f"The scorecard could not be made ({WHY[kind]}); the review has none."]
+        cap = self._after_capture(cap)  # a thin ask: asked first, or the job ends needs_ask with nothing written (WP02)
+        if cap is None:
+            return
+        readable = [m for m in self.mats if m.readable]  # an answer to the thin ask is a material too
         self.capture = cap
         mats_by = {m.id: m for m in self.mats}
         wb = cap_stage.working_brief(cap["items"], cap["named"])
@@ -643,6 +720,11 @@ class BriefJob:
             sdec = self.dec(("score",), "edit", "score", ["review"], mat_ids, sr, "judge")  # the Judge's review
             scored = [sdec]
         self.add_chunk("extract", patch, [cdec] + scored + decisions)
+
+    def _after_capture(self, cap):
+        """The capture, before anything is written from it. -> it (possibly with a person's answers added), or None
+        when the job ends here. The field-by-field job takes it as it is."""
+        return cap
 
     # =============================================================================
     # context: what the client's words leave empty, from the research or assumed

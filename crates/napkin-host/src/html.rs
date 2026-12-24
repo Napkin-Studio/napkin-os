@@ -29,9 +29,40 @@ pub fn inject_styles(html: &str, css: &str) -> String {
     }
 }
 
+/// JSON text made safe to place inside an inline `<script>`, as the same value.
+///
+/// `serde_json` leaves `<`, `>` and `&` as they are, so a string holding
+/// `</script>` would close the script element early and the rest of it would
+/// be parsed as markup (script anyone can plant in a document), and `<!--`
+/// changes how the browser finds the end of the script. U+2028 and U+2029 are
+/// line ends to older JavaScript parsers. Each is rewritten as its `\uXXXX`
+/// escape. Those characters can only appear inside JSON strings (none of them
+/// is JSON syntax), where the escape means the same character, so the text
+/// stays valid JSON and JavaScript and parses back to exactly the same value.
+pub fn script_safe_json(json: &str) -> String {
+    let mut out = String::with_capacity(json.len());
+    for c in json.chars() {
+        match c {
+            '<' => out.push_str("\\u003c"),
+            '>' => out.push_str("\\u003e"),
+            '&' => out.push_str("\\u0026"),
+            '\u{2028}' => out.push_str("\\u2028"),
+            '\u{2029}' => out.push_str("\\u2029"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// Put the view's `window.__CLAN__` (the document's data, manifest and
+/// assets, as JSON) in the page. The JSON goes through [`script_safe_json`]:
+/// it holds whatever anyone typed into the document.
 pub fn inject_clan_data(html: &str, context_json: &str) -> String {
     // context_json is the full { data, manifest, assets } object.
-    let script_tag = format!("<script>window.__CLAN__ = {};</script>", context_json);
+    let script_tag = format!(
+        "<script>window.__CLAN__ = {};</script>",
+        script_safe_json(context_json)
+    );
     let lower = html.to_lowercase();
     if lower.contains("</head>") {
         html.replacen("</head>", &format!("{}</head>", script_tag), 1)
@@ -368,6 +399,74 @@ pub fn strip_scripts(html: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // --- H1: document data written into the page script ---
+
+    /// A value carrying everything that can end or confuse an inline script,
+    /// plus text that must come back untouched.
+    fn hostile() -> serde_json::Value {
+        serde_json::json!({
+            "data": {
+                "title": "</script><script>alert(1)</script>",
+                "upper": "</SCRIPT ><img src=x onerror=alert(2)>",
+                "comment": "<!-- <script> -->",
+                "lines": "a\u{2028}b\u{2029}c",
+                "mixed": "\"quoted\" 'single' `tick` \\ back & amp > gt 🦀 Zoë",
+                "list": ["<", ">", "&", "\\u003c", "\\<"],
+            },
+            "manifest": { "id": "m1" },
+        })
+    }
+
+    /// The JSON between `window.__CLAN__ = ` and the `;</script>` that closes it.
+    fn embedded_json(page: &str) -> &str {
+        let start = page.find("window.__CLAN__ = ").unwrap() + "window.__CLAN__ = ".len();
+        let end = start + page[start..].find(";</script>").unwrap();
+        &page[start..end]
+    }
+
+    #[test]
+    fn script_safe_json_keeps_the_value() {
+        let value = hostile();
+        let json = serde_json::to_string(&value).unwrap();
+        let safe = script_safe_json(&json);
+        for raw in ['<', '>', '&', '\u{2028}', '\u{2029}'] {
+            assert!(!safe.contains(raw), "{raw:?} left in {safe}");
+        }
+        let back: serde_json::Value = serde_json::from_str(&safe).unwrap();
+        assert_eq!(back, value);
+    }
+
+    #[test]
+    fn inject_clan_data_cannot_be_closed_by_the_data() {
+        let value = hostile();
+        let json = serde_json::to_string(&value).unwrap();
+        for html in [
+            "<html><head><title>t</title></head><body><p>x</p></body></html>",
+            "<body><p>x</p></body>",
+            "<p>fragment</p>",
+        ] {
+            let page = inject_clan_data(html, &json);
+            let lower = page.to_lowercase();
+            // The only script tags are the one the host wrote.
+            assert_eq!(lower.matches("<script").count(), 1, "{page}");
+            assert_eq!(lower.matches("</script").count(), 1, "{page}");
+            assert!(!page.contains("<!--"), "{page}");
+            assert!(!page.contains("<img"), "{page}");
+            // What the view reads is the document's data, exactly.
+            let back: serde_json::Value = serde_json::from_str(embedded_json(&page)).unwrap();
+            assert_eq!(back, value);
+        }
+    }
+
+    #[test]
+    fn inject_clan_data_leaves_plain_json_alone() {
+        let json = r#"{"data":{"name":"Acme"},"manifest":{}}"#;
+        assert_eq!(
+            inject_clan_data("<p>x</p>", json),
+            format!("<script>window.__CLAN__ = {json};</script>\n<p>x</p>")
+        );
+    }
 
     // --- #19: resolve_bindings ---
 

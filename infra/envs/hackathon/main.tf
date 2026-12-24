@@ -6,11 +6,13 @@
 #
 #   storage.tf        S3 (web/, in/, out/, ads/, clan/, config.json) + CloudFront
 #   data.tf           DynamoDB: jobs ledger, quotas and counters, blocked handles
+#   worker.tf         the sound worker, its role and its own secret
 #   secrets.tf        Secrets Manager entries (values put by hand, never here)
 #   lambda.tf         relay (Function URL, alias live) and stitch, the sweep
 #   observability.tf  log groups (14 d) and the saved Logs Insights queries
 #   deploy.tf         the GitHub OIDC role deploy-production-tool.yml assumes
 #
+#   cp terraform.tfvars.example terraform.tfvars    # cors_origins: every studio that runs the tool
 #   terraform init -backend-config=backend.hcl
 #   AWS_PROFILE=napkin terraform plan -out=hackathon.tfplan   # a person applies it
 #

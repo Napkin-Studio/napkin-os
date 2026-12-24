@@ -1,6 +1,13 @@
-"""The start_campaign job: six stages, one job (middleware-api.md §8, M1).
+"""The start_campaign job: seven stages, one job (middleware-api.md §8, M1).
 
-extract -> identify -> select -> research -> synthesise -> report
+extract -> identify -> select -> research -> synthesise -> report -> answer
+
+select also finds the questions the person's prompt asks. The report is not
+held up by them: each is answered (pipeline/ask.py Asker) from what the run
+gathered, starting when the report stage starts, and the answer stage writes
+each answer to asks[<id>] as it lands. A question no researched lens covers
+starts its own web search beside the research. A prompt with no question
+leaves the answer stage with nothing to do.
 
 A background worker runs the stages in order. Each stage's output is a
 "chunk" (patch, read-set, pins, findings, decisions, and the agent message
@@ -33,10 +40,10 @@ import re
 import threading
 import time
 import traceback
-from concurrent.futures import Future, ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 from ..doc import (CAMPAIGN_FIELDS, GATES, LENS_NAMESPACE, LENS_TITLES, LENSES, STAGES, address, apply_patch,
-                   build_materials, ctx_data, ctx_decisions, ctx_facts, ctx_findings, decision, deep_merge, field_paths,
+                   build_materials, ctx_data, ctx_decisions, ctx_facts, ctx_findings, ctx_sources, decision, deep_merge, field_paths,
                    get_dotted, human_owned, known_ids, market_list, read_of)
 from ..jobs import Abandoned, Cancelled, abandon, abandoned, bounded
 from ..layers import origin_uri, row_source_records
@@ -47,10 +54,11 @@ from ..rules import markets as market_rules
 from ..rules.confidence import fact_confidence
 from ..rules.quotes import find_quote
 from ..util import TaskError, iso, lid, slug, uid, ulid_like
-from .. import origin, reasoning as rsn, runlog
+from .. import marks, origin, reasoning as rsn, runlog
 from . import extract as extract_stage
 from . import report as report_stage
 from . import synthesise as synth_stage
+from .ask import ASK_BUDGET_S, Asker
 from .research import Researcher
 
 log = logging.getLogger("napkin.campaign")
@@ -61,12 +69,14 @@ QUESTION_WAIT = 30 * 60      # a question waits this long for the person, then t
 REPORT_WAIT = 10 * 60        # the report stage waits this long for a poll bringing the earlier stages
 STAGE_TIMEOUT = 2 * 60 * 60  # a stage still running after this is left behind
 STALL_TIMEOUT = 10 * 60      # a stage with no run-log event but heartbeats for this long fails the job
+ANSWER_WAIT = 8 * 60         # the answer stage writes what is still unanswered after this as not answered in time
+                             # (under STALL_TIMEOUT: a wait on stuck answers is never read as a stalled job)
 REFUSED_AFTER = 3            # polls a change is missing from, sent with others and then alone: refused
 
 # The decision a gap records carries the stage's own action, so the person's
 # view names the agent who does that work and offers its "Ask to redo".
 STAGE_ACTION = {"extract": "extract", "identify": "identify", "select": "select", "research": "research",
-                "synthesise": "synthesise", "report": "report"}
+                "synthesise": "synthesise", "report": "report", "answer": "ask_research"}
 # Why a stage did not finish, in words (no figures: a reasons point states none uncited).
 WHAT = {"refusal": "the model declined the call", "timeout": "it ran out of time",
         "invalid_output": "the model's answer did not validate", "model": "the model call failed",
@@ -79,13 +89,15 @@ WITHOUT = {"extract": "the fields the material states stay open, and identify re
            "select": "every lens runs in every market, the default",
            "research": "nothing new is researched, and the gaps say what was not looked into",
            "synthesise": "no finding is proposed, and the report stands on the pins",
-           "report": "no report is written, and Refresh report composes one from what landed"}
+           "report": "no report is written, and Refresh report composes one from what landed",
+           "answer": "the questions in the prompt stay unanswered, and each can be asked again from the report"}
 # The same, in the words the person's view uses for the crew's work: the chat
 # message and the attention item say these; the stage and the kind stay in the
 # decision's reasoning and in the logs.
 DOING = {"extract": "reading what you sent", "identify": "working out the brand and its category",
          "select": "picking what to look into", "research": "looking it up",
-         "synthesise": "working out the points", "report": "writing the report"}
+         "synthesise": "working out the points", "report": "writing the report",
+         "answer": "answering your questions"}
 WHY = {"refusal": "the model would not answer", "timeout": "it took too long",
        "invalid_output": "the answer came back in a form we could not use",
        "model": "we could not reach the model", "task": "it could not start",
@@ -97,7 +109,8 @@ INSTEAD = {"extract": "what your material says stays open, and we read it again 
            "select": "every researcher looks into every market",
            "research": "nothing new was looked up; what is missing is under Selection",
            "synthesise": "the report uses the facts as they are, with no points worked out",
-           "report": "there is no report yet; Refresh report writes one from what is here"}
+           "report": "there is no report yet; Refresh report writes one from what is here",
+           "answer": "your questions are not answered yet; ask each again from the report"}
 
 
 def gap_words(stage, kind) -> str:
@@ -120,7 +133,8 @@ material (each with a material_id) list:
   brands; a market, a country or a product category is not.
 - the client organisation, only if the material names it (e.g. a signature), with its quote;
 - at most two category leaves from the given tree that the ask is about, most likely first, each with
-  the quote that points at it. Choose from the tree only.
+  the quote that points at it. Choose from the tree only. A leaf is what the brand sells; a topic the ask
+  covers (green claims, sustainability, regulation) belongs to that product's own category, not another.
 Never guess what the material does not say.
 The grounds are for the client's brand: the quotes (by material_id) that make it the client's, and
 for each other brand named, what in the material makes it not the client's.""" + rsn.GUIDE
@@ -131,7 +145,13 @@ in some markets) ONLY when the prompt says to leave it out, limits it to certain
 for other lenses, or when the lens plainly has nothing to read for these categories. Give the reason for
 every skip, quoting the prompt where it is the prompt's instruction.
 The grounds are for the plan as a whole: what in the prompt (cite its material_id) supports each skip,
-and the other plans the prompt would allow (research everything, skip more) and what rules each out.""" + rsn.GUIDE
+and the other plans the prompt would allow (research everything, skip more) and what rules each out.
+Also list in `questions` every question the prompt asks the research to answer: each one the person wants
+answered, whether written with a question mark or not ("tell me whether TV still works"), not the request
+to research the brand or market as such. Give each as a plain question (`text`), the prompt's own words it
+rests on (`quote`, exactly as written in the prompt), the lens it belongs to most closely, and `covered`:
+whether that lens's standing question would answer it (false when it asks something the lenses do not look
+into, such as one brand's past campaign or a specific event). None asked: an empty list. Never invent one.""" + rsn.GUIDE
 
 CLASSIFY_SYSTEM = """Map a person's typed description of a product category to at most two leaves of the
 given category tree, most likely first. Return an empty list when nothing in the tree fits."""
@@ -157,6 +177,9 @@ def identify_schema(leaf_codes: list[str]) -> dict:
 SELECT_SCHEMA = _obj({"lenses": {"type": "array", "items": _obj({
     "lens": {"type": "string", "enum": LENSES}, "run": {"type": "boolean"},
     "skip_markets": {"type": "array", "items": {"type": "string"}}, "reason": {"type": "string"}})},
+    "questions": {"type": "array", "items": _obj({
+        "text": {"type": "string"}, "quote": {"type": "string"}, "lens": {"type": "string", "enum": LENSES},
+        "covered": {"type": "boolean"}})},
     "grounds": rsn.MODEL_SCHEMA})
 
 
@@ -254,6 +277,10 @@ class CampaignJob:
         self.unattended = False        # a question went unanswered: later ones go on at once
         self.person_skipped = []       # campaign fields whose question the person skipped (answer_question skip)
         self.reported = False
+        self.questions = []            # [{id, text, lens, covered}]: what the prompt asks (select)
+        self._qpool = None             # the questions' workers: early searches, then the answers
+        self._early = {}               # ask id -> the Future of its early search
+        self._answers = {}             # ask id -> the Future of its answer
         self.stage_errors = []         # [(stage, message)]: the stages that raised or ran out of time
         self._asked_at = None
         self._report_wait_from = None
@@ -284,6 +311,11 @@ class CampaignJob:
             if f not in camp:  # the person answered; the view's write has not reached us
                 camp[f] = {"value": v, "origin": "confirmed", "gate": GATES[f], "decision": "d_PENDINGANSWER"}
         self.W, self.W_facts, self.W_version, self.clan = W, facts, clan.get("version"), clan
+
+    def roster_kept_out(self) -> bool:
+        """Whether campaign.categories may not reach the brand layer's roster (marked Confidential: no_layers)."""
+        chain = ((self.clan or {}).get("decision_chain") or {}).get("decisions") or []
+        return marks.excluded(chain, self.doc, "campaign.categories", "layers", self.W)
 
     def wclan(self):
         out = {"id": self.doc, "version": self.W_version, "data": self.W, "facts": self.W_facts,
@@ -897,6 +929,8 @@ class CampaignJob:
                 sp = self._span(c.get("material_id"), c.get("quote"))
                 if c.get("leaf") in codes and sp and c["leaf"] not in [x[0] for x in cats]:
                     cats.append((c["leaf"], sp))
+            keep = id_rules.product_categories([leaf for leaf, _ in cats])
+            cats = [(leaf, sp) for leaf, sp in cats if leaf in keep]
             grounds = raw.get("grounds")
             if isinstance(grounds, dict):  # a point on the brief cites the brief's address
                 grounds = dict(grounds, because=[
@@ -1124,7 +1158,47 @@ class CampaignJob:
                     levels.append(("medium", f"{brand['name']} comes from the brief, not the client's material; "
                                              f"confirm it"))
                     kind = "brief"
-            if kind == "brief":
+            # The material does not settle it, but the research was started from a client's page: that client
+            # is who it is for (acceptance A1: "Which brand is the client's?" offered only the competitors the
+            # question named). A brand named like the client is theirs; with none, the client itself is the brand,
+            # proposed. Only when the material claims two or more brands as the client's does it still ask, and
+            # then the client comes first.
+            wc = extract_stage.workspace_client(self.clan)
+            if kind in ("ask", "ask_text") and wc:
+                cname = id_rules.client_brand_name(wc["name"])
+                ours = next((b for b in brands if id_rules.same_house(b["name"], cname)), None)
+                claimed = [b for b in brands if id_rules.checked_basis(b) != "none" and not b.get("comparator")]
+                if ours:
+                    brand = {"ref": ours["ref"], "name": ours["name"]}
+                    write("brand", {"value": brand, "origin": "proposed", "source": ours["span"],
+                                    "workspace_ref": wc["id"]})
+                    idec["cites"] += [ours["span"]["material_id"], wc["id"]]
+                    notes.append(f"{ours['name']} is the brand: the material names it, and the research was "
+                                 f"started from {wc['name']}'s client page (proposed, to confirm).")
+                    ev_material.append(rsn.point(f"The material names {ours['name']}", ours["span"]["material_id"]))
+                    ev_pins.append(rsn.point(f"The research was started from {wc['name']}'s client page", wc["id"]))
+                    levels.append(("medium", f"{ours['name']} is named like the client; confirm it"))
+                    kind = "settled"
+                elif len(claimed) < 2:
+                    brand = {"ref": id_rules.brand_ref(cname), "name": cname}
+                    write("brand", {"value": brand, "origin": "proposed", "workspace_ref": wc["id"]})
+                    idec["cites"].append(wc["id"])
+                    notes.append(f"{cname} is the brand: the research was started from {wc['name']}'s client page "
+                                 f"(proposed, to confirm).")
+                    ev_pins.append(rsn.point(f"The research was started from {wc['name']}'s client page", wc["id"]))
+                    levels.append(("medium", f"{cname} is the client this research is for; confirm the brand"))
+                    for b in brands:
+                        opt = f"{b['name']} as the client's brand"
+                        if opt not in [r["option"] for r in rejected]:
+                            rejected.append(rsn.rej(opt, f"the material names it, not as the client's; the research "
+                                                         f"is for {wc['name']}"))
+                    kind = "settled"
+                elif kind == "ask":
+                    first = {"id": id_rules.opt_id(cname), "label": cname,
+                             "value": {"ref": id_rules.brand_ref(cname), "name": cname},
+                             "origin": "proposed", "workspace_ref": wc["id"]}
+                    what = [first] + [o for o in what if o["id"] != first["id"]]
+            if kind in ("brief", "settled"):
                 pass
             elif kind == "subject":
                 brand = {"ref": what["ref"], "name": what["name"]}
@@ -1167,6 +1241,7 @@ class CampaignJob:
             layers.note_brand(subject_ref, bname)
 
         # 2. the roster row: pinned already, or looked up in the brand layer ---------
+        set_aside = []  # topic leaves in the roster row that are not this brand's category (A44)
         pinned = [f for f in self.W_facts if brand and f.get("entity") == subject_ref
                   and str(f.get("key", "")).startswith("roster.") and f.get("status", "active") == "active"]
         if brand and not any(f["key"].startswith("roster.categories") for f in pinned):
@@ -1174,7 +1249,13 @@ class CampaignJob:
             if row and row["categories"]:
                 pin_did = self.did("roster", subject_ref)
                 t = iso()
+                # A topic leaf in the row next to another vertical's category is not this brand's category
+                # (acceptance A44): it is not pinned, so nothing shows it as one.
+                keep = set(id_rules.product_categories(list(row["categories"])))
+                set_aside += [c for c in row["categories"] if c not in keep]
                 for r in row["facts"]:
+                    if r["key"].startswith("roster.categories") and r["value"] not in keep:
+                        continue
                     facts.append({"id": r["id"], "entity": r["entity"], "key": r["key"], "value": r["value"],
                                   "unit": r["unit"], "as_of": r["as_of"], "retrieved_at": r["retrieved_at"],
                                   "sources": r["sources"], "confidence": fact_confidence(r["source_records"]),
@@ -1218,17 +1299,26 @@ class CampaignJob:
         if not cats_env and "categories" not in self.skipped_fields:
             if cat_pins:
                 if not human_owned(self.W, ctx_decisions(self.clan), self.doc, "categories"):
-                    vals = list(dict.fromkeys(f["value"] for f in cat_pins))[:2]
-                    write("categories", {"value": vals, "origin": "proposed", "fact_ids": [f["id"] for f in cat_pins]})
-                    idec["cites"] += [f["id"] for f in cat_pins]
-                    notes.append(f"Categories from the roster row: {', '.join(vals)} (proposed, to confirm).")
+                    row_vals = list(dict.fromkeys(f["value"] for f in cat_pins))
+                    vals = id_rules.product_categories(row_vals)[:2]
+                    used = [f for f in cat_pins if f["value"] in vals]
+                    write("categories", {"value": vals, "origin": "proposed", "fact_ids": [f["id"] for f in used]})
+                    idec["cites"] += [f["id"] for f in used]
+                    # Words, not codes: the person reads this (acceptance A44 showed "household.laundry_cleaning").
+                    names = ", ".join(labels.get(v, v) for v in vals)
+                    notes.append(f"Categories from the roster row: {names} (proposed, to confirm).")
                     ev_pins.append(rsn.point(f"{brand['name']}'s roster row in the brand layer gives the categories "
-                                             f"{', '.join(vals)}", [f["id"] for f in cat_pins]))
-                    lv = rsn.lowest(f.get("confidence") for f in cat_pins)
+                                             f"{names}", [f["id"] for f in used]))
+                    for v in list(dict.fromkeys(row_vals + set_aside)):
+                        if v not in vals and v in id_rules.TOPIC_LEAVES:
+                            rejected.append(rsn.rej(f"the roster row's {labels.get(v, v)} as a category",
+                                                    "it is a topic the ask covers, not what the brand sells; its "
+                                                    "claims are read under the brand's own category"))
+                    lv = rsn.lowest(f.get("confidence") for f in used)
                     levels.append((lv, f"the roster pins are {lv} (derived from source tier and corroboration)"))
                     for leaf, _sp in (self._identify_raw or {}).get("categories") or []:
                         if leaf not in vals:
-                            rejected.append(rsn.rej(f"the material's reading, {leaf}",
+                            rejected.append(rsn.rej(f"the material's reading, {labels.get(leaf, leaf)}",
                                                     "the brand layer's roster row is the record for this brand"))
             else:
                 pt = self.pending_text if (self.pending_text or {}).get("field") == "categories" else None
@@ -1267,6 +1357,11 @@ class CampaignJob:
                                     f"or say what it is.", ds, p, facts)
                 return self.ask("categories", "Which category is it? Type it.", [], True,
                                 f"{no_row}, and the material does not say its category.", ds, p, facts)
+        elif (cats_env and brand and cats_env.get("origin") in ("confirmed", "stated") and not cat_pins
+              and self.roster_kept_out()):
+            # A person settled the categories, and marked them Confidential (no_layers): the layer never learns them.
+            notes.append(f"{brand['name']}'s categories are marked Confidential, so the brand layer's roster does "
+                         f"not learn them.")
         elif cats_env and brand and cats_env.get("origin") in ("confirmed", "stated") and not cat_pins:
             # A person settled the categories: the brand layer learns the roster row.
             rdec = {"id": self.did("roster-write", subject_ref), "kind": "edit", "handler": self.handler,
@@ -1505,7 +1600,104 @@ class CampaignJob:
         self.add_chunk("select", {"selection": {"lenses_skipped": prior + skipped}}, [d], text=text)
         with self.lock:
             self.selected = (pairs, skipped)
+        self.found_questions(raw.get("questions") or [], prompt)
         return True
+
+    # -- the questions the prompt asks ------------------------------------------------
+    def found_questions(self, raw, prompt):
+        """The prompt's questions, each found in the prompt's own words (a question the model wrote that the
+        prompt does not hold is dropped), written to asks[<id>] as pending so the report shows them from
+        the start, answered or loading."""
+        if not prompt or not raw:
+            return
+        out, dropped, seen = [], [], set()
+        for q in raw:
+            text, quote = str(q.get("text") or "").strip()[:1000], str(q.get("quote") or "").strip()
+            if not text or text.lower() in seen:
+                continue
+            if not quote or not find_quote(prompt.text, quote):
+                dropped.append(text)
+                continue
+            seen.add(text.lower())
+            lens = q.get("lens") if q.get("lens") in LENSES else LENSES[0]
+            out.append({"id": ulid_like("ask_", len(out) + 1, self.doc, self.id, text), "text": text,
+                        "lens": lens, "covered": bool(q.get("covered"))})
+        if not out:
+            if dropped:
+                self.caps.runlog.note("questions_dropped", n=len(dropped), detail="not in the prompt's words")
+            return
+        at, did = iso(), self.did("questions")
+        asks = {q["id"]: {"id": q["id"], "question": q["text"], "about": None, "asked_in": "prompt",
+                          "in_report": True, "in_section": False, "lens": q["lens"], "topic": q["text"][:80],
+                          "answer": [], "missing": [], "status": "pending", "searched": False, "new_facts": [],
+                          "searches": [], "web_sources": 0, "asked_at": at, "decision": did} for q in out}
+        n = len(out)
+        r = rsn.make(f"Found {'one question' if n == 1 else 'the questions'} the prompt asks, to answer after the "
+                     f"report.",
+                     [rsn.point("The prompt asks: " + "; ".join(f"“{q['text']}”" for q in out), [prompt.id])]
+                     + ([rsn.point("Left out, not in the prompt's words: " + "; ".join(f"“{t}”" for t in dropped),
+                                   [prompt.id])] if dropped else []),
+                     rsn.certainty("high", "each question rests on the prompt's own words, found in it"),
+                     "the person asks something else, or changes the prompt",
+                     rejected=[rsn.rej("answer only what the lenses cover", "the person asked these in the prompt")])
+        d = decision(self.doc, did, "edit", self.handler, "find_questions",
+                     f"The prompt asks {n} question(s); each is answered once the report is written.",
+                     [f"asks[{q['id']}]" for q in out], [prompt.id], fields_changed=["asks"], reasoning=r)
+        listing = "; ".join(f"“{q['text']}”" for q in out)
+        self.add_chunk("select", {"asks": asks}, [d],
+                       text=f"You asked: {listing}. I’ll answer {'it' if n == 1 else 'each'} in the report, "
+                            f"from what the research finds.")
+        with self.lock:
+            self.questions = out
+
+    def _pool(self):
+        with self.lock:
+            if self._qpool is None:
+                self._qpool = ThreadPoolExecutor(max_workers=max(1, int(self.settings.research_concurrency or 1)),
+                                                 thread_name_prefix=f"campaign-{self.id}-q")
+            return self._qpool
+
+    def _asker(self, q, clan):
+        return Asker(self.doc, clan.get("version"), clan, self.handler, self.caps, q["text"], q["lens"],
+                     self.settings, aid=q["id"], asked_in="prompt")
+
+    def start_early_searches(self, lenses):
+        """A question no researched lens covers searches the web beside the research: the lens research
+        will not answer it, so it does not wait for jev to say so."""
+        early = [q for q in self.questions if not q["covered"] or q["lens"] not in lenses]
+        if not early:
+            return
+        clan = self.wclan()
+
+        def search(q):
+            a = self._asker(q, clan)
+            return a.search_once(q["text"], 0, q["lens"], time.monotonic() + ASK_BUDGET_S - 25.0)
+        for q in early:
+            with self.lock:
+                if q["id"] not in self._early:
+                    self._early[q["id"]] = self._pool().submit(search, q)
+
+    def start_answers(self):
+        """Each question answered from what the run gathered (its pins, sources and findings), plus what its
+        early search found, in parallel. Started once, when the report stage starts."""
+        with self.lock:
+            todo = [q for q in self.questions if q["id"] not in self._answers]
+        if not todo:
+            return
+        clan = self.working_clan()
+
+        def answer(q):
+            pre = self._early.get(q["id"])
+            prefetch = None
+            if pre is not None:
+                try:
+                    prefetch = pre.result(timeout=ASK_BUDGET_S)
+                except Exception as e:  # noqa: BLE001 - the answer searches itself instead
+                    log.warning("start_campaign %s: the early search for %s failed: %s", self.id, q["id"], e)
+            return self._asker(q, clan).run(prefetch=prefetch)
+        for q in todo:
+            with self.lock:
+                self._answers[q["id"]] = self._pool().submit(answer, q)
 
     def select_reasoning(self, raw, prompt, pairs, skipped, markets, failed=None):
         """select's reasoning: the model's points, cite-checked against the
@@ -1582,9 +1774,11 @@ class CampaignJob:
                 self.gaps.append({"stage": "research", "reason": "gated"})
             self._research_gap(self.did("research", "gated"), "gated", "no category is settled", pairs)
             return True
+        self.start_early_searches(lenses)
         r = Researcher(self.doc, self.W_version, self.wclan(), self.handler, self.caps, lenses, markets, cats,
                        pairs=set(pairs), reuse_days=self.settings.reuse_days,
-                       concurrency=self.settings.research_concurrency, seed=self.id, materials=self.materials())
+                       concurrency=self.settings.research_concurrency, seed=self.id, materials=self.materials(),
+                       discover=True)
         result, change, hits = r.run()
         self.hits += hits
         decs = change["decisions"]
@@ -1650,6 +1844,7 @@ class CampaignJob:
         return {**clan, "data": data, "facts": facts, "findings": findings}
 
     def stage_report(self):
+        self.start_answers()  # the questions are answered while the report is written, never holding it up
         working = self._report_from == "working"
         # the request's document, now holding every earlier stage — or, when no
         # poll brought them in time, the job's own copy of it
@@ -1673,6 +1868,83 @@ class CampaignJob:
         with self.lock:
             self.reported = True
         return True
+
+    def stage_answer(self):
+        """Each answer to the prompt's questions lands as it is ready. One still unanswered after ANSWER_WAIT
+        is written not answered in time, with what it asked, so the report can offer to ask it again."""
+        if not self.questions:
+            return True
+        self.start_answers()  # when the report stage was gone without
+        with self.lock:
+            futs = {f: qid for qid, f in self._answers.items()}
+        by_id = {q["id"]: q for q in self.questions}
+        said, done = {"answered": 0, "partial": 0, "not_found": 0, "late": 0}, set()
+        deadline = time.monotonic() + self._limit("answer_wait")
+        pending = set(futs)
+        while pending:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                break
+            finished, pending = wait(pending, timeout=min(left, 5.0), return_when=FIRST_COMPLETED)
+            for f in finished:
+                q = by_id[futs[f]]
+                try:
+                    result, change, hits = f.result()
+                except Exception as e:  # noqa: BLE001 - one question that fails is that question's gap
+                    log.warning("start_campaign %s: answering %s failed: %s", self.id, q["id"], e)
+                    self.late_answer(q, f"it stopped with an error ({type(e).__name__})")
+                    said["late"] += 1
+                    done.add(q["id"])
+                    continue
+                self.hits += hits
+                facts, sources = self.not_yet_held(change["facts_append"], change.get("sources_append") or [])
+                self.add_chunk("answer", change["data_patch"], change["decisions"], facts=facts, sources=sources)
+                said[result["status"]] += 1
+                done.add(q["id"])
+        for q in self.questions:
+            if q["id"] not in done:
+                self.late_answer(q, "it ran out of time")
+                said["late"] += 1
+        parts = [f"{n} {w}" for n, w in ((said["answered"], "answered"), (said["partial"], "partly answered"),
+                                          (said["not_found"], "not answered from what we found"),
+                                          (said["late"], "not answered in time")) if n]
+        d = decision(self.doc, self.did("answer"), "edit", self.handler, "answer",
+                     "The prompt's questions, each answered in the report.", [], reasoning=rsn.make(
+                         "Answered the questions the prompt asked.",
+                         [rsn.point("Each question's answer is written in the report under Your questions",
+                                    [f"{self.doc}#asks[{q['id']}]" for q in self.questions])],
+                         rsn.certainty("high", "it reports what each answer recorded"),
+                         "a question is asked again", only_option="every question asked gets its answer"))
+        self.add_chunk("answer", {}, [d], text=f"Your questions: {', '.join(parts)}. The answers are at the top "
+                                               f"of the report.")
+        return True
+
+    def not_yet_held(self, facts, sources):
+        """What an answer adds that the run has not already: the questions are answered in parallel from one
+        snapshot, so two searches can pin the same fact (one id, each with its own decision). The host refuses
+        a change appending an id it holds with other content, whole (local run 2026-12-03: the second answer
+        never landed). The copy already held stands, and the answer's cites resolve to it."""
+        with self.lock:
+            held_f = {f.get("id") for f in self.W_facts} | {f.get("id") for f in ctx_facts(self.latest_clan)}
+            held_s = set(ctx_sources(self.latest_clan)) | {x.get("id") for c in self.chunks if not c.refused
+                                                            for x in c.sources}
+        return [f for f in facts if f.get("id") not in held_f], [x for x in sources if x.get("id") not in held_s]
+
+    def late_answer(self, q, why):
+        """A prompt question with no answer: written so, with Ask again on the report."""
+        did = self.did("answer", q["id"], "late")
+        rec = {"id": q["id"], "question": q["text"], "about": None, "asked_in": "prompt", "in_report": True,
+               "in_section": False, "lens": q["lens"], "topic": q["text"][:80], "answer": [], "missing": [],
+               "status": "not_answered", "why": why, "searched": False, "new_facts": [], "searches": [],
+               "web_sources": 0, "answered_at": iso(), "decision": did}
+        d = decision(self.doc, did, "edit", self.handler, "ask_research", "", [f"asks[{q['id']}]"],
+                     fields_changed=["asks"], reasoning=rsn.make(
+                         f"Could not answer “{q['text'][:100]}”: {why}.",
+                         [rsn.point(f"The question was not answered: {why}", [f"{self.doc}#asks[{q['id']}]"])],
+                         rsn.certainty("high", "no answer came back"),
+                         "the person asks it again", only_option="there is no answer to write",
+                         attention="A question from the prompt is not answered yet; ask it again from the report."))
+        self.add_chunk("answer", {"asks": {q["id"]: rec}}, [d])
 
     def no_report(self, reason):
         """A report must cite a pin or a finding (§8.5); with none there is no

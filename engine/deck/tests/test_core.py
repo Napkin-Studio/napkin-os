@@ -5,6 +5,7 @@ stubbed brief_llm and recorded JSON; every client is invented (Lumen Water, Fern
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 import types
@@ -94,10 +95,16 @@ def test_objective_slide_is_second_in_the_agency_pitch_and_the_brief_read_back_s
     assert pres[:2] == ["title", "objective"] and "brief_restated" not in pres
     ob = deck["slides"]["s02"]
     assert ob["section"] == "Objective" and ob["status"] == "from_source" and validate.words(ob) <= spec.SLIDE_TYPES["objective"]["words"] == 50
-    assert [i["text"] for i in ob["blocks"][0]["items"]] == ["Cut household use by 5% in 12 months"]
+    items = [i["text"] for i in ob["blocks"][0]["items"]]
+    if spec.RESERVE:   # production: the brief's second objective sits beside the first, and the backup slides are held data, not built behind the divider
+        assert items[0] == "Cut household use by 5% in 12 months" and set(items) <= {"Cut household use by 5% in 12 months", "People see water as worth looking after"}
+        assert "brief_restated" in [r["type"] for r in deck["reserve"]]
+    else:
+        assert items == ["Cut household use by 5% in 12 months"]
     assert all(i["refs"] for i in ob["blocks"][0]["items"]) and "r_01" in ob["requirements"]
-    back = _presented(deck) and [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
-    assert back[0] == "appendix" and "brief_restated" in back
+    if not spec.RESERVE:
+        back = _presented(deck) and [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
+        assert back[0] == "appendix" and "brief_restated" in back
     assert "objective" in spec.SLIDE_TYPES and "objective" not in stages.JUDGED   # a fixed label headline: nothing for the fit judge to read
 
 
@@ -126,7 +133,13 @@ def test_no_objective_in_the_inputs_means_no_objective_slide():
 
 def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_tender():
     """Credentials: position 2. Tender: after the response map, which stays second (compliance first); brief_restated is backup in both."""
-    for pid, want in (("credentials", ["title", "objective", "team"]), ("tender_response", ["title", "scoring", "objective"])):
+    # production (type-flows, owner 2026-12-10): the team is a credentials core slide, but one of placeholders only answers no scored criterion
+    # or must-have, so it waits in the reserve (UAT 2026-12-10) and the slide after the objective is the deck's own content; a tender
+    # presents its own line-up (criterion answers, the idea and its plan), in which the objective is an alternative filling room after the
+    # cover, and the response map waits beside the deck (the criterion answers and the requirements table carry compliance)
+    lined = spec.RESERVE
+    for pid, want in (("credentials", ["title", "objective"] if lined else ["title", "objective", "team"]),
+                      ("tender_response", ["title", "objective"] if lined else ["title", "scoring", "objective"])):
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         _long_doc(inp)
         st = _st(TYPES / pid)
@@ -134,8 +147,8 @@ def test_objective_is_slide_two_in_credentials_and_after_the_response_map_in_a_t
             st["a"]["requirements"] = [{"id": "r_01", "kind": "objective", "text": "Get to know the brand", "ref": "prompt:2"}] + st["a"]["requirements"]
         deck = assemble.build(inp, st, client="Ardent", project="Meeting", profile=profiles.load(pid))
         pres = _presented(deck)
-        assert pres[:3] == want and "brief_restated" not in pres, pid
-        assert deck["slides"][validate.presented(deck)[1 if pid == "credentials" else 2]]["type"] == "objective"
+        assert pres[:len(want)] == want and "brief_restated" not in pres, pid
+        assert deck["slides"][validate.presented(deck)[1 if pid == "credentials" or lined else 2]]["type"] == "objective"
 
 
 def test_objective_quant_warns_unless_the_first_three_slides_quantify_the_objective():
@@ -181,7 +194,7 @@ def test_investor_section_with_one_sentence_three_times_builds_it_once():
     st = {"i": {"cover": {"title": "Dockhand"}, "sections": [{"type": "problem", "title": line, "statement": line, "quotes": [{"text": line, "refs": []}]}]}}
     inp = inputs.load(None, prompt_text="Dockhand matches proof of delivery to invoices.")
     deck = assemble.build_investor(inp, st, client="Dockhand", project="Seed")
-    prob = next(s for s in deck["slides"].values() if s["type"] == "problem")
+    prob = next((s for s in deck["slides"].values() if s["type"] == "problem"), None) or next(r["slide"] for r in deck.get("reserve") or [] if r["type"] == "problem")   # production: a slide past the target is held in deck["reserve"]
     shown = [t for t, _ in validate._texts(prob)]
     assert sum(spec.norm_text(t) == spec.norm_text(line) for t in shown) == 1
 
@@ -237,15 +250,19 @@ def test_respect_stated_limit_is_on_for_every_profile():
 def test_the_agency_pitch_holds_to_a_limit_stated_in_the_prompt():
     """Dockhand said 14 and got 18: the story is cut at the stated limit, the least needed slides go behind the divider, nothing is lost."""
     plain = _build()
-    assert "length" not in plain["meta"] and len(validate.presented(plain)) == 16   # no limit stated: built as before (the risks and competition slides are presented since roadmap item 10)
+    assert "length" not in plain["meta"] and len(validate.presented(plain)) == (10 if spec.RESERVE else 16)   # (production: the reserve aims at ten) no limit stated: built as before (the risks and competition slides are presented since roadmap item 10)
     inp = _brief_inp("Pitch for Lumen Water. No more than 8 slides.")
     deck = _build(inp)
     pres = _presented(deck)
     assert len(pres) == 8 and deck["meta"]["length"]["source"] == "the prompt's stated limit"
-    for keep in ("title", "objective", "insight", "idea", "team", "investment"):
+    for keep in ("title", "objective", "insight", "idea", *(() if spec.FINISH else ("team", "investment"))):   # production: a placeholder-only team or investment slide is not presented
         assert keep in pres
-    back = [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
-    assert back[0] == "appendix" and {"guardrails", "timeline"} <= set(back)
+    if spec.RESERVE:   # production: the slides cut at the limit are held in deck["reserve"], not built behind a divider; nothing is lost
+        assert {"timeline", "team", "investment"} <= {r["type"] for r in deck["reserve"]}
+        assert not {"timeline"} & {s["type"] for s in deck["slides"].values()}
+    else:
+        back = [deck["slides"][x]["type"] for x in deck["order"][len(pres):]]
+        assert back[0] == "appendix" and {"guardrails", "timeline"} <= set(back)
     assert sorted(s["type"] for s in plain["slides"].values() if s["type"] != "objective" or True).count("guardrails") == sorted(s["type"] for s in deck["slides"].values()).count("guardrails")
     assert not [f for f in validate.run(deck, inp) if f["check"] == "pitch_length"]
     full = _build(inp, fmt="full")
@@ -259,7 +276,9 @@ def test_a_tender_holds_to_the_limit_written_in_its_prompt():
     st["a"]["rules"] = []   # the stage a rule is gone: the prompt still says it
     assert assemble.stated_limit(inp)["max_slides"] == 20
     deck = assemble.build(_long_doc(inp), st, client="Harbour", project="Recycling", profile=profiles.load("tender_response"))
-    assert deck["meta"]["length"] == {"max_slides": 20, "minutes": 30, "source": "the prompt's stated limit"}
+    # deck-pdftender: the tender follows its stated limit within the type's cap (18); the stated figure is kept beside it
+    ln = deck["meta"]["length"]
+    assert (ln["max_slides"], ln["stated"], ln["follows_stated"], ln["minutes"], ln["source"]) == (18, 20, True, 30, "the prompt's stated limit")
     assert len(validate.presented(deck)) <= 20
 
 
@@ -269,9 +288,13 @@ def test_a_prompt_only_build_is_a_sketch_of_at_most_ten_slides_and_the_cover_say
         inp = inputs.load(None, prompt_text=(TYPES / pid / "prompt.txt").read_text().strip())
         deck = assemble.build(inp, _st(TYPES / pid), client="Client", project="Project", profile=profiles.load(pid))
         pres = validate.presented(deck)
-        assert len(pres) <= spec.SKETCH_MAX_SLIDES == 10, pid
+        # deck-pdftender: a tender whose prompt states its own limit follows that limit within its cap, not the sketch cap
+        assert len(pres) <= (deck["meta"]["length"]["max_slides"] if pid == "tender_response" else spec.SKETCH_MAX_SLIDES) and spec.SKETCH_MAX_SLIDES == 10, pid
         cover = deck["slides"][pres[0]]
-        assert any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
+        if spec.FINISH:   # production: nothing for the agency is printed on a slide; the sketch label is the cover's speaker note
+            assert spec.SKETCH_LABEL in cover["notes"] and not any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
+        else:
+            assert any(b.get("text") == spec.SKETCH_LABEL for b in cover["blocks"]), pid
         assert deck["meta"]["sketch"]["label"] == spec.SKETCH_LABEL and deck["meta"]["sketch"]["tier"] == "prompt"
         assert deck["meta"]["length"]["max_slides"] <= 10 and "sketch" in deck["meta"]["length"]["source"] or deck["meta"]["length"]["source"] != "profile"
         assert validate.words(cover) <= spec.SLIDE_TYPES["title"]["words"]
@@ -310,13 +333,19 @@ def test_trim_never_moves_a_type_it_does_not_name():
 # ---------------------------------------------------------------- 12: cost and transport hygiene
 
 def test_estimate_usd_uses_the_price_table():
-    """Opus 5.5 at 5/25 and Sonnet 5.5 at 3/15 dollars per million tokens in/out; an unknown model is 0; a list names the dearest."""
-    assert spec.PRICE_PER_MTOK == {"claude-opus-5-5": (5.0, 25.0), "claude-sonnet-5-5": (3.0, 15.0)}
-    assert spec.estimate_usd("claude-opus-5-5", 1_000_000, 1_000_000) == 30.0
-    assert spec.estimate_usd("claude-sonnet-5-5", 2_000, 500) == round(2_000 / 1e6 * 3 + 500 / 1e6 * 15, 4)
-    assert spec.estimate_usd("nope", 5, 5) == 0.0
-    assert spec.estimate_usd("claude-sonnet-5-5,claude-opus-5-5", 1_000_000, 0) == 5.0
-    assert spec.estimate_usd("claude-sonnet-5-5", 0, 0, cache_read=1_000_000, cache_creation=1_000_000) == round(3 * 0.1 + 3 * 1.25, 4)
+    """Opus 5.5 at 4/20 and Sonnet 5.5 at 2/10 dollars per million tokens in/out; their cache reads at 0.05x, writes 1.25x; an unknown
+    model is priced as Opus 5.5 (never 0); a list names the dearest. One table for every tool (engine/prices.json): Haiku is
+    listed (it was priced as Opus before 19 Nov 2026) and the older models' cache reads are 0.1x."""
+    assert spec.PRICE_PER_MTOK["claude-opus-5-5"] == (4.0, 20.0) and spec.PRICE_PER_MTOK["claude-sonnet-5-5"] == (2.0, 10.0)
+    assert spec.estimate_usd("claude-haiku-4-5-20251001", 1_000_000, 1_000_000) == 6.0
+    assert spec.estimate_usd("claude-opus-4-6", 0, 0, cache_read=1_000_000) == 0.5   # 0.1x of 5 on the older Opus
+    assert spec.estimate_usd("claude-opus-5-5", 1_000_000, 1_000_000) == 24.0
+    assert spec.estimate_usd("claude-sonnet-5-5", 2_000, 500) == round(2_000 / 1e6 * 2 + 500 / 1e6 * 10, 4)
+    assert spec.estimate_usd("nope", 1_000_000, 1_000_000) == 24.0 and spec.estimate_usd("nope", 5, 5) > 0
+    assert spec.estimate_usd("claude-sonnet-5-5,mystery", 1_000_000, 0) == 4.0   # one unknown name prices the lot at the maximum
+    assert spec.estimate_usd("claude-sonnet-5-5,claude-opus-5-5", 1_000_000, 0) == 4.0
+    assert spec.estimate_usd("claude-sonnet-5-5", 0, 0, cache_read=1_000_000, cache_creation=1_000_000) == round(2 * 0.05 + 2 * 1.25, 4)
+    assert spec.estimate_usd("claude-opus-5-5", 0, 0) == 0.0
 
 
 class _Ledger(dict):
@@ -327,7 +356,23 @@ def _fake_llm(monkeypatch, replies, ledger=None):
     """Install a stand-in brief_llm: each _json_call attempt reads the next reply through ``parse``. Returns the list of calls made."""
     calls = []
     mod = types.ModuleType("brief_llm")
-    mod.CLI_TIMEOUT_S = 1.0
+    efforts = []
+
+    class PinnedEffort:
+        """brief_llm.pinned_effort: the effort the stage's calls run at."""
+
+        def __init__(self, effort):
+            """Remember the effort."""
+            self.effort = effort
+
+        def __enter__(self):
+            """Set it."""
+            efforts.append(self.effort)
+            return self
+
+        def __exit__(self, *a):
+            """Done."""
+            return False
 
     class NoClaudeAvailable(RuntimeError):
         """No usable reply."""
@@ -354,20 +399,33 @@ def _fake_llm(monkeypatch, replies, ledger=None):
 
     def json_call(user, system=None, retries=1, model=None, parse=None, **kw):
         """Answer from the queue; the reader sees the text."""
-        calls.append({"user": user, "system": system, "model": model, "retries": retries})
+        calls.append({"user": user, "system": system, "model": model, "retries": retries, "effort": efforts[-1] if efforts else None})
         return parse(replies.pop(0)) if replies else None
 
     mod.NoClaudeAvailable, mod._stats_scope, mod._loads_lenient, mod._json_call = NoClaudeAvailable, Scope, loads, json_call
+    mod.pinned_effort = PinnedEffort
+    mod.call_options = lambda **opts: contextlib.nullcontext()   # package 03: the deck's SDK options (test_calls_survive checks them)
     monkeypatch.setitem(sys.modules, "brief_llm", mod)
     return calls
 
 
+B_OK = '{"ok": 1, "proposition": {"line": "Looking after water starts at your own tap"}}'
+
+
 def test_a_call_records_an_estimated_usd_from_tokens(monkeypatch):
     """Under the CLI transport (tokens, no dollars) each stage records usd from the price table and says it is an estimate."""
-    calls = _fake_llm(monkeypatch, ['{"ok": 1}'])
+    calls = _fake_llm(monkeypatch, [B_OK])   # a stage b reply holds its proposition line (package 12: else it is asked again)
     obj, usage = stages._call("b", "u", "s")
-    assert obj == {"ok": 1} and len(calls) == 1 and "repaired" not in usage
+    assert obj == json.loads(B_OK) and len(calls) == 1 and "repaired" not in usage
     assert usage["usd"] == spec.estimate_usd("claude-opus-5-5", 1000, 400) > 0 and usage["usd_estimated"] is True
+
+
+def test_each_stage_calls_at_its_own_effort(monkeypatch):
+    """The stage's effort reaches its pinned-model calls through brief_llm.pinned_effort (no env variable)."""
+    for stage in ("b", "fit"):
+        calls = _fake_llm(monkeypatch, [B_OK])
+        stages._call(stage, "u", "s")
+        assert [c["effort"] for c in calls] == [stages.EFFORT[stage]]
 
 
 def test_a_real_usd_from_the_transport_is_kept(monkeypatch):
@@ -382,7 +440,7 @@ def test_unusable_json_gets_one_repair_call_with_the_bad_text(monkeypatch):
     calls = _fake_llm(monkeypatch, ['{"sections": [1, 2', '{"sections": [1, 2]}'])
     obj, usage = stages._call("i", "write the deck", "system")
     assert obj == {"sections": [1, 2]} and len(calls) == 2
-    assert calls[0]["retries"] == 2 and calls[1]["retries"] == 0 and calls[1]["system"] == stages.REPAIR_SYSTEM
+    assert calls[0]["retries"] == stages.RETRIES == 1 and calls[1]["retries"] == 0 and calls[1]["system"] == stages.REPAIR_SYSTEM
     assert '{"sections": [1, 2' in calls[1]["user"] and "valid JSON object only" in calls[1]["user"]
     assert calls[1]["model"] == stages.MODELS["i"] and usage["repaired"] is True
 
@@ -416,11 +474,11 @@ def test_sum_adds_usd_and_keeps_the_flags():
 def test_report_prices_every_stage_that_has_tokens(monkeypatch, tmp_path):
     """A recorded stage whose usage holds tokens but no dollars is priced (estimate, labelled), so usd_total is not 0."""
     row = run_deck._price_stage({"source": "recorded", "model": "claude-opus-5-5", "prompt_tokens": 100_000, "completion_tokens": 20_000})
-    assert row["usd"] == spec.estimate_usd("claude-opus-5-5", 100_000, 20_000) == 1.0 and row["usd_estimated"] is True
+    assert row["usd"] == spec.estimate_usd("claude-opus-5-5", 100_000, 20_000) == 0.8 and row["usd_estimated"] is True
     real = {"model": "claude-opus-5-5", "prompt_tokens": 100_000, "usd": 2.5}
     assert run_deck._price_stage(real) == real   # a real figure is kept
     assert run_deck._price_stage({"source": "missing"}) == {"source": "missing"}
-    assert run_deck._price_stage({"model": "claude-sonnet-5-5", "tokens_in": 1_000_000, "tokens_out": 0})["usd"] == 3.0
+    assert run_deck._price_stage({"model": "claude-sonnet-5-5", "tokens_in": 1_000_000, "tokens_out": 0})["usd"] == 2.0
     d = tmp_path / "stages"
     d.mkdir()
     for f in ("a_requirements.json", "b_storyline.json", "c_territories.json", "d_idea.json"):
@@ -460,8 +518,9 @@ def test_the_credentials_questions_slide_is_in_the_presented_spine():
         deck = assemble.build(inp, _st(TYPES / pid), client="Ardent", project="Meeting", profile=profiles.load(pid), fmt=fmt)
         pres = _presented(deck)
         assert "questions" in pres and pres.index("questions") < pres.index("next_step"), fmt
-        q = next(s for s in deck["slides"].values() if s["type"] == "questions")
-        assert "Who attends from your side?" in str(q["blocks"])
+        # production: the brief-gaps slide ("What the brief doesn't tell us") is a questions slide too, so find the one that holds the open question
+        q = next(s for s in deck["slides"].values() if s["type"] == "questions" and "Who attends from your side?" in str(s["blocks"]))
+        assert [x for x in deck["slides"] if deck["slides"][x] is q][0] in validate.presented(deck)
     assert "questions" not in profiles.load(pid)["appendix"]
 
 
@@ -503,3 +562,25 @@ def test_the_objective_slide_does_not_promise_a_number_when_the_objective_has_no
     assert soft["title"] == "What has to change"
     hard = assemble._objective_slide(inp, [{"text": "Behavioural: Cut use by 5%", "refs": ["brief:objectives.behavioural"]}])
     assert hard["title"] == "What has to change, by how much and by when"
+
+
+def test_a_sketch_honours_the_persons_own_count_and_says_why_it_presents_fewer():
+    """UAT G6 34: an investor prompt with 'Make it a 12-slide deck.' presented 8 with no word why. A story shorter than the person's own
+    count says why (the material, or a sketch's cap), with what waits in Held back."""
+    prof = profiles.load("investor_seed")
+    inp = inputs.load(None, prompt_text="Fenwick Labs is raising a seed round. Make it a 12-slide deck.")
+    L = assemble._length_for(prof, [], [], inp, True)
+    assert L["person_asked"] == 12
+    assert assemble.short_of_asked({"target": 12, "limit": 15, "source": "the deck aims at 12"}, 10, [], 12, sketch=True) == (
+        "12 slides were asked for; 10 are presented, because a deck built from a short prompt alone presents at most 10: attach the brief "
+        "or documents for more.")
+    reserve = [{"type": "why_now", "title": "The change that makes this possible now.", "held": "to_supply"},
+               {"type": "questions", "title": "Questions only the founders can answer", "held": "backup"}]
+    pr = {"target": 12, "limit": 15, "source": "the prompt's stated limit"}
+    assert assemble.short_of_asked(pr, 8, reserve) == ("12 slides were asked for; 8 are presented, because the inputs give material for 8. "
+                                                       "Held back: The change that makes this possible now (waits for what only you can give); "
+                                                       "Questions only the founders can answer (kept as backup).")
+    assert assemble.short_of_asked(pr, 12, reserve) is None
+    assert assemble.short_of_asked({**pr, "source": "the deck aims at 12"}, 8, reserve) is None   # nobody asked: the type's own aim
+    assert assemble.short_of_asked({**pr, "source": "the deck aims at 12"}, 8, reserve, 12).startswith("12 slides were asked for; 8 are")
+    assert assemble.short_of_asked({"target": 10, "asked": 10, "limit": 15, "source": "asked for"}, 9, []).startswith("10 slides were asked for; 9")

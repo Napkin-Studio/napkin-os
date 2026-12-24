@@ -93,6 +93,16 @@ pub fn validate(clan: &ClanFile) -> ValidationReport {
 
     // --- All manifest-listed files must exist ---
     for entry in &m.files {
+        if entry.linked {
+            // A link names bytes held elsewhere by their hash; with no hash
+            // it names nothing (spec §5).
+            if !entry.sha256.as_deref().is_some_and(hash::is_valid_prefixed) {
+                report
+                    .structural
+                    .push(format!("linked file has no valid sha256: {}", entry.path));
+            }
+            continue;
+        }
         if !clan.has_entry(&entry.path) {
             report.structural.push(format!(
                 "manifest file registry references missing entry: {}",
@@ -102,7 +112,7 @@ pub fn validate(clan: &ClanFile) -> ValidationReport {
     }
 
     // --- Integrity: SHA-256 verification ---
-    for entry in &m.files {
+    for entry in m.files.iter().filter(|f| !f.linked) {
         if let Some(expected) = &entry.sha256 {
             match clan.read_entry(&entry.path) {
                 Ok(bytes) => {
@@ -129,9 +139,13 @@ fn content_checks(clan: &ClanFile, report: &mut ValidationReport) {
     let m = clan.manifest();
 
     // View consistency (spec §23): a declared-present view must exist; an
-    // undeclared one is only worth a note.
+    // undeclared one is only worth a note. A page kept as a link (its row
+    // `linked`, naming its sha256) exists: the workspace holds its bytes.
     if let Some(view) = &m.view {
-        if view.present && !clan.has_entry("human/index.html") {
+        let linked = m
+            .file_by_path("human/index.html")
+            .is_some_and(|f| f.linked && f.sha256.is_some());
+        if view.present && !clan.has_entry("human/index.html") && !linked {
             report
                 .structural
                 .push("manifest.view.present is true but human/index.html is missing".into());

@@ -8,7 +8,7 @@
 // whatever happens, so a failed round never leaves an extra account behind.
 
 import { test, expect, type Browser, type Page } from '@playwright/test'
-import { measure } from './helpers'
+import { fillPassword, measure } from './helpers'
 
 test.describe.configure({ mode: 'serial' })
 
@@ -24,6 +24,7 @@ async function signInAs(browser: Browser, who: string): Promise<{ page: Page; cl
   const page = await ctx.newPage()
   await page.goto('/')
   await page.getByPlaceholder('name@agency').fill(who)
+  await fillPassword(page, who)
   await page.getByRole('button', { name: 'Sign in' }).click()
   const notice = page.getByRole('button', { name: 'I understand' })
   const desk = page.getByRole('heading', { name: /^Clients/ })
@@ -31,6 +32,16 @@ async function signInAs(browser: Browser, who: string): Promise<{ page: Page; cl
   if (await notice.isVisible()) await notice.click()
   await expect(desk).toBeVisible({ timeout: 30_000 })
   return { page, close: () => ctx.close() }
+}
+
+/** Whether the server uses passwords: /api/session says so in its 401 (`password`), as the sign-in card reads it. */
+async function usesPasswords(browser: Browser): Promise<boolean> {
+  const ctx = await browser.newContext()
+  try {
+    const r = await ctx.request.get('/api/session')
+    const body = await r.json().catch(() => ({})) as { password?: boolean }
+    return r.status() === 401 && body.password !== false
+  } finally { await ctx.close() }
 }
 
 async function openPeople(page: Page) {
@@ -81,6 +92,26 @@ test('people: the admin adds a person by name and agency, in the Napkin look', a
 })
 
 test('people: the new person signs in at once, in their agency\'s look, and is not an admin', async ({ browser }) => {
+  if (await usesPasswords(browser)) {
+    // A password server: adding a person makes no account. They are listed, and refused until an admin gives them a temporary password.
+    const admin = await signInAs(browser, ADMIN)
+    try {
+      const people = await openPeople(admin.page)
+      await people.getByPlaceholder('Find a person or agency').fill(ID)
+      await expect(people.getByRole('row').filter({ hasText: PERSON }), 'the added person is on the list').toHaveCount(1)
+    } finally { await admin.close() }
+    const ctx = await browser.newContext()
+    const page = await ctx.newPage()
+    try {
+      await page.goto('/')
+      await page.getByPlaceholder('name@agency').fill(PERSON)
+      await fillPassword(page)
+      await page.getByRole('button', { name: 'Sign in' }).click()
+      await expect(page.getByRole('alert'), 'a person with no account is refused at sign-in').toBeVisible({ timeout: 15_000 })
+      await expect(page.getByRole('heading', { name: /^Clients/ })).toHaveCount(0)
+    } finally { await ctx.close() }
+    return
+  }
   const t0 = Date.now()
   const { page, close } = await signInAs(browser, PERSON)
   try {
@@ -110,8 +141,9 @@ test('people: the admin removes the person, and they can no longer sign in', asy
   try {
     await page.goto('/')
     await page.getByPlaceholder('name@agency').fill(PERSON)
+    await fillPassword(page)
     await page.getByRole('button', { name: 'Sign in' }).click()
-    await expect(page.getByText(/not on this studio.s list/i), 'a removed person is refused at sign-in').toBeVisible({ timeout: 15_000 })
+    await expect(page.getByText(/not on this studio.s list|do not match/i), 'a removed person is refused at sign-in').toBeVisible({ timeout: 15_000 })
     await expect(page.getByRole('heading', { name: /^Clients/ })).toHaveCount(0)
   } finally { await ctx.close() }
 })

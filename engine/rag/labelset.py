@@ -82,12 +82,15 @@ def _write(path: Path, rows: list[dict]) -> None:
 
 
 def _parents() -> list[dict]:
-    """Held-out IPA case parents from the local index, sorted by doc id."""
+    """Held-out IPA case parents from the local index, sorted by doc id. A case marked Confidential for evals
+    (`no_evals` in its frontmatter, carried in the chunk's metadata) never becomes a labelled brief."""
+    import exclusions
     import golden
     rows = [json.loads(l) for l in (INDEX / "chunks.jsonl").open()]
     out = [r for r in rows if (r.get("metadata") or {}).get("source") == "ipa"
            and (r.get("metadata") or {}).get("level") == "parent"
-           and golden.is_holdout(r["metadata"]["doc_id"])]
+           and golden.is_holdout(r["metadata"]["doc_id"])
+           and not exclusions.excluded(r.get("metadata"), "evals")]
     return sorted(out, key=lambda r: r["metadata"]["doc_id"])
 
 
@@ -119,6 +122,17 @@ def cmd_briefs(n: int) -> None:
             rows.append({"doc_id": doc, **{k: obj[k] for k in schema["required"]}})
             _write(OUT / "briefs.jsonl", rows)
             print(f"  brief {len(rows)}: {doc} {obj['brand']} ({obj['category']})", file=sys.stderr)
+
+
+def client_brief_excluded(path: Path) -> bool:
+    """Whether a client brief is marked Confidential for evals: a .md whose frontmatter says `no_evals` (or a
+    classify licence that resolves to it, exclusions.py). Such a brief never enters the labelled set."""
+    if path.suffix.lower() != ".md":
+        return False
+    import chunking
+    import exclusions
+    meta, _ = chunking.parse_frontmatter(path.read_text(errors="replace"))
+    return exclusions.excluded(meta, "evals")
 
 
 def _doc_text(path: Path) -> str:
@@ -154,6 +168,10 @@ def cmd_client_briefs() -> None:
                              "audience": {"type": "string"}}}
     for stem, f in stems.items():
         doc = f"client:{stem}"
+        md = f.with_suffix(".md")   # a .md beside a .docx is the same brief: its frontmatter marks both
+        if client_brief_excluded(f) or (md.exists() and client_brief_excluded(md)):
+            print(f"  client brief {stem}: skipped (marked Confidential: no_evals)", file=sys.stderr)
+            continue
         text = _doc_text(f).strip()
         if doc in done or len(text) < 200:
             continue
@@ -173,7 +191,10 @@ def cmd_client_briefs() -> None:
 
 def cmd_pairs() -> None:
     """Retrieve for every brief with validation off, the source case excluded, and keep
-    the top PER_BUCKET hits per bucket as candidate pairs. The store is opened once."""
+    the top PER_BUCKET hits per bucket as candidate pairs. The store is opened once. A hit from a file marked
+    Confidential for evals (`no_evals`: still indexed, so retrieval can return it) never becomes a pair, so its text
+    never reaches pairs.jsonl, prelabelling or the label page."""
+    import exclusions
     import rag
     import brief_context as bc
     import judge
@@ -185,7 +206,7 @@ def cmd_pairs() -> None:
                        index_dir=INDEX, chain=judge.Chain([]),
                        admission={"exclude_doc_ids": [b["doc_id"]]})
         for bucket, k in PER_BUCKET.items():
-            for rank, h in enumerate(ctx.blocks[bucket].hits[:k]):
+            for rank, h in enumerate(exclusions.keep_for(ctx.blocks[bucket].hits, "evals")[:k]):
                 pairs.append({"brief_id": b["doc_id"], "bucket": bucket, "rank": rank, "cite": h.cite,
                               "doc_id": h.doc_id, "source": h.source,
                               "text": ((h.header + "\n") if h.header else "") + h.text[:PASSAGE_CHARS]})
@@ -199,12 +220,20 @@ def _brief_text(b: dict) -> str:
             f"Objective: {b['objective']}\nAudience: {b['audience']}")
 
 
+def drop_no_evals_pairs(pairs: list[dict], index_dir: Path = INDEX) -> list[dict]:
+    """Pairs whose passage's document is now marked no_evals in the index left out: a pairs.jsonl written before
+    the mark (or before cmd_pairs filtered) never reaches a model's prelabel."""
+    import exclusions
+    banned = exclusions.index_excluded_sources(index_dir, "evals")
+    return [p for p in pairs if p.get("doc_id") not in banned]
+
+
 def cmd_prelabel() -> None:
     """Sonnet proposes useful / not with a one-line reason, JUDGE_BATCH pairs per call,
     all from one brief per call. Resumable: pairs already labelled are skipped."""
     import parse_brief as pb
     briefs = {b["doc_id"]: b for b in _jsonl(OUT / "briefs.jsonl")}
-    pairs = _jsonl(OUT / "pairs.jsonl")
+    pairs = drop_no_evals_pairs(_jsonl(OUT / "pairs.jsonl"))
     labels = _jsonl(OUT / "prelabels.jsonl")
     done = {(l["brief_id"], l["cite"], l["bucket"]) for l in labels}
     todo = [p for p in pairs if (p["brief_id"], p["cite"], p["bucket"]) not in done]

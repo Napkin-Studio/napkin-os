@@ -16,7 +16,7 @@ import { needsReason, toolName } from '../landing/model'
 import { clientName, deskCallDocs, type Facts } from './deskData'
 import { DecisionsDrawer, type CallGroup, type DrawerView } from './DecisionsDrawer'
 
-const NOUN: Record<string, string> = { brief: 'brief', research: 'research', deck: 'deck', prod: 'production', ads: 'ad', idea: 'idea' }
+const NOUN: Record<string, string> = { brief: 'brief', research: 'research', deck: 'deck', prod: 'production', ads: 'ad', ideation: 'board' }
 
 interface Props {
   items: readonly LibraryItem[]
@@ -27,9 +27,14 @@ interface Props {
   onClose: () => void
   /** A document was settled here: read it again. */
   onChanged: (path: string) => void
+  /**
+   * False while a document is being opened (App.tsx deskMayRead): the focused document's reads wait,
+   * so they never hold up the open; the drawer shows its "Reading…" state meanwhile.
+   */
+  mayRead?: boolean
 }
 
-export function DeskDrawer({ items, facts, agency, onOpen, onClose, onChanged }: Props) {
+export function DeskDrawer({ items, facts, agency, onOpen, onClose, onChanged, mayRead = true }: Props) {
   const { read, unread } = deskCallDocs(items, facts)
   const [view, setView] = useState<DrawerView>('graph')
   const [, setTick] = useState(0)
@@ -38,13 +43,13 @@ export function DeskDrawer({ items, facts, agency, onOpen, onClose, onChanged }:
   const focusPath = first?.path ?? null
   const stamp = first ? `${first.updated_at}:${first.state?.needs_you ?? 0}` : ''
   useEffect(() => {
-    if (!focusPath || typeof host.docOps !== 'function') return
+    if (!mayRead || !focusPath || typeof host.docOps !== 'function') return
     let live = true
     host.docOps(focusPath).then(d => Promise.all([d.decisions(), d.related().catch(() => null)]))
       .then(([v, r]) => { if (live) setFocus({ path: focusPath, view: v, related: r, error: null }) },
         e => { if (live) setFocus({ path: focusPath, view: null, related: null, error: String(e instanceof Error ? e.message : e) }) })
     return () => { live = false }
-  }, [focusPath, stamp])
+  }, [focusPath, stamp, mayRead])
 
   const ops = useCallback((path: string) => host.docOps!(path), [])
   const groups: CallGroup[] = read.map(({ item, calls }) => ({

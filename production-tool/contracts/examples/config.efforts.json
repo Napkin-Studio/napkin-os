@@ -1,0 +1,29 @@
+{
+  "contractVersion": "3",
+  "quotas": {
+    "image": 40,
+    "video": 6,
+    "render": 3
+  },
+  "inFlightPerParticipant": 2,
+  "jobTimeoutS": {
+    "image": 180,
+    "video": 600
+  },
+  "spend": {
+    "capUsd": 200,
+    "warnUsd": 150
+  },
+  "director": {
+    "efforts": {
+      "shot_list": "low",
+      "write": "low",
+      "generate": "medium"
+    },
+    "cardModel": "eu.anthropic.claude-sonnet-5-5"
+  },
+  "flags": {
+    "autoModel": true
+  },
+  "banner": ""
+}

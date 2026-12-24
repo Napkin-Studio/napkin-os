@@ -1,0 +1,122 @@
+{
+  "version": "2026-12-06",
+  "sources": [
+    "Runway API documentation (docs.dev.runwayml.com: api.md, openapi.json, guides/models.md, guides/pricing.md, assets/inputs.md), read 2026-12-06; no licence statement found on these pages. Facts restated in our own words.",
+    "Google AI Studio and Vertex AI image generation docs, Google's Nano Banana prompting guides (aistudio.google.com/docs, docs.cloud.google.com/vertex-ai, cloud.google.com/blog, blog.google, deepmind.google); licences not confirmed page by page.",
+    "OpenAI image generation and image prompting guides (developers.openai.com); no open licence found.",
+    "ByteDance BytePlus ModelArk Seedream 5.5 docs and prompt guide (docs.byteplus.com); no licence found.",
+    "Ideogram developer docs: Ideogram 4.5 generate, masked edits, precise edit; text-in-images prompting (developer.ideogram.ai, docs.ideogram.ai); no licence found.",
+    "Third-party guides, used only where a fact says 'reported': runware.ai, atlascloud.ai, minimaxir.com, discuss.ai.google.dev, mindstudio.ai, wavespeed.ai, hitpaw.com.",
+    "Our own live checks and UAT, 2026-12-06 (features/art-director.clan, build log).",
+    "Collected by the model research of 2026-12-06 (image-models.json, model-playbook.md: every fact with its source and confidence); summarised here, never copied."
+  ],
+  "models": {
+    "gemini_image3_pro": {
+      "label": "Gemini 3 Pro",
+      "kind": "redraw",
+      "about": "Seen live: kept the product and its label clean. Its widest shapes are about 2.3:1 (3168:1344) and 1:2.3, so a wider or taller size is drawn at that and cropped (a 4:1 loses about 41%, an 8:1 about 71%). Given several pictures it collaged them, so a redraw sends it the master alone.",
+      "seenLive": true,
+      "inputs": "A prompt (keep it well under 5,500 characters: Runway's documents disagree on the limit) and up to 14 reference pictures; we send one, the master. Draws from 9:16 to about 21:9 at 1K, 2K and 4K; no 4:1 or 8:1 on Runway. Redraws the whole frame (no mask).",
+      "references": { "syntax": "at_tag", "master": "@master (the first image)", "note": "Runway passes @tags, but no source says whether the model itself sees them, and Google's own examples say 'the first image': the relay writes both." },
+      "dialect": "Full sentences, the purpose first (what the picture is for and its shape), then the scene: who and what is where, the light. Say what to change (the framing) and what stays exactly as in the master. Describe what is there rather than what is not: 'plain, unlettered surfaces' rather than 'no text'. For room for the headline, put the subject off-centre and name the empty area plainly ('large clean space on the left').",
+      "strengths": ["Keeps a product, its label and its light as in the master (seen live).", "Follows a short, concrete scene."],
+      "failures": ["Several reference pictures were collaged into one frame: a receipt pasted twice, one on a laptop screen, a tiny copy in a corner (seen live).", "Small faces and spelling can go wrong (Google says so).", "A reference can be ignored (reported)."],
+      "wrap": {
+        "regenerate": "A new photograph for a {shape} format, made from @master (the first image): the same people, objects, place, light and colours, each exactly as it looks in @master. Change only the framing, recomposed for the shape so nothing important is cut off. It is one continuous photographed scene in which each thing appears once, as a real object, never as a picture, a screen or a pasted copy. Where @master carries a headline, a logo or the panels that hold them, the scene continues there on plain, unmarked surfaces.",
+        "noType": " Every surface stays plain and unlettered apart from the product's own label."
+      },
+      "sources": ["Runway openapi.json and guides/models.md; Google Vertex AI Gemini 3 Pro Image doc; Google's Nano Banana Pro prompting tips; our live check and UAT 2026-12-06."]
+    },
+    "nano_banana_2.1": {
+      "label": "Nano Banana 2.1",
+      "kind": "redraw",
+      "about": "Google's newer image model, with thinking; draws 4:1 and 8:1 (and 1:4, 1:8) at their own shape, so nothing is lost to a crop there. Not yet seen live by us: how faithfully it keeps a product is unknown. It is reported to fill empty areas, so the space for the line must be described.",
+      "seenLive": false,
+      "inputs": "A prompt (keep it well under 5,500 characters) and up to 14 reference pictures, each between 1:4 and 4:1 in shape; we send one, the master. Draws from 1:8 to 8:1 at 1K and 2K (a 4:1 at 1K is 2064:512). Redraws the whole frame.",
+      "references": { "syntax": "at_tag", "master": "@master (the first image)", "note": "As Gemini 3 Pro: tags may not reach the model, so the relay writes '@master (the first image)'." },
+      "dialect": "Full sentences, the purpose first, and the shape in words as well as in the ratio ('a 4:1 leaderboard'). Say exactly how the product stays (shape, glass colour, label artwork and text). Describe the empty area for the line concretely: its colour, its side, how far it reaches, because the model tends to fill blanks. Positive wording ('a plain matte backdrop'), never a list of things to leave out.",
+      "strengths": ["Draws very wide and very tall shapes at their own shape.", "Reasons about the layout before drawing."],
+      "failures": ["Not yet seen live by us.", "Reported to fill empty space meant for type.", "Small lettering at 1K is weak (reported)."],
+      "wrap": {
+        "regenerate": "A new photograph for a {shape} format, made from @master (the first image): the same people, objects, place, light and colours, each exactly as it looks in @master. Recompose for the shape so nothing important is cut off. It is one photographed scene in which each thing appears exactly once, as a real object, never as a picture, a screen or a pasted copy. Where @master carries a headline, a logo or the panels that hold them, the scene continues there on plain, unmarked surfaces.",
+        "noType": " Every surface stays plain and unlettered apart from the product's own label."
+      },
+      "sources": ["Runway openapi.json, guides/models.md and assets/inputs.md (reference shapes); Google AI Studio Nano Banana 2.1 doc and Nano Banana prompting guide; reported by runware.ai and atlascloud.ai."]
+    },
+    "gemini_image3.1_flash": {
+      "label": "Gemini 3.1 Flash",
+      "kind": "redraw",
+      "about": "Draws 4:1 and 8:1 at their own shape, but in our live checks it broke the product twice (a floating, ghostly bottle; invented label text). Fair for a master with no product or label to keep. Nano Banana 2.1 draws the same shapes and replaces it.",
+      "seenLive": true,
+      "inputs": "A prompt (keep it well under 5,500 characters) and up to 14 reference pictures; we send one, the master. Draws from 1:8 to 8:1, from 512 px to 2K. Redraws the whole frame.",
+      "references": { "syntax": "at_tag", "master": "@master (the first image)" },
+      "dialect": "As Nano Banana 2.1. When a product must stay: say it is solid, standing on a named surface with a soft contact shadow, appearing once; name the master's medium ('the same flat illustrated look'); quote the only label text that exists.",
+      "strengths": ["Draws 4:1 and 8:1 at their own shape."],
+      "failures": ["Broke a product twice at 4:1 in our live checks: a ghostly bottle floating in the frame; a remake that invented label text.", "Google's notes for its successor fixed tiling in wide frames, which suggests this one has it."],
+      "wrap": {
+        "regenerate": "A new photograph for a {shape} format, made from @master (the first image): the same people, objects, place, light and colours, each exactly as it looks in @master. Recompose for the shape so nothing important is cut off. Any product is solid, stands on a surface with a soft contact shadow and appears exactly once, with only the label it has in @master. It is one photographed scene, never a picture inside the picture, a screen or a pasted copy. Where @master carries a headline, a logo or the panels that hold them, the scene continues there on plain, unmarked surfaces.",
+        "noType": " Every surface stays plain and unlettered apart from the product's own label."
+      },
+      "sources": ["Runway openapi.json and guides/models.md; Google AI Studio Gemini 3.1 Flash Image doc and the Nano Banana 2.1 changelog; our live checks 2026-12-06."]
+    },
+    "gpt_image_2_6_sunburst": {
+      "label": "GPT Image 2.6",
+      "kind": "redraw",
+      "about": "OpenAI's image model: reference-guided redraws up to 4K, shapes from 9:16 to 21:9 (about 2.3:1). Follows long, precise instructions and exact copy well. Not yet seen live by us.",
+      "seenLive": false,
+      "inputs": "A long prompt (up to 32,000 characters) and up to 16 reference pictures; we send one, the master. Shapes from 9:16 to 21:9 at its own 1K, 2K and 4K sizes (OpenAI itself goes to 3:1; Runway does not). Redraws the whole frame.",
+      "references": { "syntax": "order_image", "master": "the first image", "note": "Runway never sends tags to this model: it reads its pictures by their order, so the master is 'the first image'." },
+      "dialect": "Write it as a short spec with labelled parts: Scene, Subject, Details, Constraints. Constraints says what changes (the framing) and repeats what must not (the product's shape, label artwork, label text and colours, exactly as in the first image). Plain negatives work ('no extra text'). Name where the empty area for the headline is ('the left 40% is plain warm grey').",
+      "strengths": ["Long, precise instructions and exact lettering.", "High resolution."],
+      "failures": ["Not yet seen live by us.", "An edit redraws the whole frame: what must not change has to be said every time."],
+      "wrap": {
+        "regenerate": "Scene: @master drawn again as one new picture for a {shape} format, recomposed so nothing important is cut off. Subject: the same people, objects, place, light and colours as @master. Constraints: change only the framing and the composition. Keep the product's shape, label artwork, label text and colours exactly as in @master. Each thing appears once; no picture inside the picture, nothing shown on a screen, a phone or a page. No extra text, letters or logos beyond the product's own label.",
+        "noType": " Constraints again: no extra text, letters or logos; the product exactly as in @master."
+      },
+      "sources": ["Runway openapi.json (tags not sent) and guides/pricing.md; OpenAI image generation and image prompting guides (gpt-image-2.6)."]
+    },
+    "seedream5.5": {
+      "label": "Seedream 5.5",
+      "kind": "redraw",
+      "about": "ByteDance's image model: reference redraws at 1K to 2K, shapes up to about 2.3:1 and 1:2.3. Cheap, good at several references at once, weaker at keeping a person's identity (reported). Not yet seen live by us.",
+      "seenLive": false,
+      "inputs": "A prompt of up to 4,000 characters (keep the words under about 600) and up to 10 reference pictures; we send one, the master. Shapes from 9:16 to 21:9 at 1K, 1.5K and 2K (its 4K sizes have no published price and are never used). Always given a ratio. Redraws the whole frame.",
+      "references": { "syntax": "order_figure", "master": "Figure 1", "note": "Reads its pictures as Figure 1, Figure 2, in the order sent; it has no tags." },
+      "dialect": "Natural sentences: the subject and what it does, the setting, then the light, the style and the composition, and the purpose ('a 21:9 web banner'). Say what each figure supplies. Write what to leave out as plain sentences ('Do not add any words.'). Each thing appears once at its natural size, with contact shadows.",
+      "strengths": ["Several references composed into one scene.", "Low cost at 1K."],
+      "failures": ["Not yet seen live by us.", "Keeping a person's identity is weak; label digits and halos round cut-outs need checking (reported)."],
+      "wrap": {
+        "regenerate": "Redraw @master as one new photograph for a {shape} format. Keep the same people, objects, place, light and colours, and keep the product exactly as it is in @master, with the same label text and colours. Recompose for the shape so nothing important is cut off. Each thing appears once at its natural size; there is no picture inside the picture and nothing is shown on a screen. Do not add any words, letters or logos beyond the product's own label.",
+        "noType": " Do not add any words, letters or logos."
+      },
+      "sources": ["Runway openapi.json and guides/pricing.md (no 4K price); BytePlus ModelArk Seedream 5.5 doc and Seedream prompt guide; reported by mindstudio.ai and wavespeed.ai."]
+    },
+    "ideogram_4_5": {
+      "label": "Ideogram 4.5",
+      "kind": "mask",
+      "about": "A mask model: keeps the master pixel for pixel and draws new picture round it (extend). Not a redraw. Seen live: it kept the master with faint seams, which the relay hides by laying the master back over its own area on a soft edge.",
+      "seenLive": true,
+      "inputs": "The picture to edit first, a mask the same size (black is new, white is kept) and at most three more references with a mask; no ratio (the result is the picture's own size). Picture and mask from 1:6 to 6:1, at most about 4.2 MP.",
+      "references": { "syntax": "order_image", "master": "the first image", "note": "No tags: the first picture is the one edited; any other is named by its place." },
+      "dialect": "Short, plain sentences about what fills the new area only (the ground, the sky, the light continuing past the edge); never describe the kept picture again. Do not write 'no text': there is no negative field and naming a thing can bring it in; say what the new area holds instead. Keep type out of the new area.",
+      "strengths": ["Keeps the master exactly (the only model here that keeps pixels)."],
+      "failures": ["Faint seams at the join (seen live); the kept pixels can still shift slightly (Ideogram says so).", "Lettering may not survive an extend (Ideogram says so)."],
+      "wrap": {
+        "extend": "The picture is surrounded by flat colour bands taken from its edge: they are empty space, only a guide to its colours. Paint new, sharp detail there that continues the picture across its edges: the same horizon, ground, light, colour, grain and perspective, with no seam, blur, border or frame. Keep the picture itself as it is. The new area holds only plain continuations of the scene: open sky, ground, wall or backdrop.",
+        "noType": ""
+      },
+      "sources": ["Runway openapi.json and assets/inputs.md; Ideogram developer docs: Ideogram 4.5 generate, masked edits, precise edit, text in images; our live checks and UAT rounds 1 to 5."]
+    },
+    "seedream5.5_layers": {
+      "label": "Seedream 5.5 Layers",
+      "kind": "layers",
+      "about": "Splits one finished picture into a base picture and transparent layers (each with a name, an order and a box): a way to take a poster apart and lay it out again for another shape. Routed on the delayer op only (features/delayering.clan), never offered to the size planner, and not a way to draw a size.",
+      "seenLive": true,
+      "inputs": "One PNG or JPEG source of 0.26 to 36 MP, between 1:16 and 16:1; an optional prompt naming the parts to separate. Each returned picture is charged, and the call reserves credits for its most pictures up front, so that count is set low.",
+      "references": { "syntax": "none", "master": "the source picture" },
+      "dialect": "Name the parts to separate ('the headline, the bottle, the logo bottom right'), say each layer keeps its look and place, and that the base is filled in naturally behind them.",
+      "failures": ["If one layer fails, the whole request fails (ByteDance says so).", "Without words it names its layers 'Layer N'; a text layer may repeat its line, and a contact shadow can stay in the base (our probe, 2026-12-06)."],
+      "sources": ["Runway openapi.json, guides/pricing.md and assets/inputs.md; BytePlus ModelArk Seedream 5.5 doc."]
+    }
+  }
+}

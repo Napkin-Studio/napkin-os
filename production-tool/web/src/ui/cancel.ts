@@ -8,7 +8,7 @@ import type { Config, DocJob, Provider } from '../contracts/types'
 import { providerName } from './modelChoice'
 
 /** The provider that has (or will get) the job: the one it reports (madeBy), else the one routed for its op. */
-export function jobProvider(job: Pick<DocJob, 'op' | 'provider'> | undefined, config: Config, sheets: Sheets = SHEETS): string | null {
+function jobProvider(job: Pick<DocJob, 'op' | 'provider'> | undefined, config: Config, sheets: Sheets = SHEETS): string | null {
   if (!job) return null
   return job.provider ?? routedProvider(job.op, config, sheets)
 }

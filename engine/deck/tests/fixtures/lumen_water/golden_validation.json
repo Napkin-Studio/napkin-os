@@ -10,21 +10,21 @@
   "check": "empty_slot",
   "level": "warn",
   "slide": "s05",
-  "message": "empty text block (dropped at render)",
+  "message": "empty text block, left off the slide",
   "slide_no": 5
  },
  {
   "check": "empty_slot",
   "level": "warn",
   "slide": "s05",
-  "message": "empty text block (dropped at render)",
+  "message": "empty text block, left off the slide",
   "slide_no": 5
  },
  {
   "check": "empty_slot",
   "level": "warn",
   "slide": "s05",
-  "message": "empty small block (dropped at render)",
+  "message": "empty small block, left off the slide",
   "slide_no": 5
  },
  {

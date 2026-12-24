@@ -1,0 +1,62 @@
+{
+ "objections": [
+  {
+   "kind": "price_unclear",
+   "objection": "I see no budget slide. How the £1.1 million splits across channels and phases around launch and the football calendar is nowhere, so I can't judge value or what I'm approving.",
+   "slide": "What we would like to agree today",
+   "change": {
+    "type": "placeholder",
+    "note": "Budget split of the £1.1 million by channel and by phase (launch and football calendar), supplied by the agency."
+   }
+  },
+  {
+   "kind": "claim_unsupported",
+   "objection": "You ask me to agree 'The taste you know' as the platform, yet the taste claim is flagged as unproven. Why commit to a line the evidence can't yet support?",
+   "slide": "The taste you know, now with no sugar.",
+   "change": {
+    "type": "ask",
+    "note": "Is taste-test evidence available to show here, or should agreement on this platform be explicitly conditional on it?"
+   }
+  },
+  {
+   "kind": "ask_unanswered",
+   "objection": "I asked for sampling to prove the taste and for sport and local partnerships to own Saturday football. Neither has a slide, so two of the channels I requested are missing.",
+   "slide": "Social and short video",
+   "change": {
+    "type": "placeholder",
+    "note": "Slides or content for the sampling plan and the Saturday football and local partnerships plan, supplied by the agency."
+   }
+  },
+  {
+   "kind": "ask_unanswered",
+   "objection": "How will you prove this worked? I see targets but no holdout, tracker waves or in-flight measures, and no point at which household count and brand share are read.",
+   "slide": "What has to change, by how much and by when",
+   "change": {
+    "type": "placeholder",
+    "note": "Measurement plan: holdout regions, timing of the before and after tracker waves, in-flight measures, and when household count and share of brand are read."
+   }
+  },
+  {
+   "kind": "risk_unaddressed",
+   "objection": "In-store and out-of-home work near convenience stores raises the HFSS promotion rules before 9pm, and nothing here says how the campaign will comply.",
+   "slide": "Out of home and in-store",
+   "change": {
+    "type": "ask",
+    "note": "How will the in-store and out-of-home plan comply with the HFSS rules on promotions before 9pm?"
+   }
+  }
+ ],
+ "stage": "red_team",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 6350,
+  "completion_tokens": 1560,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 14.5,
+  "calls": 1,
+  "usd": 0.0283,
+  "usd_estimated": true
+ }
+}

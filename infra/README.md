@@ -251,6 +251,100 @@ names the commit; `aws ecs describe-services --cluster napkin-uat --services
 web`, then `describe-task-definition`, shows the image tag, which is the commit.
 The last deploy wins: UAT holds one build at a time.
 
+Deck pictures are enabled on UAT only (`deck_images = true`): the deck task reads
+`napkin-hackathon/RUNWAY_API_KEY` as `RUNWAYML_API_SECRET` and caps Runway spend
+at USD 2.00 per deck. Plan `infra/envs/uat` and review the task definition and
+execution-role secret grant; a person applies the plan, then deploys UAT. To
+roll back, plan and apply with `deck_images = false`, then deploy UAT again.
+
+### Signing in to UAT: passwords, with the People list kept
+
+UAT signs in with a password (`web_auth = "cognito"`,
+`features/uat-password-sign-in.clan`): `user@agency` and a password from UAT's
+user pool. The People list stays the gate (`web_people_list = true`, so the
+task also gets `NAPKIN_AUTH_ROSTER`): only active people on the list get in,
+and the People page and agency looks stay. `accounts.uat.tsv` only seeds the
+list the first time; after that the People page is the list. Staging still
+signs in from the roster.
+
+**Apply before deploy.** These are task-definition and Secrets Manager changes,
+so they reach AWS only by `terraform apply`. In `infra/envs/uat`, plan and read
+it. The plan should show only these changes, and no replacement under
+`module.identity`:
+
+- `module.identity.random_password.claim[0]`,
+  `module.identity.aws_secretsmanager_secret.claim[0]`
+  (`napkin-uat/web/claim-secret`) and
+  `module.identity.aws_secretsmanager_secret_version.claim[0]` added;
+- `module.identity.aws_cognito_user_pool.studio` updated in place
+  (`temporary_password_validity_days` 7 to 90: UAT sets the module's variable
+  to 90; its default, which staging uses, stays 7);
+- `module.services.aws_ecs_task_definition.web` replaced (a new revision:
+  `NAPKIN_AUTH=cognito`, `NAPKIN_COGNITO_REGION`, `NAPKIN_COGNITO_CLIENT_ID`,
+  `NAPKIN_AUTH_ROSTER`, the secret `NAPKIN_CLAIM_SECRET`);
+- `module.services.aws_iam_role_policy.execution_secrets` updated (it may read
+  the claim secret).
+
+On the first plan the claim secret's ARN is not known yet, so its value in the
+task definition and the execution policy shows as "known after apply"; the
+entry itself is there (it follows `web_people_list`, which is known). A person
+applies, then deploys UAT (the service ignores task-definition changes, so the
+deploy is what switches), then checks `describe-task-definition` as above.
+
+**Making accounts** (`infra/scripts/create-users.sh`; a person runs it, never an
+agent; the pool id is `terraform output -raw cognito_user_pool_id`):
+
+- *People already on the list* when passwords were turned on (flagged
+  claimable once, at the first start in password mode):
+  `AWS_PROFILE=napkin ./create-users.sh --claim --claim-secret-id napkin-uat/web/claim-secret <pool-id> accounts.tsv`.
+  Each missing account gets the temporary password napkin-web derives from the
+  claim secret, so the person signs in once with a **blank** password and
+  chooses their own. Nobody is handed a password; the terminal shows names only.
+  The secret id is required and must be the secret of the stack whose pool you
+  name. Make `accounts.tsv` from the list itself: save `GET /api/admin/people`
+  as an admin and run the `jq` line in the script's header (only rows with
+  `claimable == true` and no `removed_at`, id and name).
+- *A claimable person whose account already exists* (made earlier, or the
+  derived password ran out): `--claim --reset --claim-secret-id napkin-uat/web/claim-secret <pool-id> user@agency ...`
+  sets the derived temporary password on those accounts; names only.
+- *The admin, `engineer@napkin`*, is never flagged claimable: make or reset it
+  with `--out` / `--reset --out` like a new person (or, for the suite, below).
+- *New people* (added on the People page later):
+  `AWS_PROFILE=napkin ./create-users.sh --out ~/uat-temp-passwords.tsv <pool-id> new.tsv`.
+  The temporary passwords go only to that file (mode 600; refused inside a git
+  checkout or if it exists). Hand each person their line privately, then delete it.
+- *A new random temporary password* (expired after 90 days on UAT, or forgotten):
+  `AWS_PROFILE=napkin ./create-users.sh --reset --out ~/uat-reset.tsv <pool-id> user@agency ...`.
+
+The call without flags still works as before and prints temporary passwords on
+the terminal; prefer `--out`.
+
+**The UAT suite's passwords.** The suite signs in as the mocks (the `MOCKS`
+list in `app/uat/helpers.ts`, and `mock@napkin`), which share one permanent
+password, `UAT_MOCK_PASSWORD`, and as `engineer@napkin` with its own,
+`UAT_ADMIN_PASSWORD`. `scripts/uat-round` reads them from the Secrets Manager
+secrets `napkin-uat/uat-suite/mock-password` and
+`napkin-uat/uat-suite/admin-password` when they are not in the environment.
+A person, once:
+
+1. creates both secrets by hand (UAT-only values, never in git, never printed,
+   at least 10 characters with a number);
+2. sets them on the accounts, with the values in the environment only:
+   `UAT_MOCK_PASSWORD=... AWS_PROFILE=napkin ./create-users.sh --permanent-from-env UAT_MOCK_PASSWORD <pool-id> mock@napkin plu@pluto ...`
+   (every mock), then
+   `UAT_ADMIN_PASSWORD=... AWS_PROFILE=napkin ./create-users.sh --permanent-from-env UAT_ADMIN_PASSWORD <pool-id> engineer@napkin`.
+   Missing accounts are made first; the passwords are permanent, so these
+   accounts are never asked for a new one. If a mock was flagged claimable and
+   its claim is still open, an admin can close it on the People page.
+
+UAT is plain HTTP until it has a certificate: use throwaway passwords there
+only, never one used anywhere else.
+
+To roll back: `web_auth = "roster"` and drop `web_people_list` and
+`claim_secret_arn` in `envs/uat/main.tf`, plan, a person applies, deploy UAT.
+The People store is untouched, password-era cookies stay valid under the roster,
+and the Cognito accounts stay, inert.
+
 ## What comes next
 
 1. **Layers schema** (migrations, run as `<db>_owner`):

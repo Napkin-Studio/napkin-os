@@ -13,7 +13,7 @@ import { test } from 'node:test'
 
 import type { ClientAnswerView, DecisionBlock, DecisionsView } from '../src/host/types.ts'
 import {
-  afterLine, aliasesFrom, assetNameOf, bodyOf, canReview, channelOf, emptyDraft, evidenceOf, knownClients, markedOf, modeLine,
+  afterLine, aliasesFrom, assetNameOf, bodyOf, canReview, channelOf, emptyDraft, evidenceOf, firstName, knownClients, markedOf, modeLine,
   partsFrom, problemOf, recordedFrom, settledSuggestions, strengthLine,
 } from '../src/shell/clientReview/review.ts'
 import type { Draft } from '../src/shell/clientReview/review.ts'
@@ -315,4 +315,14 @@ test('the Knowledge agent’s answered suggestions stay listed, in its order, an
   assert.deepEqual(settledSuggestions(view, 'd_A').map(x => [x.label, x.confirmed, x.quote]),
     [['Audience', false, 'Wrong people.'], ['Tone & world', true, 'Flat.']])
   assert.match(didWhat(shut, view), /^locked it again; the Knowledge agent’s suggestion about Budget was left unanswered and is closed$/)
+})
+
+test('a name that is not a person\'s is said whole, not by its first word (UAT 2026-12-14: "Simulated accepted the whole brief")', () => {
+  assert.equal(firstName('Mary Kelly'), 'Mary')
+  assert.equal(firstName('Seán Ó Briain'), 'Seán')
+  assert.equal(firstName('Simulated Rolex UAT client (not Rolex)'), 'Simulated Rolex UAT client (not Rolex)')
+  assert.equal(firstName('Rolex marketing team'), 'Rolex marketing team')
+  assert.equal(firstName('The client'), '')
+  const accepted = viewWith({ available: true, answer: answerView({ answer: 'accepted', client: { name: 'Simulated Rolex UAT client (not Rolex)' } }), answers: [], parts: [], suggestions: [] })
+  assert.match(afterLine(accepted, 'brief')!.text, /^Simulated Rolex UAT client \(not Rolex\) accepted the whole brief/)
 })

@@ -14,7 +14,7 @@
         "confirmed",
         "stated"
       ],
-      "description": "extracted: read from supplied material, cites a span. proposed: derived, to confirm: from layer facts (fact_ids), the brief a research started from (upstream_refs) or the client the document belongs to (workspace_ref, client_org only). confirmed: a human accepted or corrected it; re-extraction never overwrites it without asking. stated: a human supplied it directly."
+      "description": "extracted: read from supplied material, cites a span. proposed: derived, to confirm: from layer facts (fact_ids), the brief a research started from (upstream_refs) or the client the document belongs to (workspace_ref, client_org and brand only). confirmed: a human accepted or corrected it; re-extraction never overwrites it without asking. stated: a human supplied it directly."
     },
     "gate": {
       "type": "string",
@@ -418,7 +418,7 @@
         "workspace_ref": {
           "type": "string",
           "pattern": "^cli_[0-9a-z]+$",
-          "description": "origin proposed, client_org only: the client this document belongs to (its manifest.client id), when nothing else names one. identify proposes it from clan.workspace_client (middleware-api.md §1)."
+          "description": "origin proposed, client_org and brand only: the client this document belongs to (its manifest.client id), when nothing else names one. identify proposes it from clan.workspace_client (middleware-api.md §1)."
         }
       },
       "allOf": [
@@ -449,9 +449,10 @@
         "select",
         "research",
         "synthesise",
-        "report"
+        "report",
+        "answer"
       ],
-      "description": "The stages of a start_campaign job, in order. compose_report messages use report."
+      "description": "The stages of a start_campaign job, in order. compose_report messages use report. answer (2026-12-03, features/research-questions): the prompt's questions, answered after the report."
     },
     "handler": {
       "type": "string",
@@ -1086,7 +1087,7 @@
           }
         },
         "brand": {
-          "description": "[gate: created] The SUBJECT brand. Never a comparator. Ambiguity blocks; it never defaults.",
+          "description": "[gate: created] The SUBJECT brand. Never a comparator. Ambiguity blocks; it never defaults. A research started from a client's page proposes that client (workspace_ref) when the material does not settle it: proposed, to confirm.",
           "x-gate": "created",
           "allOf": [
             {
@@ -1109,6 +1110,7 @@
               "source",
               "fact_ids",
               "upstream_refs",
+              "workspace_ref",
               "finding_ids",
               "by",
               "confirmed_from",
@@ -2690,7 +2692,11 @@
           "about": { "type": ["string", "null"], "description": "The fact (f_…) or finding (fi_…) the question was asked from; null for a general question." },
           "in_report": { "type": "boolean", "description": "Whether the answer is in the report. A general question's is; one asked from a fact or finding is shown under it until a person adds it." },
           "in_report_by": { "type": ["string", "null"] },
-          "in_report_at": { "type": ["string", "null"] }
+          "in_report_at": { "type": ["string", "null"] },
+          "asked_in": { "type": "string", "enum": ["prompt"], "description": "prompt: start_campaign found the question in the person's prompt and answers it after the report (features/research-questions); absent for a question asked later." },
+          "status": { "type": "string", "enum": ["pending", "answered", "partial", "not_found", "not_answered"], "description": "pending: a prompt question not answered yet; not_answered: the run could not answer it (why says so), and it can be asked again." },
+          "why": { "type": "string", "description": "Why a prompt question is not_answered." },
+          "gaps": { "type": "array", "description": "What a partial answer still lacks, each with why in what the run itself shows: no_source (the searches found nothing on it), unconfirmed (sources found say something, none confirms it), not_searched (no search ran), or null (not checked). Never a claim about where information exists.", "items": { "type": "object", "properties": { "text": { "type": "string" }, "cause": { "type": ["string", "null"], "enum": ["no_source", "unconfirmed", "not_searched", null] } }, "required": ["text"] } }
         }
       }
     }

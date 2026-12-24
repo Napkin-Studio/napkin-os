@@ -50,6 +50,7 @@ class AnthropicTranslate(unittest.TestCase):
         self.assertEqual(mp.MODELS["claude-sonnet-5"], "sonnet")
         self.assertEqual(mp.MODELS["claude-haiku-4-5"], "haiku")
         self.assertEqual(mp.MODELS["claude-fable-5-1"], "fable")
+        self.assertEqual(mp.MODELS["claude-fable-5-2"], "claude-fable-5-2", "Ideation's idea model answers as itself")
         self.assertEqual(mp.MODELS["nvidia/llama-3.3-nemotron-super-49b-v1"], "sonnet")
         self.assertEqual(mp.MODELS["nvidia/llama-3.1-nemotron-nano-vl-8b-v1"], "haiku")
         e = self.err(areq(model="claude-opus-4-8"))
@@ -72,7 +73,7 @@ class AnthropicTranslate(unittest.TestCase):
     def test_refusals(self):
         cases = {
             "tools": areq(tools=[{"name": "x", "input_schema": {"type": "object"}}]),
-            "stream": areq(stream=True),
+            "stream not a bool": areq(stream="yes"),
             "no max_tokens": {"model": "claude-haiku-4-5", "messages": MSG},
             "empty messages": areq(messages=[]),
             "extra field": areq(bogus=1),

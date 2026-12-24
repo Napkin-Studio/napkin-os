@@ -1,0 +1,266 @@
+{
+ "stage": "a0_intake",
+ "fields": {
+  "background": {
+   "value": "Fizzwell is a lemon and lime carbonated soft drink bottled in Northern Ireland since 1962. It has a loyal following among over 40s in Northern Ireland and parts of the north of England. Younger people see it as their grandparents' drink, and the brand struggles to recruit anyone under 30. Volume has been flat for four years while the carbonates category has grown on zero sugar variants and energy drinks. Fizzwell Zero tastes close to the original with no sugar and launches on 1 March 2027. Distribution is agreed in the main supermarkets and about 2,400 convenience stores. It is the most important thing the business is doing this year.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "objectives": {
+   "value": {
+    "attitudinal": "Young adults see Fizzwell as current and local, not old, and believe Zero tastes close to the original. Over-40s still feel the brand is theirs and do not feel dropped.",
+    "behavioural": "Young adults pick up a can of Fizzwell Zero when they go out for the evening or watch football on a Saturday, and they tell their friends. Commercial target: sell 3.5 million litres of Fizzwell Zero in the 12 months from launch on 1 March 2027, which would make it 30 percent of the brand, and bring in at least 100,000 new households in the 18 to 34 age group."
+   },
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "audience": {
+   "value": "Primary: young adults aged 18 to 34 who go out for the evening or watch football on a Saturday, and whom Fizzwell Zero needs to win as new buyers. They see Fizzwell as their grandparents' drink. Northern Ireland and the north of England are the likely home ground, but the priority regions need confirming. Secondary: the loyal over-40s who grew up with Fizzwell. They are the base, to be kept onside and not targeted. The work is not aimed at under-18s.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "competitor_context": {
+   "value": "Growth sits with zero sugar and energy. Cola Supreme Zero and Fizzco Max speak with big global confidence. Limeleaf Zero and Zesty Free are the closest in lemon and lime. Volt Rush stands for energy. Few have a local story, so the open space is a zero sugar lemon and lime that is proudly from Northern Ireland. These competitor claims still need checking.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "insight": {
+   "value": "Young adults want something with roots, a drink that is properly from somewhere, but not something that feels old. The drink in their hand has to say 'I know where I'm from' without saying 'I'm stuck in the past'. Fizzwell Zero can be the local one they choose, not the one they inherited.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "smp": {
+   "value": "The taste you know, now with no sugar.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "reasons_to_believe": {
+   "value": [
+    "Fizzwell Zero tastes close to the original with no sugar. This is the client's own claim and needs taste-test evidence before it is used in the work.",
+    "Bottled in Northern Ireland since 1962, so the original taste has a long record behind it.",
+    "A loyal following among over 40s who grew up with the original and know what it should taste like."
+   ],
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "desired_response": {
+   "value": "Think: Fizzwell Zero tastes great and comes from a proper local brand, not just my gran's drink. Feel: pride and familiarity, with a sense of fun and belonging; older fans feel included, not left behind. Do: buy a can for the night out or Saturday football, and tell friends or share it.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "tone_world_assets": {
+   "value": "Local, warm and confident. Self-aware about its age. Sociable and football-adjacent. Inclusive of the older base. No health talk. The world is the night out and Saturday football. Assets named in the brief: the 1962 on the can design and the Northern Ireland bottling credit.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "budget_scope": {
+   "value": "£1.1 million, for the launch of Fizzwell Zero from 1 March 2027 and the 12-month window that follows. Scope is a launch campaign for the night out and Saturday football, across social and short video, out of home and in-store, sport and local partnerships, and sampling, phased around launch and the football calendar. Still to confirm: whether the budget includes VAT and whether media sits inside it.",
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  },
+  "mandatories": {
+   "value": [
+    "The 1962 on the can design and the Northern Ireland bottling credit must appear.",
+    "No health claims.",
+    "Advertising must comply with the HFSS rules on promotions before 9pm."
+   ],
+   "kind": "document",
+   "refs": [
+    "doc:brief"
+   ]
+  }
+ },
+ "abstained": [],
+ "gaps": {
+  "brief_fields": [],
+  "slide_types": []
+ },
+ "questions": [
+  {
+   "id": "q_deck_type",
+   "text": "What kind of deck is this?",
+   "options": [
+    {
+     "id": "agency_pitch",
+     "label": "Agency pitch: An agency answers a client's brief with strategy, one idea, a plan and a price; the default.",
+     "value": "agency_pitch",
+     "origin": "proposed"
+    },
+    {
+     "id": "tender_response",
+     "label": "Tender response: A public or large buyer scores your answer against published criteria; compliance first.",
+     "value": "tender_response",
+     "origin": "asked"
+    },
+    {
+     "id": "investor_seed",
+     "label": "Investor deck: A company raises a seed round: problem, why now, traction, market and the ask.",
+     "value": "investor_seed",
+     "origin": "asked"
+    },
+    {
+     "id": "credentials",
+     "label": "Credentials deck: A short deck for a chemistry meeting: team and proof first, how we work, questions for you.",
+     "value": "credentials",
+     "origin": "asked"
+    },
+    {
+     "id": "creative_work",
+     "label": "Creative work session: Routes shown for the client's reaction before a pitch: a tissue session, no price and no team.",
+     "value": "creative_work",
+     "origin": "asked"
+    }
+   ],
+   "allow_text": true,
+   "address": "deck.type",
+   "skippable": true,
+   "default": "agency_pitch"
+  },
+  {
+   "id": "q_audience",
+   "text": "Who is this deck for, and who is the campaign trying to reach?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.audience"
+  },
+  {
+   "id": "q_objective",
+   "text": "What would success look like, with a number and a date if you have them?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.objectives"
+  },
+  {
+   "id": "q_budget",
+   "text": "What budget or scope should the proposal work within?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.budget_scope"
+  },
+  {
+   "id": "q_background",
+   "text": "Can you share the client brief itself, or give a short background on the client and the project?",
+   "options": [],
+   "allow_text": true,
+   "address": "brief.background"
+  }
+ ],
+ "brief_issues": [
+  {
+   "id": "bi_01",
+   "kind": "contradiction",
+   "topic": "timing",
+   "what": "The client's request says Fizzwell Zero has 'just launched', but the brief gives the launch date as 1 March 2027.",
+   "why_it_matters": "The campaign could be planned for the wrong moment, either as a relaunch of something already in market or as a pre-launch.",
+   "question": "Has Fizzwell Zero already gone on sale, or does it launch on 1 March 2027?",
+   "quote": "We have just launched Fizzwell Zero",
+   "source": "model"
+  },
+  {
+   "id": "bi_02",
+   "kind": "contradiction",
+   "topic": "positioning",
+   "what": "The proposition 'The taste you know' rests on the claim that Zero tastes close to the original, yet the brief says this claim needs taste-test evidence before it can be used.",
+   "why_it_matters": "The central line may not be usable if the evidence does not exist or is not strong enough.",
+   "question": "Can you share taste-test evidence that supports saying Zero tastes close to the original?",
+   "quote": "This is the client's own claim and needs taste-test evidence before it is used in the work.",
+   "source": "model"
+  },
+  {
+   "id": "bi_03",
+   "kind": "contradiction",
+   "topic": "mandatories",
+   "what": "The brief asks for 1962 on the can and a self-aware tone about age, while the main barrier is that young people see the brand as old.",
+   "why_it_matters": "Foregrounding 1962 could reinforce the 'gran's drink' perception unless it is handled deliberately.",
+   "question": "How prominently should 1962 appear in the work, given the aim to feel current?",
+   "quote": "The 1962 on the can design and the Northern Ireland bottling credit must appear.",
+   "source": "model"
+  },
+  {
+   "id": "bi_04",
+   "kind": "missing",
+   "topic": "objective",
+   "what": "No objective is given, and there is no measurable target with a number and a date.",
+   "why_it_matters": "The deck cannot show how success would be judged.",
+   "question": "What should the work achieve, and by when?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_05",
+   "kind": "missing",
+   "topic": "objective",
+   "what": "The brief gives no current Fizzwell volume, so 3.5 million litres and '30 percent of the brand' cannot be checked against a baseline.",
+   "why_it_matters": "The sales target might be unrealistic or mean something other than intended, and nobody could tell.",
+   "question": "What is Fizzwell's current annual volume in litres?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_06",
+   "kind": "missing",
+   "topic": "objective",
+   "what": "The brief does not say how or from which data source the 100,000 new 18 to 34 households will be measured.",
+   "why_it_matters": "The target cannot be verified, so the campaign's success could not be proved.",
+   "question": "Which panel or data source will you use to count new 18 to 34 households?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_07",
+   "kind": "missing",
+   "topic": "audience",
+   "what": "Nothing says who the campaign is aimed at or who the deck will be presented to.",
+   "why_it_matters": "The tone, the proof points and the recommendation all depend on who is being addressed.",
+   "question": "Who is the target audience for the campaign, and who will see this pitch?",
+   "quote": "",
+   "source": "model"
+  },
+  {
+   "id": "bi_08",
+   "kind": "missing",
+   "topic": "audience",
+   "what": "The priority regions are not confirmed, and the north of England is only a 'likely' part of the launch.",
+   "why_it_matters": "Media, out of home, sampling and partnerships cannot be planned or costed without knowing where they run.",
+   "question": "Which regions should the launch cover?",
+   "quote": "",
+   "source": "model"
+  }
+ ],
+ "produced_by": "live claude-sonnet-5-5",
+ "names": {
+  "client": "Fizzwell",
+  "project": "Fizzwell Zero Launch"
+ },
+ "usage": {
+  "calls": 2,
+  "secs": 35.1,
+  "model": "claude-sonnet-5-5",
+  "prompt_tokens": 10514,
+  "completion_tokens": 5170,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "usd": 0.0727,
+  "usd_estimated": true
+ }
+}

@@ -124,7 +124,14 @@ export function isTyping(el: El | null | undefined): boolean {
   return !!el.closest?.('[contenteditable=""],[contenteditable="true"],[contenteditable="plaintext-only"]')
 }
 
-interface Key { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; target?: unknown; repeat?: boolean }
+interface Key { key: string; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean; target?: unknown; repeat?: boolean; composedPath?: () => unknown[] }
+
+/** Where the key was typed: inside a shadow root the target is the shadow's host, so the first element of the composed path (G3). */
+function origin(e: Key): El | null {
+  const p = typeof e.composedPath === 'function' ? e.composedPath() : null
+  const first = p && p.length ? p[0] as El & { nodeType?: number } : null
+  return first && (first.nodeType === 1 || first.tagName) ? first : (e.target as El)
+}
 
 /** What a key does here: F starts pointing (not while typing, not with a modifier); Esc cancels. */
 export function keyAction(e: Key, phase: PointState['phase']): 'start' | 'cancel' | null {
@@ -132,7 +139,7 @@ export function keyAction(e: Key, phase: PointState['phase']): 'start' | 'cancel
   if (e.key !== 'f' && e.key !== 'F') return null
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return null
   if (phase !== 'idle' && phase !== 'sent') return null
-  return isTyping(e.target as El) ? null : 'start'
+  return isTyping(origin(e)) || isTyping(e.target as El) ? null : 'start'
 }
 
 // ── the frame's answers ─────────────────────────────────────────────────────

@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v1",
+ "model": "hand-written 2026-12-10 from the case (no model call: the live recording is part of the feature's live test, features/pt-producer.clan; run `record picture_check.v1` on the owner's say)",
+ "reply": "{\"verdict\": \"fix\", \"problems\": [\"@maya appears twice: two identical women in white dresses and blue scarves stand side by side; the shot asks for her alone.\"], \"fixWords\": \"@maya alone on the beach at sunset, standing facing the camera, medium shot, eye level, the low sun warm behind her; only one woman in the frame.\", \"rationale\": \"A person shown twice.\"}"
+}

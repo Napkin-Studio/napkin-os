@@ -63,7 +63,7 @@ const CHAIN_PATH: &str = "agent/decision-chain.yaml";
 const SCHEMA_PATH: &str = "agent/output-schema.json";
 
 /// What `/decisions` answers.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, Serialize)]
 pub struct DecisionsView {
     pub document_id: String,
     pub version: String,
@@ -83,7 +83,23 @@ pub struct DecisionsView {
     pub problem: Option<String>,
 }
 
-#[derive(Debug, Serialize)]
+impl DecisionsView {
+    /// How many times the document was approved (locked): the `approve`
+    /// decisions with a target on this document (`here != false`; a parent's
+    /// approve carried in is history, not a version of this one). Brief Maker
+    /// says "v<max(1, this)>" the same way (`docVersion`), so the version a
+    /// person sees and the one other tools read agree.
+    pub fn approvals(&self) -> usize {
+        self.decisions
+            .iter()
+            .filter(|b| {
+                b.decision.kind.as_deref() == Some("approve") && b.targets.iter().any(|t| t.here)
+            })
+            .count()
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
 pub struct DecisionBlock {
     pub decision: Decision,
     pub who: Who,
@@ -94,7 +110,7 @@ pub struct DecisionBlock {
 }
 
 /// Who made a decision, as a person would say it.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Who {
     /// `person` or `agent` (a handler, a job or a tool acting under its name).
     pub kind: &'static str,
@@ -107,7 +123,7 @@ pub struct Who {
 }
 
 /// One address a decision is about.
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct Target {
     pub address: String,
     pub path: String,
@@ -150,7 +166,7 @@ pub struct Attention {
 }
 
 /// What a cite names, in words.
-#[derive(Debug, Serialize, PartialEq, Default)]
+#[derive(Debug, Clone, Serialize, PartialEq, Default)]
 pub struct Cite {
     /// `fact`, `finding`, `source`, `material`, `passage`, `capture`,
     /// `decision`, `person`, `address` or `unknown`.
@@ -185,7 +201,7 @@ pub struct Cite {
     pub cites: Vec<String>,
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, PartialEq)]
 pub struct LockState {
     /// Nothing on the OS lock list is open. An app may still refuse.
     pub can_lock: bool,
@@ -207,7 +223,7 @@ pub struct ReopenedPart {
 }
 
 /// What `/decisions` says of client review.
-#[derive(Debug, Serialize, Default)]
+#[derive(Debug, Clone, Serialize, Default)]
 pub struct ClientView {
     /// `POST /client-review` would be accepted now: locked, nothing reopened.
     pub available: bool,
@@ -294,6 +310,41 @@ pub fn decisions(doc: &Document) -> HostResult<DecisionsView> {
 /// [`decisions`], for a viewer: decisions `viewer` (an actor, `human:<id>`)
 /// made are marked `you`.
 pub fn decisions_for(doc: &Document, viewer: Option<&str>) -> HostResult<DecisionsView> {
+    let chain = read_chain(doc.clan());
+    let data = read::data_raw(doc);
+    let mut view = decisions_parsed(doc, &chain, &data)?;
+    mark_viewer(&mut view, viewer);
+    Ok(view)
+}
+
+/// Mark the decisions `viewer` (an actor, `human:<id>`) made as `you`, shown
+/// as "You": what [`decisions_for`] does, for a view worked out once for
+/// everyone ([`decisions_parsed`], a session's cache).
+pub fn mark_viewer(view: &mut DecisionsView, viewer: Option<&str>) {
+    let Some(viewer) = viewer else { return };
+    for b in &mut view.decisions {
+        if b.who.kind == "person" && b.decision.actor.as_deref() == Some(viewer) {
+            b.who.you = true;
+            b.who.name = "You".into();
+        }
+    }
+}
+
+/// The decision chain as [`decisions_parsed`] takes it: the chain, or why it
+/// does not read.
+pub fn chain_for_view(clan: &clan_sdk::ClanFile) -> Result<DecisionChain, String> {
+    read_chain(clan)
+}
+
+/// [`decisions`] from inputs already parsed: `chain` as [`chain_for_view`]
+/// reads it and `data` as [`read::data_raw`] does. No viewer is marked; see
+/// [`mark_viewer`]. The catalog's deriver and the session's cache parse each
+/// document once and hand both here.
+pub fn decisions_parsed(
+    doc: &Document,
+    chain: &Result<DecisionChain, String>,
+    data: &Value,
+) -> HostResult<DecisionsView> {
     let clan = doc.clan();
     let doc_id = clan.document_id().to_string();
     let mut view = DecisionsView {
@@ -312,7 +363,7 @@ pub fn decisions_for(doc: &Document, viewer: Option<&str>) -> HostResult<Decisio
         problem: None,
     };
 
-    let chain = match read_chain(clan) {
+    let chain = match chain {
         Ok(c) => c,
         Err(e) => {
             view.problem = Some(format!("the decision chain does not read: {e}"));
@@ -320,17 +371,16 @@ pub fn decisions_for(doc: &Document, viewer: Option<&str>) -> HostResult<Decisio
         }
     };
 
-    let data = read::data_json(doc);
     let schema = read_schema(clan);
     let ctx = Lookup {
         doc_id: &doc_id,
-        data: &data,
+        data,
         schema: &schema,
         facts: members_by_id(clan, members::FACTS),
         findings: members_by_id(clan, members::FINDINGS),
         sources: members_by_id(clan, members::SOURCES),
-        chain: &chain,
-        carried: carried_home(clan, &chain),
+        chain,
+        carried: carried_home(clan, chain),
         titles: upstream_titles(clan),
     };
 
@@ -355,13 +405,8 @@ pub fn decisions_for(doc: &Document, viewer: Option<&str>) -> HostResult<Decisio
                 blocks_lock: a.blocks_lock,
             })
             .collect();
-        let mut w = who(d);
-        if w.kind == "person" && viewer.is_some_and(|v| d.actor.as_deref() == Some(v)) {
-            w.you = true;
-            w.name = "You".into();
-        }
         view.decisions.push(DecisionBlock {
-            who: w,
+            who: who(d),
             targets: aims(d).map(|t| ctx.target(t)).collect(),
             attention: reasons,
             superseded: d.superseded_by.is_some(),
@@ -458,7 +503,7 @@ struct Lookup<'a> {
 }
 
 /// [`Lookup::titles`] from the manifest.
-fn upstream_titles(clan: &clan_sdk::ClanFile) -> BTreeMap<String, String> {
+pub(crate) fn upstream_titles(clan: &clan_sdk::ClanFile) -> BTreeMap<String, String> {
     let m = clan.manifest();
     let mut out = BTreeMap::new();
     if let (Some(c), Some(l)) = (m.carried(), m.lineage.as_ref()) {
@@ -481,7 +526,10 @@ fn upstream_titles(clan: &clan_sdk::ClanFile) -> BTreeMap<String, String> {
 }
 
 /// Where the parent's decisions start in `chain`, for [`Lookup::carried`].
-fn carried_home(clan: &clan_sdk::ClanFile, chain: &DecisionChain) -> Option<(String, usize)> {
+pub(crate) fn carried_home(
+    clan: &clan_sdk::ClanFile,
+    chain: &DecisionChain,
+) -> Option<(String, usize)> {
     let c = clan.manifest().carried()?;
     let last = c.last_decision.as_deref()?;
     let at = chain
@@ -1022,7 +1070,7 @@ pub(crate) fn fields_citing(
         .ok()
         .and_then(|b| DecisionChain::from_yaml(&b).ok())
         .unwrap_or_default();
-    let data = read::data_json(doc);
+    let data = read::data_raw(doc);
     let ctx = Lookup {
         doc_id: &doc_id,
         data: &data,

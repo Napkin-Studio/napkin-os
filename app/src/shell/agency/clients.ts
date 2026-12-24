@@ -48,3 +48,46 @@ export function clientBrand(client: { id: string; name: string }, agencyId: stri
   if (!reg) return null
   return reg[client.id] ?? reg[slugOf(client.name)] ?? null
 }
+
+/** A client's colour: the disc's fill and the ink of its monogram. */
+export interface ClientLook { cl: string; ink: string }
+
+/**
+ * The mock's client colours (McDonald's, Ballymaloe, Guinness, Bord Bia), then
+ * four more in the same register. No backend holds a client's colour yet
+ * (ClientRecord has none; the Brand Clan kit is unmerged): a client takes one
+ * by its id, so it keeps it on every screen and every visit.
+ */
+export const CLIENT_LOOKS: readonly ClientLook[] = [
+  { cl: '#DA291C', ink: '#FFC72C' },
+  { cl: '#7A1E1E', ink: '#F3D9A4' },
+  { cl: '#111111', ink: '#C9A86A' },
+  { cl: '#1F6B3A', ink: '#CDE8B5' },
+  { cl: '#1E3A8A', ink: '#FDE68A' },
+  { cl: '#5B2A86', ink: '#F5D0FE' },
+  { cl: '#0F6B5C', ink: '#BFF3E6' },
+  { cl: '#9A3412', ink: '#FED7AA' },
+]
+
+/** FNV-1a over the id: the same id, the same colour, everywhere. */
+export function hashLook(id: string): ClientLook {
+  let h = 0x811c9dc5
+  for (let i = 0; i < id.length; i++) { h ^= id.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0 }
+  return CLIENT_LOOKS[h % CLIENT_LOOKS.length]
+}
+
+/** A client's colours: the admin's registry entry, else the hashed palette colour (hashLook).
+ *  The studio and the Production Tool both read it here, so a client's chip is the same in each (os-bar-portals). */
+export function clientLook(id: string, name = ''): ClientLook {
+  const b = clientBrand({ id, name })
+  return b ? { cl: b.base, ink: b.accent } : hashLook(id)
+}
+
+/** Up to two characters for a circle: the same rule as the host's `initials_of`. */
+export function initialsOf(name: string): string {
+  const words = name.split(/\s+/).filter(Boolean)
+  const chars = (w: string, n: number) => Array.from(w).slice(0, n).join('')
+  if (words.length === 0) return ''
+  if (words.length === 1) return chars(words[0], 2).toUpperCase()
+  return (chars(words[0], 1) + chars(words[1], 1)).toUpperCase()
+}

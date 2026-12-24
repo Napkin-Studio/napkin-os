@@ -19,8 +19,8 @@ interface PopProps {
   /** The menu's name, for a screen reader. */
   label: string
   className?: string
-  /** Placed against the anchor's box instead (the bar's Continue in and Share: 40px under the app slot). */
-  at?: (r: DOMRect, w: number) => { top: number; left: number }
+  /** Placed against the anchor's box instead, given the panel's own width and height (the plate's card opens above it). */
+  at?: (r: DOMRect, w: number, h: number) => { top: number; left: number }
   testid?: string
   children: ReactNode
 }
@@ -32,7 +32,7 @@ export function Pop({ anchor, align = 'left', onClose, label, className = 'p33-p
     const el = ref.current
     if (!el || !anchor) return
     const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight
-    if (at) { setPos(at(r, w)); return }
+    if (at) { setPos(at(r, w, h)); return }
     setPos({
       top: Math.min(r.bottom + 8, window.innerHeight - h - 8),
       left: Math.max(8, Math.min(align === 'right' ? r.right - w : r.left, window.innerWidth - w - 8)),

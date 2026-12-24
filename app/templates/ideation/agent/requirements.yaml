@@ -1,0 +1,9 @@
+# Capability requirements (CLAN spec §22) for Ideation.
+# The document is the only state (docs/contracts/ideation.md): the board, the campaigns, a run's stage, gates and answers live in data.
+# The engine runs inside the middleware (napkin.middleware/1 tasks: run_ideation@1).
+# Without the middleware the room still works: adding, moving and naming cards and themes is a person's write and never calls it.
+requires:
+  tools:
+    - name: middleware
+      optional: true
+      why: "the agents' steps (insights, ideas, themes, campaigns, worlds) are middleware tasks; the room's own cards, moves and names need nothing"

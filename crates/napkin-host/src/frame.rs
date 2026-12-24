@@ -13,7 +13,10 @@
 //!
 //!   * the web (napkin-web `/s/{token}/document`): served over HTTP at the
 //!     frame's token URL; the page's literal `clan://` bases are rewritten to
-//!     it and a fetch shim goes first in `<head>` ([`Reach::Origin`]);
+//!     it and a fetch shim goes first in `<head>` ([`Reach::Origin`]), or, so
+//!     one page serves every token (features/slim-raw-copy.clan, the frame
+//!     cache), to `.` with the shim reading the token URL from the frame's own
+//!     address ([`Reach::Relative`]);
 //!   * the desktop (`clan://localhost/document`): `clan://` is a real scheme,
 //!     nothing to rewrite ([`Reach::Scheme`]);
 //!   * the device (the WebAssembly host, frame loaded from `srcdoc`): no
@@ -57,6 +60,22 @@ impl RenderModel {
     }
 }
 
+/// What one frame page is made from, without composing it: two requests
+/// with the same key, on the same build, get the same page, so a server can
+/// keep the page under its key and answer a revalidation without composing
+/// (napkin-web's frame cache, features/slim-raw-copy.clan). For
+/// [`Reach::Relative`] only: the other reaches put the token or the scheme in
+/// the page, which no key here names.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FrameKey {
+    /// The document's version (its content hash), the library view it is
+    /// shown with (`-` for its own), and the served page's hash.
+    pub made_from: String,
+    /// The options the page is composed with: model, capture, theme. One
+    /// document has a page per options, each replaced as the version moves.
+    pub options: String,
+}
+
 /// The shell's colour scheme, stamped on `<html data-color-scheme>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
@@ -88,6 +107,10 @@ pub enum Reach {
     Scheme,
     /// Over HTTP at this URL, the frame's token base (`https://host/s/{token}`).
     Origin(String),
+    /// Over HTTP, relative to the page's own address: `clan://` becomes `.`
+    /// and the shim takes its base from `location.href`, so the page holds no
+    /// token and the same bytes serve every token for the document.
+    Relative,
     /// No server (the device host): the frame posts each call to the shell.
     Device,
 }
@@ -172,10 +195,24 @@ pub fn compose(human_html: &str, opts: &FrameOptions) -> String {
             let rewritten = themed
                 .replace("http://clan.localhost", origin)
                 .replace("clan://localhost", origin);
-            let base = serde_json::to_string(origin).unwrap_or_else(|_| "\"\"".into());
+            let base = crate::html::script_safe_json(
+                &serde_json::to_string(origin).unwrap_or_else(|_| "\"\"".into()),
+            );
             let shim = format!(
                 "<script>{}</script>",
                 script_body(WEB_SHIM).replacen("\"__CLAN_ORIGIN__\"", &base, 1)
+            );
+            inject_first(&rewritten, &shim)
+        }
+        Reach::Relative => {
+            // `./x` from `/s/{token}/document` is `/s/{token}/x`. An empty
+            // base is the shim's marker to read its base from the address.
+            let rewritten = themed
+                .replace("http://clan.localhost", ".")
+                .replace("clan://localhost", ".");
+            let shim = format!(
+                "<script>{}</script>",
+                script_body(WEB_SHIM).replacen("\"__CLAN_ORIGIN__\"", "\"\"", 1)
             );
             inject_first(&rewritten, &shim)
         }
@@ -462,6 +499,24 @@ mod tests {
         let head = page.find("<head>").unwrap() + "<head>".len();
         assert!(page[head..]
             .starts_with("<script>(function(){\n  var BASE=\"https://napkin.example/s/tok\";"));
+    }
+
+    #[test]
+    fn the_web_shims_base_cannot_close_its_script() {
+        let page = compose(
+            "<html><head></head><body></body></html>",
+            &opts(
+                RenderModel::Authored,
+                false,
+                Theme::Light,
+                Reach::Origin("https://x/</script><script>alert(1)//".to_string()),
+            ),
+        );
+        // The shim's base is JSON in a script, escaped like the document's
+        // data. (The `clan.localhost` rewrite elsewhere in the page puts the
+        // origin in as it is: napkin-web lets only a plain host through.)
+        assert!(page
+            .contains(r#"var BASE="https://x/\u003c/script\u003e\u003cscript\u003ealert(1)//";"#));
     }
 
     #[test]

@@ -1,0 +1,167 @@
+{
+ "probe": "features/delayering.clan slice 0, 2026-12-06",
+ "call": {
+  "id": "A",
+  "poster": "lumen-gate",
+  "model": "seedream5.5_layers",
+  "resolution": "1k",
+  "maxImages": 5
+ },
+ "source": {
+  "w": 1080,
+  "h": 1350,
+  "mime": "image/jpeg"
+ },
+ "seconds": 32.2,
+ "cost_credits": 11,
+ "task": {
+  "id": "37a7bf33-8126-4d2e-a86e-3a09726918e2",
+  "createdAt": "2026-12-06T17:28:43.912Z",
+  "status": "SUCCEEDED",
+  "output": [
+   "https://runway-output.example/seedream_5_5_layers_0_4_Layer_4.png",
+   "https://runway-output.example/seedream_5_5_layers_0_3_Layer_3.png",
+   "https://runway-output.example/seedream_5_5_layers_0_2_Layer_2.png",
+   "https://runway-output.example/seedream_5_5_layers_0_1_Layer_1.png",
+   "https://runway-output.example/seedream_5_5_layers_0_0_Base_image.png"
+  ],
+  "layers": [
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_4_Layer_4.png",
+    "name": "Layer 4",
+    "zIndex": 4,
+    "boundingBox": {
+     "absolute": [
+      0,
+      901,
+      481,
+      1118
+     ],
+     "normalized": [
+      0,
+      787,
+      525,
+      976
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_3_Layer_3.png",
+    "name": "Layer 3",
+    "zIndex": 3,
+    "boundingBox": {
+     "absolute": [
+      0,
+      640,
+      633,
+      1032
+     ],
+     "normalized": [
+      0,
+      559,
+      691,
+      901
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_2_Layer_2.png",
+    "name": "Layer 2",
+    "zIndex": 2,
+    "boundingBox": {
+     "absolute": [
+      34,
+      208,
+      370,
+      612
+     ],
+     "normalized": [
+      37,
+      182,
+      404,
+      534
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_1_Layer_1.png",
+    "name": "Layer 1",
+    "zIndex": 1,
+    "boundingBox": {
+     "absolute": [
+      0,
+      0,
+      418,
+      183
+     ],
+     "normalized": [
+      0,
+      0,
+      456,
+      160
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_0_Base_image.png",
+    "name": "Base image",
+    "zIndex": 0
+   }
+  ],
+  "cost": {
+   "credits": 11
+  }
+ },
+ "pngs": [
+  {
+   "w": 1524,
+   "h": 688,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    191,
+    235,
+    1317,
+    445
+   ]
+  },
+  {
+   "w": 1300,
+   "h": 807,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    131,
+    193,
+    1112,
+    625
+   ]
+  },
+  {
+   "w": 933,
+   "h": 1124,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    154,
+    147,
+    783,
+    982
+   ]
+  },
+  {
+   "w": 1547,
+   "h": 678,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    206,
+    130,
+    1338,
+    416
+   ]
+  },
+  {
+   "w": 916,
+   "h": 1145,
+   "mode": "RGB",
+   "alpha_bbox": null
+  }
+ ]
+}

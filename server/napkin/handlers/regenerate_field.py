@@ -1,6 +1,6 @@
 """regenerate_field@1 — Brief Maker: redraft one field, then judge it (middleware-api.md §10.10).
 
-On a planned brief (NAPKIN_BRIEF_FLOW planned, the default) the field is redrafted the way fix_parts
+On a planned brief the field is redrafted the way fix_parts
 fixes a part (owner, 2026-10-19): a one-part FixPartsJob, so the rewrite reads the brief's evidence and
 passes through provenance.clean_parts like every other write; the guidance is the planner's steer. The
 open questions, and the field-by-field flow, keep the per-field drafter and judge."""
@@ -26,7 +26,7 @@ def start(req, caps, settings, jid):
     if guidance is not None and not isinstance(guidance, str):
         raise bad("input.guidance must be a string")
     guidance = (guidance or "").strip() or None
-    if getattr(settings, "brief_flow", "planned") == "planned" and field != "open_questions":
+    if field != "open_questions":
         from ..brief.fix import FixPartsJob
         from ..brief.fields import last_writer
         from ..doc import ctx_decisions

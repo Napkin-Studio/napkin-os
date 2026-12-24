@@ -26,16 +26,29 @@ export interface LandingData {
 }
 
 /**
+ * A read that leaves `/apps` and `/clients` out (features/catalog-push): while a document is open and the stream
+ * pushes `apps-changed` and `clients-changed`, the last answers are kept and only the library is asked.
+ */
+export interface LeanRead {
+  skipAppsClients: boolean
+  /** The clients the last read had, kept as they are. */
+  clients: ClientRecord[]
+}
+
+/**
  * One read of everything the landing draws. Rejects if the host cannot answer
  * the library, or the app list on the first read (`lastApps` unset): a failure
- * must not read as "no tool is installed". Later reads keep `lastApps` instead.
+ * must not read as "no tool is installed". Later reads keep `lastApps` instead. With `lean` and a `lastApps`, only
+ * the library and the person are asked.
  */
-export async function loadLanding(h: LandingHost, lastApps?: string[]): Promise<LandingData> {
+export async function loadLanding(h: LandingHost, lastApps?: string[], lean?: LeanRead): Promise<LandingData> {
+  // Only a read that has both to keep may leave them out: the first read always asks.
+  const keep = lean?.skipAppsClients && lastApps ? { apps: lastApps, clients: lean.clients } : null
   const [clients, listing, person, apps] = await Promise.all([
-    h.clients.list(false),
+    keep ? keep.clients : h.clients.list(false),
     h.listLibrary(),
     h.whoAmI().catch(() => null),
-    h.listApps().then(
+    keep ? keep.apps : h.listApps().then(
       list => list.map(a => a.app_id),
       e => { if (lastApps) return lastApps; throw e },
     ),

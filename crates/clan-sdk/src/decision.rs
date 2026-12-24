@@ -159,8 +159,11 @@ pub struct DecisionScope {
     pub extra: BTreeMap<String, serde_yaml::Value>,
 }
 
-/// The three C2 destinations: may it reach the model, appear in an export,
-/// enter the corpus.
+/// A classify mark's licence (C2, split 2026-11-29). `model` and `export`
+/// are permissions; `no_rag`, `no_layers`, `no_training` and `no_evals` are
+/// the Confidential exclusions, one per Napkin-owned sink (goldens are part of
+/// evals). An absent exclusion is no exclusion. `corpus: false` is the older
+/// spelling of `no_rag` and is kept as an alias, never a fifth meaning.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Licence {
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -169,8 +172,138 @@ pub struct Licence {
     pub export: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub corpus: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_rag: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_layers: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_training: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_evals: Option<bool>,
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_yaml::Value>,
+}
+
+/// One of the Napkin-owned sinks a Confidential mark keeps a part out of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sink {
+    /// Napkin's own RAG corpus and index (the extract's corpus version).
+    Rag,
+    /// The knowledge layers (layers-service and every layer writer).
+    Layers,
+    /// Any training or fine-tune export, and distilled digests.
+    Training,
+    /// Eval sets and goldens.
+    Evals,
+}
+
+impl Sink {
+    pub const ALL: [Sink; 4] = [Sink::Rag, Sink::Layers, Sink::Training, Sink::Evals];
+}
+
+/// The four exclusions in effect for a part.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Exclusions {
+    pub rag: bool,
+    pub layers: bool,
+    pub training: bool,
+    pub evals: bool,
+}
+
+impl Exclusions {
+    /// All four: what the Confidential button writes.
+    pub const CONFIDENTIAL: Exclusions = Exclusions {
+        rag: true,
+        layers: true,
+        training: true,
+        evals: true,
+    };
+
+    pub fn excludes(&self, sink: Sink) -> bool {
+        match sink {
+            Sink::Rag => self.rag,
+            Sink::Layers => self.layers,
+            Sink::Training => self.training,
+            Sink::Evals => self.evals,
+        }
+    }
+
+    /// Resolve the exclusions on one part from the marks covering it, newest
+    /// first: for each sink, the newest mark that states that sink decides.
+    pub fn resolve<'a>(marks: impl IntoIterator<Item = &'a Licence>) -> Self {
+        let mut found: [Option<bool>; 4] = [None; 4];
+        for l in marks {
+            for (slot, said) in found.iter_mut().zip(l.stated()) {
+                if slot.is_none() {
+                    *slot = said;
+                }
+            }
+            if found.iter().all(Option::is_some) {
+                break;
+            }
+        }
+        let [rag, layers, training, evals] = found.map(|f| f.unwrap_or(false));
+        Exclusions {
+            rag,
+            layers,
+            training,
+            evals,
+        }
+    }
+}
+
+impl Licence {
+    /// The licence the Confidential button writes: model and export allowed,
+    /// all four exclusions set, and `corpus: false` for older readers.
+    pub fn confidential() -> Self {
+        Licence {
+            model: Some(true),
+            export: Some(true),
+            corpus: Some(false),
+            no_rag: Some(true),
+            no_layers: Some(true),
+            no_training: Some(true),
+            no_evals: Some(true),
+            ..Default::default()
+        }
+    }
+
+    /// Whether the mark is in the older `{model, export, corpus}` shape: it
+    /// carries none of the four exclusion flags.
+    pub fn is_legacy(&self) -> bool {
+        self.no_rag.is_none()
+            && self.no_layers.is_none()
+            && self.no_training.is_none()
+            && self.no_evals.is_none()
+    }
+
+    /// What this mark says about each sink, in [`Sink::ALL`] order; `None`
+    /// where it says nothing. A legacy mark states all four: `model: false`
+    /// reads as Confidential (all four excluded; model calls stay allowed),
+    /// and otherwise `corpus: false` excludes RAG alone. A split mark states
+    /// the flags it carries, with `corpus: false` stating `no_rag`.
+    pub fn stated(&self) -> [Option<bool>; 4] {
+        if self.is_legacy() {
+            let all = self.model == Some(false);
+            return [
+                Some(all || self.corpus == Some(false)),
+                Some(all),
+                Some(all),
+                Some(all),
+            ];
+        }
+        let rag = match (self.no_rag, self.corpus) {
+            (Some(true), _) | (_, Some(false)) => Some(true),
+            (Some(false), _) => Some(false),
+            (None, _) => None,
+        };
+        [rag, self.no_layers, self.no_training, self.no_evals]
+    }
+
+    /// The exclusions this mark alone sets (absent reads as no exclusion).
+    pub fn exclusions(&self) -> Exclusions {
+        Exclusions::resolve([self])
+    }
 }
 
 /// The certainty levels a [`Reasoning`] may state.
@@ -698,5 +831,109 @@ pub(crate) mod tests {
         );
         assert_eq!(referenced_decision("doc#d_1", &known), Some("d_1"));
         assert_eq!(referenced_decision("doc#campaign.name", &known), None);
+    }
+
+    #[test]
+    fn legacy_model_false_normalizes_to_all_confidential_exclusions() {
+        let old: Licence =
+            serde_yaml::from_str("model: false\nexport: true\ncorpus: false\n").unwrap();
+        assert!(old.is_legacy());
+        assert_eq!(old.exclusions(), Exclusions::CONFIDENTIAL);
+        // the person's bytes are not rewritten; model permission is simply not a sink
+        assert_eq!(old.model, Some(false));
+        // an old document re-serialises unchanged: no split flags appear
+        let back = serde_yaml::to_string(&old).unwrap();
+        assert!(!back.contains("no_"), "{back}");
+    }
+
+    #[test]
+    fn a_legacy_corpus_only_mark_excludes_rag_alone() {
+        let old: Licence =
+            serde_yaml::from_str("model: true\nexport: false\ncorpus: false\n").unwrap();
+        assert_eq!(
+            old.exclusions(),
+            Exclusions {
+                rag: true,
+                ..Default::default()
+            }
+        );
+        let open: Licence =
+            serde_yaml::from_str("model: true\nexport: true\ncorpus: true\n").unwrap();
+        assert_eq!(open.exclusions(), Exclusions::default());
+    }
+
+    #[test]
+    fn new_flags_are_independent_and_corpus_aliases_no_rag() {
+        let mark: Licence =
+            serde_yaml::from_str("model: true\ncorpus: false\nno_layers: true\n").unwrap();
+        let e = mark.exclusions();
+        assert!(e.rag && e.layers && !e.training && !e.evals);
+        assert!(!e.excludes(Sink::Evals) && e.excludes(Sink::Layers));
+    }
+
+    #[test]
+    fn the_confidential_licence_round_trips_and_allows_model_and_export() {
+        let c = Licence::confidential();
+        let back: Licence = serde_yaml::from_str(&serde_yaml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(back, c);
+        assert_eq!((back.model, back.export), (Some(true), Some(true)));
+        assert_eq!(back.exclusions(), Exclusions::CONFIDENTIAL);
+    }
+
+    /// The same table as scripts/check-confidential-policy.py's TABLE, which holds
+    /// server/napkin/marks.py and engine/rag/exclusions.py to it: one reading in three languages.
+    #[test]
+    fn the_shared_table_of_marks_reads_the_same_here() {
+        let table: &[(&str, [bool; 4])] = &[
+            ("{model: false, export: true, corpus: false}", [true, true, true, true]),
+            ("{model: false}", [true, true, true, true]),
+            ("{model: true, export: false, corpus: false}", [true, false, false, false]),
+            ("{model: true, export: true, corpus: true}", [false, false, false, false]),
+            ("{}", [false, false, false, false]),
+            (
+                "{model: true, export: true, corpus: false, no_rag: true, no_layers: true, no_training: true, no_evals: true}",
+                [true, true, true, true],
+            ),
+            ("{model: true, no_layers: true}", [false, true, false, false]),
+            ("{model: true, corpus: false, no_layers: true}", [true, true, false, false]),
+            ("{model: false, no_evals: true}", [false, false, false, true]),
+            (
+                "{no_rag: false, no_layers: false, no_training: false, no_evals: false, corpus: true}",
+                [false, false, false, false],
+            ),
+        ];
+        for (yaml, want) in table {
+            let l: Licence = serde_yaml::from_str(yaml).unwrap();
+            let e = l.exclusions();
+            assert_eq!([e.rag, e.layers, e.training, e.evals], *want, "{yaml}");
+        }
+    }
+
+    #[test]
+    fn the_newest_mark_that_states_a_sink_decides_it() {
+        let newer: Licence = serde_yaml::from_str("no_layers: false\n").unwrap();
+        let older = Licence::confidential();
+        // the newer mark speaks only of layers; the older one still holds for the rest
+        let e = Exclusions::resolve([&newer, &older]);
+        assert_eq!(
+            e,
+            Exclusions {
+                rag: true,
+                layers: false,
+                training: true,
+                evals: true
+            }
+        );
+        // a newer legacy unmark states all four
+        let unmark: Licence =
+            serde_yaml::from_str("model: true\nexport: true\ncorpus: true\n").unwrap();
+        assert_eq!(
+            Exclusions::resolve([&unmark, &older]),
+            Exclusions::default()
+        );
+        assert_eq!(
+            Exclusions::resolve(std::iter::empty::<&Licence>()),
+            Exclusions::default()
+        );
     }
 }

@@ -1,0 +1,56 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000ST01",
+  "participantId": "p_a1b2c3",
+  "tenantId": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "startedBy": "human:p_a1b2c3",
+  "crew": "dex",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7A000000000000000000003"
+  },
+  "nonce": "n_claudelayer01",
+  "purpose": "shot list",
+  "op": "shot_list",
+  "quotaClass": "text",
+  "state": "completed",
+  "inputHashes": [],
+  "outputs": [],
+  "kind": "generated",
+  "cost": {
+    "estimate": 0,
+    "reserved": 0,
+    "agentUsd": 0.021,
+    "currency": "USD",
+    "unknown": false
+  },
+  "createdAt": "2026-12-06T10:12:03Z",
+  "updatedAt": "2026-12-06T10:12:21Z",
+  "director": {
+    "model": "eu.anthropic.claude-opus-5-5",
+    "promptVersion": "director.v19",
+    "output": {
+      "shots": 3
+    },
+    "rationale": "Three shots for 15 s; no shot runs past Veo 3.1's 8 s.",
+    "latencyMs": 21000
+  },
+  "continuity": {
+    "people": [
+      {
+        "name": "Leo",
+        "look": "late twenties, short dark curls, a few days' stubble",
+        "wardrobe": "a navy rain shell over a grey hoodie",
+        "props": "a matte-black commuter bike with the Lumen light"
+      }
+    ],
+    "places": [
+      {
+        "name": "Canal path",
+        "look": "a wet towpath under bare plane trees",
+        "light": "blue hour, the light's beam the brightest thing in frame"
+      }
+    ]
+  }
+}

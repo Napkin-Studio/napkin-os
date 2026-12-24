@@ -30,6 +30,24 @@ export default defineConfig([
       ],
     },
   },
+  // The tour module (src/tour) is built by Production from a copied subset of src: it imports react, react-dom
+  // and its own files, nothing else (features/guided-tours.clan).
+  {
+    files: ['src/tour/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(?!react$|react-dom(/|$)|\\./)', message: 'src/tour may import only react, react-dom and its own files.' }],
+      }],
+    },
+  },
+  {
+    files: ['src/tour/content/**/*.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(?!\\./|\\.\\./(types|hooks)$)', message: 'src/tour/content may import only its own files and ../types, ../hooks.' }],
+      }],
+    },
+  },
   // The scripts the host puts in an app frame (napkin-host frame.rs). Plain
   // browser scripts, not modules; their bytes are held by the frame golden, so
   // a rule they break is turned off here rather than fixed in place.

@@ -12,6 +12,9 @@
 import { useEffect, useState } from 'react'
 
 export type Theme = 'light' | 'dark'
+/** What the person picked: a side, or the OS's (System: no stored choice). The Production Tool's account
+ *  menu offers the same three under the same key (production-tool/web/src/theme.ts). */
+export type ThemeChoice = Theme | 'system'
 
 const STORAGE_KEY = 'napkin.theme'
 const QUERY = '(prefers-color-scheme: light)'
@@ -63,6 +66,13 @@ window.matchMedia?.(QUERY).addEventListener?.('change', e => {
   set(e.matches ? 'light' : 'dark', false)
 })
 
+// A choice made in another tab of this origin (the Production Tool's account menu, another shell tab).
+window.addEventListener?.('storage', e => {
+  if (e.key !== STORAGE_KEY) return
+  set(storedTheme() ?? systemTheme(), false)
+  for (const fn of choiceListeners) fn(themeChoice())
+})
+
 export function getTheme(): Theme {
   return current
 }
@@ -73,6 +83,39 @@ export function setTheme(theme: Theme) {
 
 export function toggleTheme() {
   setTheme(current === 'dark' ? 'light' : 'dark')
+  for (const fn of choiceListeners) fn(themeChoice())
+}
+
+const choiceListeners = new Set<(c: ThemeChoice) => void>()
+
+/** The stored choice, System when there is none. */
+export function themeChoice(): ThemeChoice {
+  return storedTheme() ?? 'system'
+}
+
+/** Light or Dark (remembered), or System (forgotten: follow the OS from now on). Applies at once. */
+export function setThemeChoice(choice: ThemeChoice) {
+  if (choice === 'system') {
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+    } catch { /* nothing was stored, or it cannot be read: the OS decides either way */ }
+    set(systemTheme(), false)
+  } else {
+    set(choice, true)
+  }
+  for (const fn of choiceListeners) fn(choice)
+}
+
+/** Called when the choice changes (the theme itself may not: System on a dark OS after Dark). */
+export function onThemeChoice(fn: (c: ThemeChoice) => void): () => void {
+  choiceListeners.add(fn)
+  return () => { choiceListeners.delete(fn) }
+}
+
+export function useThemeChoice(): ThemeChoice {
+  const [choice, setLocal] = useState(themeChoice)
+  useEffect(() => onThemeChoice(setLocal), [])
+  return choice
 }
 
 export function onThemeChange(fn: (theme: Theme) => void): () => void {

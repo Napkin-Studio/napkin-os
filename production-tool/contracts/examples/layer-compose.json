@@ -1,0 +1,535 @@
+{
+ "description": "The layer compositor's arithmetic (features/delayering.clan): what draw_steps (relay/layercompose.py) and drawPlan (web/src/layers/compose.ts) make from a stack, or a stack as a size places it, and the composedFrom hash of what it shows. Asserted in both pytest and vitest.",
+ "cases": [
+  {
+   "name": "the stack at its own size: by rank (a1V sorts between a1 and a2), the hidden layer left out",
+   "stack": {
+    "w": 1080,
+    "h": 1350
+   },
+   "layers": [
+    {
+     "id": "layer_01JF8Z6Q0000000000000000BG",
+     "rank": "a0",
+     "kind": "background",
+     "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "box": {
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1350
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000PR",
+     "rank": "a1",
+     "kind": "product",
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "box": {
+      "x": 616.5,
+      "y": 563.38,
+      "w": 256.21,
+      "h": 444.9
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000HD",
+     "rank": "a2",
+     "kind": "text",
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "box": {
+      "x": 64.1,
+      "y": 780.06,
+      "w": 552.3,
+      "h": 248.7
+     },
+     "rotation": -4.5,
+     "opacity": 0.85,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000MK",
+     "rank": "a1V",
+     "kind": "logo",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": -20,
+      "y": 40,
+      "w": 288,
+      "h": 80
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000SM",
+     "rank": "a3",
+     "kind": "text",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": 64,
+      "y": 1290,
+      "w": 600,
+      "h": 20
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": false
+    }
+   ],
+   "out": {
+    "w": 1080,
+    "h": 1350
+   },
+   "steps": [
+    {
+     "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "x": 0.0,
+     "y": 0.0,
+     "w": 1080.0,
+     "h": 1350.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "x": 616.5,
+     "y": 563.38,
+     "w": 256.21,
+     "h": 444.9,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "x": -20.0,
+     "y": 40.0,
+     "w": 288.0,
+     "h": 80.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "x": 64.1,
+     "y": 780.06,
+     "w": 552.3,
+     "h": 248.7,
+     "rotation": -4.5,
+     "opacity": 0.85
+    }
+   ],
+   "composedFrom": "69d41a74ab07b32c5a62445d63a3b6a5"
+  },
+  {
+   "name": "the stack at half size",
+   "stack": {
+    "w": 1080,
+    "h": 1350
+   },
+   "layers": [
+    {
+     "id": "layer_01JF8Z6Q0000000000000000BG",
+     "rank": "a0",
+     "kind": "background",
+     "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "box": {
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1350
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000PR",
+     "rank": "a1",
+     "kind": "product",
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "box": {
+      "x": 616.5,
+      "y": 563.38,
+      "w": 256.21,
+      "h": 444.9
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000HD",
+     "rank": "a2",
+     "kind": "text",
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "box": {
+      "x": 64.1,
+      "y": 780.06,
+      "w": 552.3,
+      "h": 248.7
+     },
+     "rotation": -4.5,
+     "opacity": 0.85,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000MK",
+     "rank": "a1V",
+     "kind": "logo",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": -20,
+      "y": 40,
+      "w": 288,
+      "h": 80
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000SM",
+     "rank": "a3",
+     "kind": "text",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": 64,
+      "y": 1290,
+      "w": 600,
+      "h": 20
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": false
+    }
+   ],
+   "out": {
+    "w": 540,
+    "h": 675
+   },
+   "steps": [
+    {
+     "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "x": 0.0,
+     "y": 0.0,
+     "w": 540.0,
+     "h": 675.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "x": 308.25,
+     "y": 281.69,
+     "w": 128.105,
+     "h": 222.45,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "x": -10.0,
+     "y": 20.0,
+     "w": 144.0,
+     "h": 40.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "x": 32.05,
+     "y": 390.03,
+     "w": 276.15,
+     "h": 124.35,
+     "rotation": -4.5,
+     "opacity": 0.85
+    }
+   ],
+   "composedFrom": "69d41a74ab07b32c5a62445d63a3b6a5"
+  },
+  {
+   "name": "a 4:1 size: the background covers, the product placed by the person, the logo hidden, the rest by contain",
+   "stack": {
+    "w": 1080,
+    "h": 1350
+   },
+   "layers": [
+    {
+     "id": "layer_01JF8Z6Q0000000000000000BG",
+     "rank": "a0",
+     "kind": "background",
+     "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "box": {
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1350
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000PR",
+     "rank": "a1",
+     "kind": "product",
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "box": {
+      "x": 616.5,
+      "y": 563.38,
+      "w": 256.21,
+      "h": 444.9
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000HD",
+     "rank": "a2",
+     "kind": "text",
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "box": {
+      "x": 64.1,
+      "y": 780.06,
+      "w": 552.3,
+      "h": 248.7
+     },
+     "rotation": -4.5,
+     "opacity": 0.85,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000MK",
+     "rank": "a1V",
+     "kind": "logo",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": -20,
+      "y": 40,
+      "w": 288,
+      "h": 80
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000SM",
+     "rank": "a3",
+     "kind": "text",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": 64,
+      "y": 1290,
+      "w": 600,
+      "h": 20
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": false
+    }
+   ],
+   "out": {
+    "w": 1200,
+    "h": 300
+   },
+   "placement": {
+    "stack_id": "lstack_01JF8Z6Q00000000000000000S",
+    "layers": {
+     "layer_01JF8Z6Q0000000000000000PR": {
+      "box": {
+       "x": 900,
+       "y": 20,
+       "w": 150,
+       "h": 260
+      },
+      "by": "person"
+     },
+     "layer_01JF8Z6Q0000000000000000MK": {
+      "hidden": true,
+      "by": "plan"
+     }
+    }
+   },
+   "size": {
+    "w": 2400,
+    "h": 600
+   },
+   "steps": [
+    {
+     "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "x": 0.0,
+     "y": -600.0,
+     "w": 1200.0,
+     "h": 1500.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "x": 450.0,
+     "y": 10.0,
+     "w": 75.0,
+     "h": 130.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "x": 494.244,
+     "y": 173.347,
+     "w": 122.733,
+     "h": 55.267,
+     "rotation": -4.5,
+     "opacity": 0.85
+    }
+   ],
+   "composedFrom": "69d41a74ab07b32c5a62445d63a3b6a5"
+  },
+  {
+   "name": "a 9:16 size with its own remade background",
+   "stack": {
+    "w": 1080,
+    "h": 1350
+   },
+   "layers": [
+    {
+     "id": "layer_01JF8Z6Q0000000000000000BG",
+     "rank": "a0",
+     "kind": "background",
+     "asset": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "box": {
+      "x": 0,
+      "y": 0,
+      "w": 1080,
+      "h": 1350
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000PR",
+     "rank": "a1",
+     "kind": "product",
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "box": {
+      "x": 616.5,
+      "y": 563.38,
+      "w": 256.21,
+      "h": 444.9
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000HD",
+     "rank": "a2",
+     "kind": "text",
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "box": {
+      "x": 64.1,
+      "y": 780.06,
+      "w": 552.3,
+      "h": 248.7
+     },
+     "rotation": -4.5,
+     "opacity": 0.85,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000MK",
+     "rank": "a1V",
+     "kind": "logo",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": -20,
+      "y": 40,
+      "w": 288,
+      "h": 80
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": true
+    },
+    {
+     "id": "layer_01JF8Z6Q0000000000000000SM",
+     "rank": "a3",
+     "kind": "text",
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "box": {
+      "x": 64,
+      "y": 1290,
+      "w": 600,
+      "h": 20
+     },
+     "rotation": 0,
+     "opacity": 1,
+     "visible": false
+    }
+   ],
+   "out": {
+    "w": 1080,
+    "h": 1920
+   },
+   "placement": {
+    "stack_id": "lstack_01JF8Z6Q00000000000000000S",
+    "layers": {},
+    "background": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+   },
+   "size": {
+    "w": 1080,
+    "h": 1920
+   },
+   "steps": [
+    {
+     "asset": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "x": 0.0,
+     "y": 0.0,
+     "w": 1080.0,
+     "h": 1920.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "x": 616.5,
+     "y": 848.38,
+     "w": 256.21,
+     "h": 444.9,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+     "x": -20.0,
+     "y": 325.0,
+     "w": 288.0,
+     "h": 80.0,
+     "rotation": 0.0,
+     "opacity": 1.0
+    },
+    {
+     "asset": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+     "x": 64.1,
+     "y": 1065.06,
+     "w": 552.3,
+     "h": 248.7,
+     "rotation": -4.5,
+     "opacity": 0.85
+    }
+   ],
+   "composedFrom": "69d41a74ab07b32c5a62445d63a3b6a5"
+  }
+ ]
+}

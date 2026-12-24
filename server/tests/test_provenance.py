@@ -339,7 +339,7 @@ def _client_part(key):
             "why": "the client said so"}
 
 
-@pytest.mark.parametrize("path", ["draft", "draft_prefilled", "revise", "jev_rewrite", "fix_parts", "engine_checked"])
+@pytest.mark.parametrize("path", ["draft", "draft_prefilled", "revise", "jev_rewrite", "fix_parts"])
 def test_client_guard_all_paths(tmp_path, path):
     from test_planned_brief import THIN, FakeJev, planned_model
     seen = {}
@@ -380,21 +380,6 @@ def test_client_guard_all_paths(tmp_path, path):
                                             "brand": "Brewline", "competitors": [], "research": [], "category": None,
                                             "ask_client": []}
         m.overrides["fix_brief_parts"] = lambda p: {k: _client_part(k) for k in p["parts"]}
-    elif path == "engine_checked":
-        from napkin.brief import engine
-        from test_engine_adapter import ENGINE_URL, REPLY, Engine
-        import httpx
-        reply = copy.deepcopy(REPLY)
-        reply["background"] = "A vague background"
-        e = Engine(reply)
-        engine.TRANSPORT, old_t = httpx.MockTransport(e), engine.TRANSPORT
-        kw.update(brief_engine_url=ENGINE_URL, brief_judge="jev")
-        jev = FakeJev()
-        m.overrides["explain_flags"] = lambda p: {
-            "parts": {k: {"rework": k == key, "why": "vague", "instruction": "be specific" if k == key else ""}
-                      for k in list(p["flagged"]) + p["empty"]},
-            "chain": {"issue": None, "parts": []}, "dimensions": [], "questions": []}
-        m.overrides["rewrite_brief_parts"] = lambda p: {k: _client_part(k) for k in p["parts"]}
     s = Server(tmp_path, model=m, retrieval=retrieval(), jev=jev, settings_kw=kw)
     try:
         run(s, host, inp={"prompt": THIN, "attachments": []})
@@ -404,8 +389,6 @@ def test_client_guard_all_paths(tmp_path, path):
             run(s, host, task="fix_parts", inp={"verdict": note["id"]})
     finally:
         s.stop()
-        if path == "engine_checked":
-            engine.TRANSPORT = old_t
     top, _, leaf = key.partition(".")
     assert (host.data[top][leaf] if leaf else host.data[top]) == CLAIMED, "the value is never edited"
     d = next(x for x in host.chain if x.get("kind") == "edit" and x.get("action") != "plan"
@@ -416,7 +399,7 @@ def test_client_guard_all_paths(tmp_path, path):
              and key in e["parts"] and e["parts"][key]["basis_said"] == "client"]
     assert notes and notes[-1]["parts"][key].get("builds_on_client_dropped") is True
     assert notes[-1]["stage"] == {"draft": "draft", "draft_prefilled": "draft", "revise": "revise",
-                                  "jev_rewrite": "check", "fix_parts": "fix", "engine_checked": "engine_checked"}[path]
+                                  "jev_rewrite": "check", "fix_parts": "fix"}[path]
     if path == "draft":
         # the client's name passes: the material names it
         c = next(x for x in host.chain if x.get("action") == "draft" and x["targets"][0].endswith("#client"))
@@ -758,13 +741,16 @@ or is left out. Never use a figure that is not in a cited fact."""
 
 
 def test_prompt_snapshot():
-    d = planned.DRAFT_SYSTEM
+    d = planned.DRAFT_SYSTEM_BASE
+    # the planning knowledge (M1 winner) is the one deliberate addition: the draft prompt is the base plus its text
+    from napkin.brief import planning_knowledge as pk
+    assert planned.DRAFT_SYSTEM == d + pk.draft_extra() and pk.draft_extra().startswith("\n\n# Planning skill")
     assert "never a number that is not in a cited fact" not in d
     assert "Cite the cap_ ids\n  of the client's words (client_words) it rests on." in d
     assert "Cite nothing." not in d.split('basis "research"')[0]
     # nothing else in DRAFT_SYSTEM moved: the Brief agent's prompt, as before but for the listed edits
     assert planned.REDRAFT_RULE in d  # the redraft rule (features/brief-redraft-in-place), the one other listed edit
-    before = d.replace(planned.REDRAFT_RULE, "").replace("Cite the cap_ ids\n  of the client's words (client_words) it rests on.", "Cite nothing.") \
+    before = planned.without_wp08(d).replace(planned.REDRAFT_RULE, "").replace("Cite the cap_ ids\n  of the client's words (client_words) it rests on.", "Cite nothing.") \
         .replace("Use their\n  numbers exactly as given.", "Use their\n  numbers exactly as given; never a number that "
                                                            "is not in a cited fact.")
     assert before.count("Cite nothing.") == 1 and OLD_DRAFT_RESEARCH in before and OLD_CLIENT in before
@@ -791,16 +777,20 @@ For each part give value, basis, cites, builds_on_client and why:
   to confirm. Name real competitors and a concrete audience where you can. No figures at all.
 - builds_on_client: true when the client stated this part and you wrote it out more fully.
 - why: one sentence on what the part rests on.
-Lists (reasons to believe, tone, mandatories, open questions) are arrays of short items. A reason to
-believe you cannot prove from a fact starts with "To confirm:". Budget and scope: deliverables, channels and
+Lists (reasons to believe, tone, mandatories, open questions) are arrays of short items; a reason to believe
+no fact proves has basis "assumption" (never invent a figure). Every part is your best complete proposal in
+finished words: never write "To confirm", "TBC", "TBD", "to be decided", brackets or placeholders inside a part;
+code marks an assumption from its basis. What only the client can answer goes in open questions alone. Budget and scope: deliverables, channels and
 timing only, no budget figure the client did not give. Open questions: what only the client can answer.
-Return null for a part only when nothing sensible can be said. Never restate the person's request as content.
+Every part gets a value, never null: where nothing is known, give your best professional proposal with basis
+"assumption" and no figures. Never restate the person's request as content.
 Write in plain British English, specific and vivid, no category jargon."""
 SNAPSHOT_FIX_HEAD = """
 
 You are fixing a problem on this brief. Rewrite ONLY the parts in `rewrite`, together, so they make one
 argument with the rest of the brief and the problem in `problem` is gone. Follow each part's instruction.
-Rest every claim on the facts given, citing their ids; a claim no fact supports starts with "To confirm:".
+Rest every claim on the facts given, citing their ids; a claim no fact supports is said plainly as a proposal, never
+with "To confirm", "TBC" or a placeholder in its words (code marks it from its basis).
 """
 
 
