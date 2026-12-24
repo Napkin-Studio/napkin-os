@@ -1367,9 +1367,12 @@ class PlannedBriefJob(BriefJob):
         rule_value = rules.get("value")
         if rules.get("basis") == "research" and isinstance(rule_value, list):
             cites = set(rules.get("cites") or [])
+            # the client's fixed wording is not a rule the research adds: it stays, outside the check and the cap
+            fixed = [item for item in rule_value if checks.holds_fixed_copy(item, self._all_client_text())]
+            rule_value = [item for item in rule_value if item not in fixed]
             supported = list(rule_value) if cites else []  # a rule the research adds must rest on a cited fact
             unsupported = [item for item in rule_value if item not in supported]
-            rules["value"] = supported[:2]
+            rules["value"] = supported[:2] + fixed
             if unsupported:
                 oq = self.whole.setdefault("open_questions", {"value": [], "basis": "client", "cites": []})
                 oq.setdefault("value", []).extend(f"Can the client confirm this proposed rule: {item}?" for item in unsupported)

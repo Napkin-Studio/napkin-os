@@ -166,6 +166,26 @@ def test_legal_copy_is_proposed_for_mandatories_a_person_holds(tmp_path):
     check_change_rules(host)
 
 
+def test_legal_copy_survives_the_cap_on_rules_the_research_adds(tmp_path):
+    """A Mandatories part that rests on research keeps its two strongest rules (planned._place). The client's fixed wording
+    is not one of those rules: it stays, whatever the part rests on."""
+    def rules(p):
+        return {"value": ["Show the cup in every shot", "No alcohol cues", "Recycling mark on the lid"], "basis": "research",
+                "cites": [p["facts"][0]["id"]], "builds_on_client": False, "why": "the market research"}
+    m = planned_model({})
+    base = m.overrides["draft_brief_whole"]
+    m.overrides["draft_brief_whole"] = lambda p: {**base(p), **({"mandatories": rules(p)} if "mandatories" in p["parts"] else {})}
+    s = planned(tmp_path, m)
+    try:
+        host = Host()
+        run(s, host, inp={"prompt": THIN + "\n" + LEGAL, "attachments": []})
+    finally:
+        s.stop()
+    wrote = next(d for d in host.chain if d.get("action") == "draft" and any(t.endswith("#mandatories") for t in d["targets"]))
+    assert wrote["basis"] == "research", "the part still rests on what the agent said it rests on"
+    assert host.data["mandatories"] == ["Show the cup in every shot", "No alcohol cues", HELD_COPY]
+
+
 # ── F4: fixed copy is introduced by a label, never found in running prose ────────────────────────────────────────────
 def test_ordinary_words_are_not_taken_for_fixed_copy():
     for prose in ("Fernhollow issued a profit warning in March and needs to rebuild trust with dealers.",

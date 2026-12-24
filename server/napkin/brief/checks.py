@@ -225,6 +225,11 @@ def fixed_copy_item(span: str) -> str:
     return f'Client wording: “{span}”'
 
 
+def holds_fixed_copy(item, capture: str) -> bool:
+    """Whether a Mandatories item carries wording the client's material fixes (verbatim_required)."""
+    return any(_norm_copy(span) in _norm_copy(text_of(item)) for span in verbatim_required(capture))
+
+
 def remove_tender_terms(whole: dict, material: str | None = None) -> bool:
     """Remove procurement boilerplate from Mandatories and Budget & scope unless it directs the creative work. `material`:
     the client's words, when the caller has them; nothing is removed unless they read as a tender. A part is never
