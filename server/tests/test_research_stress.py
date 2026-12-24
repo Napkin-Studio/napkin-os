@@ -454,3 +454,35 @@ def test_a_review_says_when_the_model_did_not_write_the_findings_or_the_report_p
     why = next(d for d in change["decisions"] if d["action"] == "reconsider")["reasoning"]
     assert "could not work 1 finding(s) out again" in why["attention"]
     assert all("Error" not in p["point"] and "refus" not in p["point"] for p in why["because"])
+
+
+# -- F16: the chat speaks plain words ----------------------------------------------------------------------
+
+def test_the_research_line_in_the_chat_uses_no_internal_words(store):
+    """test_no_halt holds the failure messages to "no stage names, no internal terms" ("lens x market" among
+    them); the line a healthy run writes said "8 lens x market run(s): 12 fact(s) pinned, 0 contest(s) open"."""
+    host = MiniHost(LABELLED, categories=TONIC)
+    assert drive(start(store, host), host)["state"] == "done"
+    said = next(m for m in host.messages() if m.startswith("Research:"))
+    assert re.match(r"Research: we looked into 8 area\(s\) and kept \d+ fact\(s\); sources disagree on \d+ value\(s\); "
+                    r"\d+ thing\(s\) are missing or set aside\. Sources by tier: ", said), said
+    for word in ("lens x market", "pinned", "contest(s)", "gap(s)", "the layers"):
+        assert word not in said, (word, said)
+
+
+def test_a_planning_call_that_fails_does_not_print_the_error_into_the_chat(store):
+    class TimedOut(FakeModel):
+        def create(self, **kw):
+            user = kw["messages"][0]["content"]
+            if isinstance(user, str) and user.startswith("Task: select"):
+                raise TimeoutError("Request timed out or interrupted. This could be due to a network timeout")
+            return super().create(**kw)
+
+    host = MiniHost(LABELLED, categories=TONIC)
+    assert drive(start(store, host, model=TimedOut()), host)["state"] == "done"
+    said = next(m for m in host.messages() if "could not plan the research" in m)
+    assert "We could not plan the research: " in said and "Every lens runs in every market, the default." in said
+    for leak in ("Error", "Request timed out", "select:", "the model call failed ("):
+        assert leak not in said, (leak, said)
+    sel = next(d for d in host.chain if d["action"] == "select")
+    assert "could not plan the research" in sel["reasoning"]["attention"]  # the detail stays with the decision

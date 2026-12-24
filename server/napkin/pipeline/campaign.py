@@ -1560,6 +1560,7 @@ class CampaignJob:
             with self.lock:
                 self.gaps.append({"stage": "select", "reason": kind})
             raw, failed = {}, f"{WHAT[kind]} ({detail[:160]})"
+            failed_said = WHY.get(kind, WHY["raised"])  # the chat's words; the detail stays in the reasoning
         skip = {}
         for item in raw.get("lenses") or []:
             l, reason = item.get("lens"), (item.get("reason") or "").strip()
@@ -1598,7 +1599,7 @@ class CampaignJob:
                           f"{' in ' + market_list([s['market']]) if 'market' in s else ''}: {s['reason']}"
                           for s in skipped))
         if failed:
-            text += f" The model could not plan the research: {failed}. Every lens runs in every market, the default."
+            text += f" We could not plan the research: {failed_said}. Every lens runs in every market, the default."
         self.add_chunk("select", {"selection": {"lenses_skipped": prior + skipped}}, [d], text=text)
         with self.lock:
             self.selected = (pairs, skipped)
