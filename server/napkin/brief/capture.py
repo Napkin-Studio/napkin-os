@@ -296,8 +296,8 @@ def transcribe(view, mats: list[Material]) -> list[str]:
         done = list(ex.map(one, todo))
     for m, t, err in done:
         if err is not None:
-            notes.append(f"{m.name} could not be read as pages ({getattr(err, 'kind', type(err).__name__)}); its "
-                         f"text layer was used")
+            notes.append(f"{m.name} could not be read as pages ({getattr(err, 'kind', type(err).__name__)}); "
+                         + ("its text layer was used" if m.readable else "it has no text layer, so nothing in it was read"))
             continue
         if t:
             m.text = t if not m.readable else t + ("\n\n[The file's own text layer]\n" + m.text
@@ -322,6 +322,16 @@ def transcribe(view, mats: list[Material]) -> list[str]:
         else:
             notes.append(f"{m.name} held no text the vision model could read")
     return notes
+
+
+def unread_note(mats: list[Material]) -> str:
+    """The files nothing could be read from, by the person's names for them: "a.pdf could not be read", "a.pdf and b.doc
+    could not be read"; past three they are counted. '' when every material was read."""
+    names = list(dict.fromkeys(m.name for m in mats if not m.readable))
+    if not names:
+        return ""
+    shown = names[:3] + ([f"{len(names) - 3} more"] if len(names) > 3 else [])
+    return (shown[0] if len(shown) == 1 else ", ".join(shown[:-1]) + " and " + shown[-1]) + " could not be read"
 
 
 def material_payload(mats: list[Material]) -> list[dict]:

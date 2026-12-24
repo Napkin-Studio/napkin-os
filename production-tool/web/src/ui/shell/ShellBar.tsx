@@ -23,7 +23,7 @@ import './frameLine.css'
 import { usePanels } from '../chrome/panels'
 import './shell.css'
 import { useProjectName } from '../useDownload'
-import { nameParts } from './nameParts'
+import { filmTabTitle, nameParts } from './nameParts'
 import { clientLook, initialsOf } from '@napkin/app/shell/agency/clients'
 
 export interface Crumb { label: string; onClick?: () => void }
@@ -65,6 +65,13 @@ export function BrandLead() {
 /** The film's name, centred: the name alone (its save state is the bottom line's, its menus are ⋯ and Share ▾). */
 function DocName() {
   const name = useProjectName() ?? 'Untitled film'
+  // The browser tab names the film, as the OS names each document ("Production · <name>"); it said "Napkin Studio Production" for every
+  // film (features/campaign-name-exports.clan). The page's own title comes back when no film is open.
+  useEffect(() => {
+    const was = document.title
+    document.title = filmTabTitle(name)
+    return () => { document.title = was }
+  }, [name])
   return (
     <span className="tba-name tba-static" title={name} data-testid="doc-name">
       <Ic d={ICON.film} cls="ticon" />

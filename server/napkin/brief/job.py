@@ -191,7 +191,10 @@ class BriefJob:
         self.caps, self.scope = caps, caps.scope
         self.mats, self.field, self.guidance = mats or [], field, guidance
         self.stages = ["extract", "context", "draft", "judge"] if task == "draft_brief" else ["draft", "judge"]
-        self.data0 = copy.deepcopy(ctx_data(req.clan))
+        try:
+            self.data0 = copy.deepcopy(ctx_data(req.clan))
+        except RecursionError:  # nested deeper than it can be copied: a bad document (400), not a fault here (500)
+            raise bad("the document's data is nested too deeply to read") from None
         self.W = copy.deepcopy(self.data0)
         self.chain = ctx_decisions(req.clan)
         self.fm = field_map(req.clan)
@@ -571,6 +574,10 @@ class BriefJob:
             if v["state"] == "done":
                 out["summary"] += " Went on without: " + "; ".join(
                     f"{g['stage']} ({WHY.get(g['reason'], g['reason'])})" for g in gaps) + "."
+        unread = [m for m in self.mats if not m.readable] if v["state"] == "done" else []
+        if unread:  # said in the summary too, not only on the capture decision (stress test, 2026-12-24)
+            out["summary"] += (f" {cap_stage.unread_note(unread)}, so the brief was written without "
+                               f"{'it' if len(unread) == 1 else 'them'}.")
         return out
 
     def _regen_summary(self, fields):
@@ -587,6 +594,11 @@ class BriefJob:
     # =============================================================================
     # extract
     # =============================================================================
+    def _nothing_readable(self, tnotes):
+        """Not one material could be read: the stage fails, a gap, and the job goes on with what the brief holds. The
+        planned job ends instead when the brief holds nothing either (planned.py)."""
+        raise TaskError(400, "invalid_input", "nothing readable: " + "; ".join(tnotes or ["no text"]))
+
     def stage_extract(self):
         captured = [k for k in KEYS if self.fm[k]["class"] == "captured"]
         self.set_state([k for k in captured if k not in self.locked], "extracting", "extract")
@@ -594,7 +606,7 @@ class BriefJob:
         tnotes = cap_stage.transcribe(view, self.mats)
         readable = [m for m in self.mats if m.readable]
         if not readable:
-            raise TaskError(400, "invalid_input", "nothing readable: " + "; ".join(tnotes or ["no text"]))
+            return self._nothing_readable(tnotes)
         # Capture and scorecard read the same source material concurrently.
         from concurrent.futures import ThreadPoolExecutor
         with ThreadPoolExecutor(max_workers=2) as ex:

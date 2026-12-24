@@ -87,6 +87,29 @@ def test_a_research_spun_off_a_brief_proposes_the_brand_client_and_ask_from_it(s
     _research_schema_validator().validate({"campaign": {k: v for k, v in camp.items()}})
 
 
+def test_a_research_spun_off_a_brief_is_called_what_the_brief_is(store):
+    """features/campaign-name-exports.clan: the brief's project name becomes the research's working name (campaign.name),
+    proposed and citing the brief, in its short form; the research downloaded as "campaign-research.pdf" without it."""
+    ask = {**ASK, "fields": {**ASK["fields"], "project_name": "To confirm: Proper Crunch (working name; needs a trademark check)"}}
+    host = Host(SHORT, ask=ask, categories=["alcohol.beer_stout"])
+    run_until_settled(start(store, host), host)
+    name = host.data["campaign"]["name"]
+    assert name["value"] == "Proper Crunch" and name["origin"] == "proposed"
+    assert name["upstream_refs"] == [f"{BRIEF}#project_name"]
+    _research_schema_validator().validate({"campaign": dict(host.data["campaign"])})
+    assert extract.upstream_proposals({"upstream_ask": {**ASK, "fields": {"project_name": "  "}}}) == {}
+
+
+def test_a_working_name_a_person_gave_is_never_replaced_by_the_brief(store):
+    ask = {**ASK, "fields": {**ASK["fields"], "project_name": "Proper Crunch"}}
+    host = Host(SHORT, ask=ask)
+    host.data["campaign"]["name"] = {"value": "Summer push", "origin": "stated", "by": "human:u", "gate": "created",
+                                     "decision": "d_TESTSTATED03"}
+    run_until_settled(start(store, host), host)
+    assert host.data["campaign"]["name"]["value"] == "Summer push"
+    assert host.data["campaign"]["name"]["origin"] == "stated"
+
+
 def test_the_material_s_brand_wins_over_the_brief(store):
     host = Host(LABELLED, ask=ASK, categories=TONIC)
     job = start(store, host)

@@ -46,9 +46,10 @@ from ..layers import layer_source_record, origin_uri
 from ..layers.http import LayersError
 from ..measures import BY_NAME, MEASURES, SYNONYM, UNITS as MEASURE_UNITS
 from ..metrics import UNIT, emit
+from ..in_words import why_in_words
 from ..rules import merge as merge_rules
 from ..rules.confidence import coverage_of, fact_confidence, merge_coverage
-from ..rules.figures import quote_supports
+from ..rules.figures import quote_supports, usable_number, usable_value, whole_quote
 from ..rules.quotes import verbatim
 from ..rules.tiering import registrable, tier_for
 from ..util import bad, iso, lid, slug, today, uid
@@ -105,10 +106,14 @@ LENS_QUESTIONS = {
 UNITS = list(dict.fromkeys(["proportion", "eur", "gbp", "usd", "count", "units", "date", "text", "years", "months",
                             "km", "kwh", "code", "boolean", *MEASURE_UNITS]))
 NUMERIC_UNITS = ("proportion", "eur", "gbp", "usd", "count", "units", "km", "kwh")
+# A growth rate can fall, or more than double, but no category grows a thousandfold in a year.
+MAX_RATE = 1000
 UNLISTED = "not on the measure list: proposed"
 # a fact resting on a part marked Confidential (no_layers) is kept in the document, never filed or proposed
 KEPT_OUT_WRITE = "kept out of the knowledge layers: it rests on a part marked Confidential"
 KEPT_OUT_PROPOSE = ": kept here, not proposed (it rests on a part marked Confidential)"
+# a value for an earlier year than the one the merge lets stand (rules/merge.py latest_year)
+EARLIER = "an earlier year of a measure that has a value for {year}: kept here as history, not pinned"
 
 SYSTEM = """You extract facts for an advertising agency's research layer from web sources.
 You are given ONE research lens and ONE market, the campaign's subject brand, comparators and
@@ -553,6 +558,8 @@ class Researcher:
                     continue
                 if row["market"] != market:
                     continue  # a fact naming no market comes back for every market; it says nothing about this one
+                if not usable_value(row["value"]):
+                    continue  # an absurd number stored before the check existed is not reused: research runs again
                 u["cands"].append(self._cand_from_row(row, lens, market))
                 u["reused"] += 1
         mats = self.material_sources() if self.materials else []
@@ -597,6 +604,8 @@ class Researcher:
                                             category=self.cats[0])
         except Exception as e:
             u["error"] = str(e)
+            u["failed"] = ("search", "the web search took too long" if "timed out" in str(e)
+                           else "the web search did not answer")
             u["gaps"].append(self._gap(lens, market, wanted[0], note=f"research failed: {e}"))
             return [] if mats else None  # the client's material is still read
         u["queries"] = res["trace"]["queries"] or [query]
@@ -629,6 +638,7 @@ class Researcher:
                                              max_tokens=8000)
         except Exception as e:
             u["error"] = str(e)
+            u["failed"] = ("read", why_in_words(e))
             u["gaps"].append(self._gap(lens, market, wanted[0], tried=[s["url"] for s in srcs],
                                        note=f"fact extraction failed: {e}"))
             return u
@@ -688,6 +698,10 @@ class Researcher:
         unit = f.get("unit")
         if f.get("value_number") is not None:
             value = f["value_number"]
+            # not a number the rules can use (infinite, not a number, or absurdly large): never a candidate,
+            # so never pinned and never written to the shared layers
+            if not usable_number(value) or (unit == "proportion" and abs(value) > MAX_RATE):
+                return None
             if isinstance(value, float) and value.is_integer():
                 value = int(value)
             # a share lies between 0 and 1; a growth rate can fall, or more than double
@@ -709,8 +723,8 @@ class Researcher:
             s = by_sid.get(ev.get("source_id"))
             if not s:
                 continue
-            q = next((verbatim(x, ev.get("quote", "")) for x in s["excerpts"] if verbatim(x, ev.get("quote", ""))),
-                     None)
+            # verbatim, and taking each figure whole: "5%" cut out of "45%" is not what the page says
+            q = next((w for w in (whole_quote(x, ev.get("quote", "")) for x in s["excerpts"]) if w), None)
             if not q or not quote_supports(value, unit, q):
                 continue
             if s["sid"] not in sources:
@@ -720,10 +734,11 @@ class Researcher:
         if not sources:
             return None
         retrieved_at = max(retrieved)
-        as_of = f.get("as_of")
+        # where the date comes from: the source stated the period, else the day it was published, else read
+        as_of, as_of_from = f.get("as_of"), "stated"
         if not _date_ok(as_of):
             pub = [by_sid[s]["published_at"] for s in sources if _date_ok(by_sid[s]["published_at"])]
-            as_of = min(pub) if pub else retrieved_at
+            as_of, as_of_from = (min(pub), "published") if pub else (retrieved_at, "read")
         if as_of > retrieved_at:
             return None  # a fact cannot be true after it was learned
         mk = market if f.get("market_specific", True) else None
@@ -736,6 +751,7 @@ class Researcher:
         return {"entity": entity, "key": key, "market": mk, "value": value, "unit": unit, "as_of": as_of,
                 "retrieved_at": retrieved_at, "layer": "brand" if confidential else layer, "lens": lens,
                 "run": f"{lens}/{market}", "sources": sources, "quotes": quotes, "method": "report",
+                "as_of_from": as_of_from,
                 "listed": why is None, **({"unlisted_why": why} if why else {}),
                 **({"confidential": True} if confidential else {}),
                 "records": [{"id": s, "tier": by_sid[s]["tier"], "domain": by_sid[s]["domain"],
@@ -866,6 +882,18 @@ class Researcher:
             rsn.give(cdec, contest_reasoning(ct["key"], cid, vals))
             contest_decs.append(cdec)
 
+        # an earlier year of a measure is history beside the later one: a note with the fact, never a contest
+        history = list({n["id"]: n for n in (self._fact_note(c, EARLIER.format(year=c["later_as_of"][:4]))
+                                             for c in merged["earlier"])}.values())
+        # What a run's reasoning may cite: what the document holds once this change is applied (the contract's
+        # rule, middleware-api.md section 3). A fact that passed the quote check is not always pinned (kept as
+        # a note, refused by the layers, already held, or a contest that came to one value), and the source
+        # of one that is not reaches the document under no pin: its note, which carries the page and the
+        # quote, is cited in its place.
+        held = ({x for f in existing + facts_append for x in [f.get("id"), *(f.get("sources") or [])]}
+                | {x for c in (sel.get("contested") or []) + contests for v in c.get("values") or []
+                   for x in [v.get("fact_id"), *(v.get("sources") or [])]}
+                | {n["id"] for n in notes + history})
         # selection
         by_market, runs, run_decs, gaps = {}, [], [], []
         for u in units:
@@ -887,7 +915,7 @@ class Researcher:
                 [s["sid"] for s in u["sources"]], timestamp=t_now,
                 fields_changed=["selection.lenses_run", "selection.coverage_by_market"]
                 + (["selection.gaps"] if u["gaps"] else []),
-                reasoning=run_reasoning(u, cov, self.reuse_days, doc)))
+                reasoning=run_reasoning(u, cov, self.reuse_days, doc, held, self._note_id)))
         old_cbm = sel.get("coverage_by_market") or {}
         cbm_all = {m: dict(old_cbm.get(m) or {}) for m in old_cbm}
         for m, v in by_market.items():
@@ -899,7 +927,7 @@ class Researcher:
                 coverage[lens] = merge_coverage(vals)
         run_keys = {(r["lens"], r["market"]) for r in runs}
         all_runs = [x for x in (sel.get("lenses_run") or []) if (x.get("lens"), x.get("market")) not in run_keys] + runs
-        gaps += [n for n in notes if n["id"] not in {g["id"] for g in gaps}]
+        gaps += [n for n in notes + history if n["id"] not in {g["id"] for g in gaps}]
         camp_patch, comp_decs, found_gaps = self.competitor_patch(facts_append, t_now)
         gaps += [g for g in found_gaps if g["id"] not in {x["id"] for x in gaps}]
         gap_ids = {g["id"] for g in gaps}
@@ -932,7 +960,13 @@ class Researcher:
                                        f"(not on the measure list, or refused by the layers).")
         merge_dec["fields_changed"] = ["selection.coverage", "selection.coverage_by_market"] + \
             (["selection.gaps"] if notes else [])
-        rsn.give(merge_dec, merge_reasoning(facts_append, contests, gaps, len(units), n_reused, notes))
+        if history:
+            merge_dec["targets"] += [f"{doc}#selection.gaps[{n['id']}]" for n in history]
+            merge_dec["rationale"] += (f" {len(history)} value(s) for an earlier year of a measure were kept as "
+                                       f"notes beside the later year's.")
+            if "selection.gaps" not in merge_dec["fields_changed"]:
+                merge_dec["fields_changed"].append("selection.gaps")
+        rsn.give(merge_dec, merge_reasoning(facts_append, contests, gaps, len(units), n_reused, notes, history))
         srcs = {s["sid"]: s for u in units for s in u["sources"]}
         self.read_sources = list(srcs.values())
         data_patch = {"selection": sel_patch, **({"campaign": camp_patch} if camp_patch else {})}
@@ -941,12 +975,16 @@ class Researcher:
                   "facts_append": facts_append, "findings_append": [],
                   "sources_append": self._source_records(facts_append, contests, srcs, cands),
                   "decisions": run_decs + [merge_dec] + contest_decs + comp_decs}
-        result = {"summary": f"{len(units)} lens x market run(s): {len(facts_append)} fact(s) pinned, "
-                             f"{len(contests)} contest(s) open, {len(gaps)} gap(s)"
-                             + (f", {n_reused} reused from the layers" if n_reused else "")
-                             + (f"; comparators found by research: "
-                                f"{', '.join(c['name'] for c in camp_patch['competitor_set']['value'])}"
-                                if camp_patch else "") + ".",
+        # in the words the chat uses: no lens, pin, contest or layer (a person reads this line)
+        could_not = could_not_run(units)
+        result = {"summary": could_not or (
+                      f"we looked into {len(units)} area(s) and kept {len(facts_append)} fact(s); sources disagree "
+                      f"on {len(contests)} value(s); {len(gaps)} thing(s) are missing or set aside"
+                      + (f"; {n_reused} fact(s) came from earlier research" if n_reused else "")
+                      + (f"; comparators found by research: "
+                         f"{', '.join(c['name'] for c in camp_patch['competitor_set']['value'])}"
+                         if camp_patch else "") + "."),
+                  **({"could_not_run": could_not} if could_not else {}),
                   "coverage": coverage, "reused": n_reused,
                   "sources": {sid: {"uri": s["url"], "tier": s["tier"], "licence": "open", "title": s["title"],
                                     "publisher": s["publisher"]} for sid, s in srcs.items()}}
@@ -1064,12 +1102,15 @@ class Researcher:
         name = c["key"].split(".", 1)[1]
         said = (f"{reason}. The fact: {c['key']} for {c['entity']} = {c['value']}{unit}, as of {c['as_of']}"
                 + (f", from {uris[0]}" if uris else "") + (f': "{quote[:300]}"' if quote else "") + ".")
-        return {"id": lid("gap_", self.doc, "note", c["entity"], c["key"], c.get("market"), repr(c["value"]),
-                          c["as_of"]),
+        return {"id": self._note_id(c),
                 "key": f"{c['entity']}:{c['key']}", "lens": c["lens"], "market": market,
                 "searched": f"{name.replace('_', ' ').replace('.', ': ')} for {c['entity']} in "
                             f"{market_list([market])}",
                 "sources_tried": uris or [f"research:{c['run']}"], "note": said[:900]}
+
+    def _note_id(self, c: dict) -> str:
+        """The id of the note a fact is kept as, when it is (`_fact_note`): seeded by the document and the fact."""
+        return lid("gap_", self.doc, "note", c["entity"], c["key"], c.get("market"), repr(c["value"]), c["as_of"])
 
     def _fact_body(self, c: dict) -> dict:
         """The fact as the layers take it (Layers.append's `fact`)."""
@@ -1121,6 +1162,23 @@ class Researcher:
             f["market"] = row["market"]
         assert f["confidence"] in CONF
         return f
+
+
+def could_not_run(units) -> str | None:
+    """When every search, or every read of the pages the searches found, failed and nothing came of the run:
+    the sentence that says so, in words for the person. Each failure is still a gap and the job goes on; but
+    "nothing was found" is not what happened (stress test 2026-12-24: the search service returned 502 for
+    every search, and the chat said only that no facts were found)."""
+    failed = [u.get("failed") for u in units]
+    if not units or not all(failed) or any(u["cands"] for u in units):
+        return None
+    n, kinds = len(units), {f[0] for f in failed}
+    what = (f"none of the {n} searches went through" if kinds == {"search"} else
+            f"the searches found pages, but none of the {n} sets could be read" if kinds == {"read"} else
+            f"none of the {n} look-ups went through")
+    why = " or ".join(dict.fromkeys(f[1] for f in failed))
+    return (f"could not run: {what} ({why}). Nothing was looked up, which does not mean there is nothing to "
+            f"find; try again in a little while.")
 
 
 def qualifier_slug(text) -> str:
@@ -1178,12 +1236,18 @@ def _fact_line(f) -> str:
     return f"{f['entity']} {f['key']}{_where(f.get('market'))} is {f['value']}{unit}"
 
 
-def run_reasoning(u, cov, reuse_days, doc) -> dict:
+def run_reasoning(u, cov, reuse_days, doc, held, note_of=lambda c: None) -> dict:
     """One lens x market run: what came back, what passed the quote check,
     what was not found. Certainty from coverage: every fact corroborated
-    (filled) is high, some single-source (thin) medium, nothing (empty) low."""
+    (filled) is high, some single-source (thin) medium, nothing (empty) low.
+    `held`: the pin, source and note ids the document holds after the merge. A
+    point cites only those (for a fact kept as a note, `note_of` it), and the
+    run's own entry when none of its ids is held."""
     lens, market = u["lens"], u["market"]
     run_addr = f"{doc}#selection.lenses_run[{lens}/{market}]"
+
+    def in_doc(ids):
+        return list(dict.fromkeys(i for i in ids if i in held)) or [run_addr]
     sids = [s["sid"] for s in u["sources"]]
     gids = [g["id"] for g in u["gaps"]]
     because, rejected = [], []
@@ -1193,7 +1257,7 @@ def run_reasoning(u, cov, reuse_days, doc) -> dict:
     if u["reused"]:
         rows = [c["row"]["id"] for c in u["cands"] if c.get("row")]
         because.append(rsn.point(f"The layers already held {u['reused']} fresh fact(s) for this lens and market",
-                                 rows))
+                                 in_doc(rows)))
         if not searched:
             rejected.append(rsn.rej("research it again", f"the layers' facts are within the {reuse_days}-day "
                                                          f"reuse window, so a new call would spend for nothing"))
@@ -1211,7 +1275,7 @@ def run_reasoning(u, cov, reuse_days, doc) -> dict:
         if passed:
             because.append(rsn.point(f"{len(passed)} fact(s) passed the quote check: the quote is verbatim in "
                                      f"the source and the figure is in the quote",
-                                     [s for c in passed for s in c["sources"]]))
+                                     in_doc(x for c in passed for x in [*c["sources"], note_of(c)])))
         rejected.append(rsn.rej("keep what the model read but the source does not say",
                                 "a fact is kept only when its quote is in the source's excerpts"))
     if u["gaps"]:
@@ -1233,7 +1297,7 @@ def run_reasoning(u, cov, reuse_days, doc) -> dict:
                     rejected=rejected, attention=attention)
 
 
-def merge_reasoning(pins, contests, gaps, n_units, n_reused, notes=()) -> dict:
+def merge_reasoning(pins, contests, gaps, n_units, n_reused, notes=(), history=()) -> dict:
     """The merge: which facts were pinned and on what evidence. Certainty is
     the lowest derived confidence of the pins (source tier + independent
     corroboration), never an average and never the model's."""
@@ -1253,6 +1317,11 @@ def merge_reasoning(pins, contests, gaps, n_units, n_reused, notes=()) -> dict:
                                  f"list (proposed for a planner) or the layers refused them", [n["id"] for n in notes]))
         rejected.append(rsn.rej("file a fact under a name the measure list does not have",
                                 "the layers speak only the measure list; a new measure is a planner's call"))
+    if history:
+        because.append(rsn.point(f"{len(history)} value(s) are for an earlier year of a measure that has a later "
+                                 f"one: kept as notes, each with its date", [n["id"] for n in history]))
+        rejected.append(rsn.rej("open a contest between two years of one measure",
+                                "values for different years do not disagree; the latest year stands"))
     counts = {l: sum(1 for f in pins if f["confidence"] == l) for l in rsn.LEVELS}
     level = rsn.lowest(f["confidence"] for f in pins) if pins else "low"
     basis = ("lowest derived confidence of the pins (source tier + independent corroboration): "

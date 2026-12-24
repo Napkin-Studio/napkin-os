@@ -100,7 +100,20 @@
         "ratio": { "type": "string", "minLength": 1, "maxLength": 20 },
         "delivery_px": { "$ref": "common.schema.json#/$defs/deliveryPx" },
         "safe_area": { "$ref": "common.schema.json#/$defs/safeArea" },
-        "bleed_mm": { "type": "number", "minimum": 0, "maximum": 50 },
+        "bleed_mm": { "type": "number", "minimum": 0, "maximum": 50, "description": "The bleed on each side. With a print block, on the artwork as supplied (at print.scale): the 48-sheet's 3 mm is on its 1/10-scale artwork." },
+        "print": {
+          "type": "object",
+          "description": "How the format is printed (features/print-ready-48-sheet.clan, added 2026-12-20, additive). Export at full size then makes a print package: a PNG master and a CMYK PDF, both with bleed_mm of bleed mirrored from the artwork's edge. spec names the media owner's specification (the manifest says it); scale the artwork's scale (10 for 1/10); dpi its resolution (delivery_px is the trim at this dpi); colour the printing condition the PDF is converted to. Change bleed_mm or this block when the media owner's spec changes: the next export follows it.",
+          "properties": {
+            "spec": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "scale": { "type": "integer", "minimum": 1, "maximum": 100 },
+            "dpi": { "type": "integer", "minimum": 72, "maximum": 1200 },
+            "colour": { "enum": ["cmyk-fogra39"] },
+            "source": { "type": "string", "minLength": 1 }
+          },
+          "required": ["spec", "scale", "dpi", "colour"],
+          "additionalProperties": false
+        },
         "notes": { "type": "string", "maxLength": 1000 },
         "source": {
           "anyOf": [

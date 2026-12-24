@@ -3906,7 +3906,34 @@ var IdeationExports = (function () {
     return routes(data).length ? { ok: true, why: '' } : { ok: false, why: 'Greenlight a route first: the files hold the routes you greenlit.' };
   }
   function slug(s, max) { return String(s || '').replace(/[^\w.-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, max || 60); }
-  function base(data) { return slug(data && data.title, 60) || 'ideation'; }
+  /**
+   * What the board is called (features/campaign-name-exports.clan): its own title when it is a name (the seed's "Ideation" is not),
+   * else the document's title without the shell's " · Ideation", else the name of the brief or research it was made from, else the
+   * brand; '' when nothing names it. Files were "Ideation-board.pdf" for every campaign.
+   */
+  function boardName(data) {
+    var up = isObj(data && data.upstream) ? data.upstream : {}, names = [data && data.title, docTitle()], brands = [];
+    Object.keys(up).forEach(function (k) {
+      var s = up[k];
+      if (!isObj(s) || isObj(s.kit)) return;
+      var c = isObj(s.campaign) ? s.campaign : {};
+      names.push(s.project_name, c.name);
+      brands.push(isObj(c.brand) && isObj(c.brand.value) ? c.brand.value.name : '', s.client);
+    });
+    return nameForFiles(names.concat(brands), '');
+  }
+  function docTitle() { try { return window.__CLAN__.manifest.title || ''; } catch (e) { return ''; } }
+  /** The first of `names` that names something: not empty, not a tool's word for a document nobody has named, and without the kind the
+   *  shell adds to a spin-off's title. The same rule in each tool (Brief Maker, Research, Ideation, Deck Maker) until one resolver serves them all. */
+  function nameForFiles(names, fallback) {
+    for (var i = 0; i < names.length; i++) {
+      var v = names[i]; if (v && typeof v === 'object') v = v.value;
+      var n = (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().replace(/^to confirm:\s*/i, '').replace(/\s+·\s+(Research|Brief|Ideation|Deck|Production)$/, '').trim();
+      if (n && !/^(untitled\b.*|new (brief|question|board|deck|document)|brief( maker)?|research( tool)?|campaign research|ideation|territories|deck( maker)?|production)$/i.test(n)) return n;
+    }
+    return fallback;
+  }
+  function base(data) { return slug(boardName(data), 60) || 'ideation'; }
   /** What the window lists: key, the file the middleware makes, what the host does with it, the name the person gets, and the words. */
   function files(data) {
     var b = base(data), rs = routes(data), out = [
@@ -3990,7 +4017,7 @@ var IdeationExports = (function () {
   function recapHtml(data, when) {
     var B = isObj(data && data.board) ? data.board : {}, T = isObj(B.themes) ? B.themes : {}, P = isObj(B.people) ? B.people : {};
     var crew = {}; arr(data && data.crew).forEach(function (c) { if (isObj(c) && c.direction) crew[c.direction] = c.name; });
-    var cards = liveCards(data), title = String((data && data.title) || 'Ideation');
+    var cards = liveCards(data), title = boardName(data) || 'Ideation';
     var themes = Object.keys(T).map(function (k) { return isObj(T[k]) ? Object.assign({ id: k }, T[k]) : null; }).filter(Boolean).sort(function (a, b) { return (+a.order || 0) - (+b.order || 0); });
     var green = {}; arr(data && data.greenlit).forEach(function (g) { if (isObj(g)) green[g.territory_id] = 1; });
     var camps = arr(data && data.territories).filter(function (r) { return isObj(r) && r.status !== 'killed'; });
@@ -4039,7 +4066,7 @@ var IdeationExports = (function () {
       .catch(function (e) { return { ok: false, why: 'The recap did not finish: ' + ((e && e.message) || e) }; });
   }
 
-  return { TASK: TASK, routes: routes, can: can, files: files, fileOf: fileOf, sign: sign, reply: reply, run: run, dialog: dialog, base: base,
+  return { TASK: TASK, routes: routes, can: can, files: files, fileOf: fileOf, sign: sign, reply: reply, run: run, dialog: dialog, base: base, boardName: boardName,
     canRecap: canRecap, recapHtml: recapHtml, runRecap: runRecap };
 })();
 </script>

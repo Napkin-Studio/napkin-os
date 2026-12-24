@@ -256,7 +256,7 @@ function researchEnv(campaign: Record<string, unknown>, manifest: Record<string,
 }
 type TitleFns = { researchTitle(): string; titleIsOurs(t: string): boolean; syncTitle(): void }
 const BRIEF_FNS = ['briefUpstream', 'briefData', 'briefShortName']
-const TITLE_FNS = [...BRIEF_FNS, 'brandName', 'workName', 'isMarketList', 'researchTitle', 'titleIsOurs', 'syncTitle']
+const TITLE_FNS = [...BRIEF_FNS, 'brandName', 'workName', 'nameFromBrief', 'isMarketList', 'researchTitle', 'titleIsOurs', 'syncTitle']
 
 test('the research is titled by the working name a person gave it, else its brand and markets', () => {
   const t = (c: Record<string, unknown>) => lift<TitleFns>(RT, TITLE_FNS, researchEnv(c, {}).env).researchTitle()
@@ -2025,7 +2025,7 @@ test('the export tries the tight step once, writes with it, and fails only if th
     exportWithWatchdog: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) }, exportFailed: () => {}, GRID_UNCHECKED: false,
     window: { clan: { exportDoc: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) } } },
   }
-  const run = lift<{ runExport(kind: string, style?: string, retried?: boolean, tight?: number[]): Promise<unknown> }>(BM, ['runExport'], env)
+  const run = lift<{ runExport(kind: string, style?: string, retried?: boolean, tight?: number[]): Promise<unknown> }>(BM, ['nameForFiles', 'briefFileName', 'runExport'], env)
   // too full, nothing over a limit: one tight render, and it goes out. The Brief agent is not asked.
   await run.runExport('pdf', 'grid')
   assert.deepEqual(built, [undefined, [1]], 'measured, then drawn tight on sheet 1')
@@ -2062,7 +2062,7 @@ test('the export tries the tight step once, writes with it, and fails only if th
 // tight, so a step that did nothing to the document leaves it over.
 test('the real overflow decision: a sheet with no part over its limit is redrawn tight, and one that still overflows goes to the Brief agent, then stops naming the sheet', async () => {
   const g = grid()
-  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'runExport']
+  const NAMES = ['exportMarkHtml', 'exportSourcesList', 'safeUrl', 'gridContentSheets', 'gridSheets', 'gridKeys', 'gridLimit', 'gridText', 'gridItems', 'gridHas', 'gridFlag', 'shown', 'assumed', 'qPrio', 'qText', 'gridWords', 'gridStep', 'gridCell', 'gridChunks', 'gridAppendix', 'gridClientName', 'gridHeaderInfo', 'gridInfo', 'gridSheet', 'gridBody', 'gridCss', 'gridLongest', 'measureGrid', 'buildGridExportHTML', 'buildExportHTML', 'nameForFiles', 'briefFileName', 'runExport']
   const setup = (vals: Record<string, unknown>, alwaysOver: boolean) => {
     const toasts: string[] = [], exported: string[] = [], renders: string[] = [], filled: string[][] = []
     const env = {
@@ -2072,6 +2072,7 @@ test('the real overflow decision: a sheet with no part over its limit is redrawn
       LAST_GRID_WARNINGS: [] as unknown[], LAST_GRID_OVERFLOW: [] as number[], docLocked: () => false, noMiddleware: () => false,
       get: (k: string) => vals[k], CHAIN: { state: 'ok' }, chainForExport: () => Promise.resolve(), exportCitations: () => ({ marks: {}, notes: [] }), exportParts: () => [],
       exportWithWatchdog: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) }, exportFailed: () => {}, GRID_UNCHECKED: false,
+      derivedTitle: () => '', clientName: () => '',
       workingTitle: () => 'Better With Ballymaloe', window: { __CLAN__: { manifest: { version: '1.2' }, me: { name: 'Sai' } },
         clan: { exportDoc: (_k: string, _b: string, html: string) => { exported.push(html); return Promise.resolve({ ok: true }) } } },
       FIELDS: Object.keys(vals).map(key => ({ key, label: key })),
@@ -2136,7 +2137,7 @@ test('a grid that cannot be measured still exports, with a note; a sheet that ca
     get: () => 'x', exportWithWatchdog: () => { printed++; return Promise.resolve({ ok: true }) }, exportFailed: () => {},
     window: { clan: { exportDoc: () => { printed++; return Promise.resolve({ ok: true }) } } },
   }
-  const r = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['runExport'], env)
+  const r = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['nameForFiles', 'briefFileName', 'runExport'], env)
   await r.runExport('pdf', 'grid')
   assert.equal(printed, 1, 'an unchecked grid is still exported: it used to stop here and never download')
   assert.match(said, /^Exported without the fit check/)
@@ -2144,7 +2145,7 @@ test('a grid that cannot be measured still exports, with a note; a sheet that ca
   assert.equal(printed, 2, 'the plain export is unaffected')
   // The sheet (Save · PDF): a sheet that could not be laid out on its pages comes back null and is not printed.
   said = ''
-  const s2 = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['runExport'], { ...env, buildExportHTML: () => Promise.resolve(null) })
+  const s2 = lift<{ runExport: (k: string, s?: string) => Promise<unknown> }>(BM, ['nameForFiles', 'briefFileName', 'runExport'], { ...env, buildExportHTML: () => Promise.resolve(null) })
   await s2.runExport('pdf')
   assert.equal(printed, 2, 'an unmeasured sheet never reaches print')
   assert.match(said, /^Not exported: this browser could not lay the sheet out/)
@@ -2183,7 +2184,7 @@ test('a part the Review agent rejected is exported as to confirm, and the export
   assert.equal(words([]), '')
   // the export passes them on and says so once the export has started
   let said = ''
-  const run = lift<{ runExport(k: string, s: string, r?: boolean, t?: number[], rej?: string[]): Promise<unknown> }>(BM, ['runExport'], {
+  const run = lift<{ runExport(k: string, s: string, r?: boolean, t?: number[], rej?: string[]): Promise<unknown> }>(BM, ['nameForFiles', 'briefFileName', 'runExport'], {
     LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], toast: (m: string) => { said = m }, buildExportHTML: () => Promise.resolve('<html>'),
     get: () => 'x', notApprovedWords: words, exportWithWatchdog: () => Promise.resolve({ ok: true }), exportFailed: () => {}, GRID_UNCHECKED: false, window: { clan: { exportDoc: () => Promise.resolve({ ok: true }) } },
   })
@@ -6011,7 +6012,7 @@ test('the Booth comes back at the size of what is selected', () => {
 test('brief: a working name that carries a caveat gives a short document title', () => {
   const long = 'Proper Crunch (working name, taken from the founder’s preferred line; needs a trademark check against Propercorn and Proper)'
   const set: string[] = []
-  const mk = (name: string, title: string) => lift<{ workingTitle(): string; syncTitle(): void }>(BM, ['shortName', 'workingTitle', 'syncTitle'], {
+  const mk = (name: string, title: string) => lift<{ workingTitle(): string; syncTitle(): void }>(BM, ['shortName', 'workingTitle', 'syncTitle', 'briefTitleOurs'], {
     get: (k: string) => (k === 'project_name' ? name : ''), derivedTitle: () => '', window: { __CLAN__: { manifest: { title } }, clan: { setTitle: (t: string) => { set.push(t); return Promise.resolve({ ok: true }) } } },
     document: { title: '' }, TITLE: { done: '', last: '' }, isResearchFed: () => false, upTitle: () => '', upStoreTitle: () => '' })
   assert.equal(mk(long, 'Untitled').workingTitle(), 'Proper Crunch')
@@ -6291,7 +6292,7 @@ test('a brief two pages cannot hold is still put out, locked or not, and the per
   const env = { SHEET_OVER: ['mandatories', 'background'], LAST_GRID_OVERFLOW: [], LAST_GRID_WARNINGS: [], GRID_UNCHECKED: false, toast: (m: string) => told.push(m), listWords: (a: string[]) => a.join(' and '),
     docLocked: () => true, get: () => 'x', buildExportHTML: (s?: string) => Promise.resolve(s || 'sheet'), exportAsk: () => { throw new Error('nothing to ask') },
     exportWithWatchdog: (_k: string, _b: string, h: string) => { printed.push(h); return Promise.resolve({ ok: true }) }, exportFailed: () => {} }
-  const R = lift<{ runExport(k: string, s?: string): Promise<unknown> }>(BM, ['runExport'], env)
+  const R = lift<{ runExport(k: string, s?: string): Promise<unknown> }>(BM, ['nameForFiles', 'briefFileName', 'runExport'], env)
   for (const s of [undefined, 'client']) { await R.runExport('pdf', s); assert.equal(told.pop(), 'Downloaded, but longer than two pages. To bring it down, shorten mandatories and background.') }
   assert.deepEqual(printed, ['sheet', 'client'], 'the client copy stays the client copy')
 })

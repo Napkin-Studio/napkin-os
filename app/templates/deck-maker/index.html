@@ -2424,7 +2424,8 @@ var DeckLogic = (function () {
       }
       if (isKit(u)) return;
       // a deck made from Territories (live test T9): the brief's short name, else the Territories document's own title
-      var named = function (t) { return t && t.length <= 80 && !/^territories$/i.test(t) ? t.replace(/\s*·\s*Territories$/i, '') : ''; };
+      // nor is Ideation's seed title or a spin-off's kind ("Ideation" was offered as the project: features/campaign-name-exports.clan)
+      var named = function (t) { return t && t.length <= 80 && !/^(territories|ideation|new board|untitled\b.*)$/i.test(t) ? t.replace(/\s*·\s*(Territories|Ideation)$/i, '') : ''; };
       if (isTerritories(u)) { if (!terrTitle) terrTitle = named(str(u.title)); return; }
       var pn = str(u.project_name); if (!briefProject && pn && pn.length <= 80) briefProject = pn;
       if (!otherTitle) otherTitle = named(str(u.title)) || named(str(isObj(u.campaign) ? u.campaign.name : ''));      // a research names itself in campaign.name
@@ -3678,18 +3679,30 @@ var DeckLogic = (function () {
    * The exported file's name: the deck's client and project ("Brúach Kombucha-Brúach Switch"), the client once when the project already
    * names it, either alone when the other is missing, else "deck" (owner, 2026-12-10: a file name says whose and which). Letters of any
    * language stay ("Brúach Switch" came out "Br-ach-Switch": UAT 5-tool run, 2026-11-26); anything else, a path included, is one hyphen.
-   * Never a placeholder ("[Project]" made "Project.pptx"). At most 80 characters.
+   * Never a placeholder ("[Project]" made "Project.pptx"). At most 80 characters. With neither, the deck document's own title (`title`,
+   * its manifest's) without the shell's " · Deck", before "deck" (features/campaign-name-exports.clan).
    */
   /** UAT G6: a client box that holds the document's kind ('Invitation to tender'), never a name for files or the title. */
   var DOC_KIND = /^\s*(?:an?\s+)?(?:invitation\s+to\s+tender|request\s+for\s+(?:proposals?|quotes?|tenders?)|rf[pqi]|itt|tender(?:\s+brief)?|brief)\s*[.:]?\s*$/i;
-  function exportName(meta) {
+  function exportName(meta, title) {
     var m = isObj(meta) ? meta : {};
     var named = function (v) { v = String(v || '').trim(); return /^\[.*\]$/.test(v) || DOC_KIND.test(v) ? '' : v; };
     var c = named(m.client), p = named(m.project), lc = c.toLowerCase(), lp = p.toLowerCase();
-    var both = c && p ? (lp.indexOf(lc) >= 0 ? p : lc.indexOf(lp) >= 0 ? c : c + ' ' + p) : p || c;
+    var both = c && p ? (lp.indexOf(lc) >= 0 ? p : lc.indexOf(lp) >= 0 ? c : c + ' ' + p) : p || c || nameForFiles([title], '');
     var base = String(both || 'deck').normalize('NFC')
       .replace(/[^\p{L}\p{N}_]+/gu, '-').replace(/^-+|-+$/g, '');
     return Array.from(base).slice(0, 80).join('').replace(/-+$/, '') || 'deck';
+  }
+
+  /** The first of `names` that names something: not empty, not a tool's word for a document nobody has named, and without the kind the
+   *  shell adds to a spin-off's title. The same rule in each tool (Brief Maker, Research, Ideation, Deck Maker) until one resolver serves them all. */
+  function nameForFiles(names, fallback) {
+    for (var i = 0; i < names.length; i++) {
+      var v = names[i]; if (v && typeof v === 'object') v = v.value;
+      var n = (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().replace(/^to confirm:\s*/i, '').replace(/\s+·\s+(Research|Brief|Ideation|Deck|Production)$/, '').trim();
+      if (n && !/^(untitled\b.*|new (brief|question|board|deck|document)|brief( maker)?|research( tool)?|campaign research|ideation|territories|deck( maker)?|production)$/i.test(n)) return n;
+    }
+    return fallback;
   }
 
   /**
@@ -4346,7 +4359,7 @@ var DeckLogic = (function () {
         return { key: f[0], x: f[1], name: f[2], action: f[3], ready: true, file: file, note: f[4] };
       }));
     }
-    return deck ? savedNames(rows, exportName(deck.meta)) : rows;
+    return deck ? savedNames(rows, exportName(deck.meta, opts && opts.title)) : rows;
   }
   // G4 UAT: the rows named the engine's own files (deck.pptx, deck.pdf) while the files saved were <Client>-<Project>-*. Each ready row
   // names the file it saves, as exportDeck and exportWorking name it: the export name, the copy's suffix, the format's extension.
@@ -8899,7 +8912,7 @@ var DeckSources = (function () {
   /** Full screen and Export together at the top right of Review's slide: presenting is the big slide made full screen (package 59: there
    *  is no Present screen any more), as Slides presents. Export opens its list of files in place. */
   function reviewTools(s) {
-    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw });
+    var rows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw, title: clanManifest().title });
     var menu = view.exportMenu ? '<div class="expmenu" role="menu" aria-label="Export formats" data-export-menu>' + rows.map(function (r) {
       return '<button class="btn sm" role="menuitem" data-export="' + r.key + '"' + (r.ready ? '' : ' disabled') + (r.file ? ' aria-label="' + esc(r.action + ' ' + r.file) + '"' : r.why ? ' aria-label="' + esc(r.name + ', ' + r.why) + '"' : '') + '>' + esc(r.name) + ' · ' + esc(r.action) + (r.why ? '<span class="why" data-why>' + esc(r.why) + '</span>' : '') + '</button>';
     }).join('') + '</div>' : '';
@@ -9572,7 +9585,7 @@ var DeckSources = (function () {
   function downloadsFold(s) {
     var supply = L.toSupply(s.raw).ids.length, counts = L.sourcedCounts(s.raw);
     var ds = L.deckApproval(s.raw), rep = L.reportLine(s.raw), pa = L.pictureApprovals(s.raw);
-    var exRows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw }), ccopy = L.clientCopyOf(s.exports, s.raw);   // package 54: the client copy
+    var exRows = L.exportRows(s.exports, { hostPdf: true, deck: s.deck, data: s.raw, title: clanManifest().title }), ccopy = L.clientCopyOf(s.exports, s.raw);   // package 54: the client copy
     // package 43: no Checked badge beside Not built yet: with nothing built there is nothing checked to claim. package 59: on Review the
     // head's sphere is the page's one Approval agent, so the deck's state here is its word alone
     var head = ds ? '<span class="dstat" data-deck="' + ds.state + '"><span class="dword' + (ds.state === 'approved' ? ' ok' : '') + '">' + esc(ds.word) + '</span></span>' : (s.validation.errors || 0) ? '<span class="chip warn">Has errors</span>' : exRows.some(function (r) { return r.ready; }) ? '<span class="chip ok">Checked</span>' : '';
@@ -10774,7 +10787,7 @@ var DeckSources = (function () {
   // The engine keeps the files; fetch_deck_file hands one over by name. The web deck and the PDF go to the host's export
   // (clan.exportDoc), which saves the HTML and prints the PDF from it with Chromium, as a Brief's PDF is printed. The PowerPoint goes the same way, as bytes.
   var EXPORTING = false;
-  function exportBase(s) { return L.exportName((s && s.deck && s.deck.meta) || {}); }
+  function exportBase(s) { return L.exportName((s && s.deck && s.deck.meta) || {}, clanManifest().title); }
   function fetchDeckFile(name) {
     return window.clan.apiProxy('middleware', { task: 'fetch_deck_file', input: { name: name } }).then(function (res) {
       var err = hostErr(res);

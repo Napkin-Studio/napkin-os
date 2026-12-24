@@ -40,7 +40,7 @@ from . import provenance as prov
 from .clientcat import plan_category
 from .drafters import _query
 from .fields import ARRAY_KEYS, KEYS, LABELS, _is_human, bare, clean, filled, get, last_writer, put
-from .job import BriefJob, log
+from .job import BriefJob, _why, log
 from . import checks, intake
 from . import planning_knowledge as _pk
 from .questions import answered_in_material, answered_items, cap as cap_questions, dedupe, without_answered
@@ -226,6 +226,11 @@ proposal that makes one argument with the rest; where nothing is known, basis "a
 OUTAGE = "The service did not answer. What was written is kept. Run it again."
 # What the job's end rule counts as a part: open questions may be empty, every other open part may not.
 OPTIONAL = ("open_questions",)
+# The end rule's two other causes, said as what they are (stress test, 2026-12-24: OUTAGE was shown for every one, and
+# for these running it again repeats the failure or the service had answered). The ending is the same: failed, incomplete.
+EMPTY_PARTS = "{parts} came back empty. What was written is kept. Run it again to fill {them}."
+FAULT = ("A fault stopped the brief being written; the service did answer. What was written is kept. Running it again "
+         "is unlikely to help.")
 
 # Every rewrite (the Review agent's revise, the check loop's, fix_parts') carries each part's claims as they stand.
 REWRITE_NOTE = """
@@ -361,6 +366,8 @@ class PlannedBriefJob(BriefJob):
         self.whole = {}         # key -> {value, basis, cites, builds_on_client, why}
         self.review_out = None
         self.scores = []
+        self.draft_failures = []  # what the draft's calls raised (the whole draft, its groups, the fill): the end rule's cause
+        self.unreviewed = False   # no judge could review the draft: the summary says so
 
     # -- what every call sees ----------------------------------------------------------------
     def _open_keys(self):
@@ -408,10 +415,10 @@ class PlannedBriefJob(BriefJob):
             if marked:
                 self.caps.runlog.note("assumptions_marked", stage=stage, parts=marked)
         got = prov.clean_parts(out, self._prov(ev), stage=stage, keys=keys, prior=prior)
-        self._verbatim_required = checks.verbatim_required(self._all_client_text())
-        # Run after provenance cleaning on every written path, including a model's omitted field.
-        checks.verbatim_held(got, self._all_client_text())
-        if checks.remove_tender_terms(got) and not getattr(self, "_tender_noted", False):
+        # After provenance cleaning on every written path: Mandatories, where this call wrote it, carries the client's fixed
+        # wording. A call that wrote other parts gains no Mandatories (a part made here would lack cites, and broke the review).
+        self._verbatim_required = checks.verbatim_held(got, self._all_client_text())
+        if checks.remove_tender_terms(got, self._all_client_text()) and not getattr(self, "_tender_noted", False):
             self.caps.runlog.note("tender_terms_omitted", note="Tender terms left out of the brief")
             self._tender_noted = True
         late = checks.mark_downgraded(got)  # claimed research or client words with nothing under it
@@ -716,6 +723,8 @@ class PlannedBriefJob(BriefJob):
             pins.append(r._pin(row, c, dec["id"], t))
         if merged["contests"]:
             rl.note("research_contests", left_out=[ct["key"] for ct in merged["contests"]])
+        if merged["earlier"]:  # a value for an earlier year than the one pinned: the brief takes the latest
+            rl.note("research_earlier_years", left_out=[(c["key"], c["as_of"]) for c in merged["earlier"]])
         kept = self._keep_unlisted(r, unlisted, dec["id"], t, pinned, held, pins) if unlisted else []
         srcs = {s["sid"]: s for u in units for s in u["sources"]}
         self.new_pins = pins + kept
@@ -804,6 +813,7 @@ class PlannedBriefJob(BriefJob):
         except Exception as e:  # noqa: BLE001 - a brief never ends empty (Sai, 2026-12-03; D9, 4 Dec): three smaller drafts
             log.exception("draft_brief %s: the whole draft failed; it is drafted again in three groups", self.id)
             self.caps.runlog.note("draft_whole_failed", detail=f"{type(e).__name__}: {str(e)[:200]}: drafted in three groups")
+            self.draft_failures.append(e)
             self.whole = {}
             self._draft_in_groups(payload, keys, ev)
         self._fill_missing(payload, keys, ev)
@@ -828,6 +838,7 @@ class PlannedBriefJob(BriefJob):
                 got = self._clean(out, ev, "draft_group", keys=group)
             except Exception as e:  # noqa: BLE001 - the next group still runs; what is missing is filled after
                 self.caps.runlog.note("draft_group_failed", parts=group, detail=f"{type(e).__name__}: {str(e)[:200]}")
+                self.draft_failures.append(e)
                 continue
             self.whole.update(got)
             self.caps.runlog.note("draft_group", parts=sorted(got))
@@ -851,8 +862,11 @@ class PlannedBriefJob(BriefJob):
             got = self._clean(out, ev, "fill", keys=missing)
         except Exception as e:  # noqa: BLE001 - the code fallbacks below, then the end rule
             self.caps.runlog.note("fill_failed", parts=missing, detail=f"{type(e).__name__}: {str(e)[:200]}")
+            self.draft_failures.append(e)
         self.whole.update(got)
         coded = self._coded_names(ev, [k for k in missing if k not in got])
+        if "mandatories" in missing and "mandatories" not in got:
+            coded.update(self._fixed_copy([]))
         self.whole.update(coded)
         filled_late = sorted(set(got) | set(coded))
         if filled_late:
@@ -876,7 +890,29 @@ class PlannedBriefJob(BriefJob):
                                    "builds_on_client": False, "why": "A working title from the client's name."}
         return self._clean(out, ev, "coded", keys=list(out)) if out else {}
 
+    def _fixed_copy(self, items):
+        """Mandatories as code writes it to carry the client's fixed wording (checks.verbatim_required): `items` with the
+        wording they lack, as a whole part that cites the material holding it. {} when nothing is lacking."""
+        spans = checks.verbatim_required(self._all_client_text())
+        mat = next((m.id for m in self.mats if m.readable and any(x in (m.text or "") for x in spans)), None)
+        entry = {"value": list(items), "basis": "client", "cites": [mat] if mat else [], "named": mat, "claims": [],
+                 "builds_on_client": False, "why": "The client's fixed wording, kept word for word.",
+                 "certainty": ("high", "copied word for word from the client's material")}
+        checks.verbatim_held({"mandatories": entry}, self._all_client_text())
+        return {"mandatories": entry} if entry["value"] != list(items) else {}
+
     # -- a thin ask (WP02, D8): asked first, never drafted on guesses ----------------------------
+    def _nothing_readable(self, tnotes):
+        """Not one material could be read, so nothing was typed either. With no part written and no fact held (Rule A's
+        own tests, intake.thin), there is nothing to build on: the job ends needs_ask before the plan, naming the files,
+        as the door refuses an unread file alone. A brief that holds something goes on without the stage, as before."""
+        held = [k for k in KEYS if k not in ("client", "project_name", "open_questions") and filled(get(self.data0, k))]
+        if self.task != "draft_brief" or held or self._held():
+            return super()._nothing_readable(tnotes)
+        self.caps.runlog.note("nothing_readable", files=len(self.mats), detail="; ".join(tnotes)[:300])
+        self._end_needs_ask("nothing could be read", f"{cap_stage.unread_note(self.mats)}, and there was nothing else to go on. "
+                            "Add a copy that holds text, or type what the brief is for and the one thing the work must do.")
+
     def _after_capture(self, cap):
         if self.task != "draft_brief":
             return cap
@@ -915,16 +951,19 @@ class PlannedBriefJob(BriefJob):
         self.intake_answered = {q["key"]: q["text"] for q in done}
         return cap
 
-    def _end_needs_ask(self, why):
+    def _end_needs_ask(self, why, message=None):
         """The job ends `cancelled` with reason needs_ask: nothing planned, researched or drafted, nothing written, and
-        never `done` or `failed`. The page goes back to the ask with the person's words and says what it needs."""
+        never `done` or `failed`. The page goes back to the ask with the person's words and says what it needs, and
+        names any file that could not be read."""
+        unread = cap_stage.unread_note(self.mats)
+        message = message or intake.NEEDS_ASK + (f" {unread}." if unread else "")
         self.caps.runlog.note("needs_ask", why=why)
         with self.lock:
             if self.state not in ("running", "queued"):
                 return
             self.state, self.finished_at, self.questions = "cancelled", iso(), []
             self.reason = "needs_ask"
-            self.error = {"type": "needs_ask", "message": intake.NEEDS_ASK}
+            self.error = {"type": "needs_ask", "message": message}
             self.caps.jobs.stop()
             self.cond.notify_all()
             for k, f in self.fields.items():
@@ -933,15 +972,20 @@ class PlannedBriefJob(BriefJob):
 
     def _unfinished(self):
         """The end rule (WP02): a draft_brief whose open parts are not all written does not end `done`. Every writer
-        and fallback has run by now, so what is left is an outage."""
+        and fallback has run by now, so what is left is an outage, unless nothing the draft or the review ran into was
+        the service: every failure was our own (FAULT), or there was none and parts still came back empty (EMPTY_PARTS)."""
         if self.task != "draft_brief":
             return None
         empty = [k for k in self._open_keys() if k not in OPTIONAL and not filled(get(self.W, k))
                  and not any(p.get("field") == k for p in self.proposals)]
         if not empty:
             return None
-        self.caps.runlog.note("parts_left_empty", parts=empty)
-        return OUTAGE
+        causes = [_why(e)[0] for e in self.draft_failures] + [g["reason"] for g in self.gaps if g["stage"] in ("draft", "judge")]
+        self.caps.runlog.note("parts_left_empty", parts=empty, causes=sorted(set(causes)))
+        if not causes:
+            parts = "The " + _listed(LABELS.get(k, k) for k in empty) if len(empty) <= 3 else f"{len(empty)} parts"
+            return EMPTY_PARTS.format(parts=parts, them="it" if len(empty) == 1 else "them")
+        return FAULT if all(c == "raised" for c in causes) else OUTAGE
 
     # =========================================================================================
     # judge: the Review agent reviews the whole brief, the Brief agent revises once, the Review agent scores again
@@ -1029,6 +1073,15 @@ class PlannedBriefJob(BriefJob):
               "single_mindedness": {"verdict": "unchecked", "split_into": []},
               "summary": "The review could not run, so this brief stands as drafted and has not been reviewed."}
         self._place(rv, ev)
+        self.unreviewed = True
+
+    def result(self):
+        out = super().result()
+        with self.lock:
+            unreviewed = self.unreviewed and self.state == "done" and self.task == "draft_brief"
+        if unreviewed:  # the review block says it; so does the summary, which read as a clean success (stress test F11)
+            out["summary"] += " The review could not run, so the brief stands as drafted and has not been reviewed."
+        return out
 
     def _code_sent_back(self, named=(), note="checks_sent_back"):
         """What code measures (checks.revisions) that the judge's own list does not name: each part with the check's
@@ -1342,12 +1395,9 @@ class PlannedBriefJob(BriefJob):
         # A person-held or carried-forward Mandatories field bypasses _clean. Preserve its exact required copy
         # in a proposal when editable; locked fields remain untouched for the person to decide.
         if "mandatories" not in self.whole and "mandatories" not in self.locked:
-            held_mandatories = get(self.W, "mandatories")
-            if filled(held_mandatories):
-                candidate = {"mandatories": {"value": held_mandatories, "basis": "client", "cites": []}}
-                required = checks.verbatim_held(candidate, self._all_client_text())
-                if required:
-                    self.whole.update(candidate)
+            held_mandatories = clean("mandatories", get(self.W, "mandatories"))
+            if held_mandatories:
+                self.whole.update(self._fixed_copy(held_mandatories))
         proofs = self.whole.get("reasons_to_believe") or {}
         proof_value = proofs.get("value")
         if isinstance(proof_value, list) and len(proof_value) > 3:
@@ -1357,9 +1407,12 @@ class PlannedBriefJob(BriefJob):
         rule_value = rules.get("value")
         if rules.get("basis") == "research" and isinstance(rule_value, list):
             cites = set(rules.get("cites") or [])
+            # the client's fixed wording is not a rule the research adds: it stays, outside the check and the cap
+            fixed = [item for item in rule_value if checks.holds_fixed_copy(item, self._all_client_text())]
+            rule_value = [item for item in rule_value if item not in fixed]
             supported = list(rule_value) if cites else []  # a rule the research adds must rest on a cited fact
             unsupported = [item for item in rule_value if item not in supported]
-            rules["value"] = supported[:2]
+            rules["value"] = supported[:2] + fixed
             if unsupported:
                 oq = self.whole.setdefault("open_questions", {"value": [], "basis": "client", "cites": []})
                 oq.setdefault("value", []).extend(f"Can the client confirm this proposed rule: {item}?" for item in unsupported)

@@ -62,6 +62,9 @@ describe('media names (features/media-download.clan)', () => {
     expect(fileSafe('..hidden..')).toBe('hidden')
     expect(fileSafe('???')).toBe('napkin')
     expect(fileSafe(undefined)).toBe('napkin')
+    // a spin-off's first name says what it is: the file says only whose it is
+    expect(fileSafe('Glenmore 12 relaunch · Production')).toBe('Glenmore-12-relaunch')
+    expect(fileSafe('Production · notes')).toBe('Production-·-notes')
     expect(zipName('Summer ad')).toBe('Summer-ad-media.zip')
   })
 

@@ -519,6 +519,7 @@ Merging, under the lease, is by **entity + key + market**:
 | Same identity, same value | One pin; sources unioned (corroboration) |
 | Same entity + key, different market | Two facts, two pins — a market difference is not a conflict |
 | Same identity, different values — including a market-independent key two market runs disagree on | A contest in `selection.contested`, `open`, nothing picked |
+| Same identity, values for different years, each with the period its source states (*added 2026-12-24*) | Not a conflict: the latest year stands (one pin, or a contest when that year's sources disagree), and each earlier year's value is kept as a note in `selection.gaps`, with its date and quote. A date the fact was only published or read on is not a period: those values still contest |
 
 Merged coverage per lens: `filled` only if filled in every market, `empty` only
 if empty in every market, otherwise `thin`. Merge policies are declared in

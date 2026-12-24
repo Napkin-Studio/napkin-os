@@ -128,30 +128,68 @@ def facts(whole: dict, verbatim=()) -> dict:
     return out
 
 
-_VERBATIM_CUE = re.compile(r"\b(?:representative\s+example|warning|must\s+read|word\s+for\s+word|verbatim|must\s+run)\b", re.I)
-_TENDER = re.compile(r"\b(?:insurance|indemnity|GDPR|data\s+processing\s+agreement|freedom\s+of\s+information|FOI|payment\s+terms?|invoices?|conflict\s+declarations?|tender\s+submission|procurement)\b", re.I)
+# A label that introduces fixed wording, up to where the wording starts: "Representative example: …", "Must read: …",
+# "… word for word: …", "Warning: …" opening a line (or before quoted words), "This line must run on every ad: …". The
+# same words in running prose are not a label (stress test, 2026-12-24: "a profit warning in March", "an early warning
+# system", "a must read for the team", "the ads must run from 3 May" each put the rest of the line into Mandatories).
+_VERBATIM_CUE = re.compile(
+    r"\brepresentative\s+example\s*(?:(?::|[—–]|\s-\s)\s*|(?=\d))"
+    r"|\b(?:must\s+read|must\s+run|word\s+for\s+word|verbatim)\s*:\s*"
+    r"|^\s*(?:[-*•–]\s*|\d+[.)]\s*)?(?:(?:legal|health|safety|risk|regulatory|allergy|allergen)\s+)?warning\s*(?::|[—–]|\s-\s)\s*"
+    r"|\bwarning\s*:\s*(?=[\"“‘'])"
+    r"|\b(?:line|copy|wording|words|text|sentence|statement|disclaimer|small\s+print|notice)\b[^.:\n]{0,30}\bmust\s+(?:run|read|appear)\b[^.:\n]{0,40}:\s*", re.I)
+_WORD_FOR_WORD = re.compile(r"\bword\s+for\s+word\b", re.I)  # with quoted words on its line: "Use “…” word for word"
+# Tender administration is the bidder's own obligations: their insurance cover, their tax clearance, their invoices and
+# payment terms, their declarations, how they submit. A topic word alone is never enough (stress test, 2026-12-24: a client
+# that sells insurance, and an app that sends invoices, lost their budget, deliverables and legal lines to it).
+_BIDDER = r"(?:tenderers?|bidders?|suppliers?|contractors?|(?:successful|appointed|winning|selected)\s+agency)"
+_COVER = r"(?:insurance|indemnity|liability)"
+_TENDER = re.compile("|".join((
+    # what the bidder must hold, sign or send
+    rf"\b{_BIDDER}\s+(?:must|shall|will|should|(?:is|are)\s+(?:required\s+)?to)\b[^;\n]*\b(?:{_COVER}|GDPR|data\s+protection|declarations?|submit)\b",
+    rf"\b{_COVER}(?:\s+insurance)?(?:\s+cover)?(?:\s+of\s+[^;\n]{{1,30}}?)?\s+(?:is|are|will\s+be|must\s+be)\s+(?:required|held|maintained|in\s+place)\b",
+    rf"\b(?:evidence|proof|certificates?)\s+of\s+(?:[\w']+\s+){{0,3}}?{_COVER}\b",
+    rf"\bmust\s+(?:hold|maintain)\b[^;\n]*\b{_COVER}\b",
+    r"\btax\s+clearance\b",
+    r"\binvoices?\s+(?:is|are|will\s+be|shall\s+be|must\s+be|should\s+be)\s+(?:due|payable|paid|settled|submitted|issued|raised|sent)\b",
+    r"\bpayment\s+terms?\s*(?:is|are|will\s+be|of|:)?\s*(?:net\s*|strictly\s+)?\d",
+    r"\b\d+\s+days\s+(?:of|from|after)\s+(?:receipt|the\s+date|invoice)\b",
+    r"\bconflicts?(?:\s+of\s+interest)?\s+declarations?\b|\bsigned\s+declarations?\b",
+    r"\btender\s+submissions?\b|\btenders?\s+(?:must|should|are\s+to)\s+be\s+(?:submitted|received|uploaded)\b",
+    r"\bdata\s+processing\s+agreement\b",
+    r"\b(?:subject\s+to|disclos\w+\s+under)\s+(?:the\s+)?(?:freedom\s+of\s+information|FOI)\b",
+    r"\bprocurement\s+(?:rules?|regulations?|process|procedures?|directives?|law)\b",
+)), re.I)
 _CREATIVE_INSTRUCTION = re.compile(r"\b(?:show|say|include|feature|use|avoid|must\s+appear|must\s+not|do\s+not|never|carry|display|promote|mention|collect|capture|request|obtain|secure|record|ask)\b", re.I)
+# the client's material reads as a tender: only then is anything in the brief tender administration
+_TENDER_MATERIAL = re.compile(r"\btender(?:er|ers|ing)\b|\b(?:invitation|request)s?\s+(?:to|for)\s+tenders?\b|\btender\s+(?:submissions?|documents?|"
+                              r"process|responses?|deadline|reference|competition|portal)\b|\b(?:RFT|RFP|RFQ|ITT|PQQ)\b|\brequest\s+for\s+"
+                              r"(?:proposals?|quotations?)\b|\bprocurement\b|\bbidders?\b|\baward\s+criteria\b|\bcontracting\s+authority\b", re.I)
+
+
+def _tender_line(line: str) -> bool:
+    return bool(_TENDER.search(line)) and not _CREATIVE_INSTRUCTION.search(line)
 
 
 def tender_lines(text: str) -> list[str]:
     """Tender/procurement lines with no instruction for the creative work."""
-    return [line.strip() for line in re.split(r"(?<=[.!?;])\s+|\n+", text or "")
-            if _TENDER.search(line) and not _CREATIVE_INSTRUCTION.search(line)]
+    return [line.strip() for line in re.split(r"(?<=[.!?;])\s+|\n+", text or "") if _tender_line(line)]
 
 
 def verbatim_required(text: str) -> list[str]:
-    """Client copy explicitly presented as fixed wording, in its original spelling and punctuation."""
+    """Client copy explicitly presented as fixed wording, in its original spelling and punctuation: what follows the
+    label on its line, or the quoted words there when it quotes any."""
     found = []
     for line in (text or "").splitlines():
-        if not _VERBATIM_CUE.search(line):
+        m = _VERBATIM_CUE.search(line)
+        if not m and not _WORD_FOR_WORD.search(line):
             continue
-        quoted = [m.group(1).strip() for m in _QUOTED.finditer(line)]
+        rest = line[m.end():] if m else line
+        quoted = [q.group(1).strip() for q in _QUOTED.finditer(rest)]
         if quoted:
             found.extend(q for q in quoted if len(q.split()) >= 2)
-            continue
-        m = re.search(r"(?i)(?:representative\s+example|warning|must\s+read|word\s+for\s+word|must\s+run|verbatim)\s*(?::|[-—])?\s*(.+)", line)
-        if m:
-            val = m.group(1).strip().strip('"“”\'‘’ ')
+        elif m:
+            val = rest.strip().strip('"“”\'‘’ ')
             if len(val.split()) >= 2:
                 found.append(val)
     return list(dict.fromkeys(found))
@@ -162,11 +200,13 @@ def _norm_copy(text: str) -> str:
 
 
 def verbatim_held(whole: dict, capture: str) -> list[str]:
-    """Restore any required client wording in Mandatories; return spans restored for word-limit accounting."""
+    """Restore any required client wording in Mandatories, where `whole` holds that part; return the spans required, for
+    word-limit accounting. A `whole` without Mandatories (a rewrite of other parts) is left as it is, and the part keeps
+    its basis: the other items may be the agent's own."""
     required = verbatim_required(capture)
-    if not required:
-        return []
-    entry = whole.setdefault("mandatories", {"value": [], "basis": "client"})
+    entry = whole.get("mandatories")
+    if not required or not isinstance(entry, dict):
+        return required
     value = entry.get("value")
     items = list(value) if isinstance(value, list) else ([value] if isinstance(value, str) and value.strip() else [])
     normalized = [_norm_copy(text_of(x)) for x in items]
@@ -174,28 +214,43 @@ def verbatim_held(whole: dict, capture: str) -> list[str]:
         norm = _norm_copy(span)
         if norm in " ".join(normalized):
             continue
-        items.append(f'Client wording: “{span}”')
+        items.append(fixed_copy_item(span))
         normalized.append(_norm_copy(items[-1]))
     entry["value"] = items
-    entry["basis"] = "client"
     return required
 
 
-def remove_tender_terms(whole: dict) -> bool:
-    """Remove procurement boilerplate from Mandatories and Budget & scope unless it directs the creative work."""
+def fixed_copy_item(span: str) -> str:
+    """A Mandatories item that carries the client's fixed wording, word for word."""
+    return f'Client wording: “{span}”'
+
+
+def holds_fixed_copy(item, capture: str) -> bool:
+    """Whether a Mandatories item carries wording the client's material fixes (verbatim_required)."""
+    return any(_norm_copy(span) in _norm_copy(text_of(item)) for span in verbatim_required(capture))
+
+
+def remove_tender_terms(whole: dict, material: str | None = None) -> bool:
+    """Remove procurement boilerplate from Mandatories and Budget & scope unless it directs the creative work. `material`:
+    the client's words, when the caller has them; nothing is removed unless they read as a tender. A part is never
+    emptied: one that would be left with nothing keeps what it had."""
+    if material is not None and not _TENDER_MATERIAL.search(material):
+        return False
     changed = False
     for key in ("mandatories", "budget_and_scope"):
-        entry = whole.get(key) or {}
-        value = entry.get("value")
+        entry = whole.get(key)
+        value = entry.get("value") if isinstance(entry, dict) else None
         if isinstance(value, list):
-            kept = [x for x in value if not (_TENDER.search(text_of(x)) and not _CREATIVE_INSTRUCTION.search(text_of(x)))]
-            changed |= len(kept) != len(value)
-            entry["value"] = kept
+            new = [x for x in value if not _tender_line(text_of(x))]
         elif isinstance(value, str):
             pieces = re.split(r"(?<=[.!?])\s+|\n+", value)
-            kept = [x for x in pieces if not (_TENDER.search(x) and not _CREATIVE_INSTRUCTION.search(x))]
-            changed |= len(kept) != len(pieces)
-            entry["value"] = " ".join(kept)
+            kept = [x for x in pieces if not _tender_line(x)]
+            new = " ".join(kept) if len(kept) != len(pieces) else value
+        else:
+            continue
+        if new != value and text_of(new):  # never down to nothing
+            entry["value"] = new
+            changed = True
     return changed
 
 
