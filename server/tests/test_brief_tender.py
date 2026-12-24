@@ -1,12 +1,18 @@
 """The Brief tool's tender switch (features/brief-tender-switch): a brief made from a tender keeps every bid fact, in
-the tender's own words, built by code from the capture. The tender, its buyer and its campaign are made up."""
+the tender's own words, built by code from the capture. The tender, its buyer and its campaign are made up. The jobs run
+with the test fakes, driven over HTTP as the host drives them."""
 
 import json
 
-from napkin.brief import checks, tender
+import jsonschema
+
+from napkin.brief import capture as cap_stage, checks, tender
 from napkin.brief.capture import Material, cap_id
 
-from test_brief import BRIEF_SCHEMA
+from conftest import Server
+from fakes import brief_responder
+from test_brief import BRIEF_SCHEMA, DOC, Host, post, retrieval, run
+from test_brief_stress import drafting, notes, part, planned
 from test_planned_brief import THIN
 
 # A made-up request for tenders. Every line the stress test of 24 Dec 2026 found missing from the brief is here.
@@ -299,6 +305,206 @@ def test_budget_and_scope_keeps_what_a_stated_value_covers():
     assert tender.keep_value_words(says, groups) == [] and says["value"].count("480,000") == 1, "it already says it"
     for nothing in ({"value": ""}, {"value": None}, None):
         assert tender.keep_value_words(nothing, groups) == []
+
+
+# ── the job ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+def reading(facts=FACTS, parts=None, seen=None, tagged=True):
+    """The planned fake model, whose capture reads `facts` out of the material (those whose quote is there), tagging
+    each as a tender capture does when it is asked to."""
+    m = drafting(parts or {}, seen)
+
+    def capture(p):
+        asked = "This material is a TENDER" in sent(capture_calls(m)[-1])
+        items = []
+        for mat in p["materials"]:
+            for key, kind, quote in facts:
+                if quote in mat["text"]:
+                    it = {"key": key, "value": quote, "status": "fact", "quote": quote, "material_id": mat["material_id"],
+                          "objective_type": "commercial" if key == "objective" else None}
+                    if asked and tagged:
+                        it["tender"] = kind
+                    items.append(it)
+        if not items:  # not this tender: the test fake's own reading of a brief
+            return brief_responder(m, "capture")(p)
+        mid = p["materials"][0]["material_id"]
+        return {"items": items, "how_to_win": [], "open_questions": [],
+                "client": {"value": "Ballyrowan Regional Water Trust", "quote": "Ballyrowan Regional Water Trust", "material_id": mid},
+                "project_name": None}
+
+    m.overrides["capture"] = capture
+    return m
+
+
+def capture_calls(model):
+    return [kw for purpose, _, kw in model.calls if purpose == "capture"]
+
+
+def sent(kw) -> str:
+    return json.dumps(kw, default=str)
+
+
+def go(tmp_path, model, inp, host=None):
+    s = planned(tmp_path, model)
+    try:
+        host = host or Host()
+        return host, run(s, host, inp=inp)[-1]
+    finally:
+        s.stop()
+
+
+def test_a_tender_brief_keeps_every_bid_fact_and_says_where(tmp_path):
+    seen = {}
+    scope = "One film, three radio ads and posters, live 3 May 2027. Maximum EUR 480,000 excluding VAT; media bought separately."
+    rules = ["The Trust's logo on every asset", "Never shame or blame householders",
+             "Tenderers must hold professional indemnity insurance of EUR 2 million."]
+    model = reading(parts={"budget_and_scope": part(scope), "mandatories": part(rules)}, seen=seen)
+    host, last = go(tmp_path, model, {"prompt": RFT, "attachments": []})
+    assert last["job"]["state"] == "done", last
+    t = host.data["tender"]
+    assert t["on"] is True and t["set_by"] == "material" and t["partial"] is False
+    assert_all_kept(t["groups"])
+    assert all(r["cap"] in host.data["capture"]["items"] and r["material_id"] in host.data["materials"]
+               for g in t["groups"] for r in g["rows"]), "every row cites a capture item the brief holds"
+    assert all("tender" not in i for i in host.data["capture"]["items"].values()), "the tag is not stored in the capture"
+    jsonschema.Draft7Validator(BRIEF_SCHEMA).validate(host.data)
+    # the capture was told it reads a tender, with room for a tender's answer
+    call = capture_calls(model)[0]
+    assert "This material is a TENDER" in sent(call) and call["max_tokens"] == tender.CAPTURE_MAX_TOKENS
+    # one decision wrote the part, and what it cites is in the brief
+    d = [d for d in host.chain if f"{DOC}#tender" in d["targets"]]
+    assert len(d) == 1 and d[0]["action"] == "tender" and d[0]["agent"].endswith("/extract")
+    assert "Bid rules are kept in the tender part" in d[0]["reasoning"]["attention"]
+    assert "turn it off if this is not a tender" in d[0]["reasoning"]["attention"]
+    for c in d[0]["cites"]:
+        assert c in host.data["capture"]["items"] or c in host.data["materials"], c
+    # the creative brief stays a creative brief: bidder administration out, the figure's cover kept
+    assert host.data["mandatories"] == rules[:2]
+    assert host.data["budget_and_scope"] == f"{scope} The tender says: “{VALUE}”"
+    wrote = next(d for d in host.chain if d.get("action") == "draft" and f"{DOC}#budget_and_scope" in d["targets"])
+    claim = next(c for c in wrote["claims"] if c["text"].startswith("The tender says"))
+    assert claim["kind"] == "client" and claim["cites"][0] in wrote["cites"] and claim["cites"][0] in host.data["capture"]["items"]
+    assert notes(tmp_path, "tender_value_kept")
+    assert notes(tmp_path, "tender")[0]["rows"] == tender.counts(tender.build(*captured()))[0] == 38
+    assert "It is a tender:" in last["result"]["summary"] and "kept in the tender part" in last["result"]["summary"]
+    assert not any("Not stated in the tender" in q for q in host.data["open_questions"]), "it states everything"
+    # the plan, the draft and the review were not told to do anything new
+    assert "TENDER" not in json.dumps(seen["draft"].get("parts"))
+
+
+def test_a_brief_that_is_no_tender_is_written_as_before(tmp_path):
+    model = reading()
+    host, last = go(tmp_path, model, {"prompt": THIN, "attachments": []})
+    assert last["job"]["state"] == "done"
+    assert "tender" not in host.data and not any(f"{DOC}#tender" in d["targets"] for d in host.chain)
+    call = capture_calls(model)[0]
+    assert call["max_tokens"] == 12000 and "TENDER" not in sent(call) and '"tender"' not in sent(call)
+    assert "tender" not in last["result"]["summary"].lower()
+    assert not notes(tmp_path, "tender") and not notes(tmp_path, "tender_asks")
+
+
+def test_the_capture_call_changes_only_when_the_switch_is_on():
+    asked = []
+
+    class View:
+        class model:  # noqa: N801 - the one call run_capture makes
+            @staticmethod
+            def structured(purpose, system, payload, schema, max_tokens=None):
+                asked.append((purpose, system, schema, max_tokens))
+                return {"items": [], "how_to_win": [], "open_questions": [], "client": None, "project_name": None}
+
+    mats = [Material(MID, "prompt", "prompt", "ab" * 32, text=RFT)]
+    assert cap_stage.run_capture(View, mats)["tags"] == {}
+    assert asked[-1] == ("capture", cap_stage.EXTRACTION_SYSTEM, cap_stage.CAPTURE_SCHEMA, 12000)
+    cap_stage.run_capture(View, mats, tender=tender.CAPTURE)
+    purpose, system, schema, room = asked[-1]
+    assert purpose == "capture" and system == cap_stage.EXTRACTION_SYSTEM + tender.NOTE and room == 24000
+    item = schema["properties"]["items"]["items"]
+    assert item["properties"]["tender"]["anyOf"][0]["enum"] == list(tender.KINDS) and "tender" not in item["required"]
+    assert "tender" not in cap_stage.CAPTURE_SCHEMA["properties"]["items"]["items"]["properties"], "the shared schema is untouched"
+
+
+def test_a_person_turns_the_switch_off_and_it_stays_off(tmp_path):
+    model = reading()
+    host, last = go(tmp_path, model, {"prompt": RFT, "attachments": [], "tender": False})
+    assert last["job"]["state"] == "done"
+    assert host.data["tender"] == {"on": False, "set_by": "person"}
+    assert capture_calls(model)[0]["max_tokens"] == 12000 and "This material is a TENDER" not in sent(capture_calls(model)[0])
+    assert "It is a tender" not in last["result"]["summary"]
+    jsonschema.Draft7Validator(BRIEF_SCHEMA).validate(host.data)
+    # drafted again without the switch in the input: the person's choice stands over what the material reads as
+    again = reading()
+    host, last = go(tmp_path / "again", again, {"prompt": RFT, "attachments": [], "redraft": True}, host=host)
+    assert last["job"]["state"] == "done" and host.data["tender"] == {"on": False, "set_by": "person"}
+    assert sum(1 for d in host.chain if f"{DOC}#tender" in d["targets"]) == 1, "nothing new to record"
+
+
+def test_a_person_turns_the_switch_on_for_material_that_does_not_read_as_one(tmp_path):
+    model = reading()
+    host, last = go(tmp_path, model, {"prompt": THIN, "attachments": [], "tender": True})
+    assert last["job"]["state"] == "done"
+    t = host.data["tender"]
+    assert t["on"] is True and t["set_by"] == "person" and [g["id"] for g in t["groups"]] == list(EXPECTED)
+    assert all(g["rows"] == [] for g in t["groups"]), "nothing stated: every group says so"
+    asked = [q for q in host.data["open_questions"] if "Not stated in the tender: ask the buyer." in q]
+    assert len(asked) == tender.MAX_ASKS and asked[0].startswith("What is the deadline, date and time, for sending the tender?")
+    assert len(host.data["open_questions"]) <= 7 + tender.MAX_ASKS
+    assert sum(len(g["missing"]) for g in t["groups"]) > tender.MAX_ASKS, "the part lists every one, whatever the questions cap"
+    d = next(d for d in host.chain if f"{DOC}#tender" in d["targets"])
+    assert "turn it off" not in d["reasoning"]["attention"] and "Not stated in the tender" in d["reasoning"]["attention"]
+    jsonschema.Draft7Validator(BRIEF_SCHEMA).validate(host.data)
+
+
+def test_the_switch_must_be_true_or_false(tmp_path):
+    s = planned(tmp_path, reading())
+    try:
+        for bad in ("yes", 1, [], {}):
+            st, body = post(s, "draft_brief", {"prompt": RFT, "attachments": [], "tender": bad}, Host().clan())
+            assert st == 400 and "input.tender must be true or false" in json.dumps(body), body
+    finally:
+        s.stop()
+
+
+def test_a_bid_fact_far_into_a_long_tender_is_still_a_row(tmp_path):
+    """The plan, the draft and the review read the first 12,000 characters of the client's words (planned._said). The
+    tender part does not depend on that cut: it is built from the capture, which reads all of it."""
+    head, tail = RFT.split("8. AWARD CRITERIA")
+    filler = "\n".join(f"2.{n} The Trust reports on water quality to the regional board every quarter." for n in range(1, 190))
+    long = head + filler + "\n\n8. AWARD CRITERIA" + tail
+    assert long.index("Pass mark:") > 12000
+    seen = {}
+    host, last = go(tmp_path, reading(seen=seen), {"prompt": long, "attachments": []})
+    assert last["job"]["state"] == "done"
+    assert "Pass mark:" not in seen["draft"]["client_said"], "the draft never saw it"
+    groups = host.data["tender"]["groups"]
+    assert_all_kept(groups, long)
+    assert host.data["tender"]["partial"] is False
+
+
+def test_material_longer_than_the_capture_reads_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(cap_stage, "MAX_CHARS", 3000)
+    host, last = go(tmp_path, reading(), {"prompt": RFT, "attachments": []})
+    assert last["job"]["state"] == "done" and host.data["tender"]["partial"] is True
+    d = next(d for d in host.chain if f"{DOC}#tender" in d["targets"])
+    assert "check the rest of the tender by hand" in d["reasoning"]["attention"]
+    assert d["reasoning"]["certainty"]["level"] == "medium"
+    marking = next(g for g in host.data["tender"]["groups"] if g["id"] == "marking")
+    assert not marking["rows"], "what was not read is not a row"
+
+
+def test_the_field_by_field_flow_keeps_the_tender_part_too(tmp_path):
+    s = Server(tmp_path, model=reading(SPARSE_FACTS), retrieval=retrieval())
+    try:
+        host = Host()
+        last = run(s, host, inp={"prompt": SPARSE, "attachments": []})[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done"
+    t = host.data["tender"]
+    assert t["on"] is True and t["set_by"] == "material"
+    assert "quality (70%) and price (30%)" in "\n".join(words(t["groups"], "marking"))
+    asked = [q for q in host.data["open_questions"] if "Not stated in the tender: ask the buyer." in q]
+    assert 1 <= len(asked) <= tender.MAX_ASKS
+    jsonschema.Draft7Validator(BRIEF_SCHEMA).validate(host.data)
 
 
 # ── one declaration ──────────────────────────────────────────────────────────────────────────────────────────────────

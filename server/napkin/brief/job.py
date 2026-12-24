@@ -42,6 +42,7 @@ from ..model import ModelError
 from ..util import TaskError, bad, iso, uid
 from . import capture as cap_stage
 from . import fill as fill_stage
+from . import tender as tender_part
 from .clientcat import plan_category
 from .drafters import DraftContext, Drafter, _query, run_drafters
 from .fields import (KEYS, LABELS, RUBRIC_FIELDS, bare, address, clean, drafter_of, field_map, field_paths, filled, get,
@@ -182,7 +183,7 @@ class PatientModel:
 class BriefJob:
     kind = "brief"
 
-    def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None):
+    def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None, tender=None):
         self.id, self.task, self.handler = jid, task, handler
         self.doc, self.base, self.clan = req.doc, req.base, req.clan
         if hasattr(caps, "model") and not isinstance(caps.model, PatientModel):  # a passing model error never loses the brief
@@ -222,6 +223,12 @@ class BriefJob:
             else:
                 self.fields[k] = {"state": "done" if filled(get(self.data0, k)) else "absent", "by": None}
         self.capture = None
+        # the tender switch (brief/tender.py): what the request asked (True, False, or None: not set), and, once the
+        # extract stage has read the material, the tender part it built (None while the switch is off)
+        self.tender_asked, self.tender = tender if isinstance(tender, bool) else None, None
+        stored = self.data0.get("tender")
+        if isinstance(stored, dict) and stored.get("on") is True and isinstance(stored.get("groups"), list):
+            self.tender = stored  # a job with no extract stage (regenerate_field, fix_parts) reads the part as it stands
         self.drafts = {}
         self.gaps = []           # [{stage, reason}]: every stage the job went on without
         self.needs_input = {}    # {field: [rubric ids]}: checks left for a person until that field is filled
@@ -574,6 +581,10 @@ class BriefJob:
             if v["state"] == "done":
                 out["summary"] += " Went on without: " + "; ".join(
                     f"{g['stage']} ({WHY.get(g['reason'], g['reason'])})" for g in gaps) + "."
+        if self.tender and v["state"] == "done" and self.task == "draft_brief":  # where the bid facts went
+            rows, missing = tender_part.counts(self.tender["groups"])
+            out["summary"] += (f" It is a tender: {rows} bid fact(s) are kept in the tender part, in the tender's own words"
+                               + (f", and {missing} it does not state are questions for the buyer." if missing else "."))
         unread = [m for m in self.mats if not m.readable] if v["state"] == "done" else []
         if unread:  # said in the summary too, not only on the capture decision (stress test, 2026-12-24)
             out["summary"] += (f" {cap_stage.unread_note(unread)}, so the brief was written without "
@@ -609,9 +620,13 @@ class BriefJob:
             return self._nothing_readable(tnotes)
         # Capture and scorecard read the same source material concurrently.
         from concurrent.futures import ThreadPoolExecutor
+        # The tender switch (brief/tender.py): a person's choice, else the material's own words, now that the files are read.
+        is_tender, set_by = tender_part.switch(self.tender_asked, self.data0.get("tender"),
+                                               "\n\n".join(m.text for m in readable)[:cap_stage.MAX_CHARS])
         with ThreadPoolExecutor(max_workers=2) as ex:
             f_score = ex.submit(cap_stage.run_scorecard, view, self.mats)
-            cap = cap_stage.run_capture(view, self.mats)
+            cap = cap_stage.run_capture(view, self.mats, tender=tender_part.CAPTURE) if is_tender \
+                else cap_stage.run_capture(view, self.mats)
         try:
             score = f_score.result()
         except Exception as e:  # the capture stands; the review waits for a scorecard that can be made
@@ -731,7 +746,64 @@ class BriefJob:
                                      f"splitting it." if sm["verdict"] == "multiple" else None))
             sdec = self.dec(("score",), "edit", "score", ["review"], mat_ids, sr, "judge")  # the Judge's review
             scored = [sdec]
-        self.add_chunk("extract", patch, [cdec] + scored + decisions)
+        self.add_chunk("extract", patch, [cdec] + scored + self._tender_part(cap, is_tender, set_by, patch, t) + decisions)
+
+    def _tender_part(self, cap, on, set_by, patch, t):
+        """The tender part (brief/tender.py), into the extract stage's patch: built by code from the capture's items when
+        the switch is on. A person's "not a tender" is stored so the material does not turn it back on. With the switch
+        off and nobody having set it, nothing is written. -> its decision, in a list (empty when nothing is written)."""
+        rl = self.caps.runlog
+        if not on:
+            self.tender = None
+            had = self.data0.get("tender") if isinstance(self.data0.get("tender"), dict) else {}
+            if set_by != "person" or (had.get("on") is False and had.get("set_by") == "person"):
+                return []
+            patch["tender"] = {"on": False, "set_by": "person"}
+            rl.note("tender", on=False, set_by="person")
+            r = rsn.make("Left the tender part out: a person said this brief is not a tender.",
+                         [rsn.point("The tender switch was turned off by a person")],
+                         rsn.certainty("high", "a person's choice"), "a person turns the tender switch on",
+                         only_option="the switch is the person's")
+            return [self.dec(("tender",), "edit", "tender", ["tender"], [], r, "extract")]
+        groups = tender_part.build(cap["items"], cap.get("tags") or {}, self.mats)
+        partial = sum(len(m.text) for m in self.mats if m.readable) > cap_stage.MAX_CHARS
+        self.tender = {"on": True, "set_by": set_by, "built_at": t, "handler": self.handler, "groups": groups,
+                       "partial": partial}
+        patch["tender"] = self.tender
+        rows, missing = tender_part.counts(groups)
+        rl.note("tender", on=True, set_by=set_by, rows=rows, tagged=len(cap.get("tags") or {}), partial=partial,
+                groups={g["id"]: len(g["rows"]) for g in groups},
+                missing=[m["kind"] for g in groups for m in g["missing"]])
+        mat_ids = [m.id for m in self.mats if m.readable]
+        pts = [rsn.point(f"{g['label']}: {len(g['rows'])} fact(s), each in the tender's own words",
+                         [r["cap"] for r in g["rows"]][:40]) for g in groups if g["rows"]]
+        pts.append(rsn.point("A person said this brief is a tender" if set_by == "person" else
+                             "The client's material reads as a tender, so the tender switch turned on", mat_ids))
+        attn = [f"{tender_part.NOT_STATED}: {', '.join(m['label'].lower() for g in groups for m in g['missing'])}. "
+                "Each is a question for the buyer."] if missing else []
+        if set_by == "material":
+            attn.append("The switch was turned on from the material: turn it off if this is not a tender.")
+        if partial:
+            attn.append(f"The material is longer than the {cap_stage.MAX_CHARS:,} characters read: check the rest of the "
+                        "tender by hand.")
+        attn.append("Bid rules are kept in the tender part, not in Mandatories or Budget & scope.")
+        r = rsn.make(f"Kept {rows} bid fact(s) from the tender in the tender part, in the tender's own words.", pts,
+                     rsn.certainty("medium" if partial else "high",
+                                   "every row is a captured fact whose quote was found word for word in the material"),
+                     "more of the tender arrives, or a person turns the tender switch off",
+                     only_option="the rows are the tender's own sentences, sorted by kind", attention=" ".join(attn))
+        return [self.dec(("tender",), "edit", "tender", ["tender"], [c for p in pts for c in p.get("cites") or []], r,
+                         "extract")]
+
+    def _buyer_questions(self, questions):
+        """`questions` with the tender part's questions for the buyer after them (tender.with_asks): none unless the
+        tender switch is on."""
+        if not self.tender:
+            return questions
+        out = tender_part.with_asks(questions, tender_part.asks(self.tender["groups"]))
+        if len(out) > len(questions):
+            self.caps.runlog.note("tender_asks", added=len(out) - len(questions))
+        return out
 
     def _after_capture(self, cap):
         """The capture, before anything is written from it. -> it (possibly with a person's answers added), or None
@@ -1240,7 +1312,11 @@ class BriefJob:
                 self.basis.get(fk), "take this back to the client")
             qs.append(f"{LABELS[fk][0].upper() + LABELS[fk][1:]}: {fails[0]['reason']} — {back}.")
             pts.append(rsn.point(f"The client's {LABELS[fk]} fails {fails[0]['check']}", v["id"] if v else f"{self.doc}#{fk}"))
-        qs = clean(k, list(dict.fromkeys(qs)))
+        before = len(qs)
+        qs = self._buyer_questions(list(dict.fromkeys(qs)))
+        if len(qs) > before:
+            pts.append(rsn.point("The tender part's questions for the buyer", f"{self.doc}#tender"))
+        qs = clean(k, qs)
         if qs is None:
             self.set_state([k], "absent", "judge")
             return
