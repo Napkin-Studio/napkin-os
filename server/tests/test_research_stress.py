@@ -4,19 +4,33 @@ fix. Everything runs on the fakes: no model call, no search. The names are made 
 import importlib.util
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
+from napkin.pipeline import report
+from napkin.pipeline.synthesise import run_synthesis, usable_pins
 from napkin.rules import merge
-from napkin.rules.figures import quote_supports, whole_quote
+from napkin.rules.cite import clean_claim
+from napkin.rules.figures import allowed_numbers_for, quote_supports, usable_number, whole_quote
 from napkin.rules.quotes import verbatim
 
 from conftest import Server, contract_suite
 from fakes import READ, FakeModel, FakeResearch
-from test_no_halt import LABELLED, TONIC, MiniHost, drive, start
+from test_no_halt import LABELLED, SCOPE, TONIC, MiniHost, caps_for, drive, settings
+
+from napkin.handlers import start_campaign  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("contract_test", contract_suite())
 ct = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(ct)
+
+
+def start(store, host, model=None, research=None, jid="job_test0001", **kw):
+    """test_no_halt's `start`, with the job's id given: two campaigns on one layer store need two."""
+    req = SimpleNamespace(doc=host.doc, clan=host.clan(), inp=host.inp, handler="start_campaign@1.0")
+    job = start_campaign.start(req, caps_for(store, model, research), settings(**kw), jid)
+    job.start()
+    return job
 
 
 def unlisted_player_count(p):
@@ -236,3 +250,72 @@ def test_research_drops_a_fact_whose_quote_cuts_a_number(store):
     assert [(f["key"], f["value"]) for f in host.facts if "penetration" in f["key"]] == \
         [("consumer.penetration.daily_drinkers", 0.08)]
     assert "0.05" not in str(host.data["selection"])  # not pinned, not contested, not kept as a note
+
+
+# -- F6: one absurd number never reaches a pin or the shared layer, and a stored one breaks nothing ---------
+
+def absurd_growth(number):
+    """The fake extraction, with every growth figure replaced by `number`."""
+    def extract(p):
+        out = FakeModel.r_extract_facts(p)
+        for f in out["facts"]:
+            if f["key_suffix"] == "value_growth_yoy":
+                f["value_number"] = number
+        return out
+    return extract
+
+
+def test_the_figure_rules_take_no_absurd_number():
+    for bad in (1e308, float("inf"), float("-inf"), float("nan"), 10 ** 400):
+        assert not usable_number(bad) and not quote_supports(bad, "proportion", "It grew 7% in a year")
+        pins = {"f_P": {"value": bad, "unit": "proportion", "as_of": "2025-12-31"}}
+        assert allowed_numbers_for(["f_P"], pins, {}) == [2025.0]  # nothing of the value; this raised before
+        assert clean_claim("It grew 7% in 2025.", ["f_P"], pins, {})[0] is None
+    assert usable_number(0) and usable_number(-0.2) and usable_number(186_000_000) and usable_number(9e12)
+    assert not usable_number(True) and not usable_number("7")
+    assert quote_supports(1_200_000, "eur", "a budget of €1.2 million")
+
+
+def test_an_absurd_number_from_the_model_is_never_pinned_or_stored(store):
+    for i, bad in enumerate((1e308, float("inf"), float("nan"), 5e6)):  # 5e6: a growth of 500,000,000%
+        host = MiniHost(LABELLED, categories=TONIC)
+        job = start(store, host, model=FakeModel(overrides={"extract_facts": absurd_growth(bad)}),
+                    jid=f"job_absurd{i:04d}")
+        assert drive(job, host)["state"] == "done", bad
+        assert not [f for f in host.facts if f["key"] == "market.value_growth_yoy"], bad
+        rows = store.open(SCOPE).facts("category", "category/" + TONIC[0], key="market.value_growth_yoy")
+        assert rows == [], bad
+        assert host.data.get("report") and job.reported, bad  # the other lenses still make a report
+
+
+def test_an_absurd_number_already_in_the_layer_is_not_reused_and_breaks_no_later_campaign(store):
+    """What the layer held before the fix: the next campaign in the category reused it, and synthesis and
+    the report both stopped on it (OverflowError), for as long as the row stayed fresh."""
+    layers = store.open(SCOPE)
+    sid = layers.add_source({"uri": "https://www.cso.ie/en/tonic-old", "publisher": "CSO", "title": "Tonic",
+                             "tier": "primary", "domain": "cso.ie", "licence": "open", "retrieved_at": READ,
+                             "published_at": None})
+    layers.append({"layer": "category", "entity": "category/" + TONIC[0], "key": "market.value_growth_yoy",
+                   "market": "IE", "value": 1e308, "unit": "proportion", "as_of": READ, "retrieved_at": READ,
+                   "sources": [sid], "quotes": {sid: "It grew 7%"}, "licence": "open", "method": "report"},
+                  {"id": "d_OLDPOISON0001", "kind": "pin"})
+    host = MiniHost(LABELLED, categories=TONIC)
+    job = start(store, host)
+    assert drive(job, host)["state"] == "done"
+    assert job.summary() == "Campaign ready: the report is in the document."
+    assert all(f["value"] != 1e308 for f in host.facts)
+    assert host.findings and host.data["report"]["sections"]
+
+
+def test_an_absurd_pin_already_in_a_document_is_skipped_by_synthesis_and_the_report(store):
+    host = MiniHost(LABELLED, categories=TONIC)
+    assert drive(start(store, host), host)["state"] == "done"
+    growth = next(f for f in host.facts if f["key"] == "market.value_growth_yoy")
+    growth["value"] = 1e308  # as a document made before the fix holds it
+    clan = host.clan()
+    assert growth["id"] not in {f["id"] for f in usable_pins(clan)}
+    caps = caps_for(store)
+    rpt, cites, _hits, _why = report.compose(host.doc, clan, "compose_report@1.0", caps)
+    assert rpt["sections"] and growth["id"] not in cites
+    result, change, _ = run_synthesis(host.doc, clan["version"], clan, {}, "synthesise_findings@1.0", caps)
+    assert all(growth["id"] not in fi["cites"] for fi in change["findings_append"])

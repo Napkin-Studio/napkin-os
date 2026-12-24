@@ -22,6 +22,7 @@ from ..doc import (CAMPAIGN_FIELDS, LENS_TITLES, LENSES, ctx_data, ctx_facts, ct
                    market_list, out_of_use)
 from ..rules import layout as rule
 from ..rules.cite import clean_claim
+from ..rules.figures import usable_value
 from ..util import bad, canon_sha, iso
 from .. import reasoning as rsn
 from ..aliases import Aliases
@@ -124,8 +125,9 @@ def compose(doc, clan, handler, caps, part=None):
     sel = data.get("selection") or {}
     # a fact a person marked wrong (excluded), or one a correction or a resolved contest replaced, is never cited
     excluded = out_of_use(clan)
+    # nor one holding a number the rules cannot use (an absurd value pinned before research refused them)
     pins = [f for f in ctx_facts(clan) if re.fullmatch(r"f_[0-9A-Z]{6,}", str(f.get("id", "")))
-            and f.get("id") not in excluded]
+            and f.get("id") not in excluded and usable_value(f.get("value"))]
     pin_by = {f["id"]: f for f in pins}
     # nor a finding that rests on one: the finding worked out again in its place is used instead
     findings = [f for f in ctx_findings(clan) if f.get("status") in ("proposed", "verified")
