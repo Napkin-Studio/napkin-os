@@ -6,7 +6,7 @@ import json
 from napkin.brief import checks
 
 from conftest import Server
-from test_brief import Host, retrieval, run
+from test_brief import Host, check_change_rules, retrieval, run
 from test_planned_brief import THIN, planned_model
 
 
@@ -101,3 +101,66 @@ def test_an_insurers_brief_ends_done_with_its_budget_and_mandatories_as_written(
     # no change the job sent carried an emptied part over what was held
     assert all(c["data_patch"].get(k) for c in host.changes for k in ("budget_and_scope", "mandatories") if k in c["data_patch"])
     assert not notes(tmp_path, "tender_terms_omitted") and not notes(tmp_path, "parts_left_empty")
+
+
+# ── F3: fixed legal copy in the material, and a rewrite of another part ──────────────────────────────────────────────
+LEGAL = "Representative example: 9.9% APR variable, total amount payable EUR 11,200."
+HELD_COPY = "Client wording: “9.9% APR variable, total amount payable EUR 11,200.”"
+REWRITTEN = "To confirm: Grow under-30 visits by a measured share this summer"
+
+
+def test_fixed_copy_is_restored_only_into_a_mandatories_part_that_is_there():
+    rewrite = {"objectives.commercial": part("Grow visits", "assumption")}
+    assert checks.verbatim_held(rewrite, LEGAL) and list(rewrite) == ["objectives.commercial"], "a rewrite of another part gains no Mandatories"
+    for nothing in ({"mandatories": None}, {}):
+        checks.verbatim_held(nothing, LEGAL)
+        assert not nothing.get("mandatories")
+    ours = {"mandatories": part(["Show the cup in every shot"], "assumption")}
+    checks.verbatim_held(ours, LEGAL)
+    assert ours["mandatories"]["value"] == ["Show the cup in every shot", HELD_COPY]
+    assert ours["mandatories"]["basis"] == "assumption", "the other items are still the agent's proposals"
+
+
+def test_a_rewrite_of_another_part_lands_when_the_material_holds_legal_copy(tmp_path):
+    rules = ["Show the Brewline cup in every shot", "No alcohol cues"]
+    s = planned(tmp_path, drafting({"mandatories": part(rules)}))
+    try:
+        host = Host()
+        last = run(s, host, inp={"prompt": THIN + "\n" + LEGAL, "attachments": []})[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done"
+    assert host.data["objectives"]["commercial"] == REWRITTEN, "the Review agent's rewrite is the saved part"
+    assert host.data["mandatories"] == rules + [HELD_COPY]
+    assert not notes(tmp_path, "revise_failed")
+    assert [n["parts"] for n in notes(tmp_path, "revised")] == [["objectives.commercial"]], "Mandatories was not rewritten"
+
+
+def test_legal_copy_is_carried_when_no_writer_gives_mandatories(tmp_path):
+    s = planned(tmp_path, drafting({"mandatories": None}))
+    try:
+        host = Host()
+        last = run(s, host, inp={"prompt": THIN + "\n" + LEGAL, "attachments": []})[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done", last["job"]
+    assert host.data["mandatories"] == [HELD_COPY]
+    assert host.data["objectives"]["commercial"] == REWRITTEN and not notes(tmp_path, "revise_failed")
+    wrote = next(d for d in host.chain if d.get("action") == "draft" and any(t.endswith("#mandatories") for t in d["targets"]))
+    assert wrote["basis"] == "client" and set(wrote["cites"]) & set(host.data["materials"]), "it cites the material that holds the wording"
+    check_change_rules(host)
+
+
+def test_legal_copy_is_proposed_for_mandatories_a_person_holds(tmp_path):
+    s = planned(tmp_path, drafting({"mandatories": None}))
+    try:
+        host = Host(data={"mandatories": ["Show the cup in every shot"]})
+        replies = run(s, host, inp={"prompt": THIN + "\n" + LEGAL, "attachments": []})
+    finally:
+        s.stop()
+    assert replies[-1]["job"]["state"] == "done", replies[-1]["job"]
+    assert host.data["mandatories"] == ["Show the cup in every shot"], "a person's part is never written over"
+    props = {p["field"]: p["value"] for p in replies[-1]["result"]["proposals"]}
+    assert props["mandatories"] == ["Show the cup in every shot", HELD_COPY]
+    assert host.data["objectives"]["commercial"] == REWRITTEN
+    check_change_rules(host)

@@ -408,9 +408,9 @@ class PlannedBriefJob(BriefJob):
             if marked:
                 self.caps.runlog.note("assumptions_marked", stage=stage, parts=marked)
         got = prov.clean_parts(out, self._prov(ev), stage=stage, keys=keys, prior=prior)
-        self._verbatim_required = checks.verbatim_required(self._all_client_text())
-        # Run after provenance cleaning on every written path, including a model's omitted field.
-        checks.verbatim_held(got, self._all_client_text())
+        # After provenance cleaning on every written path: Mandatories, where this call wrote it, carries the client's fixed
+        # wording. A call that wrote other parts gains no Mandatories (a part made here would lack cites, and broke the review).
+        self._verbatim_required = checks.verbatim_held(got, self._all_client_text())
         if checks.remove_tender_terms(got, self._all_client_text()) and not getattr(self, "_tender_noted", False):
             self.caps.runlog.note("tender_terms_omitted", note="Tender terms left out of the brief")
             self._tender_noted = True
@@ -853,6 +853,8 @@ class PlannedBriefJob(BriefJob):
             self.caps.runlog.note("fill_failed", parts=missing, detail=f"{type(e).__name__}: {str(e)[:200]}")
         self.whole.update(got)
         coded = self._coded_names(ev, [k for k in missing if k not in got])
+        if "mandatories" in missing and "mandatories" not in got:
+            coded.update(self._fixed_copy([]))
         self.whole.update(coded)
         filled_late = sorted(set(got) | set(coded))
         if filled_late:
@@ -875,6 +877,17 @@ class PlannedBriefJob(BriefJob):
             out["project_name"] = {"value": f"{client} brief", "basis": "assumption", "cites": [],
                                    "builds_on_client": False, "why": "A working title from the client's name."}
         return self._clean(out, ev, "coded", keys=list(out)) if out else {}
+
+    def _fixed_copy(self, items):
+        """Mandatories as code writes it to carry the client's fixed wording (checks.verbatim_required): `items` with the
+        wording they lack, as a whole part that cites the material holding it. {} when nothing is lacking."""
+        spans = checks.verbatim_required(self._all_client_text())
+        mat = next((m.id for m in self.mats if m.readable and any(x in (m.text or "") for x in spans)), None)
+        entry = {"value": list(items), "basis": "client", "cites": [mat] if mat else [], "named": mat, "claims": [],
+                 "builds_on_client": False, "why": "The client's fixed wording, kept word for word.",
+                 "certainty": ("high", "copied word for word from the client's material")}
+        checks.verbatim_held({"mandatories": entry}, self._all_client_text())
+        return {"mandatories": entry} if entry["value"] != list(items) else {}
 
     # -- a thin ask (WP02, D8): asked first, never drafted on guesses ----------------------------
     def _after_capture(self, cap):
@@ -1342,12 +1355,9 @@ class PlannedBriefJob(BriefJob):
         # A person-held or carried-forward Mandatories field bypasses _clean. Preserve its exact required copy
         # in a proposal when editable; locked fields remain untouched for the person to decide.
         if "mandatories" not in self.whole and "mandatories" not in self.locked:
-            held_mandatories = get(self.W, "mandatories")
-            if filled(held_mandatories):
-                candidate = {"mandatories": {"value": held_mandatories, "basis": "client", "cites": []}}
-                required = checks.verbatim_held(candidate, self._all_client_text())
-                if required:
-                    self.whole.update(candidate)
+            held_mandatories = clean("mandatories", get(self.W, "mandatories"))
+            if held_mandatories:
+                self.whole.update(self._fixed_copy(held_mandatories))
         proofs = self.whole.get("reasons_to_believe") or {}
         proof_value = proofs.get("value")
         if isinstance(proof_value, list) and len(proof_value) > 3:

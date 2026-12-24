@@ -189,11 +189,13 @@ def _norm_copy(text: str) -> str:
 
 
 def verbatim_held(whole: dict, capture: str) -> list[str]:
-    """Restore any required client wording in Mandatories; return spans restored for word-limit accounting."""
+    """Restore any required client wording in Mandatories, where `whole` holds that part; return the spans required, for
+    word-limit accounting. A `whole` without Mandatories (a rewrite of other parts) is left as it is, and the part keeps
+    its basis: the other items may be the agent's own."""
     required = verbatim_required(capture)
-    if not required:
-        return []
-    entry = whole.setdefault("mandatories", {"value": [], "basis": "client"})
+    entry = whole.get("mandatories")
+    if not required or not isinstance(entry, dict):
+        return required
     value = entry.get("value")
     items = list(value) if isinstance(value, list) else ([value] if isinstance(value, str) and value.strip() else [])
     normalized = [_norm_copy(text_of(x)) for x in items]
@@ -201,11 +203,15 @@ def verbatim_held(whole: dict, capture: str) -> list[str]:
         norm = _norm_copy(span)
         if norm in " ".join(normalized):
             continue
-        items.append(f'Client wording: “{span}”')
+        items.append(fixed_copy_item(span))
         normalized.append(_norm_copy(items[-1]))
     entry["value"] = items
-    entry["basis"] = "client"
     return required
+
+
+def fixed_copy_item(span: str) -> str:
+    """A Mandatories item that carries the client's fixed wording, word for word."""
+    return f'Client wording: “{span}”'
 
 
 def remove_tender_terms(whole: dict, material: str | None = None) -> bool:
