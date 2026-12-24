@@ -128,7 +128,17 @@ def facts(whole: dict, verbatim=()) -> dict:
     return out
 
 
-_VERBATIM_CUE = re.compile(r"\b(?:representative\s+example|warning|must\s+read|word\s+for\s+word|verbatim|must\s+run)\b", re.I)
+# A label that introduces fixed wording, up to where the wording starts: "Representative example: …", "Must read: …",
+# "… word for word: …", "Warning: …" opening a line (or before quoted words), "This line must run on every ad: …". The
+# same words in running prose are not a label (stress test, 2026-12-24: "a profit warning in March", "an early warning
+# system", "a must read for the team", "the ads must run from 3 May" each put the rest of the line into Mandatories).
+_VERBATIM_CUE = re.compile(
+    r"\brepresentative\s+example\s*(?:(?::|[—–]|\s-\s)\s*|(?=\d))"
+    r"|\b(?:must\s+read|must\s+run|word\s+for\s+word|verbatim)\s*:\s*"
+    r"|^\s*(?:[-*•–]\s*|\d+[.)]\s*)?(?:(?:legal|health|safety|risk|regulatory|allergy|allergen)\s+)?warning\s*(?::|[—–]|\s-\s)\s*"
+    r"|\bwarning\s*:\s*(?=[\"“‘'])"
+    r"|\b(?:line|copy|wording|words|text|sentence|statement|disclaimer|small\s+print|notice)\b[^.:\n]{0,30}\bmust\s+(?:run|read|appear)\b[^.:\n]{0,40}:\s*", re.I)
+_WORD_FOR_WORD = re.compile(r"\bword\s+for\s+word\b", re.I)  # with quoted words on its line: "Use “…” word for word"
 # Tender administration is the bidder's own obligations: their insurance cover, their tax clearance, their invoices and
 # payment terms, their declarations, how they submit. A topic word alone is never enough (stress test, 2026-12-24: a client
 # that sells insurance, and an app that sends invoices, lost their budget, deliverables and legal lines to it).
@@ -167,18 +177,19 @@ def tender_lines(text: str) -> list[str]:
 
 
 def verbatim_required(text: str) -> list[str]:
-    """Client copy explicitly presented as fixed wording, in its original spelling and punctuation."""
+    """Client copy explicitly presented as fixed wording, in its original spelling and punctuation: what follows the
+    label on its line, or the quoted words there when it quotes any."""
     found = []
     for line in (text or "").splitlines():
-        if not _VERBATIM_CUE.search(line):
+        m = _VERBATIM_CUE.search(line)
+        if not m and not _WORD_FOR_WORD.search(line):
             continue
-        quoted = [m.group(1).strip() for m in _QUOTED.finditer(line)]
+        rest = line[m.end():] if m else line
+        quoted = [q.group(1).strip() for q in _QUOTED.finditer(rest)]
         if quoted:
             found.extend(q for q in quoted if len(q.split()) >= 2)
-            continue
-        m = re.search(r"(?i)(?:representative\s+example|warning|must\s+read|word\s+for\s+word|must\s+run|verbatim)\s*(?::|[-—])?\s*(.+)", line)
-        if m:
-            val = m.group(1).strip().strip('"“”\'‘’ ')
+        elif m:
+            val = rest.strip().strip('"“”\'‘’ ')
             if len(val.split()) >= 2:
                 found.append(val)
     return list(dict.fromkeys(found))

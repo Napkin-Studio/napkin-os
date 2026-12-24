@@ -164,3 +164,41 @@ def test_legal_copy_is_proposed_for_mandatories_a_person_holds(tmp_path):
     assert props["mandatories"] == ["Show the cup in every shot", HELD_COPY]
     assert host.data["objectives"]["commercial"] == REWRITTEN
     check_change_rules(host)
+
+
+# ── F4: fixed copy is introduced by a label, never found in running prose ────────────────────────────────────────────
+def test_ordinary_words_are_not_taken_for_fixed_copy():
+    for prose in ("Fernhollow issued a profit warning in March and needs to rebuild trust with dealers.",
+                  "Our early warning system for floods is the product we are launching in Cork.",
+                  "The founder's memo is a must read for the team before the workshop on Tuesday.",
+                  "Parents say, verbatim, that they do not trust the label on the tin.",
+                  "The ads must run from 3 May to 30 June on radio.",
+                  "The ads must run from 3 May to 30 June: radio first, then posters.",
+                  "Profit warning: sales fell in March and footfall with them.",
+                  "A representative example of our work is the Brewline summer launch.",
+                  "Shoppers can repeat the old jingle word for word in every town."):
+        assert checks.verbatim_required(prose) == [], prose
+
+
+def test_a_label_that_introduces_fixed_wording_still_holds_it():
+    line = "Loans are subject to approval."
+    for source in (f"Representative example: {line}", f"Representative example - {line}", f"Warning: {line}",
+                   f"- Health warning: {line}", f"Must read: {line}", f"Use this word for word: {line}",
+                   f"Regulatory line, word for word: \"{line}\"", f"Say this verbatim: {line}",
+                   f"This line must run on every ad: {line}", f"The disclaimer must read exactly as follows: “{line}”",
+                   f"Every pack carries the warning: “{line}”", f"Use “{line}” word for word on every ad."):
+        assert checks.verbatim_required(source) == [line], source
+    assert checks.verbatim_required("Representative example 9.9% APR variable, total EUR 11,200.") == ["9.9% APR variable, total EUR 11,200."]
+    # the wording after the label, not a name quoted before it
+    assert checks.verbatim_required(f"The “Summer Saver” loan. Representative example: {line}") == [line]
+
+
+def test_a_profit_warning_in_the_ask_adds_nothing_to_mandatories(tmp_path):
+    rules = ["Show the Brewline cup in every shot", "No alcohol cues"]
+    s = planned(tmp_path, drafting({"mandatories": part(rules)}))
+    try:
+        host = Host()
+        run(s, host, inp={"prompt": THIN + "\nBrewline issued a profit warning in March and needs footfall back.", "attachments": []})
+    finally:
+        s.stop()
+    assert host.data["mandatories"] == rules
