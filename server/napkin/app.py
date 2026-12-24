@@ -443,8 +443,8 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
         except TaskError as e:
             log.info("%s %s %s", e.status, task, e.etype)
             return err(e.status, e.etype, e.message, getattr(e, "extra", None))
-        except RecursionError:
-            log.info("400 %s invalid_input (nested too deeply)", task)
+        except RecursionError:  # a body that parsed, too deep to walk; logged whole, in case it is ours instead
+            log.warning("400 %s invalid_input (nested too deeply)", task, exc_info=True)
             return err(400, "invalid_input", "the body is nested too deeply to read")
         except Exception as e:
             log.error("500 %s %s: %s", task, type(e).__name__, e, exc_info=True)
