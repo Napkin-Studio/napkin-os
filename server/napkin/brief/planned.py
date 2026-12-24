@@ -40,7 +40,7 @@ from . import provenance as prov
 from .clientcat import plan_category
 from .drafters import _query
 from .fields import ARRAY_KEYS, KEYS, LABELS, _is_human, bare, clean, filled, get, last_writer, put
-from .job import BriefJob, log
+from .job import BriefJob, _why, log
 from . import checks, intake
 from . import planning_knowledge as _pk
 from .questions import answered_in_material, answered_items, cap as cap_questions, dedupe, without_answered
@@ -226,6 +226,11 @@ proposal that makes one argument with the rest; where nothing is known, basis "a
 OUTAGE = "The service did not answer. What was written is kept. Run it again."
 # What the job's end rule counts as a part: open questions may be empty, every other open part may not.
 OPTIONAL = ("open_questions",)
+# The end rule's two other causes, said as what they are (stress test, 2026-12-24: OUTAGE was shown for every one, and
+# for these running it again repeats the failure or the service had answered). The ending is the same: failed, incomplete.
+EMPTY_PARTS = "{parts} came back empty. What was written is kept. Run it again to fill {them}."
+FAULT = ("A fault stopped the brief being written; the service did answer. What was written is kept. Running it again "
+         "is unlikely to help.")
 
 # Every rewrite (the Review agent's revise, the check loop's, fix_parts') carries each part's claims as they stand.
 REWRITE_NOTE = """
@@ -361,6 +366,8 @@ class PlannedBriefJob(BriefJob):
         self.whole = {}         # key -> {value, basis, cites, builds_on_client, why}
         self.review_out = None
         self.scores = []
+        self.draft_failures = []  # what the draft's calls raised (the whole draft, its groups, the fill): the end rule's cause
+        self.unreviewed = False   # no judge could review the draft: the summary says so
 
     # -- what every call sees ----------------------------------------------------------------
     def _open_keys(self):
@@ -804,6 +811,7 @@ class PlannedBriefJob(BriefJob):
         except Exception as e:  # noqa: BLE001 - a brief never ends empty (Sai, 2026-12-03; D9, 4 Dec): three smaller drafts
             log.exception("draft_brief %s: the whole draft failed; it is drafted again in three groups", self.id)
             self.caps.runlog.note("draft_whole_failed", detail=f"{type(e).__name__}: {str(e)[:200]}: drafted in three groups")
+            self.draft_failures.append(e)
             self.whole = {}
             self._draft_in_groups(payload, keys, ev)
         self._fill_missing(payload, keys, ev)
@@ -828,6 +836,7 @@ class PlannedBriefJob(BriefJob):
                 got = self._clean(out, ev, "draft_group", keys=group)
             except Exception as e:  # noqa: BLE001 - the next group still runs; what is missing is filled after
                 self.caps.runlog.note("draft_group_failed", parts=group, detail=f"{type(e).__name__}: {str(e)[:200]}")
+                self.draft_failures.append(e)
                 continue
             self.whole.update(got)
             self.caps.runlog.note("draft_group", parts=sorted(got))
@@ -851,6 +860,7 @@ class PlannedBriefJob(BriefJob):
             got = self._clean(out, ev, "fill", keys=missing)
         except Exception as e:  # noqa: BLE001 - the code fallbacks below, then the end rule
             self.caps.runlog.note("fill_failed", parts=missing, detail=f"{type(e).__name__}: {str(e)[:200]}")
+            self.draft_failures.append(e)
         self.whole.update(got)
         coded = self._coded_names(ev, [k for k in missing if k not in got])
         if "mandatories" in missing and "mandatories" not in got:
@@ -960,15 +970,20 @@ class PlannedBriefJob(BriefJob):
 
     def _unfinished(self):
         """The end rule (WP02): a draft_brief whose open parts are not all written does not end `done`. Every writer
-        and fallback has run by now, so what is left is an outage."""
+        and fallback has run by now, so what is left is an outage, unless nothing the draft or the review ran into was
+        the service: every failure was our own (FAULT), or there was none and parts still came back empty (EMPTY_PARTS)."""
         if self.task != "draft_brief":
             return None
         empty = [k for k in self._open_keys() if k not in OPTIONAL and not filled(get(self.W, k))
                  and not any(p.get("field") == k for p in self.proposals)]
         if not empty:
             return None
-        self.caps.runlog.note("parts_left_empty", parts=empty)
-        return OUTAGE
+        causes = [_why(e)[0] for e in self.draft_failures] + [g["reason"] for g in self.gaps if g["stage"] in ("draft", "judge")]
+        self.caps.runlog.note("parts_left_empty", parts=empty, causes=sorted(set(causes)))
+        if not causes:
+            parts = "The " + _listed(LABELS.get(k, k) for k in empty) if len(empty) <= 3 else f"{len(empty)} parts"
+            return EMPTY_PARTS.format(parts=parts, them="it" if len(empty) == 1 else "them")
+        return FAULT if all(c == "raised" for c in causes) else OUTAGE
 
     # =========================================================================================
     # judge: the Review agent reviews the whole brief, the Brief agent revises once, the Review agent scores again
@@ -1056,6 +1071,15 @@ class PlannedBriefJob(BriefJob):
               "single_mindedness": {"verdict": "unchecked", "split_into": []},
               "summary": "The review could not run, so this brief stands as drafted and has not been reviewed."}
         self._place(rv, ev)
+        self.unreviewed = True
+
+    def result(self):
+        out = super().result()
+        with self.lock:
+            unreviewed = self.unreviewed and self.state == "done" and self.task == "draft_brief"
+        if unreviewed:  # the review block says it; so does the summary, which read as a clean success (stress test F11)
+            out["summary"] += " The review could not run, so the brief stands as drafted and has not been reviewed."
+        return out
 
     def _code_sent_back(self, named=(), note="checks_sent_back"):
         """What code measures (checks.revisions) that the judge's own list does not name: each part with the check's

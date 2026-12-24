@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from napkin.brief import checks, intake
+from napkin.brief import checks, intake, planned as planned_job
 from napkin.brief.fields import ARRAY_KEYS
 from napkin.model import ModelError
 
@@ -314,3 +314,41 @@ def test_a_file_nobody_could_read_beside_a_real_ask_still_drafts_and_the_summary
     captured = next(d for d in host.chain if d.get("action") == "capture")
     assert "text layer was used" not in captured["reasoning"]["attention"], "it has no text layer"
     assert "client-brief.pdf could not be read as pages" in captured["reasoning"]["attention"]
+
+
+# ── F9, F11: what the job says when it ends ──────────────────────────────────────────────────────────────────────────
+def test_a_part_left_empty_by_a_service_that_answered_is_not_called_an_outage(tmp_path):
+    s = planned(tmp_path, drafting({"insight": None}))  # the draft and the fill both leave the insight out
+    try:
+        host = Host()
+        job = run(s, host, inp={"prompt": THIN, "attachments": []})[-1]["job"]
+    finally:
+        s.stop()
+    assert job["state"] == "failed" and job["error"]["type"] == "incomplete"
+    assert job["error"]["message"] == "The insight came back empty. What was written is kept. Run it again to fill it."
+    assert host.data.get("audience") and not host.data.get("insight"), "what was written is kept"
+
+
+def test_a_saved_brief_the_job_cannot_read_is_not_called_an_outage(tmp_path):
+    s = planned(tmp_path, planned_model({}))
+    try:
+        host = Host(data={"capture": {"items": ["x"]}})  # not the shape the middleware writes
+        job = run(s, host, inp={"prompt": THIN, "attachments": []})[-1]["job"]
+    finally:
+        s.stop()
+    assert job["state"] == "failed" and job["error"] == {"type": "incomplete", "message": planned_job.FAULT}
+    assert "did not answer" not in planned_job.FAULT and "again" in planned_job.FAULT
+
+
+def test_a_brief_nobody_could_review_says_so_in_the_job_summary(tmp_path):
+    m = planned_model({})
+    m.overrides["review_brief"] = lambda p: "not json at all"
+    s = planned(tmp_path, m)
+    try:
+        host = Host()
+        last = run(s, host, inp={"prompt": THIN, "attachments": []})[-1]
+    finally:
+        s.stop()
+    assert last["job"]["state"] == "done" and len(notes(tmp_path, "judge_failed_placed_unreviewed")) == 1
+    assert last["result"]["summary"].startswith("Brief drafted: ")
+    assert last["result"]["summary"].endswith("The review could not run, so the brief stands as drafted and has not been reviewed.")
