@@ -228,3 +228,10 @@ def test_the_collector_keeps_the_fullest_requests_of_a_job_one_from_each_test():
                   rec("brand_identify", "b", "t4"), rec("director", "x", "t5", "production"), rec("sound_plan", "y", "t6", "production")])
     assert [t["user"] for t in got["brief"]] == ["aaa", "aa"] and [t["id"] for t in got["brief"]] == ["plan_brief.1", "plan_brief.2"]
     assert set(got) == {"brief", "brand", "sound"} and got["brand"][0]["today"]["model"].startswith("claude-")
+
+
+def test_the_page_shows_any_jobs_answer_whatever_its_shape():
+    from eval.compare_page import said
+    assert "Shot 1, 4 s, wide: She runs." in said(json.dumps({"shots": [{"duration_s": 4, "camera": {"size": "wide"}, "action": "She runs."}]}))
+    for other in ({"shots": [{"camera": "handheld", "action": "x"}]}, {"shots": ["one", "two"]}, {"shots": "none", "question": {"a": 1}}, [1, 2], "plain"):
+        assert said(json.dumps(other))

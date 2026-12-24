@@ -53,7 +53,10 @@ def said(reply: str | None) -> str:
     parts = []
     if isinstance(job, dict) and job.get("prompt"):
         parts.append(job["prompt"])
-    for n, s in enumerate(d.get("shots") or [], 1):
+    shots = d.get("shots") if isinstance(d.get("shots"), list) else []
+    for n, s in enumerate(shots, 1):
+        if not isinstance(s, dict) or not isinstance(s.get("camera") or {}, dict):
+            return _cut(json.dumps(d, indent=1, ensure_ascii=False))   # another job's shots, not Dex's: shown whole
         parts.append(f"Shot {n}, {s.get('duration_s', '?')} s, {(s.get('camera') or {}).get('size', '')}: {s.get('action', '')}")
     if d.get("question"):
         parts.append("Asks: " + (d["question"] if isinstance(d["question"], str) else json.dumps(d["question"], ensure_ascii=False)))
