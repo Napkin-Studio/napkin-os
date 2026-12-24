@@ -167,6 +167,12 @@ _TENDER_MATERIAL = re.compile(r"\btender(?:er|ers|ing)\b|\b(?:invitation|request
                               r"(?:proposals?|quotations?)\b|\bprocurement\b|\bbidders?\b|\baward\s+criteria\b|\bcontracting\s+authority\b", re.I)
 
 
+def reads_as_tender(text: str) -> bool:
+    """Whether the client's material reads as a tender: the test the tender filter uses, and what turns the brief's tender
+    switch on when nobody set it (feature brief-tender-switch)."""
+    return bool(_TENDER_MATERIAL.search(text or ""))
+
+
 def _tender_line(line: str) -> bool:
     return bool(_TENDER.search(line)) and not _CREATIVE_INSTRUCTION.search(line)
 

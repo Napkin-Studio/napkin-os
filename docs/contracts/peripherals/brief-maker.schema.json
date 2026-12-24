@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "napkin.brief-maker/additions",
-  "title": "Brief Maker data additions (docs/contracts/middleware-api.md §10.4, §10.13; docs/contracts/os-layer.md §5). To be merged into app/templates/brief-maker/schema.json as properties materials, capture, review and passages (written by the middleware), and projection and upstream (written by the host, read-only; projection is the Research Tool's, copied with its definitions renamed sha256_prefixed and datetime_utc).",
+  "title": "Brief Maker data additions (docs/contracts/middleware-api.md §10.4, §10.13; docs/contracts/os-layer.md §5). To be merged into app/templates/brief-maker/schema.json as properties materials, capture, review, passages and tender (written by the middleware), and projection and upstream (written by the host, read-only; projection is the Research Tool's, copied with its definitions renamed sha256_prefixed and datetime_utc).",
   "definitions": {
     "sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$" },
     "datetime": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?(Z|[+-]\\d{2}:\\d{2})$" },
@@ -325,6 +325,60 @@
         "type": "object",
         "not": { "anyOf": [{ "required": ["projection"] }, { "required": ["upstream"] }] }
       }
+    },
+    "tender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["on", "set_by"],
+      "$comment": "the tender part (middleware-api.md §10.4): every bid fact of a tender, built by code from capture.items. Present only once the tender switch was on, or a person turned it off.",
+      "properties": {
+        "on": { "type": "boolean" },
+        "set_by": { "type": "string", "enum": ["person", "material"] },
+        "built_at": { "$ref": "#/definitions/datetime" },
+        "handler": { "$ref": "#/definitions/handler" },
+        "partial": { "type": "boolean", "$comment": "true when the material was longer than the capture reads" },
+        "groups": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "rows", "missing"],
+            "properties": {
+              "id": { "type": "string", "enum": ["marking", "pass_fail", "dates", "contract", "submit"] },
+              "label": { "type": "string", "minLength": 1 },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "label", "words", "cap", "material_id"],
+                  "properties": {
+                    "kind": { "type": "string", "enum": ["criterion", "pass_mark", "price_formula", "format_limit", "panel", "turnover", "insurance", "experience", "document", "requirement", "clarification_deadline", "submission_deadline", "presentation", "award", "contract_start", "date", "value", "term", "lots", "procedure", "reference", "excluded", "method", "format", "validity", "language", "contact"] },
+                    "label": { "type": "string", "minLength": 1 },
+                    "words": { "type": "string", "minLength": 1, "$comment": "the tender's own sentence, as written in the material" },
+                    "cap": { "type": "string", "pattern": "^cap_[0-9a-f]{16}$", "$comment": "the capture.items entry it came from" },
+                    "material_id": { "$ref": "#/definitions/material_id" }
+                  }
+                }
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "label", "ask"],
+                  "properties": {
+                    "kind": { "type": "string", "minLength": 1 },
+                    "label": { "type": "string", "minLength": 1 },
+                    "ask": { "type": "string", "minLength": 1, "$comment": "the question for the buyer" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "type": "object",
@@ -333,6 +387,7 @@
     "capture": { "$ref": "#/definitions/capture" },
     "review": { "$ref": "#/definitions/review" },
     "passages": { "$ref": "#/definitions/passages" },
+    "tender": { "$ref": "#/definitions/tender" },
     "projection": { "$ref": "#/definitions/projection" },
     "upstream": { "$ref": "#/definitions/upstream" }
   }

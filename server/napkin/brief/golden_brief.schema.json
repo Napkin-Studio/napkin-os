@@ -958,6 +958,190 @@
       ],
       "label": "Brand positioning statement",
       "template": "FOR [audience] WHO [need], [BRAND] IS THE [frame] THAT [benefit] BECAUSE [RTB]; UNLIKE [competitor], [BRAND] [differentiator]."
+    },
+    "tender": {
+      "attaches_for": [],
+      "attaches_when": "data.tender.on is true: the person said the job is a tender, or the client's material reads as one",
+      "label": "Tender",
+      "note": "Built by code from capture.items, never drafted: each row is a fixed label, the tender's own sentence, and the capture item it came from. A kind with `ask` is a fact a bid needs: when the tender does not state it, the question goes to the buyer. `qualifiers` are asked when the kind is stated but does not say this. `ask_order` is the order of need when the questions are capped.",
+      "groups": [
+        {
+          "id": "marking",
+          "label": "How we get marked",
+          "kinds": [
+            {
+              "id": "criterion",
+              "label": "Award criterion",
+              "ask": "What are the award criteria, and what weight does each carry, price included? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "pass_mark",
+              "label": "Pass mark",
+              "ask": "Is there a pass mark or minimum score, overall or on any criterion? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "price_formula",
+              "label": "How price is scored",
+              "ask": "How will price be scored: what is the formula? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "format_limit",
+              "label": "Page and format limit",
+              "ask": "Is there a page or word limit, or a set format, for the response? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "panel",
+              "label": "Who marks it"
+            }
+          ]
+        },
+        {
+          "id": "pass_fail",
+          "label": "Pass or fail",
+          "ask": "Are there pass or fail requirements to meet before marking, such as turnover, insurance, past work or documents to send? — Not stated in the tender: ask the buyer.",
+          "kinds": [
+            {
+              "id": "turnover",
+              "label": "Turnover"
+            },
+            {
+              "id": "insurance",
+              "label": "Insurance"
+            },
+            {
+              "id": "experience",
+              "label": "Case studies and references"
+            },
+            {
+              "id": "document",
+              "label": "Document or declaration to send"
+            },
+            {
+              "id": "requirement",
+              "label": "Other requirement"
+            }
+          ]
+        },
+        {
+          "id": "dates",
+          "label": "Key dates",
+          "kinds": [
+            {
+              "id": "clarification_deadline",
+              "label": "Last date for questions",
+              "ask": "What is the last date and time for clarification questions? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "submission_deadline",
+              "label": "Submission deadline",
+              "ask": "What is the deadline, date and time, for sending the tender? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "presentation",
+              "label": "Presentations"
+            },
+            {
+              "id": "award",
+              "label": "Award and standstill"
+            },
+            {
+              "id": "contract_start",
+              "label": "Contract start"
+            },
+            {
+              "id": "date",
+              "label": "Other date"
+            }
+          ]
+        },
+        {
+          "id": "contract",
+          "label": "The contract",
+          "kinds": [
+            {
+              "id": "value",
+              "label": "Value or ceiling",
+              "ask": "What is the contract value or budget ceiling? — Not stated in the tender: ask the buyer.",
+              "qualifiers": [
+                {
+                  "id": "value_vat",
+                  "label": "Whether the value includes VAT",
+                  "ask": "Does the budget include VAT? — Not stated in the tender: ask the buyer."
+                },
+                {
+                  "id": "value_media",
+                  "label": "Whether the value includes media",
+                  "ask": "Does the budget include media spend? — Not stated in the tender: ask the buyer."
+                }
+              ]
+            },
+            {
+              "id": "term",
+              "label": "Term and extensions",
+              "ask": "How long is the contract? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "lots",
+              "label": "Lots"
+            },
+            {
+              "id": "procedure",
+              "label": "Procedure"
+            },
+            {
+              "id": "reference",
+              "label": "Reference"
+            },
+            {
+              "id": "excluded",
+              "label": "Not included"
+            }
+          ]
+        },
+        {
+          "id": "submit",
+          "label": "How to submit",
+          "kinds": [
+            {
+              "id": "method",
+              "label": "How to send it",
+              "ask": "How must the tender be sent: through a portal, by email or by post? — Not stated in the tender: ask the buyer."
+            },
+            {
+              "id": "format",
+              "label": "File format"
+            },
+            {
+              "id": "validity",
+              "label": "How long the tender must stay valid"
+            },
+            {
+              "id": "language",
+              "label": "Language"
+            },
+            {
+              "id": "contact",
+              "label": "Contact and canvassing rules"
+            }
+          ]
+        }
+      ],
+      "ask_order": [
+        "submission_deadline",
+        "criterion",
+        "value",
+        "value_vat",
+        "value_media",
+        "clarification_deadline",
+        "format_limit",
+        "pass_mark",
+        "price_formula",
+        "method",
+        "term",
+        "pass_fail"
+      ],
+      "max_asks": 6,
+      "not_stated": "Not stated in the tender"
     }
   }
 }

@@ -146,6 +146,7 @@
     "capture": { "$ref": "#/definitions/capture", "$comment": "written only by the middleware (middleware-api.md §10.4)" },
     "review": { "$ref": "#/definitions/review", "$comment": "written only by the middleware (middleware-api.md §10.4)" },
     "passages": { "$ref": "#/definitions/passages", "$comment": "written only by the middleware (middleware-api.md §10.4)" },
+    "tender": { "$ref": "#/definitions/tender", "$comment": "written by the middleware (middleware-api.md §10.4); a person may turn it off or on: the page writes on and set_by only" },
     "projection": { "$ref": "#/definitions/projection", "$comment": "written only by the host, from shared/facts.yaml, shared/findings.yaml and shared/sources.yaml (os-layer.md §5; campaign-clan.md §5)" },
     "upstream": { "$ref": "#/definitions/upstream", "$comment": "written only by the host, on a spin-off; read-only (os-layer.md §5.2)" }
   },
@@ -756,6 +757,159 @@
           },
           "retrieved_at": {
             "$ref": "#/definitions/datetime"
+          }
+        }
+      }
+    },
+    "tender": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "on",
+        "set_by"
+      ],
+      "$comment": "the tender part (middleware-api.md §10.4): every bid fact of a tender, built by code from capture.items. Present only once the tender switch was on, or a person turned it off.",
+      "properties": {
+        "on": {
+          "type": "boolean"
+        },
+        "set_by": {
+          "type": "string",
+          "enum": [
+            "person",
+            "material"
+          ]
+        },
+        "built_at": {
+          "$ref": "#/definitions/datetime"
+        },
+        "handler": {
+          "$ref": "#/definitions/handler"
+        },
+        "partial": {
+          "type": "boolean",
+          "$comment": "true when the material was longer than the capture reads"
+        },
+        "groups": {
+          "type": "array",
+          "maxItems": 5,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "label",
+              "rows",
+              "missing"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "enum": [
+                  "marking",
+                  "pass_fail",
+                  "dates",
+                  "contract",
+                  "submit"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "label",
+                    "words",
+                    "cap",
+                    "material_id"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "criterion",
+                        "pass_mark",
+                        "price_formula",
+                        "format_limit",
+                        "panel",
+                        "turnover",
+                        "insurance",
+                        "experience",
+                        "document",
+                        "requirement",
+                        "clarification_deadline",
+                        "submission_deadline",
+                        "presentation",
+                        "award",
+                        "contract_start",
+                        "date",
+                        "value",
+                        "term",
+                        "lots",
+                        "procedure",
+                        "reference",
+                        "excluded",
+                        "method",
+                        "format",
+                        "validity",
+                        "language",
+                        "contact"
+                      ]
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "words": {
+                      "type": "string",
+                      "minLength": 1,
+                      "$comment": "the tender's own sentence, as written in the material"
+                    },
+                    "cap": {
+                      "type": "string",
+                      "pattern": "^cap_[0-9a-f]{16}$",
+                      "$comment": "the capture.items entry it came from"
+                    },
+                    "material_id": {
+                      "$ref": "#/definitions/material_id"
+                    }
+                  }
+                }
+              },
+              "missing": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "kind",
+                    "label",
+                    "ask"
+                  ],
+                  "properties": {
+                    "kind": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "ask": {
+                      "type": "string",
+                      "minLength": 1,
+                      "$comment": "the question for the buyer"
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }
