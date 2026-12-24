@@ -1,12 +1,17 @@
 """What the Research stress test of 2026-12-24 found, one test (or a few) per finding: each failed before its
 fix. Everything runs on the fakes: no model call, no search. The names are made up."""
 
+import copy
 import importlib.util
 import re
 from pathlib import Path
 from types import SimpleNamespace
 
+from napkin import jobs
+from napkin.handlers import compose_report
+from napkin.model import ModelError
 from napkin.pipeline import report
+from napkin.research import ResearchError
 from napkin.pipeline.synthesise import run_synthesis, usable_pins
 from napkin.rules import merge
 from napkin.rules.cite import clean_claim
@@ -15,7 +20,7 @@ from napkin.rules.quotes import verbatim
 
 from conftest import Server, contract_suite
 from fakes import READ, FakeModel, FakeResearch
-from test_no_halt import LABELLED, SCOPE, TONIC, MiniHost, caps_for, drive, settings
+from test_no_halt import LABELLED, SCOPE, TONIC, MiniHost, Model, caps_for, drive, settings
 
 from napkin.handlers import start_campaign  # noqa: E402
 
@@ -328,3 +333,124 @@ def test_an_absurd_pin_already_in_a_document_is_skipped_by_synthesis_and_the_rep
     assert rpt["sections"] and growth["id"] not in cites
     result, change, _ = run_synthesis(host.doc, clan["version"], clan, {}, "synthesise_findings@1.0", caps)
     assert all(growth["id"] not in fi["cites"] for fi in change["findings_append"])
+
+
+# -- F7: research that could not run says so ----------------------------------------------------------------
+
+class Down(FakeResearch):
+    def search(self, *a, **kw):
+        raise ResearchError("research returned 502")
+
+
+def test_when_every_search_fails_the_chat_and_the_summary_say_research_could_not_run(store):
+    """Each failed search is a gap and the job goes on, as before (no stage halts a job); but the chat said
+    only that nothing was found, and the summary counted one gap, the report."""
+    host = MiniHost(LABELLED, categories=TONIC)
+    job = start(store, host, research=Down())
+    v = drive(job, host)
+    assert v["state"] == "done" and v["error"] is None
+    said = next(m for m in host.messages() if m.startswith("Research:"))
+    assert said == ("Research: could not run: none of the 8 searches went through (the web search did not answer). "
+                    "Nothing was looked up, which does not mean there is nothing to find; try again in a little while.")
+    assert "502" not in " ".join(host.messages())  # the service's own words stay in the gap notes
+    assert {"stage": "research", "reason": "could_not_run"} in job.gaps
+    assert job.summary().startswith("Research could not run: none of the 8 searches went through")
+    assert "(research, report)" in job.summary()
+    assert any("We couldn't finish looking it up" in m for m in host.messages())
+    assert all("research failed: research returned 502" in g["note"] for g in host.data["selection"]["gaps"])
+
+
+def test_when_every_read_of_the_pages_fails_research_says_so_in_plain_words(store):
+    host = MiniHost(LABELLED, categories=TONIC)
+    job = start(store, host, model=Model(refuse={"extract_facts"}))
+    assert drive(job, host)["state"] == "done"
+    said = next(m for m in host.messages() if m.startswith("Research:"))
+    assert "could not run: the searches found pages, but none of the 8 sets could be read" in said
+    assert "(the model would not answer)" in said and "refusal" not in said and "Error" not in said
+    assert job.summary().startswith("Research could not run")
+
+
+def test_one_failed_search_among_others_is_still_only_a_gap(store):
+    host = MiniHost(LABELLED, categories=TONIC)
+    job = start(store, host, research=FakeResearch(fail_on={("media_spend", "IE")}))
+    assert drive(job, host)["state"] == "done"
+    said = next(m for m in host.messages() if m.startswith("Research:"))
+    assert "could not run" not in said and said.startswith("Research: we looked into 8 area(s) and kept ")
+    assert job.summary() == "Campaign ready: the report is in the document."
+
+
+# -- F8: a report the model did not write says so; a follow-up job that fails says why ----------------------
+
+def test_a_report_built_without_the_model_says_so_in_the_chat_and_the_summary(store):
+    """The report call failed and the report built from the record was delivered as "Report ready.", the
+    summary named no gap, and the decision said the cite rule had dropped a claim."""
+    host = MiniHost(LABELLED, categories=TONIC)
+    job = start(store, host, model=Model(refuse={"report"}))
+    assert drive(job, host)["state"] == "done"
+    assert host.data["report"]["layout_by"] == "built"
+    said = next(m for m in host.messages() if m.startswith("Report ready"))
+    assert said == ("Report ready, but the model could not write it (the model would not answer), so it is put "
+                    "together from the facts and points as they stand. Refresh report tries again. The short list "
+                    "under it is what to confirm before the brief.")
+    assert job.summary() == ("Campaign ready: the report is in the document, with 1 gap(s) (report); each is named "
+                             "in the chat.")
+    rep = next(d for d in host.chain if d["action"] == "report")
+    assert "was not written by the model" in rep["reasoning"]["attention"]
+    assert "cite rule dropped" not in rep["reasoning"]["attention"]
+
+
+def test_a_report_the_model_wrote_is_still_report_ready(store):
+    host = MiniHost(LABELLED, categories=TONIC)
+    job = start(store, host)
+    assert drive(job, host)["state"] == "done"
+    assert "Report ready. The short list under it is what to confirm before the brief." in host.messages()
+    assert job.summary() == "Campaign ready: the report is in the document."
+
+
+def test_refresh_report_says_when_the_model_did_not_write_it(store):
+    host = MiniHost(LABELLED, categories=TONIC)
+    assert drive(start(store, host), host)["state"] == "done"
+    req = SimpleNamespace(doc=host.doc, clan=host.clan(), base=host.clan()["version"], handler="compose_report@1.0")
+    result, change, _ = compose_report.run(req, caps_for(store, model=Model(garble={"report"})), "job_refresh0001")
+    (msg,) = result["messages"]
+    assert msg["text"].startswith("Report refreshed, but the model could not write it (the model's answer came "
+                                  "back in a form we could not use)")
+    assert "Not written by the model" in result["summary"]
+    result, _, _ = compose_report.run(req, caps_for(store), "job_refresh0002")
+    assert result["messages"][0]["text"] == "Report refreshed from the document as it stands."
+    assert result["summary"].endswith("to confirm.")
+
+
+def test_a_follow_up_job_whose_model_call_fails_says_why_in_a_sentence():
+    def work():
+        raise ModelError("ask_answer: the model call failed (APITimeoutError: Request timed out)", "timeout")
+    caps = SimpleNamespace(jobs=SimpleNamespace(progress=lambda *a: None, total=1, done=0, stop=lambda: None))
+    job = jobs.LongJob("job_followup001", "ask_research", "ask_research@1.0", "doc", {}, caps, 1, work)
+    job._run()
+    assert job.state == "failed"
+    assert job.error == {"type": "internal", "message": "We could not finish this: the model took too long to "
+                                                        "answer. Nothing was changed; try again in a little while."}
+
+
+def test_a_review_says_when_the_model_did_not_write_the_findings_or_the_report_parts_again(store):
+    """A healthy review and one whose model calls failed gave the same summary: "the report parts resting on
+    it were written again"."""
+    import test_reconsider as tr
+    clan, media, _m0, m1 = tr.document(store)
+    clan["decision_chain"]["decisions"] = [{"id": "d_REVIEW0001", "kind": "verdict", "polarity": "bad",
+                                            "rationale": "The source is a press release."}]
+    events = [tr.ev("fact_rejected", media)]
+    result, change, _ = tr.run(copy.deepcopy(clan), events, store, tr.model_for(m1), tr.FakeJev(0.85))
+    assert result["summary"].endswith("the report parts resting on it were written again.")
+    assert "could not" not in result["summary"]
+
+    result, change, _ = tr.run(copy.deepcopy(clan), events, store,
+                               Model(refuse={"rework_findings", "report_part"},
+                                     overrides={"ask_answer": tr.answer_from}), tr.FakeJev(0.85))
+    assert "the model could not work 1 of them out again (the model would not answer)" in result["summary"]
+    assert "for the report parts resting on it, the model could not write it (the model would not answer)" in \
+        result["summary"]
+    assert "written again" not in result["summary"]
+    why = next(d for d in change["decisions"] if d["action"] == "reconsider")["reasoning"]
+    assert "could not work 1 finding(s) out again" in why["attention"]
+    assert all("Error" not in p["point"] and "refus" not in p["point"] for p in why["because"])

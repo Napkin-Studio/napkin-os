@@ -22,6 +22,7 @@ from ..doc import (CAMPAIGN_FIELDS, LENS_TITLES, LENSES, ctx_data, ctx_facts, ct
                    market_list, out_of_use)
 from ..rules import layout as rule
 from ..rules.cite import clean_claim
+from ..model import why_in_words
 from ..rules.figures import usable_value
 from ..util import bad, canon_sha, iso
 from .. import reasoning as rsn
@@ -111,8 +112,17 @@ def _ids(html: str) -> set:
     return set(re.findall(r"\b(?:f|fi|ct|gap)_[0-9A-Za-z_]+", html or ""))
 
 
-def compose(doc, clan, handler, caps, part=None):
+def built_note(why: str) -> str:
+    """What a person is told when the model did not write the report and the one built here is delivered."""
+    return (f"the model could not write it ({why}), so it is put together from the facts and points as they stand. "
+            f"Refresh report tries again.")
+
+
+def compose(doc, clan, handler, caps, part=None, notes=None):
     """-> (report, cites, hits, reasoning). 400 when there is nothing to cite.
+
+    `notes` (a list, or None): when the model call fails, the report is still composed, from lines built here,
+    and why the model did not write it is appended, in words for the person (`built_note`).
 
     With `part` = {old, sections, headline, summary, page, why}, only part of the report `old` is written again:
     the record sections whose ids are in `sections`, the headline and the summary when true, and the parts of
@@ -166,7 +176,7 @@ def compose(doc, clan, handler, caps, part=None):
     # -- the model writes the prose ----------------------------------------------
     written = {"headline": None, "summary": [], "sections": {}}
     dropped = []
-    raw = {}
+    raw, model_failed = {}, None
     ask = {k: (camp[k] or {}).get("value") for k in ("problem", "objective", "audience_stated", "name")
            if isinstance(camp.get(k), dict) and isinstance((camp[k] or {}).get("value"), str)}
     person_wording = [re.sub(r"<[^>]+>", " ", h).strip() for k, h in (clan.get("edits") or {}).items()
@@ -237,7 +247,7 @@ def compose(doc, clan, handler, caps, part=None):
                                                       max_tokens=32000, effort="low"))
         except Exception as e:  # the structure still composes; the prose falls back to lines built here
             log.warning("report prose unavailable: %s", e)
-            dropped.append(f"model: {e}")
+            model_failed = why_in_words(e)
             raw = {}
         h = raw.get("headline")
         if h:
@@ -355,15 +365,18 @@ def compose(doc, clan, handler, caps, part=None):
             for c in cites if c in pin_by]
     if dropped:
         log.info("report: dropped %d claim(s) by the cite rule: %s", len(dropped), json.dumps(dropped)[:600])
-    why = report_reasoning(raw.get("grounds"), report, pin_by, fi_by, dropped, open_ct, brand)
+    why = report_reasoning(raw.get("grounds"), report, pin_by, fi_by, dropped, open_ct, brand, model_failed)
+    if model_failed and notes is not None:
+        notes.append(built_note(model_failed))
     return report, cites, hits, why
 
 
-def report_reasoning(raw, report, pin_by, fi_by, dropped, open_ct, brand) -> dict:
+def report_reasoning(raw, report, pin_by, fi_by, dropped, open_ct, brand, model_failed=None) -> dict:
     """The report's reasoning: the model's points, cite-checked against the
     pins and findings it was given; certainty from the rules — the lowest
     derived confidence of what the headline and summary cite, one lower when
-    the cite rule dropped any claim."""
+    the cite rule dropped any claim, or when the model did not write the
+    report (`model_failed`, why in words) and it is built from the record."""
     lead = list(dict.fromkeys(list(report["headline"]["cites"]) + [c for s in report["summary"] for c in s["cites"]]))
     conf = [(pin_by.get(c) or fi_by.get(c) or {}).get("confidence") for c in lead]
     level = rsn.lowest(conf, default="low")
@@ -371,6 +384,9 @@ def report_reasoning(raw, report, pin_by, fi_by, dropped, open_ct, brand) -> dic
     if dropped:
         level = rsn.step_down(level)
         basis += f"; one lower because the cite rule dropped {len(dropped)} claim(s)"
+    elif model_failed:
+        level = rsn.step_down(level)
+        basis += "; one lower because the model did not write it"
     fallback = [rsn.point(f"The headline rests on what it cites: {report['headline']['text']}",
                           report["headline"]["cites"])]
     for sec in report["sections"]:
@@ -391,6 +407,8 @@ def report_reasoning(raw, report, pin_by, fi_by, dropped, open_ct, brand) -> dic
         attention.append("Some lenses were not researched; the report says which.")
     if dropped:
         attention.append(f"The cite rule dropped {len(dropped)} claim(s).")
+    if model_failed:
+        attention.append("This report was not written by the model: " + built_note(model_failed))
     r, _ = rsn.from_model(
         raw, decided=f"Composed the report for {brand}: {len(report['sections'])} section(s), "
                      f"{len(report['confirm'])} field(s) to confirm.",
