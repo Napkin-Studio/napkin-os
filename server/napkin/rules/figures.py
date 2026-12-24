@@ -30,6 +30,23 @@ _SCALE = {"thousand": 1e3, "k": 1e3, "million": 1e6, "mn": 1e6, "m": 1e6, "billi
 _YEAR = re.compile(r"(\d{4})")
 
 
+# No fact holds a number larger than this: it is above any market, budget or count an agency researches (a
+# year of the world's output is about 1e14 dollars).
+MAX_NUMBER = 1e15
+
+
+def usable_number(v) -> bool:
+    """A number a fact can hold and the rules can compute with: finite, and not absurdly large. One 1e308
+    from a model was pinned, stored in the shared category layer, and then stopped synthesis and the report
+    of every later campaign in the category (stress test 2026-12-24)."""
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and abs(v) <= MAX_NUMBER
+
+
+def usable_value(v) -> bool:
+    """A fact's value, unless it is a number the rules cannot use (text, dates and yes/no always are)."""
+    return isinstance(v, bool) or not isinstance(v, (int, float)) or usable_number(v)
+
+
 def _parse(raw: str) -> tuple[float, int]:
     """(value, decimals shown) of a written number: 1,500,000 is 1500000, 3,5 is 3.5, 08 is 8."""
     if re.fullmatch(r"\d{1,3}(?:,\d{3})+(?:\.\d+)?", raw):
@@ -75,9 +92,10 @@ def allowed_numbers_for(cites, pins: dict, findings: dict, names=(), more=None) 
             pin = pins[c]
             v = pin.get("value")
             if isinstance(v, (int, float)) and not isinstance(v, bool):
-                out.append(float(v))
-                if pin.get("unit") == "proportion":
-                    out += [v * 100, float(round(v * 100))]
+                if usable_number(v):  # a pin holding an absurd number supports no figure (and round() raised)
+                    out.append(float(v))
+                    if pin.get("unit") == "proportion":
+                        out += [v * 100, float(round(v * 100))]
             else:
                 out += _numbers_in(str(v))
             year = _YEAR.match(str(pin.get("as_of") or ""))
@@ -167,6 +185,8 @@ def quote_supports(value, unit: str, quote: str) -> bool:
     if isinstance(value, bool) or value is None:
         return True
     if isinstance(value, (int, float)):
+        if not usable_number(value):
+            return False  # infinity "matched" any quote with a digit in it: abs(c - inf) <= inf * 0.01
         cands = numbers_in(quote)
         targets = [float(value)]
         if unit == "proportion":

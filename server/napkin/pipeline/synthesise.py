@@ -17,7 +17,7 @@ from ..doc import (CONF, GATES, ISO_3166, LENSES, ctx_data, ctx_decisions, ctx_f
                    field_env, field_value, human_owned, lens_of_key, out_of_use)
 from ..rules.cite import clean_claim
 from ..rules.confidence import finding_confidence
-from ..rules.figures import NUM
+from ..rules.figures import NUM, usable_value
 from ..util import bad, iso, lid, uid
 from .. import origin, reasoning as rsn
 from ..aliases import Aliases
@@ -62,9 +62,10 @@ def schema(pin_ids: list[str]) -> dict:
 
 
 def usable_pins(clan: dict) -> list[dict]:
+    """The pins a finding may cite: not excluded or replaced, and not holding a number the rules cannot use."""
     excluded = out_of_use(clan)
     return [f for f in ctx_facts(clan) if re.fullmatch(r"f_[0-9A-Z]{6,}", str(f.get("id", "")))
-            and f.get("id") not in excluded and f.get("confidence") in CONF]
+            and f.get("id") not in excluded and f.get("confidence") in CONF and usable_value(f.get("value"))]
 
 
 def run_synthesis(doc, base, clan, inp, handler, caps, seed=None, with_audience=False, redo_audience=False):

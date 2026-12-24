@@ -48,7 +48,7 @@ from ..measures import BY_NAME, MEASURES, SYNONYM, UNITS as MEASURE_UNITS
 from ..metrics import UNIT, emit
 from ..rules import merge as merge_rules
 from ..rules.confidence import coverage_of, fact_confidence, merge_coverage
-from ..rules.figures import quote_supports, whole_quote
+from ..rules.figures import quote_supports, usable_number, usable_value, whole_quote
 from ..rules.quotes import verbatim
 from ..rules.tiering import registrable, tier_for
 from ..util import bad, iso, lid, slug, today, uid
@@ -105,6 +105,8 @@ LENS_QUESTIONS = {
 UNITS = list(dict.fromkeys(["proportion", "eur", "gbp", "usd", "count", "units", "date", "text", "years", "months",
                             "km", "kwh", "code", "boolean", *MEASURE_UNITS]))
 NUMERIC_UNITS = ("proportion", "eur", "gbp", "usd", "count", "units", "km", "kwh")
+# A growth rate can fall, or more than double, but no category grows a thousandfold in a year.
+MAX_RATE = 1000
 UNLISTED = "not on the measure list: proposed"
 # a fact resting on a part marked Confidential (no_layers) is kept in the document, never filed or proposed
 KEPT_OUT_WRITE = "kept out of the knowledge layers: it rests on a part marked Confidential"
@@ -555,6 +557,8 @@ class Researcher:
                     continue
                 if row["market"] != market:
                     continue  # a fact naming no market comes back for every market; it says nothing about this one
+                if not usable_value(row["value"]):
+                    continue  # an absurd number stored before the check existed is not reused: research runs again
                 u["cands"].append(self._cand_from_row(row, lens, market))
                 u["reused"] += 1
         mats = self.material_sources() if self.materials else []
@@ -690,6 +694,10 @@ class Researcher:
         unit = f.get("unit")
         if f.get("value_number") is not None:
             value = f["value_number"]
+            # not a number the rules can use (infinite, not a number, or absurdly large): never a candidate,
+            # so never pinned and never written to the shared layers
+            if not usable_number(value) or (unit == "proportion" and abs(value) > MAX_RATE):
+                return None
             if isinstance(value, float) and value.is_integer():
                 value = int(value)
             # a share lies between 0 and 1; a growth rate can fall, or more than double
