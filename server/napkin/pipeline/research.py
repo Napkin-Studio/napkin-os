@@ -48,7 +48,7 @@ from ..measures import BY_NAME, MEASURES, SYNONYM, UNITS as MEASURE_UNITS
 from ..metrics import UNIT, emit
 from ..rules import merge as merge_rules
 from ..rules.confidence import coverage_of, fact_confidence, merge_coverage
-from ..rules.figures import quote_supports
+from ..rules.figures import quote_supports, whole_quote
 from ..rules.quotes import verbatim
 from ..rules.tiering import registrable, tier_for
 from ..util import bad, iso, lid, slug, today, uid
@@ -711,8 +711,8 @@ class Researcher:
             s = by_sid.get(ev.get("source_id"))
             if not s:
                 continue
-            q = next((verbatim(x, ev.get("quote", "")) for x in s["excerpts"] if verbatim(x, ev.get("quote", ""))),
-                     None)
+            # verbatim, and taking each figure whole: "5%" cut out of "45%" is not what the page says
+            q = next((w for w in (whole_quote(x, ev.get("quote", "")) for x in s["excerpts"]) if w), None)
             if not q or not quote_supports(value, unit, q):
                 continue
             if s["sid"] not in sources:

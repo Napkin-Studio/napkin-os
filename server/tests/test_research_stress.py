@@ -6,6 +6,8 @@ import re
 from pathlib import Path
 
 from napkin.rules import merge
+from napkin.rules.figures import quote_supports, whole_quote
+from napkin.rules.quotes import verbatim
 
 from conftest import Server, contract_suite
 from fakes import READ, FakeModel, FakeResearch
@@ -173,3 +175,64 @@ def test_research_still_contests_two_values_for_one_year(store):
     assert not [f for f in host.facts if f["key"] == "market.value_growth_yoy"]
     (contest,) = host.data["selection"]["contested"]
     assert {v["value"] for v in contest["values"]} == {0.02, 0.04}
+
+
+# -- F11: a quote takes a figure whole ----------------------------------------------------------------------
+
+def test_a_quote_cut_out_of_a_larger_number_is_not_a_quote():
+    for page, quote in (("45% of adults drink tonic daily.", "5% of adults drink tonic daily"),
+                        ("The company was founded in 2012.", "12"),
+                        ("Growth was 10.5% last year.", "0.5% last year"),
+                        ("Sales reached 1,500 cases.", "500 cases"),
+                        ("The market is worth €9 billion.", "worth €9"),
+                        ("It holds 45% of the market.", "It holds 45"),
+                        ("A budget of €1.5m was set.", "A budget of €1.5")):
+        assert verbatim(page, quote) and whole_quote(page, quote) is None, (page, quote)
+
+
+def test_a_whole_figure_still_quotes_in_every_format_that_passed():
+    for page, quote, value, unit in (
+            ("In all, 34% of buyers switched.", "34% of buyers", 0.34, "proportion"),
+            ("They set a budget of €1.2 million for it.", "a budget of €1.2 million", 1_200_000, "eur"),
+            ("Some 12,500 new EVs were registered.", "12,500 new EVs were registered", 12500, "count"),
+            ("Spend reached €2bn in 2025.", "Spend reached €2bn", 2_000_000_000, "eur"),
+            ("About 300k viewers tuned in.", "300k viewers", 300000, "count"),
+            ("It grew between 4% and 6% a year.", "between 4% and 6% a year", 0.04, "proportion"),
+            ("Prices fell 5 per cent, the report says.", "Prices fell 5 per cent", -0.05, "proportion"),
+            ("It launched in March 2024.", "launched in March 2024", "2024-03", "date"),
+            ("Founded in 2012. 5 stores followed.", "Founded in 2012", "2012", "date")):
+        q = whole_quote(page, quote)
+        assert q == quote and quote_supports(value, unit, q), (page, quote)
+
+
+def test_a_quote_cut_at_one_place_and_whole_at_another_is_the_whole_one():
+    page = "45% of adults drink it weekly, and 5% of adults drink it daily."
+    assert whole_quote(page, "5% of adults drink it") == "5% of adults drink it"
+    assert whole_quote(page, "5% of adults drink it weekly") is None
+    assert whole_quote(page, "") is None and whole_quote(page, "not on the page") is None
+
+
+def test_research_drops_a_fact_whose_quote_cuts_a_number(store):
+    class Page(FakeResearch):
+        def search(self, query, lens, market, **kw):
+            srcs = [] if lens != "consumer_culture" else [
+                {"id": "s1", "url": "https://www.cso.ie/en/tonic", "publisher": "CSO", "title": "Tonic",
+                 "retrieved_at": READ, "published_at": "2026-03-01",
+                 "excerpts": ["45% of adults drink tonic weekly; 8% of adults drink it daily."]}]
+            return {"sources": srcs, "trace": {"backend": "fake", "queries": [query]}}
+
+    def extract(p):
+        def fact(who, value, quote):
+            return {"about": "category", "category": p["categories"][0]["code"], "competitor": None,
+                    "key_suffix": f"penetration.{who}", "value_number": value, "value_text": None,
+                    "value_boolean": None, "unit": "proportion", "as_of": "2025-12-31", "market_specific": True,
+                    "evidence": [{"source_id": s["source_id"], "quote": quote} for s in p["sources"]]}
+        return {"not_found": [], "facts": [fact("weekly_drinkers", 0.05, "5% of adults drink tonic weekly"),
+                                           fact("daily_drinkers", 0.08, "8% of adults drink it daily")]}
+
+    host = MiniHost(LABELLED, categories=TONIC)
+    job = start(store, host, model=FakeModel(overrides={"extract_facts": extract}), research=Page())
+    assert drive(job, host)["state"] == "done"
+    assert [(f["key"], f["value"]) for f in host.facts if "penetration" in f["key"]] == \
+        [("consumer.penetration.daily_drinkers", 0.08)]
+    assert "0.05" not in str(host.data["selection"])  # not pinned, not contested, not kept as a note
