@@ -935,10 +935,15 @@ def delivery_scale(plate: tuple[int, int], delivery: tuple[int, int]) -> Optiona
 
 
 def deliver(data: bytes, delivery: tuple[int, int], layers: list[dict] | None = None,
-            fetch: Optional[Callable[[str], bytes]] = None) -> tuple[bytes, int]:
+            fetch: Optional[Callable[[str], bytes]] = None, print_spec: dict | None = None,
+            title: str = "") -> tuple[bytes, int, dict | None]:
     """An upscaled plate as the delivery file: scaled to exactly the delivery size (Magnific's output is
-    at least as large, or as large as its 25.3 MP allows), the type layers drawn at that size."""
+    at least as large, or as large as its 25.3 MP allows), the type layers drawn at that size, saved as a PNG with
+    an sRGB profile. With a print spec (the job's input.print, features/print-ready-48-sheet.clan) the PNG also carries
+    its dpi, and the print package is made from the same picture: a PNG master and a CMYK PDF with the bleed
+    (printfile.package). Returns (the PNG, how many layers were drawn, the package or None)."""
     from PIL import Image
+    import printfile
     img = Image.open(io.BytesIO(data))
     img.load()
     rgb = img.convert("RGB")
@@ -950,6 +955,7 @@ def deliver(data: bytes, delivery: tuple[int, int], layers: list[dict] | None = 
     if layers:
         import typeset
         drawn = typeset.draw(full, layers, fetch)
-    buf = io.BytesIO()
-    full.save(buf, format="PNG", optimize=False, compress_level=3)
-    return buf.getvalue(), drawn
+    dpi = int(print_spec["dpi"]) if print_spec else None
+    out = printfile.png(full, dpi)
+    package = printfile.package(full, print_spec, title) if print_spec else None
+    return out, drawn, package

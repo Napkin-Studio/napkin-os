@@ -4,8 +4,9 @@
 // delivery_input (tested against the same vectors). Magnific's limits are Runway's OpenAPI's: each input
 // side 300-8000 px, the output at most 25,300,000 pixels.
 
-import type { DeliveryPx, Size } from '../contracts/types'
+import type { DeliveryPx, PrintSpec, Size } from '../contracts/types'
 import { previewSize } from './crop'
+import { formatById } from './formats'
 
 const UPSCALE_MIN_IN = 300
 const UPSCALE_MAX_IN = 8000
@@ -59,4 +60,13 @@ export function fullPlan(size: Size): FullPlan | null {
   if (size.full?.asset && size.full.from === size.asset) return { kind: 'ready', ...(size.full.scale ? { scale: size.full.scale } : {}) }
   const k = size.plate ? deliveryScale([p.width, p.height], [size.delivery.width, size.delivery.height]) : null
   return k ? { kind: 'upscale', scale: k } : { kind: 'preview' }
+}
+
+/** The print spec Export at full size sends with a size's upscale (features/print-ready-48-sheet.clan): its format's
+ *  print block and bleed as the pack says them now, so a change to the pack (another media owner's bleed) reaches the
+ *  next export; the bleed the size copied when it was made only when its format is gone. null: no print spec. */
+export function printSpecOf(size: Pick<Size, 'format' | 'bleed_mm'>): PrintSpec | null {
+  const f = formatById(size.format.format_id)?.format
+  if (!f?.print) return null
+  return { spec: f.print.spec, scale: f.print.scale, dpi: f.print.dpi, bleedMm: f.bleed_mm ?? size.bleed_mm ?? 0, colour: f.print.colour }
 }
