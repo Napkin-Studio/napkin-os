@@ -3,20 +3,26 @@ fix. Everything runs on the fakes: no model call, no search. The names are made 
 
 import copy
 import importlib.util
+import json
 import re
+import sys
 from pathlib import Path
 from types import SimpleNamespace
+
+import httpx
+import pytest
 
 from napkin import jobs
 from napkin.handlers import compose_report
 from napkin.model import ModelError
-from napkin.pipeline import report
+from napkin.pipeline import reconsider, report
 from napkin.research import ResearchError
 from napkin.pipeline.synthesise import run_synthesis, usable_pins
 from napkin.rules import merge
 from napkin.rules.cite import clean_claim
 from napkin.rules.figures import allowed_numbers_for, quote_supports, usable_number, whole_quote
 from napkin.rules.quotes import verbatim
+from napkin.util import TaskError
 
 from conftest import Server, contract_suite
 from fakes import READ, FakeModel, FakeResearch
@@ -486,3 +492,49 @@ def test_a_planning_call_that_fails_does_not_print_the_error_into_the_chat(store
         assert leak not in said, (leak, said)
     sel = next(d for d in host.chain if d["action"] == "select")
     assert "could not plan the research" in sel["reasoning"]["attention"]  # the detail stays with the decision
+
+
+# -- F17: odd input is refused with a clear 400, never a 500 ------------------------------------------------
+
+def test_a_malformed_request_is_a_clear_400(server):
+    ok = {"request_kind": "middleware", "payload": {"task": "start_campaign", "input": {"prompt": "x"}},
+          "clan": {"id": "11111111-2222-4333-8444-555555555555", "version": "1", "data": {}}}
+    deep = '{"request_kind": "middleware", "payload": ' + '{"a": ' * 100_000 + "1" + "}" * 100_000 + "}"
+    surrogate = json.dumps(dict(ok, payload={"task": "start_campaign", "input": {"prompt": "Brand: X \ud800"}}))
+    assert "\\ud800" in surrogate
+    for name, raw, said in (("payload is a string", json.dumps(dict(ok, payload="start_campaign")), "payload must be"),
+                            ("payload is a list", json.dumps(dict(ok, payload=["start_campaign"])), "payload must be"),
+                            ("nested 100,000 deep", deep, "nested too deeply"),
+                            ("a lone surrogate", surrogate, "not valid Unicode")):
+        r = httpx.post(server.url + "/v1/tasks", content=raw.encode(), headers={"content-type": "application/json"},
+                       timeout=30)
+        assert r.status_code == 400, (name, r.status_code, r.text[:200])
+        assert r.json()["error"]["type"] == "invalid_input" and said in r.json()["error"]["message"], (name, r.text)
+    # a pair of surrogates written as escapes is one ordinary character, and is taken
+    emoji = dict(ok, payload={"task": "no_such_task", "input": {"prompt": "\U0001F375"}})
+    r = httpx.post(server.url + "/v1/tasks", content=json.dumps(emoji).encode(), timeout=30)
+    assert r.status_code == 400 and r.json()["error"]["type"] == "unknown_task"
+
+
+def test_a_review_whose_id_is_not_a_string_is_refused_in_words():
+    clan = {"id": "d", "facts": [{"id": "f_AAAAAA1"}], "findings": [{"id": "fi_AAAAAA1"}]}
+    for event in ({"kind": "fact_verified", "id": ["f_AAAAAA1"], "decision": "d_REVIEW0001"},
+                  {"kind": "finding_rejected", "id": {"a": 1}, "decision": "d_REVIEW0001"},
+                  {"kind": "fact_corrected", "id": "f_AAAAAA1", "replaced_by": ["f_AAAAAA1"], "decision": "d_REVIEW0001"}):
+        with pytest.raises(TaskError) as e:
+            reconsider.validate(clan, {"events": [event]})
+        assert e.value.status == 400 and "input.events[0]" in e.value.message
+
+
+# -- F18: the sample runner answers the question it was asked -----------------------------------------------
+
+def test_the_sample_runner_gives_ireland_only_to_the_markets_question():
+    sys.path.insert(0, str(REPO / "server" / "tools"))
+    import run_sample
+    assert run_sample.typed_answer({}, "markets", "Which markets?") == "Ireland"
+    assert run_sample.typed_answer({"markets": "Ireland and GB"}, "markets", "Which markets?") == "Ireland and GB"
+    assert run_sample.typed_answer({"categories": "Soft drinks"}, "categories", "Which category is it?") == "Soft drinks"
+    for field in ("categories", "brand"):
+        with pytest.raises(SystemExit) as e:
+            run_sample.typed_answer({}, field, "Which is it? Type it.")
+        assert f'"{field}"' in str(e.value) and "--answers" in str(e.value)

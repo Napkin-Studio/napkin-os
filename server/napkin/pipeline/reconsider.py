@@ -96,6 +96,8 @@ def validate(clan: dict, inp: dict) -> list[dict]:
         kind, iid = (e.get("kind"), e.get("id")) if isinstance(e, dict) else (None, None)
         if kind not in FACT_EVENTS + FINDING_EVENTS:
             raise bad(f"input.events[{i}].kind is one of {', '.join(FACT_EVENTS + FINDING_EVENTS)}")
+        if not isinstance(iid, str):
+            raise bad(f"input.events[{i}].id is required: the id of the pin or finding that was reviewed, as text")
         if not isinstance(e.get("decision"), str) or not re.fullmatch(r"d_[0-9A-Z]{6,}", e["decision"]):
             raise bad(f"input.events[{i}].decision is required: the decision that recorded the review")
         if kind in FACT_EVENTS and iid not in facts:
@@ -104,7 +106,7 @@ def validate(clan: dict, inp: dict) -> list[dict]:
             raise bad(f"input.events[{i}].id: {iid} is not a finding in this document")
         if kind == "fact_corrected":
             new = e.get("replaced_by")
-            if new not in facts or new == iid:
+            if not isinstance(new, str) or new not in facts or new == iid:
                 raise bad(f"input.events[{i}].replaced_by is required: the pin the correction made")
         ev = {"kind": kind, "id": iid, "decision": e["decision"]}
         if kind == "fact_corrected":

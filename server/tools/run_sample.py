@@ -42,6 +42,18 @@ def wait(url, secs=60):
     raise SystemExit(f"{url} did not come up")
 
 
+def typed_answer(answers: dict, field: str, question: str) -> str:
+    """The text to type for a question that offers no option to pick: what --answers gives for its field.
+    Only the markets question has a stock answer. Any other one stops the run: "Ireland" as a category or a
+    brand is asked for again without end, each time at the price of a model call."""
+    if field in answers:
+        return answers[field]
+    if field == "markets":
+        return "Ireland"
+    raise SystemExit(f'the job asked "{question}" and --answers gives no "{field}": run it again with '
+                     f'--answers \'{{"{field}": "..."}}\'')
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--name", required=True)
@@ -126,7 +138,7 @@ def main():
                           "options": [o.get("label") for o in q.get("options", [])]})
             cands = [o for o in q.get("options", []) if "value" in o]
             field = (q.get("address") or "").partition("#campaign.")[2]
-            return (cands[0], None) if cands else (None, json.loads(a.answers).get(field, "Ireland"))
+            return (cands[0], None) if cands else (None, typed_answer(json.loads(a.answers), field, q.get("text")))
 
         t0 = time.time()
         run.start(answer)
