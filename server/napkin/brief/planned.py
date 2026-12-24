@@ -411,7 +411,7 @@ class PlannedBriefJob(BriefJob):
         self._verbatim_required = checks.verbatim_required(self._all_client_text())
         # Run after provenance cleaning on every written path, including a model's omitted field.
         checks.verbatim_held(got, self._all_client_text())
-        if checks.remove_tender_terms(got) and not getattr(self, "_tender_noted", False):
+        if checks.remove_tender_terms(got, self._all_client_text()) and not getattr(self, "_tender_noted", False):
             self.caps.runlog.note("tender_terms_omitted", note="Tender terms left out of the brief")
             self._tender_noted = True
         late = checks.mark_downgraded(got)  # claimed research or client words with nothing under it

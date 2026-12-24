@@ -129,14 +129,41 @@ def facts(whole: dict, verbatim=()) -> dict:
 
 
 _VERBATIM_CUE = re.compile(r"\b(?:representative\s+example|warning|must\s+read|word\s+for\s+word|verbatim|must\s+run)\b", re.I)
-_TENDER = re.compile(r"\b(?:insurance|indemnity|GDPR|data\s+processing\s+agreement|freedom\s+of\s+information|FOI|payment\s+terms?|invoices?|conflict\s+declarations?|tender\s+submission|procurement)\b", re.I)
+# Tender administration is the bidder's own obligations: their insurance cover, their tax clearance, their invoices and
+# payment terms, their declarations, how they submit. A topic word alone is never enough (stress test, 2026-12-24: a client
+# that sells insurance, and an app that sends invoices, lost their budget, deliverables and legal lines to it).
+_BIDDER = r"(?:tenderers?|bidders?|suppliers?|contractors?|(?:successful|appointed|winning|selected)\s+agency)"
+_COVER = r"(?:insurance|indemnity|liability)"
+_TENDER = re.compile("|".join((
+    # what the bidder must hold, sign or send
+    rf"\b{_BIDDER}\s+(?:must|shall|will|should|(?:is|are)\s+(?:required\s+)?to)\b[^;\n]*\b(?:{_COVER}|GDPR|data\s+protection|declarations?|submit)\b",
+    rf"\b{_COVER}(?:\s+insurance)?(?:\s+cover)?(?:\s+of\s+[^;\n]{{1,30}}?)?\s+(?:is|are|will\s+be|must\s+be)\s+(?:required|held|maintained|in\s+place)\b",
+    rf"\b(?:evidence|proof|certificates?)\s+of\s+(?:[\w']+\s+){{0,3}}?{_COVER}\b",
+    rf"\bmust\s+(?:hold|maintain)\b[^;\n]*\b{_COVER}\b",
+    r"\btax\s+clearance\b",
+    r"\binvoices?\s+(?:is|are|will\s+be|shall\s+be|must\s+be|should\s+be)\s+(?:due|payable|paid|settled|submitted|issued|raised|sent)\b",
+    r"\bpayment\s+terms?\s*(?:is|are|will\s+be|of|:)?\s*(?:net\s*|strictly\s+)?\d",
+    r"\b\d+\s+days\s+(?:of|from|after)\s+(?:receipt|the\s+date|invoice)\b",
+    r"\bconflicts?(?:\s+of\s+interest)?\s+declarations?\b|\bsigned\s+declarations?\b",
+    r"\btender\s+submissions?\b|\btenders?\s+(?:must|should|are\s+to)\s+be\s+(?:submitted|received|uploaded)\b",
+    r"\bdata\s+processing\s+agreement\b",
+    r"\b(?:subject\s+to|disclos\w+\s+under)\s+(?:the\s+)?(?:freedom\s+of\s+information|FOI)\b",
+    r"\bprocurement\s+(?:rules?|regulations?|process|procedures?|directives?|law)\b",
+)), re.I)
 _CREATIVE_INSTRUCTION = re.compile(r"\b(?:show|say|include|feature|use|avoid|must\s+appear|must\s+not|do\s+not|never|carry|display|promote|mention|collect|capture|request|obtain|secure|record|ask)\b", re.I)
+# the client's material reads as a tender: only then is anything in the brief tender administration
+_TENDER_MATERIAL = re.compile(r"\btender(?:er|ers|ing)\b|\b(?:invitation|request)s?\s+(?:to|for)\s+tenders?\b|\btender\s+(?:submissions?|documents?|"
+                              r"process|responses?|deadline|reference|competition|portal)\b|\b(?:RFT|RFP|RFQ|ITT|PQQ)\b|\brequest\s+for\s+"
+                              r"(?:proposals?|quotations?)\b|\bprocurement\b|\bbidders?\b|\baward\s+criteria\b|\bcontracting\s+authority\b", re.I)
+
+
+def _tender_line(line: str) -> bool:
+    return bool(_TENDER.search(line)) and not _CREATIVE_INSTRUCTION.search(line)
 
 
 def tender_lines(text: str) -> list[str]:
     """Tender/procurement lines with no instruction for the creative work."""
-    return [line.strip() for line in re.split(r"(?<=[.!?;])\s+|\n+", text or "")
-            if _TENDER.search(line) and not _CREATIVE_INSTRUCTION.search(line)]
+    return [line.strip() for line in re.split(r"(?<=[.!?;])\s+|\n+", text or "") if _tender_line(line)]
 
 
 def verbatim_required(text: str) -> list[str]:
@@ -181,21 +208,27 @@ def verbatim_held(whole: dict, capture: str) -> list[str]:
     return required
 
 
-def remove_tender_terms(whole: dict) -> bool:
-    """Remove procurement boilerplate from Mandatories and Budget & scope unless it directs the creative work."""
+def remove_tender_terms(whole: dict, material: str | None = None) -> bool:
+    """Remove procurement boilerplate from Mandatories and Budget & scope unless it directs the creative work. `material`:
+    the client's words, when the caller has them; nothing is removed unless they read as a tender. A part is never
+    emptied: one that would be left with nothing keeps what it had."""
+    if material is not None and not _TENDER_MATERIAL.search(material):
+        return False
     changed = False
     for key in ("mandatories", "budget_and_scope"):
-        entry = whole.get(key) or {}
-        value = entry.get("value")
+        entry = whole.get(key)
+        value = entry.get("value") if isinstance(entry, dict) else None
         if isinstance(value, list):
-            kept = [x for x in value if not (_TENDER.search(text_of(x)) and not _CREATIVE_INSTRUCTION.search(text_of(x)))]
-            changed |= len(kept) != len(value)
-            entry["value"] = kept
+            new = [x for x in value if not _tender_line(text_of(x))]
         elif isinstance(value, str):
             pieces = re.split(r"(?<=[.!?])\s+|\n+", value)
-            kept = [x for x in pieces if not (_TENDER.search(x) and not _CREATIVE_INSTRUCTION.search(x))]
-            changed |= len(kept) != len(pieces)
-            entry["value"] = " ".join(kept)
+            kept = [x for x in pieces if not _tender_line(x)]
+            new = " ".join(kept) if len(kept) != len(pieces) else value
+        else:
+            continue
+        if new != value and text_of(new):  # never down to nothing
+            entry["value"] = new
+            changed = True
     return changed
 
 
