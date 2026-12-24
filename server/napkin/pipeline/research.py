@@ -46,6 +46,7 @@ from ..layers import layer_source_record, origin_uri
 from ..layers.http import LayersError
 from ..measures import BY_NAME, MEASURES, SYNONYM, UNITS as MEASURE_UNITS
 from ..metrics import UNIT, emit
+from ..model import why_in_words
 from ..rules import merge as merge_rules
 from ..rules.confidence import coverage_of, fact_confidence, merge_coverage
 from ..rules.figures import quote_supports, usable_number, usable_value, whole_quote
@@ -603,6 +604,8 @@ class Researcher:
                                             category=self.cats[0])
         except Exception as e:
             u["error"] = str(e)
+            u["failed"] = ("search", "the web search took too long" if "timed out" in str(e)
+                           else "the web search did not answer")
             u["gaps"].append(self._gap(lens, market, wanted[0], note=f"research failed: {e}"))
             return [] if mats else None  # the client's material is still read
         u["queries"] = res["trace"]["queries"] or [query]
@@ -635,6 +638,7 @@ class Researcher:
                                              max_tokens=8000)
         except Exception as e:
             u["error"] = str(e)
+            u["failed"] = ("read", why_in_words(e))
             u["gaps"].append(self._gap(lens, market, wanted[0], tried=[s["url"] for s in srcs],
                                        note=f"fact extraction failed: {e}"))
             return u
@@ -971,12 +975,16 @@ class Researcher:
                   "facts_append": facts_append, "findings_append": [],
                   "sources_append": self._source_records(facts_append, contests, srcs, cands),
                   "decisions": run_decs + [merge_dec] + contest_decs + comp_decs}
-        result = {"summary": f"{len(units)} lens x market run(s): {len(facts_append)} fact(s) pinned, "
-                             f"{len(contests)} contest(s) open, {len(gaps)} gap(s)"
-                             + (f", {n_reused} reused from the layers" if n_reused else "")
-                             + (f"; comparators found by research: "
-                                f"{', '.join(c['name'] for c in camp_patch['competitor_set']['value'])}"
-                                if camp_patch else "") + ".",
+        # in the words the chat uses: no lens, pin, contest or layer (a person reads this line)
+        could_not = could_not_run(units)
+        result = {"summary": could_not or (
+                      f"we looked into {len(units)} area(s) and kept {len(facts_append)} fact(s); sources disagree "
+                      f"on {len(contests)} value(s); {len(gaps)} thing(s) are missing or set aside"
+                      + (f"; {n_reused} fact(s) came from earlier research" if n_reused else "")
+                      + (f"; comparators found by research: "
+                         f"{', '.join(c['name'] for c in camp_patch['competitor_set']['value'])}"
+                         if camp_patch else "") + "."),
+                  **({"could_not_run": could_not} if could_not else {}),
                   "coverage": coverage, "reused": n_reused,
                   "sources": {sid: {"uri": s["url"], "tier": s["tier"], "licence": "open", "title": s["title"],
                                     "publisher": s["publisher"]} for sid, s in srcs.items()}}
@@ -1154,6 +1162,23 @@ class Researcher:
             f["market"] = row["market"]
         assert f["confidence"] in CONF
         return f
+
+
+def could_not_run(units) -> str | None:
+    """When every search, or every read of the pages the searches found, failed and nothing came of the run:
+    the sentence that says so, in words for the person. Each failure is still a gap and the job goes on; but
+    "nothing was found" is not what happened (stress test 2026-12-24: the search service returned 502 for
+    every search, and the chat said only that no facts were found)."""
+    failed = [u.get("failed") for u in units]
+    if not units or not all(failed) or any(u["cands"] for u in units):
+        return None
+    n, kinds = len(units), {f[0] for f in failed}
+    what = (f"none of the {n} searches went through" if kinds == {"search"} else
+            f"the searches found pages, but none of the {n} sets could be read" if kinds == {"read"} else
+            f"none of the {n} look-ups went through")
+    why = " or ".join(dict.fromkeys(f[1] for f in failed))
+    return (f"could not run: {what} ({why}). Nothing was looked up, which does not mean there is nothing to "
+            f"find; try again in a little while.")
 
 
 def qualifier_slug(text) -> str:
