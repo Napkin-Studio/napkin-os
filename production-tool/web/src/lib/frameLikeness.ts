@@ -11,6 +11,16 @@ export const THUMB_W = 32
 export const THUMB_H = 18
 /** Below this the frames are called too far apart for one move (to calibrate in the live check). */
 export const FAR_BELOW = 0.2
+/** Below this a join is made through a frame partway (owner 2026-12-24): the medium and its close-up of the live
+ *  check (0.38) lunged for the close-up in one part and cut to it; the wide and the medium (0.96) went smoothly. */
+export const BRIDGE_BELOW = 0.6
+
+/** The in-between frames a join of two frames this alike is made through: none, one, or two when they are far apart
+ *  (kept joined anyway). Unread (undefined): none, as before. */
+export function bridgesFor(alike: number | undefined): number {
+  if (alike === undefined) return 0
+  return alike < FAR_BELOW ? 2 : alike < BRIDGE_BELOW ? 1 : 0
+}
 
 /** The correlation of two grey thumbnails of the same size: 1 the same picture, about 0 nothing in common. */
 export function likeness(a: ArrayLike<number>, b: ArrayLike<number>): number {

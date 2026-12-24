@@ -106,9 +106,11 @@ def test_a_three_shot_box_runs_two_segments_a_redraw_and_a_join():
     r1 = continuous.child_id(pid, "r1")
     assert job["progress"]["step"] == 2 and h.store.get_job(r1)["op"] == "frame_edit"
     redraw = h.store.get_job(r1)["_req"]["input"]
-    # An edit of the frame reached, keeping its framing: a redraw at shot 3's own camera made the clip rush to it.
-    assert redraw["mode"] == "edit" and redraw["image"]["sha256"] == asset(101)["sha256"]
-    assert redraw["shot"]["id"] == SHOTS[2]["id"] and redraw["text"].startswith("The same photograph") and "label" in redraw["text"]
+    # A redraw at shot 3's own camera, so frame and words agree: an edit kept the reached framing while the words
+    # asked for a close-up, and the model lunged for the frame and cut to it (live check 2026-12-23).
+    assert redraw["mode"] == "redraw" and redraw["image"]["sha256"] == asset(101)["sha256"]
+    assert redraw["shot"]["id"] == SHOTS[2]["id"] and redraw["text"].startswith("A moment later") and "label" in redraw["text"]
+    assert "castFrame" not in redraw and "refs" not in redraw  # the box has no pictures
     finish_provider(h, 0.07, "image/png")
     drawn = h.poll(h.token, r1)
     assert drawn["state"] == "completed"
@@ -278,3 +280,115 @@ def test_segments_are_made_silent():
     job = post(h, box(shots=shots))
     seg = h.store.get_job(continuous.child_id(job["jobId"], "s1"))["_req"]["input"]
     assert "beats" not in seg["shot"] and runway(h).submits[-1].get("audio") in (None, False)
+
+
+CAST = {"id": "node_01K6XA6Z0000000000000000AB", "role": "character", "kind": "drawing", "label": "barista",
+        "asset": asset(40)}
+
+
+def far_box() -> dict:
+    """Shot 2 a medium, shot 3 a close-up, the second join far apart: one in-between frame there."""
+    shots = copy.deepcopy(SHOTS)
+    shots[2]["camera"] = {"size": "close", "movement": "push_in"}
+    inp = box(shots=shots)
+    inp["continuous"]["bridges"] = [0, 1]
+    inp["refs"] = [copy.deepcopy(CAST)]
+    return inp
+
+
+def test_a_far_join_is_made_in_two_parts_through_a_frame_partway():
+    h = harness()
+    job = post(h, far_box())
+    pid = job["jobId"]
+    assert job["progress"] == {"step": 1, "steps": 6}  # s1; r1, b2.1, s2.1, s2.2; the join
+    segment_lands(h, continuous.child_id(pid, "s1"))
+    end_read(h, h.poll(h.token, pid), 1)
+    h.poll(h.token, pid)
+    r1 = h.store.get_job(continuous.child_id(pid, "r1"))
+    assert r1["_req"]["input"]["shot"]["camera"]["size"] == "close"  # the landing: shot 3 at its own camera
+    assert [r["asset"]["sha256"] for r in r1["_req"]["input"]["refs"]] == [CAST["asset"]["sha256"]]  # with the box's pictures
+    finish_provider(h, 0.07, "image/png")
+    land = h.poll(h.token, r1["jobId"])["outputs"][0]
+
+    h.poll(h.token, pid)
+    b = h.store.get_job(continuous.child_id(pid, "b2.1"))
+    mid = b["_req"]["input"]
+    assert mid["mode"] == "redraw" and mid["image"]["sha256"] == asset(101)["sha256"]  # from where the camera really is
+    assert mid["shot"]["camera"]["size"] == "medium_close" and mid["castFrame"]["sha256"] == land["sha256"]
+    assert mid["text"].startswith("A moment later") and "(1 of 2)" in mid["text"]
+    finish_provider(h, 0.07, "image/png")
+    between = h.poll(h.token, b["jobId"])["outputs"][0]
+
+    h.poll(h.token, pid)
+    pj = runway(h).submits[-1]
+    assert (pj["firstFrame"], pj["lastFrame"], pj["durationS"]) == (asset(101)["sha256"], between["sha256"], 3)
+    segment_lands(h, continuous.child_id(pid, "s2.1"))
+    job = h.poll(h.token, pid)
+    assert h.stitched[-1]["stillKey"].endswith("/end2.1.png")
+    scratch(h, pid, "end2.1.json", {"ok": True, "takeS": 3.0, "fps": 24, "frames": 72, "endFrame": 71, "trimmed": 0,
+                                     "spike": 1.1, "still": {"sha256": asset(150)["sha256"], "bytes": 10}})
+    h.poll(h.token, pid)
+    pj = runway(h).submits[-1]
+    assert (pj["firstFrame"], pj["lastFrame"]) == (asset(150)["sha256"], land["sha256"])  # then on to the landing
+    segment_lands(h, continuous.child_id(pid, "s2.2"))
+    h.poll(h.token, pid)
+    scratch(h, pid, "end2.2.json", {"ok": True, "takeS": 3.0, "fps": 24, "frames": 72, "endFrame": 71, "trimmed": 0,
+                                     "spike": 1.0, "still": {"sha256": asset(102)["sha256"], "bytes": 10}})
+    job = h.poll(h.token, pid)
+    assert h.stitched[-1]["mode"] == "chain" and len(h.stitched[-1]["segments"]) == 3
+    assert job["progress"] == {"step": 6, "steps": 6}
+    scratch(h, pid, "chain.json", {"ok": True, "sha256": asset(200)["sha256"], "bytes": 99, "w": 1280, "h": 720, "fps": 24,
+                                   "durationS": 10.9, "joins": [4.958, 7.9],
+                                   "segments": [{"fromS": 0.0, "toS": 4.958}, {"fromS": 4.917, "toS": 7.917},
+                                                {"fromS": 7.9, "toS": 10.9}]})
+    done = h.poll(h.token, pid)
+    rec = done["continuous"]
+    assert [s.get("join") for s in rec["segments"]] == [1, 2, 2]
+    assert rec["windows"][2]["in_s"] == round((4.917 + 10.9) / 2, 3)  # the middle of join 2, both its parts
+    assert [f["shot_id"] for f in rec["filmed"]] == [SHOTS[1]["id"], SHOTS[2]["id"]]
+    assert [f["asset"]["sha256"] for f in rec["filmed"]] == [asset(101)["sha256"], asset(102)["sha256"]]
+    assert len(done["outputs"]) == 3  # the clip and the two frames reached; not the one partway
+    assert done["cost"]["confirmed"] == round(0.5 + 0.07 + 0.07 + 0.5 + 0.5, 4)
+
+
+def test_bridges_are_read_within_bounds_and_never_on_a_reference_start():
+    inp = box()
+    inp["continuous"]["bridges"] = [5, -1, 1]
+    assert continuous.bridges_of(inp) == [2, 0]
+    inp["continuous"]["start"] = "refs"
+    assert continuous.bridges_of(inp) == [0, 0]
+    inp["continuous"]["start"] = "pin"
+    inp["continuous"]["bridges"] = [1, 0]
+    parts = continuous.plan(inp, {"minS": 2, "maxS": 30})
+    assert [(p["join"], p["p"], p["seconds"]) for p in parts] == [(1, 1, 3.0), (1, 2, 3.0), (2, 1, 5.0)]
+    assert continuous.steps(3, 0, [1, 0]) == 6 and continuous.steps(3, 0, [0, 2]) == 8 and continuous.steps(3, 1, [1, 1]) == 5
+
+
+def test_a_first_join_bridged_lands_partway_between_the_first_two_frames():
+    h = harness()
+    inp = box()
+    inp["continuous"]["bridges"] = [1, 0]
+    job = post(h, inp)
+    b = h.store.get_job(continuous.child_id(job["jobId"], "b1.1"))["_req"]["input"]
+    assert b["image"]["sha256"] == F1["sha256"] and b["castFrame"]["sha256"] == F2["sha256"]
+    finish_provider(h, 0.07, "image/png")
+    between = h.poll(h.token, b and continuous.child_id(job["jobId"], "b1.1"))["outputs"][0]
+    h.poll(h.token, job["jobId"])
+    pj = runway(h).submits[-1]
+    assert (pj["firstFrame"], pj["lastFrame"]) == (F1["sha256"], between["sha256"])
+
+
+def test_partway_walks_the_camera_sizes():
+    a, b = {"camera": {"size": "wide"}}, {"id": "x", "camera": {"size": "close", "movement": "push_in"}}
+    assert [continuous.partway(a, b, p, 3)["camera"]["size"] for p in (1, 2)] == ["medium_wide", "medium_close"]
+    assert continuous.partway({"camera": {"size": "over_shoulder"}}, b, 1, 2)["camera"]["size"] == "close"
+    assert continuous.partway(a, b, 1, 2)["camera"]["movement"] == "push_in"
+
+
+def test_a_move_started_before_bridges_carries_on():
+    old = {"k": 1, "phase": "redraw", "seconds": [5.0, 5.0], "ends": [{"jobId": "j", "still": F1}], "steps": ["a", "b"],
+           "child": "c", "remade": False}
+    up = continuous._upgrade(old)
+    assert up["i"] == 1 and up["plan"][1] == {"join": 2, "p": 1, "of": 1, "seconds": 5.0} and up["ends"][0]["join"] == 1
+    up = continuous._upgrade({**old, "k": 2, "phase": "segment", "land": F2})
+    assert up["i"] == 1 and up["landFor"] == 2

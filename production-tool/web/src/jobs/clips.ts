@@ -24,6 +24,7 @@ import { isLayoutGuide, MADE_WITH_LAYOUT, madeWithLayout } from './layoutGuides'
 import { startPicture } from './startFrame'
 import { castShot, withoutOfferedCast } from './cast'
 import { lookShot } from './looks'
+import { bridgesFor, framesLikeness } from '../lib/frameLikeness'
 
 export { jobShot }
 
@@ -246,13 +247,16 @@ export async function makeContinuous(
   const chars = refs.filter((r) => r.role === 'character').sort((a, b) => sheet(a) - sheet(b))
   const ordered = [...chars, ...refs.filter((r) => r.role !== 'character')].slice(0, opts.refsMax ?? 10)
   const sent = await Promise.all(frames.map((f) => assetRef(deps.relay, f!.asset)))
+  // A join whose frames look far apart is made through frames partway (owner 2026-12-24), measured here as Make's
+  // warning measures it (lib/frameLikeness).
+  const bridges = await Promise.all(frames.slice(1).map(async (f, i) => bridgesFor(await framesLikeness(frames[i]!.asset, f!.asset))))
   const ratio = ratioOf(d, videoId, shots[0].storyboard_id)
   const words = shots.map((s) => opts.texts?.[s.id]?.trim()).filter(Boolean).join(' ')
   const input: JobInput = {
     shot: lookShot(d, shots[0].storyboard_id, shots[0], jobShot(d, shots[0], false)),
     shots: shots.map((s) => lookShot(d, s.storyboard_id, s, jobShot(d, s, false))),
     mode: 'continuous',
-    continuous: { frames: sent, start: 'pin', ...(opts.remake ? { remake: opts.remake } : {}) },
+    continuous: { frames: sent, start: 'pin', ...(bridges.some((b) => b > 0) ? { bridges } : {}), ...(opts.remake ? { remake: opts.remake } : {}) },
     ...inputFields({ refs: ordered, offered: offerOnce(offered, ordered, sent[0]) }),
     ...(ratio ? { ratio } : {}), ...(words ? { text: clipText(words, 1000) } : {}),
   }
