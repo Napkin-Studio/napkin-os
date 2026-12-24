@@ -866,6 +866,12 @@ class Researcher:
             rsn.give(cdec, contest_reasoning(ct["key"], cid, vals))
             contest_decs.append(cdec)
 
+        # What the document holds once this change is applied. A run's decision cites nothing else: a fact that
+        # passed the quote check may still not be pinned (kept as a note, refused by the layers, already held,
+        # or a contest that came to one value), and its source then reaches the document nowhere.
+        held = ({x for f in existing + facts_append for x in [f.get("id"), *(f.get("sources") or [])]}
+                | {x for c in (sel.get("contested") or []) + contests for v in c.get("values") or []
+                   for x in [v.get("fact_id"), *(v.get("sources") or [])]})
         # selection
         by_market, runs, run_decs, gaps = {}, [], [], []
         for u in units:
@@ -884,10 +890,10 @@ class Researcher:
                 f"{u['lens']}/{u['market']}: {how}; coverage {cov}; {len(u['gaps'])} gap(s)"
                 + (f"; failed: {u['error']}" if u["error"] else "") + ".",
                 [f"selection.lenses_run[{u['lens']}/{u['market']}]"] + [f"selection.gaps[{g['id']}]" for g in u["gaps"]],
-                [s["sid"] for s in u["sources"]], timestamp=t_now,
+                [s["sid"] for s in u["sources"] if s["sid"] in held], timestamp=t_now,
                 fields_changed=["selection.lenses_run", "selection.coverage_by_market"]
                 + (["selection.gaps"] if u["gaps"] else []),
-                reasoning=run_reasoning(u, cov, self.reuse_days, doc)))
+                reasoning=run_reasoning(u, cov, self.reuse_days, doc, held)))
         old_cbm = sel.get("coverage_by_market") or {}
         cbm_all = {m: dict(old_cbm.get(m) or {}) for m in old_cbm}
         for m, v in by_market.items():
@@ -1178,12 +1184,17 @@ def _fact_line(f) -> str:
     return f"{f['entity']} {f['key']}{_where(f.get('market'))} is {f['value']}{unit}"
 
 
-def run_reasoning(u, cov, reuse_days, doc) -> dict:
+def run_reasoning(u, cov, reuse_days, doc, held) -> dict:
     """One lens x market run: what came back, what passed the quote check,
     what was not found. Certainty from coverage: every fact corroborated
-    (filled) is high, some single-source (thin) medium, nothing (empty) low."""
+    (filled) is high, some single-source (thin) medium, nothing (empty) low.
+    `held`: the pin and source ids the document holds after the merge. A point
+    cites only those, and the run's own entry when none of its ids is held."""
     lens, market = u["lens"], u["market"]
     run_addr = f"{doc}#selection.lenses_run[{lens}/{market}]"
+
+    def in_doc(ids):
+        return list(dict.fromkeys(i for i in ids if i in held)) or [run_addr]
     sids = [s["sid"] for s in u["sources"]]
     gids = [g["id"] for g in u["gaps"]]
     because, rejected = [], []
@@ -1193,7 +1204,7 @@ def run_reasoning(u, cov, reuse_days, doc) -> dict:
     if u["reused"]:
         rows = [c["row"]["id"] for c in u["cands"] if c.get("row")]
         because.append(rsn.point(f"The layers already held {u['reused']} fresh fact(s) for this lens and market",
-                                 rows))
+                                 in_doc(rows)))
         if not searched:
             rejected.append(rsn.rej("research it again", f"the layers' facts are within the {reuse_days}-day "
                                                          f"reuse window, so a new call would spend for nothing"))
@@ -1211,7 +1222,7 @@ def run_reasoning(u, cov, reuse_days, doc) -> dict:
         if passed:
             because.append(rsn.point(f"{len(passed)} fact(s) passed the quote check: the quote is verbatim in "
                                      f"the source and the figure is in the quote",
-                                     [s for c in passed for s in c["sources"]]))
+                                     in_doc(s for c in passed for s in c["sources"])))
         rejected.append(rsn.rej("keep what the model read but the source does not say",
                                 "a fact is kept only when its quote is in the source's excerpts"))
     if u["gaps"]:
