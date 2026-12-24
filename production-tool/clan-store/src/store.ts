@@ -103,6 +103,9 @@ export interface ClanStoreApi {
   patch(mergePatchBody: object, why: Why): Promise<Doc>
   /** The document's name in the library (manifest.title): the library lists this one, so a rename must reach it. */
   setTitle(title: string): Promise<void>
+  /** The document's name in the library (manifest.title) as these bytes hold it: a rename in the OS changes it there
+   *  first (features/campaign-name-exports.clan). '' with no document. */
+  title(): Promise<string>
   record(entry: { action: string; rationale?: string; agent?: string; pinned?: boolean; targets?: string[]; cites?: string[] }, opts?: { once?: boolean }): Promise<boolean>
   exportClan(): Promise<Uint8Array>
   /** What this project was spun off from (the manifest's lineage.carried), or null when it was not. */
@@ -461,6 +464,13 @@ export class ClanDocumentStore implements DocumentStore, ClanStoreApi {
       this.scheduleSave()
       return true
     })
+  }
+
+  async title(): Promise<string> {
+    await this.queue.catch(() => {})
+    if (!this.host) return ''
+    const m = (parseYaml(this.host.entry('manifest.yaml')) ?? {}) as { title?: unknown }
+    return typeof m.title === 'string' ? m.title.trim() : ''
   }
 
   async spunOffFrom(): Promise<SpunOffFrom | null> {

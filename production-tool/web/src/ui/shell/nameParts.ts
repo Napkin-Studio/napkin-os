@@ -4,3 +4,9 @@ export function nameParts(name: string): [string, string] {
   const m = /^(.+?)( \d+| \(copy(?: \d+)?\))$/.exec(name)
   return m ? [m[1], m[2]] : [name, '']
 }
+
+/** The browser tab's title for an open film: "Production · <name>", the OS's order (app/src/shell/docTitle.ts tabTitle). */
+export function filmTabTitle(name: string): string {
+  const n = name.replace(/\s+/g, ' ').trim()
+  return n ? `Production · ${n}` : 'Napkin Studio Production'
+}
