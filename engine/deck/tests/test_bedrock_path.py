@@ -51,7 +51,7 @@ def test_bedrock_client_and_mapped_ids(monkeypatch):
     client.messages.create(model="claude-sonnet-5-5", max_tokens=1, messages=[])
     client.messages.create(model="eu.anthropic.already-mapped", max_tokens=1, messages=[])
     sent = [c["model"] for c in client._c.messages.calls]
-    assert sent == ["global.anthropic.claude-opus-5-5", "global.anthropic.claude-sonnet-5-5", "eu.anthropic.already-mapped"]
+    assert sent == ["eu.anthropic.claude-opus-5-5", "eu.anthropic.claude-sonnet-5-5", "eu.anthropic.already-mapped"]
 
 
 def test_chat_anthropic_on_bedrock_needs_no_key(monkeypatch):
@@ -60,7 +60,7 @@ def test_chat_anthropic_on_bedrock_needs_no_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     assert L._chat_anthropic("hi", model="claude-sonnet-5-5") is not None or True
     client = L._anthropic_client()
-    assert client._c.messages.calls[-1]["model"] == "global.anthropic.claude-sonnet-5-5"
+    assert client._c.messages.calls[-1]["model"] == "eu.anthropic.claude-sonnet-5-5"
 
 
 def test_unset_keeps_the_key_path(monkeypatch):
@@ -78,7 +78,7 @@ def test_unset_keeps_the_key_path(monkeypatch):
 
 def test_alias_table_is_the_middlewares():
     ids = L._bedrock_aliases()
-    assert ids["claude-opus-5-5"].startswith("global.anthropic.")
+    assert ids["claude-opus-5-5"].startswith("eu.anthropic.")
     from deck import stages
     for m in set(stages.MODELS.values()):
         assert L.bedrock_model_id(m) != m, f"{m} has no inference-profile mapping"

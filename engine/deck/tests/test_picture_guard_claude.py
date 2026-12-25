@@ -57,7 +57,7 @@ def test_the_latest_haiku_is_priced_and_mapped_to_a_bedrock_profile():
     import brief_llm
     prices = json.loads((__import__("pathlib").Path(brief_llm.__file__).parent / "prices.json").read_text())
     assert vguard.CLAUDE_MODEL in prices["models"]
-    assert brief_llm.bedrock_model_id(vguard.CLAUDE_MODEL).startswith("global.anthropic.claude-haiku-5-5")
+    assert brief_llm.bedrock_model_id(vguard.CLAUDE_MODEL).startswith("eu.anthropic.claude-haiku-5-5")
 
 
 def test_the_guard_model_can_be_set_without_a_code_change(monkeypatch):
