@@ -1427,6 +1427,16 @@
                 "refs"
               ]
             },
+            "bridges": {
+              "type": "array",
+              "description": "In-between frames per join (one count per join, in order; absent or short, 0): a join whose two frames are far apart is made in 1 + count shorter parts of the same length, each earlier part landing on a frame redrawn partway. A refs start's first join is never bridged.",
+              "maxItems": 5,
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2
+              }
+            },
             "remake": {
               "type": "object",
               "description": "Remake from segment N: the earlier move (a completed continuous clip of the same agency, of as many shots) and N (2 or more); segments 1 to N - 1 are kept as it made them and the move starts again at segment N.",
@@ -2795,6 +2805,11 @@
                       "number",
                       "null"
                     ]
+                  },
+                  "join": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "The join this segment is a part of, when a join was made in parts (continuous.bridges)."
                   }
                 },
                 "required": [

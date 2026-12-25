@@ -258,6 +258,8 @@ export interface AssetRef { sha256: Sha256; url: string; mime: Mime }
 export interface ContinuousInput {
   frames: AssetRef[]
   start?: 'pin' | 'refs'
+  /** In-between frames per join (0-2, one per join in order): a join whose frames are far apart is made in shorter parts. */
+  bridges?: number[]
   /** Remake from segment N: the earlier move's job and N (2 or more); its segments before N are kept. */
   remake?: { jobId: string; from: number }
 }
@@ -265,7 +267,7 @@ export interface ContinuousInput {
  *  each later shot really reached, how the first segment started and a refs start's drift. */
 export interface ContinuousResult {
   windows: { shot_id: string; in_s: number; out_s: number }[]
-  segments: { jobId: string; fromS: number; toS: number; trimmedFrames: number; spike?: number | null }[]
+  segments: { jobId: string; fromS: number; toS: number; trimmedFrames: number; spike?: number | null; join?: number }[]
   filmed: { shot_id: string; asset: AssetRef }[]
   start: 'pin' | 'refs'
   drift?: { firstScore: number; lastScore?: number | null; min: number; remade?: boolean }

@@ -4,15 +4,20 @@
   1. Segment 1 goes from shot 1's storyboard frame to shot 2's, on a model that takes a first and a last frame.
   2. stitch reads where it really ended (seg_end): a snap in its last frames is cut off, and the frame it ends on
      is kept as a still.
-  3. The next shot's frame is drawn again FROM that real last frame: the same photograph, a moment later, doing
-     what the next shot does (frame_edit, mode edit).
+  3. The next shot's frame is drawn again FROM that real last frame: the same people, place and light, a moment
+     later, at the next shot's own camera (frame_edit, mode redraw), with the box's character and product pictures.
   4. Segment 2 starts on the real last frame and lands on the redrawn frame. And so on, one segment per join.
   5. stitch joins the segments on their shared frames (chain): one clip, each shot's window in it.
 
-A box of n shots is n - 1 segments and n - 2 redraws. The storyboard's frames guide; only the first segment's
-start can be the drawing itself, and the owner asked for a test of starting without it (start "refs"): segment 1
-is then made from the words with frames 1 and 2 as references, seg_end scores its first and last frames against
-them, and a segment that drifted below START_MIN is made again pinned on frame 1.
+A join whose two storyboard frames are far apart (the web measures them: continuous.bridges, one count per join) is
+made in more, shorter parts of the same total length: each earlier part lands on an in-between frame, redrawn from
+where the camera really is at a camera size partway to the next shot's (owner 2026-12-24: a change too big for one
+part made WAN 3 lunge for its last frame and cut to it).
+
+A box of n shots with no bridges is n - 1 segments and n - 2 redraws. The storyboard's frames guide; only the first
+segment's start can be the drawing itself, and the owner asked for a test of starting without it (start "refs"):
+segment 1 is then made from the words with frames 1 and 2 as references, seg_end scores its first frame against
+frame 1, and a segment that drifted below START_MIN is made again pinned on frame 1.
 
 The continuous job (op clip, input.mode continuous) never calls a provider itself: each segment and each redraw
 is an ordinary job of the same project (a clip landing on a frame, a frame edit), created with a fixed id (the
@@ -31,16 +36,28 @@ from director.base import fit_duration
 
 START_MIN = 0.45        # seg_end's SSIM (grey, composition) of a reference-made segment's first frame against frame 1
 MAX_SHOTS = 6
+MAX_BRIDGES = 2         # in-between frames in one join
 STEP_TIMEOUT_S = 120    # stitch's seg_end and chain
 STARTS = ("pin", "refs")
-# The frame the next segment lands on: where the camera really stopped, a moment later. An edit, which keeps the
-# picture's framing, not a redraw at the next shot's own camera: the redraw made the clip rush to a framing far from
-# where it was, a jump in and a label popping in, and the owner chose the smooth move over the storyboard's framing
-# (live check 2026-12-23). The storyboard's later frames guide; the film is not held to their framing.
-REDRAW = ("The same photograph, from the same camera position with the same framing and lens, a moment later: {action} "
-          "Keep the people, their clothes, the place, the light and every object exactly as they are; change only "
-          "what this moment changes.")
-MOVE = "One continuous shot, with no cuts. {now} The camera keeps moving, into the next moment: {next}"
+# The camera sizes in order, wide to close: an in-between frame's camera is partway along it. A size off it (an
+# over-the-shoulder, a graphic) has no partway: the in-between keeps the next shot's camera.
+LADDER = ("extreme_wide", "wide", "medium_wide", "medium", "medium_close", "close", "extreme_close")
+# The frame a join lands on: the next shot at its own camera, a moment past where the camera really stopped. A redraw
+# at the shot's camera, so frame and words agree: an edit kept the reached frame's framing while the words asked for a
+# close-up, and WAN 3 went close, could not get back and cut to the frame (live check 2026-12-23, reference start).
+REDRAW = ("A moment later in the same scene: {action} The same people in the same clothes, the same place, light and "
+          "objects as in the picture, as they are now.")
+# Each drawn frame names its camera size in words: the image model sees the words and pictures, not the shot's fields,
+# and a close landing came out medium and a medium-close in-between came out closer (live check 2026-12-24).
+SIZE_WORDS = {"extreme_wide": "an extreme wide shot", "wide": "a wide shot", "medium_wide": "a medium wide shot",
+              "medium": "a medium shot", "medium_close": "a medium close-up", "close": "a close-up",
+              "extreme_close": "an extreme close-up"}
+# An in-between frame: part of the way there, so each part of a big change is a small one (owner 2026-12-24).
+BETWEEN = ("A moment later in the same scene, part of the way into the next moment ({p} of {of}): {action} The same "
+           "people in the same clothes, the same place, light and objects as in the picture, as they are now.")
+# Nothing more happens than the words say: WAN 3 popped a bottle's cork off unasked (live check 2026-12-24).
+MOVE = ("One continuous shot, with no cuts. {now} The camera keeps moving, into the next moment: {next} Nothing else "
+        "happens: nothing is opened, dropped, added or taken away unless said here.")
 
 
 def shots_of(inp: dict) -> list[dict]:
@@ -56,8 +73,31 @@ def start_of(inp: dict) -> str:
 
 
 def remake_of(inp: dict) -> dict | None:
-    """Remake from segment N: {jobId: the earlier move, from: N}. Segments 1 to N - 1 are kept as that move made them."""
+    """Remake from segment N: {jobId: the earlier move, from: N}. Joins 1 to N - 1 are kept as that move made them."""
     return (inp.get("continuous") or {}).get("remake")
+
+
+def size_gap(a: dict, b: dict) -> int:
+    """How many steps along LADDER shot a's camera is from shot b's (0 when either is off it)."""
+    sa, sb = (a.get("camera") or {}).get("size"), (b.get("camera") or {}).get("size")
+    return abs(LADDER.index(sa) - LADDER.index(sb)) if sa in LADDER and sb in LADDER else 0
+
+
+def bridges_of(inp: dict) -> list[int]:
+    """The in-between frames each join asks for (0 to MAX_BRIDGES; absent, 0). A join after the first lands on a frame
+    redrawn at the next shot's own camera, not on its storyboard frame, so alike storyboard frames do not make it a
+    small change: it takes at least one in-between frame for every two camera sizes it crosses (live check
+    2026-12-24: alike frames, medium to close). A start from references does not land on frame 2, so its first join
+    has nothing to bridge."""
+    shots = shots_of(inp)
+    n = len(shots)
+    asked = list((inp.get("continuous") or {}).get("bridges") or [])
+    out = [max(0, min(MAX_BRIDGES, int(asked[i]) if i < len(asked) else 0)) for i in range(max(0, n - 1))]
+    for i in range(1, len(out)):
+        out[i] = max(out[i], min(MAX_BRIDGES, size_gap(shots[i], shots[i + 1]) // 2))
+    if out and start_of(inp) == "refs":
+        out[0] = 0
+    return out
 
 
 def action(shot: dict, n: int) -> str:
@@ -65,11 +105,25 @@ def action(shot: dict, n: int) -> str:
 
 
 def segment_seconds(inp: dict, spec: dict) -> list[float]:
-    """Each segment's length: the box's length over its n - 1 segments, at a length the model makes."""
+    """Each join's length: the box's length over its n - 1 joins, at a length the model makes."""
     shots = shots_of(inp)
     total = sum(float(s.get("duration_s") or 0) for s in shots)
     each = total / max(1, len(shots) - 1)
     return [float(fit_duration(each, spec))] * (len(shots) - 1)
+
+
+def plan(inp: dict, spec: dict) -> list[dict]:
+    """The parts the box is made in, in order: {join, p, of, seconds}. A bridged join shares its length among its
+    parts, each at a length the model makes."""
+    shots = shots_of(inp)
+    total = sum(float(s.get("duration_s") or 0) for s in shots)
+    each = total / max(1, len(shots) - 1)
+    out = []
+    for j, b in enumerate(bridges_of(inp), start=1):
+        of = 1 + b
+        secs = float(fit_duration(each / of, spec))
+        out += [{"join": j, "p": p, "of": of, "seconds": secs} for p in range(1, of + 1)]
+    return out
 
 
 def problems(inp: dict, sheet: dict, spec: dict) -> str | None:
@@ -93,12 +147,12 @@ def problems(inp: dict, sheet: dict, spec: dict) -> str | None:
     return None
 
 
-def steps(n: int, kept_n: int = 0) -> int:
-    """The steps a box of n shots takes: n - 1 segments, n - 2 redraws and the join. Keeping the first m segments
-    leaves n - 1 - m segments and as many redraws (the first lands on a frame redrawn from segment m's end)."""
-    if not kept_n:
-        return 2 * n - 2
-    return 2 * (n - 1 - kept_n) + 1
+def steps(n: int, kept_n: int = 0, bridges: list[int] | None = None) -> int:
+    """The steps a box of n shots takes: for each join made, its parts and in-between frames, and the frame it lands
+    on for every join after the first; then the join. Keeping the first m joins leaves the rest, the first of them
+    landing on a frame redrawn from where join m ended."""
+    b = list(bridges or []) + [0] * n
+    return sum(2 * b[j - 1] + 1 + (1 if j > 1 else 0) for j in range(kept_n + 1, n)) + 1
 
 
 # ── the steps' own requests ────────────────────────────────────────────────
@@ -113,6 +167,11 @@ def child_id(parent: str, step: str) -> str:
     return "job_" + "".join(CROCKFORD[(n >> (5 * i)) & 31] for i in reversed(range(26)))
 
 
+def part_name(part: dict) -> str:
+    """A part's name in step ids and scratch keys: its join's number, and which part of it when the join has several."""
+    return f"{part['join']}" if part["of"] == 1 else f"{part['join']}.{part['p']}"
+
+
 def _envelope(job: dict, step: str, op: str, inp: dict) -> dict:
     req = job["_req"]
     out = {"contractVersion": req.get("contractVersion"), "jobId": child_id(job["jobId"], step), "projectId": req["projectId"],
@@ -124,9 +183,10 @@ def _envelope(job: dict, step: str, op: str, inp: dict) -> dict:
     return {k: v for k, v in out.items() if v is not None}
 
 
-def segment_request(job: dict, k: int, start: dict | None, land: dict | None, seconds: float, pinned: bool) -> dict:
-    """Segment k (1-based) of the box: shot k into shot k + 1. `start`: the frame it starts on (None: from the
-    references alone); `land`: the frame it ends on."""
+def segment_request(job: dict, k: int, start: dict | None, land: dict | None, seconds: float, pinned: bool,
+                    part: dict | None = None) -> dict:
+    """Join k (1-based) of the box, shot k into shot k + 1, or one part of it. `start`: the frame it starts on
+    (None: from the references alone); `land`: the frame it ends on."""
     inp = job["_req"]["input"]
     shots, frames = shots_of(inp), frames_of(inp)
     # Silent (v1): the join keeps no sound, and one sound bed goes over the move in Edit.
@@ -143,39 +203,78 @@ def segment_request(job: dict, k: int, start: dict | None, land: dict | None, se
         body["refs"] += [{"id": f"frame_{n}", "role": "composition", "kind": "generated", "label": f"Shot {n} frame",
                           "asset": copy.deepcopy(frames[n - 1])} for n in (1, 2)]
         body["refs"] = body["refs"][:14]
-    req = _envelope(job, f"s{k}" + ("p" if pinned and k == 1 and start_of(inp) == "refs" else ""), "clip", body)
+    name = part_name(part) if part else f"{k}"
+    req = _envelope(job, f"s{name}" + ("p" if pinned and k == 1 and start_of(inp) == "refs" else ""), "clip", body)
     if job["_req"].get("modelChoice"):
         req["modelChoice"] = copy.deepcopy(job["_req"]["modelChoice"])
     return req
 
 
-def redraw_request(job: dict, k: int, last: dict) -> dict:
-    """The frame segment k + 1 lands on (shot k + 2's) drawn again from segment k's real last frame (shot k + 1 as filmed)."""
+def _drawn(job: dict, image: dict, text: str, shot: dict, step: str, cast: dict | None = None) -> dict:
+    """A frame redrawn from `image` (where the camera really is: its people, place and light) at `shot`'s camera, with
+    the box's character and product pictures, so what they show is drawn from them and not made up."""
     inp = job["_req"]["input"]
-    shots = shots_of(inp)
-    body = {"mode": "edit", "image": copy.deepcopy(last), "text": REDRAW.format(action=action(shots[k + 1], k + 2))[:1000],
-            "shot": copy.deepcopy(shots[k + 1])}
+    size = SIZE_WORDS.get((shot.get("camera") or {}).get("size"))
+    text = f"{text} Framed as {size}." if size else text
+    body = {"mode": "redraw", "image": copy.deepcopy(image), "text": text[:1000], "shot": shot}
+    refs = copy.deepcopy(inp.get("refs") or [])[:8]
+    if refs:
+        body["refs"] = refs
+    if cast:
+        body["castFrame"] = copy.deepcopy(cast)
     if inp.get("ratio"):
         body["ratio"] = inp["ratio"]
-    return _envelope(job, f"r{k}", "frame_edit", body)
+    return _envelope(job, step, "frame_edit", body)
+
+
+def redraw_request(job: dict, k: int, last: dict) -> dict:
+    """The frame join k + 1 lands on: shot k + 2 at its own camera, drawn again from where join k really ended (shot
+    k + 1 as filmed) for its people, place and light."""
+    shots = shots_of(job["_req"]["input"])
+    return _drawn(job, last, REDRAW.format(action=action(shots[k + 1], k + 2)), copy.deepcopy(shots[k + 1]), f"r{k}")
+
+
+def partway(a: dict, b: dict, p: int, of: int) -> dict:
+    """Shot b, its camera size p/of of the way from shot a's along LADDER (b's own when either is off it)."""
+    shot = copy.deepcopy(b)
+    sa, sb = (a.get("camera") or {}).get("size"), (b.get("camera") or {}).get("size")
+    if sa in LADDER and sb in LADDER:
+        i, k = LADDER.index(sa), LADDER.index(sb)
+        shot["camera"] = {**(shot.get("camera") or {}), "size": LADDER[round(i + (k - i) * p / of)]}
+    return shot
+
+
+def between_request(job: dict, part: dict, start: dict, land: dict | None) -> dict:
+    """The in-between frame an earlier part of a bridged join lands on, drawn from where the camera really is now at
+    a camera partway to the next shot's; the frame the join lands on gives its people."""
+    shots = shots_of(job["_req"]["input"])
+    j, p, of = part["join"], part["p"], part["of"]
+    text = BETWEEN.format(p=p, of=of, action=action(shots[j], j + 1))
+    return _drawn(job, start, text, partway(shots[j - 1], shots[j], p, of), f"b{part_name(part)}", cast=land)
 
 
 # ── where each shot sits in the joined clip ────────────────────────────────
 
-def windows(inp: dict, joined: dict) -> list[dict]:
-    """Each shot's window of the joined clip, for Edit. Shot k's frame is where segment k - 1 ends and segment k
-    starts, so each shot is the stretch around its frame: from the middle of the segment before to the middle of
-    the segment after (the first shot from the start, the last to the end)."""
+def windows(inp: dict, joined: dict, joins: list[int] | None = None) -> list[dict]:
+    """Each shot's window of the joined clip, for Edit. Shot k's frame is where join k - 1 ends and join k starts, so
+    each shot is the stretch around its frame: from the middle of the join before to the middle of the join after (the
+    first shot from the start, the last to the end). `joins`: the join each of the clip's segments is part of (absent,
+    one segment a join)."""
     segs = joined.get("segments") or []
+    joins = joins or list(range(1, len(segs) + 1))
+    spans: dict[int, list[float]] = {}
+    for j, s in zip(joins, segs):
+        span = spans.setdefault(j, [float(s["fromS"]), float(s["toS"])])
+        span[1] = float(s["toS"])
     shots = shots_of(inp)
     end = float(joined.get("durationS") or 0)
-    starts = [0.0] + [round((float(s["fromS"]) + float(s["toS"])) / 2, 3) for s in segs][:len(shots) - 1]
+    starts = [0.0] + [round((a + b) / 2, 3) for _, (a, b) in sorted(spans.items())][:len(shots) - 1]
     return [{"shot_id": shots[i].get("id"), "in_s": starts[i], "out_s": round(starts[i + 1] if i + 1 < len(starts) else end, 3)}
             for i in range(len(starts))]
 
 
 def total_seconds(inp: dict, spec: dict) -> float:
-    return sum(segment_seconds(inp, spec))
+    return sum(p["seconds"] for p in plan(inp, spec))
 
 
 def cost_of(jobs: list[dict]) -> float | None:
@@ -220,17 +319,19 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
     for f in frames_of(inp):
         if relay.blobs.key_for_url(f["url"]) is None:
             raise ApiError("invalid_input", "A storyboard frame is not one of ours; upload it first.")
-    seconds = segment_seconds(inp, spec)
+    parts = plan(inp, spec)
     n = len(shots_of(inp))
     level = req.get("quality")
-    kept_ends = _kept(relay, inp, tenant=who["tenant"]["id"], n=len(shots_of(inp)))
-    m = len(kept_ends)
-    clip_usd = [relay._estimate("clip", provider, model, {**inp, "mode": "frames", "shot": {**shots_of(inp)[0], "duration_s": s}},
-                                seconds=s, level=level) for s in seconds[m:]]
-    edit = relay._chain(cfg, "frame_edit", None, allow, {"mode": "edit"})
-    edit_usd = (relay._estimate("frame_edit", edit[0], relay._run_model(edit[0], "frame_edit", None, {"mode": "edit"}, allow, None),
-                                {"mode": "edit"}) if edit else (0.0, True))
-    estimate = sum(u for u, _ in clip_usd) + edit_usd[0] * (n - 2 if not m else n - 1 - m)
+    kept_ends = _kept(relay, inp, tenant=who["tenant"]["id"], n=n)
+    m = len({e["join"] for e in kept_ends})
+    made = [p for p in parts if p["join"] > m]
+    clip_usd = [relay._estimate("clip", provider, model, {**inp, "mode": "frames", "shot": {**shots_of(inp)[0], "duration_s": p["seconds"]}},
+                                seconds=p["seconds"], level=level) for p in made]
+    edit = relay._chain(cfg, "frame_edit", None, allow, {"mode": "redraw"})
+    edit_usd = (relay._estimate("frame_edit", edit[0], relay._run_model(edit[0], "frame_edit", None, {"mode": "redraw"}, allow, None),
+                                {"mode": "redraw"}) if edit else (0.0, True))
+    drawn = sum(1 for p in made if p["p"] < p["of"]) + sum(1 for p in made if p["p"] == 1 and p["join"] > 1)
+    estimate = sum(u for u, _ in clip_usd) + edit_usd[0] * drawn
     if start_of(inp) == "refs" and not m:  # a first segment that drifted is made again, pinned
         estimate += clip_usd[0][0]
     unknown = any(u for _, u in clip_usd) or edit_usd[1]
@@ -244,31 +345,22 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
         "nonce": req["nonce"], "purpose": req.get("purpose"), "op": "clip", "quotaClass": "video", "state": "submitted",
         "inputHashes": input_hashes(inp), "model": model, "provider": None,
         "cost": {"estimate": round(estimate, 4), "reserved": 0, "currency": "USD", "unknown": unknown},
-        "progress": {"step": 1, "steps": steps(n, m)}, "createdAt": iso(now), "updatedAt": iso(now),
+        "progress": {"step": 1, "steps": steps(n, m, bridges_of(inp))}, "createdAt": iso(now), "updatedAt": iso(now),
         "_req": req, "_day": relay._day(), "_counted": False, "_queue": "r", "_tenant": tenant, "_released": False,
         "_tried": [], "_month": month, "_free": True, "_stage": "cont", "_stageAt": now,
         "_who": {"pid": who["pid"], "h": who.get("h"), "t": who.get("t"), "tenant": {"id": tenant}},
-        "_cont": {"k": m + 1, "phase": "segment", "seconds": seconds, "steps": [], "child": None, "remade": False,
-                  "kept": m, "ends": kept_ends},
+        "_cont": {"i": parts.index(made[0]), "plan": parts, "phase": "segment", "steps": [], "child": None,
+                  "remade": False, "kept": m, "ends": kept_ends},
     }
     if not relay.store.create_job(job):
         return relay._existing(who, relay.store.get_job(req["jobId"]))
     relay._stage(job, "queued", quotaClass="video", continuous=n, kept=m or None)
-    return _first(relay, job, cfg, now)
-
-
-def _first(relay, job: dict, cfg: dict, now: float) -> dict:
-    """The box's first step: segment 1, or for a remake the frame its first new segment lands on, redrawn from
-    where the last kept segment ended."""
-    m = job["_cont"].get("kept", 0)
-    if m:
-        return _start(relay, job, cfg, now, redraw_request(job, m, job["_cont"]["ends"][-1]["still"]), "redraw", k=m)
     return _next(relay, job, cfg, now)
 
 
 def _kept(relay, inp: dict, *, tenant: str, n: int) -> list[dict]:
     """The segments a remake keeps, from the earlier move's own record: only a completed move of this agency, of as
-    many shots."""
+    many shots. Every part of joins 1 to N - 1 (a move made before bridges had one segment a join)."""
     from service import ApiError
 
     remake = remake_of(inp)
@@ -279,7 +371,8 @@ def _kept(relay, inp: dict, *, tenant: str, n: int) -> list[dict]:
           and old.get("state") == "completed" and len(shots_of(old["_req"]["input"])) == n)
     if not ok:
         raise ApiError("invalid_input", "That move cannot be remade from a segment: make it again whole.")
-    return copy.deepcopy(old["_cont"]["ends"][: int(remake["from"]) - 1])
+    ends = [{**e, "join": e.get("join", i + 1)} for i, e in enumerate(old["_cont"]["ends"])]
+    return copy.deepcopy([e for e in ends if e["join"] < int(remake["from"])])
 
 
 def _child(relay, job: dict, req: dict) -> dict:
@@ -306,21 +399,31 @@ def _start(relay, job: dict, cfg: dict, now: float, req: dict, phase: str, **con
 
 
 def _steps(job: dict, state: dict) -> int:
-    return steps(len(shots_of(job["_req"]["input"])), state.get("kept", 0)) + (1 if state.get("remade") else 0)
+    inp = job["_req"]["input"]
+    return steps(len(shots_of(inp)), state.get("kept", 0), bridges_of(inp)) + (1 if state.get("remade") else 0)
 
 
 def _next(relay, job: dict, cfg: dict, now: float) -> dict:
-    """Start segment k of the box."""
+    """Start the next step of the current part: the frame its join lands on (a join after the first), its in-between
+    frame (an earlier part of a bridged join), or the part itself."""
     st = job["_cont"]
-    k, inp = st["k"], job["_req"]["input"]
+    part = st["plan"][st["i"]]
+    j, p, of = part["join"], part["p"], part["of"]
+    inp = job["_req"]["input"]
     frames = frames_of(inp)
-    seconds = st["seconds"][k - 1]
-    if k == 1:
-        pinned = start_of(inp) == "pin" or st["remade"]
-        start = frames[0] if pinned else None
-        req = segment_request(job, 1, start, frames[1] if pinned else None, seconds, pinned)
+    pinned = start_of(inp) == "pin" or st["remade"]
+    start = (frames[0] if pinned else None) if j == 1 and p == 1 else st["ends"][-1]["still"]
+    if j == 1:
+        land = frames[1] if pinned else None
+    elif st.get("landFor") != j:
+        return _start(relay, job, cfg, now, redraw_request(job, j - 1, start), "redraw")
     else:
-        req = segment_request(job, k, st["ends"][-1]["still"], st["land"], seconds, True)
+        land = st["land"]
+    if p < of:
+        if st.get("toFor") != part_name(part):
+            return _start(relay, job, cfg, now, between_request(job, part, start, land), "between")
+        land = st["to"]
+    req = segment_request(job, j, start, land if start is not None else None, part["seconds"], start is not None, part)
     return _start(relay, job, cfg, now, req, "segment")
 
 
@@ -343,15 +446,35 @@ def _done(child: dict) -> str | None:
     return None
 
 
+def _picture(out: dict) -> dict:
+    return {"sha256": out["sha256"], "url": out["url"], "mime": out.get("mime") or "image/png"}
+
+
+def _upgrade(st: dict) -> dict:
+    """A move started by the relay before bridges (one segment a join, `k` and `seconds`), as this one runs it."""
+    if "plan" in st:
+        return st
+    k = st["k"]
+    parts = [{"join": i + 1, "p": 1, "of": 1, "seconds": s} for i, s in enumerate(st["seconds"])]
+    ends = [{**e, "join": e.get("join", i + 1)} for i, e in enumerate(st["ends"])]
+    out = {**st, "plan": parts, "ends": ends, "i": (k if st["phase"] == "redraw" else k - 1)}
+    if st.get("land") and st["phase"] != "redraw":
+        out["landFor"] = k
+    return out
+
+
 def advance(relay, job: dict, cfg: dict, now: float) -> dict:
-    st = job["_cont"]
-    phase, k = st["phase"], st["k"]
+    st = _upgrade(job["_cont"])
+    job = {**job, "_cont": st}
+    phase = st["phase"]
+    part = st["plan"][st["i"]]
+    j, name = part["join"], part_name(part)
+    first = j == 1 and part["p"] == 1
     scratch = relay._scratch(job)
     inp = job["_req"]["input"]
-    n = len(shots_of(inp))
     if not st.get("child"):  # its first step could not start yet (the person's jobs were full)
-        return _first(relay, job, cfg, now)
-    if phase in ("segment", "redraw"):
+        return _next(relay, job, cfg, now)
+    if phase in ("segment", "redraw", "between"):
         child = relay.store.get_job(st["child"])
         if child is None:
             return _fail(relay, job, "internal", "A step of the move went missing.")
@@ -363,19 +486,25 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
         if end != "completed":
             if child["state"] == "needs_input":
                 relay.cancel(child)
-            what = f"Segment {k}" if phase == "segment" else f"Shot {k + 2}'s frame, redrawn from where segment {k} ended,"
+            what = {"segment": f"Segment {name}",
+                    "redraw": f"Shot {j + 1}'s frame, redrawn from where segment {j - 1} ended,",
+                    "between": f"The frame partway into shot {j + 1} ({part['p']} of {part['of']})"}[phase]
             return _fail(relay, job, "provider_failed", f"{what} could not be made: {end}")
         out = (child.get("outputs") or [{}])[0]
         if phase == "redraw":
-            land = {"sha256": out["sha256"], "url": out["url"], "mime": out.get("mime") or "image/png"}
-            job = {**job, "_cont": {**st, "k": k + 1, "land": land, "redrawn": [*st.get("redrawn", []), land]}}
+            land = _picture(out)
+            job = {**job, "_cont": {**st, "land": land, "landFor": j, "redrawn": [*st.get("redrawn", []), land]}}
+            return _next(relay, job, cfg, now)
+        if phase == "between":
+            to = _picture(out)
+            job = {**job, "_cont": {**st, "to": to, "toFor": name, "between": [*st.get("between", []), to]}}
             return _next(relay, job, cfg, now)
         key = relay.blobs.key_for_url(out.get("url") or "")
         if relay.stitch is None or key is None or not str(out.get("mime", "")).startswith("video/"):
             return _fail(relay, job, "provider_unavailable", "Reading where a segment ended is not available here.")
-        event = {"jobId": job["jobId"], "mode": "seg_end", "key": key, "stillKey": f"{scratch}/end{k}.png",
-                 "resultKey": f"{scratch}/end{k}{'p' if st['remade'] and k == 1 else ''}.json"}
-        if k == 1 and start_of(inp) == "refs" and not st["remade"]:
+        event = {"jobId": job["jobId"], "mode": "seg_end", "key": key, "stillKey": f"{scratch}/end{name}.png",
+                 "resultKey": f"{scratch}/end{name}{'p' if st['remade'] and first else ''}.json"}
+        if first and start_of(inp) == "refs" and not st["remade"]:
             frames = frames_of(inp)
             event.update(firstTargetKey=relay.blobs.key_for_url(frames[0]["url"]),
                          lastTargetKey=relay.blobs.key_for_url(frames[1]["url"]))
@@ -391,10 +520,10 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
         result = relay.blobs.get_json(st["event"])
         if result is None:
             if now - job["_stageAt"] > STEP_TIMEOUT_S:
-                return _fail(relay, job, "timeout", f"Reading where segment {k} ended took too long. Try again.")
+                return _fail(relay, job, "timeout", f"Reading where segment {name} ended took too long. Try again.")
             return relay._with_poll(job)
         if not result.get("ok"):
-            return _fail(relay, job, "provider_failed", result.get("error") or f"Segment {k}'s end could not be read.")
+            return _fail(relay, job, "provider_failed", result.get("error") or f"Segment {name}'s end could not be read.")
         drift = None
         if "firstScore" in result:
             drift = {"firstScore": result["firstScore"], "lastScore": result.get("lastScore"), "min": START_MIN}
@@ -404,17 +533,17 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
             if result["firstScore"] < START_MIN:  # too far from the drawing
                 job = {**job, "_cont": {**st, "remade": True, "drift": {**drift, "remade": True}}}
                 return _next(relay, job, cfg, now)
-        still_key = f"{scratch}/end{k}.png"
+        still_key = f"{scratch}/end{name}.png"
         relay.store.hold(job["_tenant"], result["still"]["sha256"])
         still = {"sha256": result["still"]["sha256"], "url": relay.blobs.public_url(still_key), "mime": "image/png"}
         seg = st["segment"]
-        ends = [*st["ends"], {"jobId": st["child"], "key": relay.blobs.key_for_url(seg["url"]), "url": seg["url"],
+        ends = [*st["ends"], {"jobId": st["child"], "join": j, "key": relay.blobs.key_for_url(seg["url"]), "url": seg["url"],
                               "endFrame": result["endFrame"],
                               "trimmed": result.get("trimmed", 0), "spike": result.get("spike"), "still": still}]
         st = {**st, "ends": ends, **({"drift": {**drift, "remade": st["remade"]}} if drift else {})}
-        if k < n - 1:
-            job = {**job, "_cont": st}
-            return _start(relay, job, cfg, now, redraw_request(job, k, still), "redraw")
+        if st["i"] + 1 < len(st["plan"]):
+            job = {**job, "_cont": {**st, "i": st["i"] + 1}}
+            return _next(relay, job, cfg, now)
         event = {"jobId": job["jobId"], "mode": "chain", "segments": [{"key": e["key"], "endFrame": e["endFrame"]} for e in ends],
                  "outKey": f"{scratch}/move.mp4", "resultKey": f"{scratch}/chain.json"}
         progress = {"step": _steps(job, st), "steps": _steps(job, st)}
@@ -438,12 +567,17 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
     output = {"url": relay.blobs.public_url(f"{scratch}/move.mp4"), "sha256": result["sha256"], "mime": "video/mp4",
               "w": result["w"], "h": result["h"], "durationS": result["durationS"]}
     shots = shots_of(inp)
+    joins = [e["join"] for e in st["ends"]]
+    # The frame each later shot really reached: where the last part of the join into it ended.
+    reached = [e for i, e in enumerate(st["ends"]) if i + 1 == len(joins) or joins[i + 1] != e["join"]]
+    bridged = len(set(joins)) != len(joins)
     record = {
-        "windows": windows(inp, result),
-        "segments": [{"jobId": e["jobId"], **w, "trimmedFrames": e["trimmed"], "spike": e.get("spike")}
+        "windows": windows(inp, result, joins),
+        "segments": [{"jobId": e["jobId"], **w, "trimmedFrames": e["trimmed"], "spike": e.get("spike"),
+                      **({"join": e["join"]} if bridged else {})}
                      for w, e in zip(result["segments"], st["ends"])],
-        # What was filmed at each later shot: where the segment into it really ended (the storyboard's "From the film").
-        "filmed": [{"shot_id": shots[i + 1].get("id"), "asset": e["still"]} for i, e in enumerate(st["ends"])],
+        # What was filmed at each later shot (the storyboard's "From the film").
+        "filmed": [{"shot_id": shots[e["join"]].get("id"), "asset": e["still"]} for e in reached],
         "start": "refs" if start_of(inp) == "refs" and not st["remade"] else "pin",
     }
     if st.get("drift"):
@@ -453,7 +587,7 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
     kind = "mock" if any((relay.store.get_job(j) or {}).get("provider") == "mock" for j in st["steps"]) else "generated"
     # The frames the film reached go after the clip, so the page keeps them as it keeps every output (the storyboard's
     # "From the film"); record.filmed says which shot each is.
-    stills = [{**e["still"], "mime": "image/png"} for e in st["ends"]]
+    stills = [{**e["still"], "mime": "image/png"} for e in reached]
     return relay._finish(job, "completed", outputs=[output, *stills], kind=kind, continuous=record)
 
 
