@@ -368,6 +368,13 @@
           ],
           "description": "How closely a clip lands on its last frame (features/connected-video.clan, phase 0 T3/T8): tight scored 0.97 or more (veo3.1_fast, wan3), loose did not (h3_max: never planned as frames), untested has no measurement yet. Absent where lastFrame is false. Added 2026-10-19."
         },
+        "lastFrameLanding": {
+          "enum": [
+            "eases",
+            "snaps"
+          ],
+          "description": "How a clip reaches its last frame (features/make-together-continuous.clan, live checks 2026-12-24/25): eases moves into it and holds it a moment (klingO3: 1.00 on the frame, no jump), so a continuous move lands each join on the storyboard frame itself; snaps pastes it in over the last frames (wan3: a last-frame change 26 to 44 times the clip's median), so a continuous move lands each join on a frame redrawn from where the camera really is, with in-between frames for a big change. Absent: untested, treated as snaps."
+        },
         "take": {
           "type": "object",
           "description": "One take of several shots in one generation (features/connected-video.clan, the take mode; replaces multiShot). ok: the planner may make takes on this model. maxS and maxShots: the longest take and the most shots in it (15 s and 6 until a longer test). withLast: a take may also end on a given last frame (false until paid test P1). cutAccuracyS: how far from the prompt's times the model cuts (take_cuts searches this far either side, at most 1 s); null when unmeasured. field: where the timed shots go, the prompt (Wan's 'Shot k [a-b s]' lines) or providerSettings.multiPrompt (Kling). Absent: the model makes no takes.",

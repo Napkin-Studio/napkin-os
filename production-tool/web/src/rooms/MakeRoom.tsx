@@ -22,7 +22,7 @@ import { drawnFrame } from '../jobs/clips'
 import { FAR_BELOW, framesLikeness } from '../lib/frameLikeness'
 import { isRunning, jobAt, shotRefSet } from '../jobs/select'
 import { beatsOf, refName, refsList, shotNumber } from '../model/selectors'
-import { boxDefault, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxOwnModel, boxSound, entryOf, takeLimits } from './boxModel'
+import { boxDefault, boxModelCant, boxModelLimit, boxModelNote, boxModelSwitch, boxOwnModel, boxSound, easesIn, entryOf, movesAsOne, takeLimits } from './boxModel'
 import { boxContinuous, boxHow, boxLimit, boxPictures, boxWords, moveWait, flipWords, fromWords, guideLine, pickedFor, roomBoxModel, otherModels, savedPicks, stripGaps, withoutPick, withPick, withPickAll, type BoxLimit, type Gap } from './joinCut'
 import { CutIcon, GapButton, GapTip, JoinIcon, LimitPanel, StripShot, TakeStills } from './Strip'
 import { StripPlayer } from './StripPlayer'
@@ -860,7 +860,8 @@ function BoxTab({ box, data, sel, facts, onModel, picked, onAuto, others, onAll,
             const why = cant ?? (lim?.hard ? boxModelLimit(box, o) : undefined)
             const t = takeLimits(o)
             const pics = clipRefCapacity(o, false, config).max
-            const cap = box.together && !cant && t ? `Up to ${t.maxS} s · ${t.maxShots} shots · ${pics} pictures${lim && !lim.hard && lim.leftOut.length ? ' · leaves a frame out' : ''}` : undefined
+            const cap = box.together && !cant && easesIn(o) && movesAsOne(doc, box) ? 'One continuous move · lands on every frame'
+              : box.together && !cant && t ? `Up to ${t.maxS} s · ${t.maxShots} shots · ${pics} pictures${lim && !lim.hard && lim.leftOut.length ? ' · leaves a frame out' : ''}` : undefined
             const note = why ? undefined : cap ?? boxModelNote(doc, box, o)
             const on = autoRow ? picked?.provider === o.provider && picked.model === o.model : current?.provider === o.provider && current.model === o.model
             const isDefault = !!fallback && fallback.provider === o.provider && fallback.model === o.model

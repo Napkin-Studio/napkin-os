@@ -5,7 +5,9 @@ import { modelChoicesFor } from '../capabilities'
 import type { Config, ModelChoice, ProductionDocument } from '../contracts/types'
 import { beatsOf } from '../model/selectors'
 import { selectedFrame } from '../jobs/frames'
-import { modelEntry, TAKE_MAX_S, TAKE_MAX_SHOTS } from '../jobs/runs'
+import { CONTINUOUS_MAX_SHOTS, modelEntry, TAKE_MAX_S, TAKE_MAX_SHOTS } from '../jobs/runs'
+import { boxWantsCuts } from '../jobs/joins'
+import { drawnFrame } from '../jobs/clips'
 import type { Box } from './model'
 import { isLayoutGuide, namesVideoPicture } from '../jobs/layoutGuides'
 import { shotRefLinks, startPicture } from './newBox'
@@ -15,6 +17,17 @@ export const entryOf = (m: ModelChoice) => modelEntry(m.provider as Parameters<t
 /** Whether a box's shots bring pictures of their own to the video: linked references and @names, never a layout (#547). */
 const sendsPictures = (doc: ProductionDocument, box: Box) => box.shotIds.some((id) =>
   shotRefLinks(doc, id).some((l) => l.from.kind !== 'ref' || !isLayoutGuide(doc, l.from.id)) || namesVideoPicture(doc, doc.shots[id]?.action))
+
+/** A box of joined shots that is made as one continuous move by its shape: two to six shots, each with its drawing,
+ *  no end card, and not One take with cuts (features/make-together-continuous.clan). */
+export function movesAsOne(doc: ProductionDocument, box: Box): boolean {
+  return box.together && !box.endCard && box.shotIds.length >= 2 && box.shotIds.length <= CONTINUOUS_MAX_SHOTS
+    && !boxWantsCuts(doc, box.shotIds[0]) && box.shotIds.every((id) => !!drawnFrame(doc, id))
+}
+
+/** The model eases into a set last frame and lands on it (Kling O3, video.lastFrameLanding): it makes a continuous
+ *  move one clip a join, each landing on its storyboard frame, with no takes (owner 2026-12-25). */
+export const easesIn = (m: ModelChoice) => entryOf(m)?.video.lastFrameLanding === 'eases'
 
 /** What the box sends decides which models can make it: from words alone, references with no frame, a
  *  first frame, several shots as one video. Why this model cannot, or undefined when it can. */
@@ -28,6 +41,7 @@ export function boxModelCant(doc: ProductionDocument, box: Box, m: ModelChoice):
   const e = entryOf(m)
   const noFrame = !selectedFrame(doc, box.shotIds[0]) && !startPicture(doc, box.shotIds[0])
   const hasRefs = sendsPictures(doc, box)
+  if (box.together && easesIn(m) && movesAsOne(doc, box)) return undefined
   if (box.together && !e?.video.take?.ok) return "Can't make several shots as one video"
   if (box.together) {
     // A box made together pins no frame (take_refs): its frames and named pictures all go as references.
@@ -127,7 +141,9 @@ export function boxDefault(doc: ProductionDocument, box: Box, config: Config, ca
   const offered = options.filter((o) => !real || o.provider !== 'mock')
   // canMake false: the one it would be by need alone (Make room's switch note says why the box is on another).
   const can = canMake ? offered.filter((o) => !boxModelWhyNot(doc, box, o)) : offered
-  const pick = (spoken(doc, box) ? can.find((o) => entryOf(o)?.video.audioControl) : undefined) ?? can[0] ?? offered[0]
+  // A continuous move: a model that lands on every storyboard frame first (owner 2026-12-25: Kling O3).
+  const pick = (spoken(doc, box) ? can.find((o) => entryOf(o)?.video.audioControl) : undefined)
+    ?? (movesAsOne(doc, box) ? can.find(easesIn) : undefined) ?? can[0] ?? offered[0]
   return pick && { provider: pick.provider, model: pick.model }
 }
 

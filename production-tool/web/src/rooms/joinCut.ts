@@ -9,13 +9,11 @@ import type { Config, Id, ModelChoice, ProductionDocument } from '../contracts/t
 import type { UiState } from '../doc/ui'
 import { selectedFrame } from '../jobs/frames'
 import { isLayoutGuide } from '../jobs/layoutGuides'
-import { CONTINUOUS_MAX_SHOTS, joinBlock } from '../jobs/runs'
-import { boxWantsCuts } from '../jobs/joins'
-import { drawnFrame } from '../jobs/clips'
+import { joinBlock } from '../jobs/runs'
 import { gapJoins, videoShots, writeJoins } from '../jobs/runView'
 import { shotRefSet } from '../jobs/select'
 import { beatsOf, shotNumber } from '../model/selectors'
-import { boxModel, boxModelWhyNot, entryOf, takeLimits } from './boxModel'
+import { boxModel, boxModelWhyNot, entryOf, movesAsOne, takeLimits } from './boxModel'
 import { roomBoxes, type Box } from './model'
 import { startPicture } from './newBox'
 
@@ -165,9 +163,7 @@ function castWords(pics: BoxPicture[]): string | undefined {
  *  frame, two to six shots each with its drawing, unless the person chose One take with cuts, on a model that lands on a
  *  frame (any model when none is named). The planner decides the same (jobs/runs.ts canContinue). */
 export function boxContinuous(doc: Doc, box: Box, m?: ModelChoice): boolean {
-  if (!box.together || box.shotIds.length < 2 || box.shotIds.length > CONTINUOUS_MAX_SHOTS || box.endCard) return false
-  if (boxWantsCuts(doc, box.shotIds[0])) return false
-  if (!box.shotIds.every((id) => !!drawnFrame(doc, id))) return false
+  if (!movesAsOne(doc, box)) return false
   const v = m ? entryOf(m)?.video : undefined
   return !v || (!!v.lastFrame && v.lastFrameFidelity !== 'loose')
 }

@@ -267,7 +267,7 @@ export interface ContinuousInput {
  *  each later shot really reached, how the first segment started and a refs start's drift. */
 export interface ContinuousResult {
   windows: { shot_id: string; in_s: number; out_s: number }[]
-  segments: { jobId: string; fromS: number; toS: number; trimmedFrames: number; spike?: number | null; join?: number }[]
+  segments: { jobId: string; fromS: number; toS: number; trimmedFrames: number; spike?: number | null; join?: number; heldFrames?: number; speed?: number }[]
   filmed: { shot_id: string; asset: AssetRef }[]
   start: 'pin' | 'refs'
   drift?: { firstScore: number; lastScore?: number | null; min: number; remade?: boolean }
@@ -458,6 +458,9 @@ export interface CapabilitySheet {
     lastFrame: boolean
     /** How closely a clip lands on its last frame (features/connected-video.clan): absent where lastFrame is false. */
     lastFrameFidelity?: LastFrameFidelity
+    /** How a clip reaches its last frame (features/make-together-continuous.clan): eases (Kling O3) or snaps (WAN 3);
+     *  absent: untested, treated as snaps. */
+    lastFrameLanding?: 'eases' | 'snaps'
     /** One take of several shots in one generation; absent: the model makes no takes. */
     take?: VideoTake
     regionEdit: 'none' | 'temporal_keyframe' | 'mask'

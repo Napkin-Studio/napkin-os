@@ -146,7 +146,8 @@
           "video": {
             "firstFrameWithRefs": true,
             "lastFrame": true,
-            "lastFrameFidelity": "untested",
+            "lastFrameFidelity": "tight",
+            "lastFrameLanding": "eases",
             "take": {"ok": false, "maxS": 15, "maxShots": 6, "withLast": false, "cutAccuracyS": null, "field": "multiPrompt"},
             "regionEdit": "temporal_keyframe",
             "feelEdit": "prompt",
@@ -172,7 +173,8 @@
           "video": {
             "firstFrameWithRefs": true,
             "lastFrame": true,
-            "lastFrameFidelity": "untested",
+            "lastFrameFidelity": "tight",
+            "lastFrameLanding": "eases",
             "take": {"ok": false, "maxS": 15, "maxShots": 6, "withLast": false, "cutAccuracyS": null, "field": "multiPrompt"},
             "regionEdit": "temporal_keyframe",
             "feelEdit": "prompt",
@@ -299,6 +301,7 @@
             "firstFrameWithRefs": false,
             "lastFrame": true,
             "lastFrameFidelity": "tight",
+            "lastFrameLanding": "snaps",
             "take": {"ok": true, "maxS": 15, "maxShots": 6, "withLast": false, "cutAccuracyS": 0.05, "field": "prompt"},
             "regionEdit": "temporal_keyframe",
             "feelEdit": "prompt",

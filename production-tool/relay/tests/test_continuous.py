@@ -411,3 +411,91 @@ def test_a_move_started_before_bridges_carries_on():
     assert up["i"] == 1 and up["plan"][1] == {"join": 2, "p": 1, "of": 1, "seconds": 5.0} and up["ends"][0]["join"] == 1
     up = continuous._upgrade({**old, "k": 2, "phase": "segment", "land": F2})
     assert up["i"] == 1 and up["landFor"] == 2
+
+
+# ── a model that eases into its last frame (Kling O3): every join lands on its storyboard frame (owner 2026-12-25) ──
+
+KLING = {"provider": "runway", "model": "klingO3_standard"}
+
+
+def test_on_a_model_that_eases_every_join_lands_on_its_storyboard_frame_with_nothing_redrawn():
+    h = harness()
+    inp = box()
+    inp["refs"] = [copy.deepcopy({**CAST, "id": f"node_01K6XA6Z00000000000000000{k}", "asset": asset(40 + k)}) for k in range(7)]
+    inp["continuous"]["bridges"] = [2, 2]  # far frames: never bridged on a model that lands on them
+    job = post(h, inp, KLING)
+    pid = job["jobId"]
+    assert job["progress"] == {"step": 1, "steps": 3}  # two segments, then the join
+    pj = runway(h).submits[-1]
+    # Join 1 is all of shot 1 and half of shot 2 (3 + 1.75 s), at a length Kling makes (whole seconds, 3 or more)
+    assert (pj["firstFrame"], pj["lastFrame"], pj["model"], pj["durationS"]) == (F1["sha256"], F2["sha256"], "klingO3_standard", 5)
+    assert pj["prompt"].count("One continuous shot of 5 seconds") == 1 and "The first frame is this moment:" in pj["prompt"]
+    assert len(pj["refs"]) == 5  # 7 pictures in all, the first and last frame among them
+
+    segment_lands(h, continuous.child_id(pid, "s1"))
+    job = h.poll(h.token, pid)
+    assert h.stitched[-1]["mode"] == "seg_end" and h.stitched[-1]["holdMax"] == continuous.HOLD_MAX
+    end_read(h, job, 1, held=9, endFrame=110)
+    job = h.poll(h.token, pid)
+    assert h.store.get_job(continuous.child_id(pid, "r1")) is None  # nothing redrawn
+    pj = runway(h).submits[-1]
+    # Join 2 starts where join 1 really ended (its hold cut) and lands on shot 3's own storyboard frame
+    assert (pj["firstFrame"], pj["lastFrame"], pj["durationS"]) == (asset(101)["sha256"], F3["sha256"], 6)
+    segment_lands(h, continuous.child_id(pid, "s2"))
+    end_read(h, h.poll(h.token, pid), 2)
+    job = h.poll(h.token, pid)
+    chain = h.stitched[-1]
+    assert chain["mode"] == "chain" and chain["speedMax"] == continuous.SPEED_MAX
+    assert [s["endFrame"] for s in chain["segments"]] == [110, 118] and job["progress"] == {"step": 3, "steps": 3}
+    scratch(h, pid, "chain.json", {"ok": True, "sha256": asset(200)["sha256"], "bytes": 99, "w": 1280, "h": 720, "fps": 24,
+                                   "durationS": 8.0, "joins": [3.083],
+                                   "segments": [{"fromS": 0.0, "toS": 3.083, "speed": 1.5}, {"fromS": 3.042, "toS": 8.0}]})
+    done = h.poll(h.token, pid)
+    assert done["state"] == "completed"
+    seg = done["continuous"]["segments"]
+    assert (seg[0]["speed"], seg[0]["heldFrames"]) == (1.5, 9) and "speed" not in seg[1] and "heldFrames" not in seg[1]
+    assert done["continuous"]["windows"][-1]["out_s"] == 8.0
+    # what the film reached at each later shot is still its "From the film" frame
+    assert [f["shot_id"] for f in done["continuous"]["filmed"]] == [SHOTS[1]["id"], SHOTS[2]["id"]]
+
+
+def test_a_join_is_as_long_as_its_two_shots_action():
+    shots = [shot(1, 2, "a"), shot(2, 3, "b"), shot(3, 6, "c"), shot(4, 2, "d")]
+    # half of each shot either side of its frame; all of the first and of the last
+    assert continuous.join_seconds({"shots": shots}) == [3.5, 4.5, 5.0]
+    assert continuous.join_seconds({"shots": shots[:2]}) == [5.0]
+    spec = {"minS": 3, "maxS": 15}
+    assert [p["seconds"] for p in continuous.plan({"shots": shots}, spec, ease=True)] == [4, 5, 5]
+    assert [p["seconds"] for p in continuous.plan({"shots": [shot(1, 1, "a"), shot(2, 1, "b")]}, spec, ease=True)] == [3]
+    assert continuous.steps(4, ease=True) == 4 and continuous.steps(4, 1, ease=True) == 3
+
+
+def test_a_remake_on_a_model_that_eases_starts_where_the_kept_part_ended_and_lands_on_the_storyboard():
+    h = harness()
+    job = post(h, box(), KLING)
+    pid = job["jobId"]
+    segment_lands(h, continuous.child_id(pid, "s1"))
+    end_read(h, h.poll(h.token, pid), 1)
+    h.poll(h.token, pid)
+    segment_lands(h, continuous.child_id(pid, "s2"))
+    end_read(h, h.poll(h.token, pid), 2)
+    h.poll(h.token, pid)
+    scratch(h, pid, "chain.json", {"ok": True, "sha256": asset(200)["sha256"], "bytes": 99, "w": 1280, "h": 720, "fps": 24,
+                                   "durationS": 10.0, "joins": [5.0], "segments": [{"fromS": 0.0, "toS": 5.0}, {"fromS": 4.958, "toS": 10.0}]})
+    assert h.poll(h.token, pid)["state"] == "completed"
+    seg1 = h.store.get_job(pid)["_cont"]["ends"][0]
+    inp = box()
+    inp["continuous"]["remake"] = {"jobId": pid, "from": 2}
+    again = post(h, inp, KLING)
+    assert again["progress"] == {"step": 1, "steps": 2}  # segment 2, the join
+    pj = runway(h).submits[-1]
+    assert (pj["firstFrame"], pj["lastFrame"]) == (seg1["still"]["sha256"], F3["sha256"])
+
+
+def test_wan3_snaps_and_kling_o3_eases_on_the_sheet():
+    from providers.types import effective_sheet
+    h = harness()
+    sheet = h.relay.registry.sheet("runway")
+    assert continuous.eases(effective_sheet(sheet, "clip", "klingO3_standard"))
+    assert continuous.eases(effective_sheet(sheet, "clip", "klingO3_pro"))
+    assert not continuous.eases(effective_sheet(sheet, "clip", "wan3"))

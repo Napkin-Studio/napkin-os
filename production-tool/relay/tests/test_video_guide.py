@@ -82,7 +82,7 @@ def test_a_take_model_has_a_take_form_and_the_cards_agree_with_the_sheet():
 def test_seen_live_is_true_only_where_our_notes_have_a_live_check():
     guide = _guide()["models"]
     live = {m for m, c in guide.items() if c.get("seenLive")}
-    assert live == {"veo3.1", "veo3.1_fast", "gemini_omni_flash_1.1", "wan3", "seedance2_5", "aleph2"}
+    assert live == {"veo3.1", "veo3.1_fast", "gemini_omni_flash_1.1", "wan3", "seedance2_5", "aleph2", "klingO3_standard"}
     for m in set(guide) - live:
         assert "not tried" in guide[m]["about"], m
 
