@@ -46,11 +46,18 @@ LADDER = ("extreme_wide", "wide", "medium_wide", "medium", "medium_close", "clos
 # at the shot's camera, so frame and words agree: an edit kept the reached frame's framing while the words asked for a
 # close-up, and WAN 3 went close, could not get back and cut to the frame (live check 2026-12-23, reference start).
 REDRAW = ("A moment later in the same scene: {action} The same people in the same clothes, the same place, light and "
-          "objects as in the picture, as they are now; framed as this shot is.")
+          "objects as in the picture, as they are now.")
+# Each drawn frame names its camera size in words: the image model sees the words and pictures, not the shot's fields,
+# and a close landing came out medium and a medium-close in-between came out closer (live check 2026-12-24).
+SIZE_WORDS = {"extreme_wide": "an extreme wide shot", "wide": "a wide shot", "medium_wide": "a medium wide shot",
+              "medium": "a medium shot", "medium_close": "a medium close-up", "close": "a close-up",
+              "extreme_close": "an extreme close-up"}
 # An in-between frame: part of the way there, so each part of a big change is a small one (owner 2026-12-24).
 BETWEEN = ("A moment later in the same scene, part of the way into the next moment ({p} of {of}): {action} The same "
            "people in the same clothes, the same place, light and objects as in the picture, as they are now.")
-MOVE = "One continuous shot, with no cuts. {now} The camera keeps moving, into the next moment: {next}"
+# Nothing more happens than the words say: WAN 3 popped a bottle's cork off unasked (live check 2026-12-24).
+MOVE = ("One continuous shot, with no cuts. {now} The camera keeps moving, into the next moment: {next} Nothing else "
+        "happens: nothing is opened, dropped, added or taken away unless said here.")
 
 
 def shots_of(inp: dict) -> list[dict]:
@@ -207,6 +214,8 @@ def _drawn(job: dict, image: dict, text: str, shot: dict, step: str, cast: dict 
     """A frame redrawn from `image` (where the camera really is: its people, place and light) at `shot`'s camera, with
     the box's character and product pictures, so what they show is drawn from them and not made up."""
     inp = job["_req"]["input"]
+    size = SIZE_WORDS.get((shot.get("camera") or {}).get("size"))
+    text = f"{text} Framed as {size}." if size else text
     body = {"mode": "redraw", "image": copy.deepcopy(image), "text": text[:1000], "shot": shot}
     refs = copy.deepcopy(inp.get("refs") or [])[:8]
     if refs:

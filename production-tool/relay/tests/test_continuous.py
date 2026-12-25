@@ -94,6 +94,7 @@ def test_a_three_shot_box_runs_two_segments_a_redraw_and_a_join():
     pj = runway(h).submits[-1]
     assert (pj["firstFrame"], pj["lastFrame"], pj["model"], pj["durationS"]) == (F1["sha256"], F2["sha256"], "wan3", 5)
     assert "One continuous shot, with no cuts." in pj["prompt"]
+    assert "nothing is opened, dropped, added or taken away unless said here." in pj["prompt"]
 
     assert segment_lands(h, s1, 0.5)["state"] == "completed"
     job = h.poll(h.token, pid)
@@ -306,6 +307,7 @@ def test_a_far_join_is_made_in_two_parts_through_a_frame_partway():
     h.poll(h.token, pid)
     r1 = h.store.get_job(continuous.child_id(pid, "r1"))
     assert r1["_req"]["input"]["shot"]["camera"]["size"] == "close"  # the landing: shot 3 at its own camera
+    assert r1["_req"]["input"]["text"].endswith("Framed as a close-up.")
     assert [r["asset"]["sha256"] for r in r1["_req"]["input"]["refs"]] == [CAST["asset"]["sha256"]]  # with the box's pictures
     finish_provider(h, 0.07, "image/png")
     land = h.poll(h.token, r1["jobId"])["outputs"][0]
@@ -316,6 +318,7 @@ def test_a_far_join_is_made_in_two_parts_through_a_frame_partway():
     assert mid["mode"] == "redraw" and mid["image"]["sha256"] == asset(101)["sha256"]  # from where the camera really is
     assert mid["shot"]["camera"]["size"] == "medium_close" and mid["castFrame"]["sha256"] == land["sha256"]
     assert mid["text"].startswith("A moment later") and "(1 of 2)" in mid["text"]
+    assert mid["text"].endswith("Framed as a medium close-up.")  # the size in words: the image model reads no fields
     finish_provider(h, 0.07, "image/png")
     between = h.poll(h.token, b["jobId"])["outputs"][0]
 
