@@ -11,11 +11,11 @@ see any of it.
                                openai: the bearer key
   NAPKIN_MODEL_REGION          bedrock: the AWS region (unset = AWS_REGION / the profile)
   NAPKIN_MODEL_BEDROCK_ENDPOINT  bedrock: runtime (default; InvokeModel, inference-profile
-                               ids such as global.anthropic.claude-opus-5-5) | mantle
+                               ids such as eu.anthropic.claude-opus-5-5) | mantle
                                (the native Messages endpoint; ids such as
                                anthropic.claude-opus-5-5)
   NAPKIN_MODEL                 model id, sent verbatim (claude-opus-5; on bedrock
-                               global.anthropic.claude-opus-5-5)
+                               eu.anthropic.claude-opus-5-5)
   NAPKIN_VISION_MODEL          model id for image transcription (= NAPKIN_MODEL)
   NAPKIN_MODEL_ROUTES          a JSON file (or the JSON itself) choosing model, effort and
                                schema mode per call purpose; re-read when the file changes
@@ -156,7 +156,7 @@ class Settings:
                    model_region=e("NAPKIN_MODEL_REGION") or None,
                    model_bedrock_endpoint=(e("NAPKIN_MODEL_BEDROCK_ENDPOINT") or "runtime").strip().lower(),
                    # Bedrock ids carry the provider prefix; a bare claude-* id is a 400 there.
-                   model=e("NAPKIN_MODEL") or ("global.anthropic.claude-opus-5-5" if api == "bedrock"
+                   model=e("NAPKIN_MODEL") or ("eu.anthropic.claude-opus-5-5" if api == "bedrock"
                                                else "claude-opus-5"),
                    vision_model=e("NAPKIN_VISION_MODEL") or None,
                    model_routes=e("NAPKIN_MODEL_ROUTES") or None,

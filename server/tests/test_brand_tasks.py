@@ -221,15 +221,15 @@ def test_the_bible_never_reaches_a_run_log_body(srv, tmp_path):
 
 def test_detection_is_haiku_and_the_build_opus_on_bedrock_by_default_and_a_routes_file_wins():
     from napkin.model_routes import Routes
-    r = Routes("bedrock", "global.anthropic.claude-opus-5-5")
+    r = Routes("bedrock", "eu.anthropic.claude-opus-5-5")
     h = r.resolve("brand_identify")
-    assert h.model == "global.anthropic.claude-haiku-4-5-20251001-v1:0" and h.effort is None
+    assert h.model == "eu.anthropic.claude-haiku-4-5-20251001-v1:0" and h.effort is None
     build = r.resolve("brand_build_piece")                                             # Opus 5.5 at medium (claude-layer)
-    assert build.model == "global.anthropic.claude-opus-5-5" and build.effort == "medium"
-    assert r.resolve("brand_build_pictures").model == "global.anthropic.claude-opus-5-5"
-    assert r.resolve("extract").model == "global.anthropic.claude-opus-5-5"          # nothing else moved
+    assert build.model == "eu.anthropic.claude-opus-5-5" and build.effort == "medium"
+    assert r.resolve("brand_build_pictures").model == "eu.anthropic.claude-opus-5-5"
+    assert r.resolve("extract").model == "eu.anthropic.claude-opus-5-5"          # nothing else moved
     routed = Routes("bedrock", "x", source='{"purposes": {"brand_identify": {"model": "sonnet-5.5"}}}')
-    assert routed.resolve("brand_identify").model == "global.anthropic.claude-sonnet-5-5"
+    assert routed.resolve("brand_identify").model == "eu.anthropic.claude-sonnet-5-5"
 
 
 def test_the_tasks_resolve_for_a_document_whose_pipeline_predates_them():
