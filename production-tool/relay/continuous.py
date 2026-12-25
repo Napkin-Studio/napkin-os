@@ -14,8 +14,16 @@ made in more, shorter parts of the same total length: each earlier part lands on
 where the camera really is at a camera size partway to the next shot's (owner 2026-12-24: a change too big for one
 part made WAN 3 lunge for its last frame and cut to it).
 
-A box of n shots with no bridges is n - 1 segments and n - 2 redraws. The storyboard's frames guide; only the first
-segment's start can be the drawing itself, and the owner asked for a test of starting without it (start "refs"):
+A model that eases into its last frame (video.lastFrameLanding "eases": Kling O3) lands on it exactly, with no jump
+(live checks 2026-12-25), so on it every join lands on the storyboard frame itself: no redraws and no in-between
+frames (owner 2026-12-25). Each join is as long as the action of its two shots (half of each, all of the first and
+the last shot), at least the model's shortest; stitch cuts the still hold such a model makes at each clip's end
+(seg_end holdMax) and plays a clip that is slower than its neighbour at their join faster, by up to SPEED_MAX
+(chain speedMax), so the box is as long as its action and not longer.
+
+A box of n shots with no bridges is n - 1 segments and n - 2 redraws (on a model that eases, n - 1 segments). The
+storyboard's frames guide; only the first segment's start can be the drawing itself, and the owner asked for a test
+of starting without it (start "refs"):
 segment 1 is then made from the words with frames 1 and 2 as references, seg_end scores its first frame against
 frame 1, and a segment that drifted below START_MIN is made again pinned on frame 1.
 
@@ -39,6 +47,8 @@ MAX_SHOTS = 6
 MAX_BRIDGES = 2         # in-between frames in one join
 STEP_TIMEOUT_S = 120    # stitch's seg_end and chain
 STARTS = ("pin", "refs")
+HOLD_MAX = 12           # frames a clip that eases into its last frame may hold it, cut at its end (0.5 s at 24 fps)
+SPEED_MAX = 1.5         # the most a slower clip is played faster at a join (owner 2026-12-25)
 # The camera sizes in order, wide to close: an in-between frame's camera is partway along it. A size off it (an
 # over-the-shoulder, a graphic) has no partway: the in-between keeps the next shot's camera.
 LADDER = ("extreme_wide", "wide", "medium_wide", "medium", "medium_close", "close", "extreme_close")
@@ -58,6 +68,12 @@ BETWEEN = ("A moment later in the same scene, part of the way into the next mome
 # Nothing more happens than the words say: WAN 3 popped a bottle's cork off unasked (live check 2026-12-24).
 MOVE = ("One continuous shot, with no cuts. {now} The camera keeps moving, into the next moment: {next} Nothing else "
         "happens: nothing is opened, dropped, added or taken away unless said here.")
+# On a model that eases into its set frames. The first frame is a moment the shot is in, not an action to start:
+# told "lifts it towards the camera" again, Kling O3 carried on lifting and opened at four times the pace before the
+# join; told the pace and that it carries on, it opened gently (live checks 2026-12-25).
+EASE = ("One continuous shot of {s:g} seconds, with no cuts, at a gentle, even pace all the way through. The first frame "
+        "is this moment: {now} From there it carries on at the same pace into the next moment, and it ends on the last "
+        "frame: {next} Nothing else happens: nothing is opened, dropped, added or taken away unless said here.")
 
 
 def shots_of(inp: dict) -> list[dict]:
@@ -66,6 +82,11 @@ def shots_of(inp: dict) -> list[dict]:
 
 def frames_of(inp: dict) -> list[dict]:
     return list((inp.get("continuous") or {}).get("frames") or [])
+
+
+def eases(sheet: dict) -> bool:
+    """The model eases into a set last frame and lands on it (Kling O3): every join lands on its storyboard frame."""
+    return (sheet.get("video") or {}).get("lastFrameLanding") == "eases"
 
 
 def start_of(inp: dict) -> str:
@@ -83,14 +104,16 @@ def size_gap(a: dict, b: dict) -> int:
     return abs(LADDER.index(sa) - LADDER.index(sb)) if sa in LADDER and sb in LADDER else 0
 
 
-def bridges_of(inp: dict) -> list[int]:
+def bridges_of(inp: dict, ease: bool = False) -> list[int]:
     """The in-between frames each join asks for (0 to MAX_BRIDGES; absent, 0). A join after the first lands on a frame
     redrawn at the next shot's own camera, not on its storyboard frame, so alike storyboard frames do not make it a
     small change: it takes at least one in-between frame for every two camera sizes it crosses (live check
     2026-12-24: alike frames, medium to close). A start from references does not land on frame 2, so its first join
-    has nothing to bridge."""
+    has nothing to bridge. On a model that eases, a join lands on the storyboard frame itself: none."""
     shots = shots_of(inp)
     n = len(shots)
+    if ease:
+        return [0] * max(0, n - 1)
     asked = list((inp.get("continuous") or {}).get("bridges") or [])
     out = [max(0, min(MAX_BRIDGES, int(asked[i]) if i < len(asked) else 0)) for i in range(max(0, n - 1))]
     for i in range(1, len(out)):
@@ -112,9 +135,20 @@ def segment_seconds(inp: dict, spec: dict) -> list[float]:
     return [float(fit_duration(each, spec))] * (len(shots) - 1)
 
 
-def plan(inp: dict, spec: dict) -> list[dict]:
+def join_seconds(inp: dict) -> list[float]:
+    """Each join's share of its shots' own lengths: shot k's frame is where join k - 1 ends and join k starts, so a
+    join has half of each of its two shots, and all of the first shot or the last."""
+    d = [float(s.get("duration_s") or 0) for s in shots_of(inp)]
+    n = len(d)
+    return [(d[k] if k == 0 else d[k] / 2) + (d[k + 1] if k + 1 == n - 1 else d[k + 1] / 2) for k in range(n - 1)]
+
+
+def plan(inp: dict, spec: dict, ease: bool = False) -> list[dict]:
     """The parts the box is made in, in order: {join, p, of, seconds}. A bridged join shares its length among its
-    parts, each at a length the model makes."""
+    parts, each at a length the model makes. On a model that eases, each join is as long as its shots' action."""
+    if ease:
+        return [{"join": j, "p": 1, "of": 1, "seconds": float(fit_duration(s, spec))}
+                for j, s in enumerate(join_seconds(inp), start=1)]
     shots = shots_of(inp)
     total = sum(float(s.get("duration_s") or 0) for s in shots)
     each = total / max(1, len(shots) - 1)
@@ -141,16 +175,18 @@ def problems(inp: dict, sheet: dict, spec: dict) -> str | None:
         return "A continuous move starts on the first frame (pin) or from the frames as references (refs)."
     video = sheet.get("video") or {}
     if not video.get("lastFrame"):
-        return "This model cannot land on a frame, so it cannot make a continuous move. Pick WAN 3 or Veo 3.1 Fast."
+        return "This model cannot land on a frame, so it cannot make a continuous move. Pick Kling O3 or WAN 3."
     if start_of(inp) == "refs" and not video.get("refsWithoutFrame"):
         return "This model cannot start from references alone. Start on the first frame, or pick WAN 3."
     return None
 
 
-def steps(n: int, kept_n: int = 0, bridges: list[int] | None = None) -> int:
+def steps(n: int, kept_n: int = 0, bridges: list[int] | None = None, ease: bool = False) -> int:
     """The steps a box of n shots takes: for each join made, its parts and in-between frames, and the frame it lands
     on for every join after the first; then the join. Keeping the first m joins leaves the rest, the first of them
-    landing on a frame redrawn from where join m ended."""
+    landing on a frame redrawn from where join m ended. On a model that eases, one segment a join, then the join."""
+    if ease:
+        return (n - 1 - kept_n) + 1
     b = list(bridges or []) + [0] * n
     return sum(2 * b[j - 1] + 1 + (1 if j > 1 else 0) for j in range(kept_n + 1, n)) + 1
 
@@ -188,12 +224,17 @@ def segment_request(job: dict, k: int, start: dict | None, land: dict | None, se
     """Join k (1-based) of the box, shot k into shot k + 1, or one part of it. `start`: the frame it starts on
     (None: from the references alone); `land`: the frame it ends on."""
     inp = job["_req"]["input"]
+    st = job.get("_cont") or {}
     shots, frames = shots_of(inp), frames_of(inp)
     # Silent (v1): the join keeps no sound, and one sound bed goes over the move in Edit.
     shot = {**{f: v for f, v in copy.deepcopy(shots[k - 1]).items() if f != "beats"}, "duration_s": seconds}
-    words = MOVE.format(now=action(shots[k - 1], k), next=action(shots[k], k + 1))
+    words = (EASE.format(s=seconds, now=action(shots[k - 1], k), next=action(shots[k], k + 1)) if st.get("eases")
+             else MOVE.format(now=action(shots[k - 1], k), next=action(shots[k], k + 1)))
+    refs = copy.deepcopy(inp.get("refs") or [])
+    if st.get("refsMax") is not None:  # the model's pictures, its first and last frame among them
+        refs = refs[:st["refsMax"]]
     body: dict = {"shot": shot, "text": f"{inp['text'].strip()} {words}".strip() if inp.get("text") else words,
-                  "refs": copy.deepcopy(inp.get("refs") or [])}
+                  "refs": refs}
     if inp.get("ratio"):
         body["ratio"] = inp["ratio"]
     if start is not None:
@@ -319,7 +360,8 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
     for f in frames_of(inp):
         if relay.blobs.key_for_url(f["url"]) is None:
             raise ApiError("invalid_input", "A storyboard frame is not one of ours; upload it first.")
-    parts = plan(inp, spec)
+    ease = eases(sheet)
+    parts = plan(inp, spec, ease)
     n = len(shots_of(inp))
     level = req.get("quality")
     kept_ends = _kept(relay, inp, tenant=who["tenant"]["id"], n=n)
@@ -345,17 +387,23 @@ def create(relay, who: dict, req: dict, cfg: dict, pick: dict | None, allow: dic
         "nonce": req["nonce"], "purpose": req.get("purpose"), "op": "clip", "quotaClass": "video", "state": "submitted",
         "inputHashes": input_hashes(inp), "model": model, "provider": None,
         "cost": {"estimate": round(estimate, 4), "reserved": 0, "currency": "USD", "unknown": unknown},
-        "progress": {"step": 1, "steps": steps(n, m, bridges_of(inp))}, "createdAt": iso(now), "updatedAt": iso(now),
+        "progress": {"step": 1, "steps": steps(n, m, bridges_of(inp, ease), ease)}, "createdAt": iso(now), "updatedAt": iso(now),
         "_req": req, "_day": relay._day(), "_counted": False, "_queue": "r", "_tenant": tenant, "_released": False,
         "_tried": [], "_month": month, "_free": True, "_stage": "cont", "_stageAt": now,
         "_who": {"pid": who["pid"], "h": who.get("h"), "t": who.get("t"), "tenant": {"id": tenant}},
         "_cont": {"i": parts.index(made[0]), "plan": parts, "phase": "segment", "steps": [], "child": None,
-                  "remade": False, "kept": m, "ends": kept_ends},
+                  "remade": False, "kept": m, "ends": kept_ends,
+                  **({"eases": True, "refsMax": _pictures(relay, provider, model) - 2} if ease else {})},
     }
     if not relay.store.create_job(job):
         return relay._existing(who, relay.store.get_job(req["jobId"]))
     relay._stage(job, "queued", quotaClass="video", continuous=n, kept=m or None)
     return _next(relay, job, cfg, now)
+
+
+def _pictures(relay, provider: str, model: str) -> int:
+    """The most pictures the model takes in one clip, frames included (Kling O3: 7)."""
+    return int(((relay.registry.sheet(provider).get("models") or {}).get(model) or {}).get("imagesMax") or 16)
 
 
 def _kept(relay, inp: dict, *, tenant: str, n: int) -> list[dict]:
@@ -400,7 +448,8 @@ def _start(relay, job: dict, cfg: dict, now: float, req: dict, phase: str, **con
 
 def _steps(job: dict, state: dict) -> int:
     inp = job["_req"]["input"]
-    return steps(len(shots_of(inp)), state.get("kept", 0), bridges_of(inp)) + (1 if state.get("remade") else 0)
+    ease = bool(state.get("eases"))
+    return steps(len(shots_of(inp)), state.get("kept", 0), bridges_of(inp, ease), ease) + (1 if state.get("remade") else 0)
 
 
 def _next(relay, job: dict, cfg: dict, now: float) -> dict:
@@ -413,6 +462,10 @@ def _next(relay, job: dict, cfg: dict, now: float) -> dict:
     frames = frames_of(inp)
     pinned = start_of(inp) == "pin" or st["remade"]
     start = (frames[0] if pinned else None) if j == 1 and p == 1 else st["ends"][-1]["still"]
+    if st.get("eases"):  # lands on the storyboard frame itself: nothing redrawn, nothing in between
+        land = frames[j] if start is not None else None
+        req = segment_request(job, j, start, land, part["seconds"], start is not None, part)
+        return _start(relay, job, cfg, now, req, "segment")
     if j == 1:
         land = frames[1] if pinned else None
     elif st.get("landFor") != j:
@@ -503,7 +556,8 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
         if relay.stitch is None or key is None or not str(out.get("mime", "")).startswith("video/"):
             return _fail(relay, job, "provider_unavailable", "Reading where a segment ended is not available here.")
         event = {"jobId": job["jobId"], "mode": "seg_end", "key": key, "stillKey": f"{scratch}/end{name}.png",
-                 "resultKey": f"{scratch}/end{name}{'p' if st['remade'] and first else ''}.json"}
+                 "resultKey": f"{scratch}/end{name}{'p' if st['remade'] and first else ''}.json",
+                 **({"holdMax": HOLD_MAX} if st.get("eases") else {})}
         if first and start_of(inp) == "refs" and not st["remade"]:
             frames = frames_of(inp)
             event.update(firstTargetKey=relay.blobs.key_for_url(frames[0]["url"]),
@@ -538,14 +592,15 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
         still = {"sha256": result["still"]["sha256"], "url": relay.blobs.public_url(still_key), "mime": "image/png"}
         seg = st["segment"]
         ends = [*st["ends"], {"jobId": st["child"], "join": j, "key": relay.blobs.key_for_url(seg["url"]), "url": seg["url"],
-                              "endFrame": result["endFrame"],
-                              "trimmed": result.get("trimmed", 0), "spike": result.get("spike"), "still": still}]
+                              "endFrame": result["endFrame"], "trimmed": result.get("trimmed", 0),
+                              "held": result.get("held", 0), "spike": result.get("spike"), "still": still}]
         st = {**st, "ends": ends, **({"drift": {**drift, "remade": st["remade"]}} if drift else {})}
         if st["i"] + 1 < len(st["plan"]):
             job = {**job, "_cont": {**st, "i": st["i"] + 1}}
             return _next(relay, job, cfg, now)
         event = {"jobId": job["jobId"], "mode": "chain", "segments": [{"key": e["key"], "endFrame": e["endFrame"]} for e in ends],
-                 "outKey": f"{scratch}/move.mp4", "resultKey": f"{scratch}/chain.json"}
+                 "outKey": f"{scratch}/move.mp4", "resultKey": f"{scratch}/chain.json",
+                 **({"speedMax": SPEED_MAX} if st.get("eases") else {})}
         progress = {"step": _steps(job, st), "steps": _steps(job, st)}
         saved = relay._save(job, _cont={**st, "phase": "chain"}, _stageAt=now, progress=progress)
         if saved is None:
@@ -574,7 +629,7 @@ def advance(relay, job: dict, cfg: dict, now: float) -> dict:
     record = {
         "windows": windows(inp, result, joins),
         "segments": [{"jobId": e["jobId"], **w, "trimmedFrames": e["trimmed"], "spike": e.get("spike"),
-                      **({"join": e["join"]} if bridged else {})}
+                      **({"heldFrames": e["held"]} if e.get("held") else {}), **({"join": e["join"]} if bridged else {})}
                      for w, e in zip(result["segments"], st["ends"])],
         # What was filmed at each later shot (the storyboard's "From the film").
         "filmed": [{"shot_id": shots[e["join"]].get("id"), "asset": e["still"]} for e in reached],

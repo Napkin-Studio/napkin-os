@@ -146,6 +146,32 @@ describe('what a box says it will make', () => {
   })
 })
 
+describe('a continuous move on a model that lands on every frame (owner 2026-12-25: Kling O3)', () => {
+  const kling: ModelChoice = { provider: 'runway', model: 'klingO3_standard' }
+
+  it('is the default for a joined box with every frame, has no take limits, and leaves One take with cuts to a model that takes', async () => {
+    const a = film([5, 5, 5, 5])
+    for (const s of a.shots.slice(1)) await joinHere(a.store, a.videoId, s.id)
+    const box = a.boxes()[0]
+    expect(roomBoxModel(a.store.get(), box, on, {})).toEqual(kling)
+    expect(boxContinuous(a.store.get(), box, kling)).toBe(true)
+    expect(boxLimit(a.store.get(), box, kling, on)).toBeUndefined() // 20 s: no take's 15 s
+    await setBoxCuts(a.store, a.videoId, box.shotIds, true)
+    expect(roomBoxModel(a.store.get(), a.boxes()[0], on, {})).not.toEqual(kling) // cuts: one take, Kling makes none
+  })
+
+  it('sends one continuous move on Kling O3 for a 20 s box, the frames pinned, not split at 15 s', async () => {
+    const a = film([5, 5, 5, 5])
+    for (const s of a.shots.slice(1)) await joinHere(a.store, a.videoId, s.id)
+    const failed = await makeRuns(a.deps, { videoId: a.videoId, shotIds: [a.shots[0].id], config: on, again: true, modelChoice: kling })
+    expect(failed).toEqual([])
+    expect(a.sent).toHaveLength(1)
+    expect(a.sent[0].input.mode).toBe('continuous')
+    expect(a.sent[0].input.shots).toHaveLength(4)
+    expect(a.sent[0].modelChoice).toEqual(kling)
+  })
+})
+
 describe('a joined run is one generation with every frame as a guide', () => {
   it('on WAN 3 (10 pictures): take_refs, no frame pinned, the characters first (clean views before the swatch sheet), then every frame in shot order', async () => {
     const a = film([3, 3, 3])

@@ -2810,6 +2810,17 @@
                     "type": "integer",
                     "minimum": 1,
                     "description": "The join this segment is a part of, when a join was made in parts (continuous.bridges)."
+                  },
+                  "heldFrames": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": "Frames cut off the segment's end where it held still on its last frame (a model that eases into it, video.lastFrameLanding)."
+                  },
+                  "speed": {
+                    "type": "number",
+                    "exclusiveMinimum": 1,
+                    "maximum": 1.5,
+                    "description": "How much faster the segment is played: it moved slower than its neighbour at their join (stitch chain speedMax). Absent: as made."
                   }
                 },
                 "required": [

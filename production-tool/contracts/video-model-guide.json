@@ -74,7 +74,7 @@
       "seenLive": false,
       "inputs": "A prompt of at most 2,500 characters. A first frame (or first and last) and, beside it, reference pictures: 7 pictures in all, so a first frame and 6 references, or first and last and 5. Makes 3-15 s in whole seconds. Native sound on unless turned off. No negative prompt, no seed. Up to 6 shots in one clip through multiPrompt, but not with a last frame. As an edit (clip_edit) it takes a clip of up to 10 s (each side 720-3840 px) and up to 4 pictures, and keeps the clip's sound.",
       "dialect": "Subject, action, place, camera, then light and mood: a scene direction, never a list of things. With a start frame, say what changes and moves, not what the frame already shows; the frame sets the composition and the references the identity. Runway sends the references unnamed, so name each by what it shows ('the woman in the red coat'). Camera: wide, medium, close-up, extreme close-up, top-down; push in, dolly in, pan, tilt, tracking, orbit, follow, handheld. Unwanted things may be said in the prompt. For an edit, say what changes, then that everything else stays as it is.",
-      "motion": "Vague motion gives artefacts and uneven pacing, so say how the action unfolds (reported). Very fast moves (whip pans, crash zooms) warp for a moment, and crowds of more than five or six blur or merge faces (reported). How closely it lands on a last frame is untested.",
+      "motion": "Vague motion gives artefacts and uneven pacing, so say how the action unfolds (reported). Very fast moves (whip pans, crash zooms) warp for a moment, and crowds of more than five or six blur or merge faces (reported). Standard, the same model at 720p, eases into a set last frame and lands on it exactly (live check 2026-12-25); Pro is untested.",
       "audio": "Native speech, effects, ambience and music, in Chinese, English, Japanese, Korean and Spanish. A line is the speaker, how it is said in brackets, then the words in quotes: Mum (softly, surprised): \"…\". Give each speaker a distinct name and mark each change of speaker, or lines merge (reported). An edit keeps the clip's own sound or none; it makes no new sound.",
       "takeForm": "Each shot is one multiPrompt segment (at most 6, 3-512 characters each, 1-15 s each, 3-15 s in all): its framing, the subject and the motion, as in 'Wide shot, …'. A shared style line may close the take. No last frame with a take.",
       "strengths": [
@@ -89,7 +89,7 @@
         "Crowds of more than five or six people blur or merge faces (reported).",
         "Unlabelled speakers get mixed up (reported).",
         "A take cannot end on a set last frame.",
-        "Not yet tried by us: faces from references and last-frame landing are untested."
+        "Not yet tried by us: faces from references are untested; last-frame landing was tried on Standard."
       ],
       "sources": [
         "Runway openapi.json, guides/models.md, guides/pricing.md and llms-full.txt (inputs and changelog), read 2026-12-06.",
@@ -101,11 +101,11 @@
     "klingO3_standard": {
       "label": "Kling O3 Standard",
       "kind": "clip",
-      "about": "Kling O3 on Runway at 720p, cheaper than Pro and the same in everything else: a set frame plus up to 6 reference pictures, up to 6 shots in one clip, edits of up to 10 s that keep the sound. For drafts and standard quality; Pro for a final. We have not tried it live yet.",
-      "seenLive": false,
+      "about": "Kling O3 on Runway at 720p, cheaper than Pro and the same in everything else: a set frame plus up to 6 reference pictures, up to 6 shots in one clip, edits of up to 10 s that keep the sound. For drafts and standard quality; Pro for a final. Tried live 2026-12-25 for continuous moves.",
+      "seenLive": true,
       "inputs": "A prompt of at most 2,500 characters. A first frame (or first and last) and, beside it, reference pictures: 7 pictures in all, so a first frame and 6 references, or first and last and 5. Makes 3-15 s in whole seconds. Native sound on unless turned off. No negative prompt, no seed. Up to 6 shots in one clip through multiPrompt, but not with a last frame. As an edit (clip_edit) it takes a clip of up to 10 s (each side 720-3840 px) and up to 4 pictures, and keeps the clip's sound.",
       "dialect": "Subject, action, place, camera, then light and mood: a scene direction, never a list of things. With a start frame, say what changes and moves, not what the frame already shows; the frame sets the composition and the references the identity. Runway sends the references unnamed, so name each by what it shows ('the woman in the red coat'). Camera: wide, medium, close-up, extreme close-up, top-down; push in, dolly in, pan, tilt, tracking, orbit, follow, handheld. Unwanted things may be said in the prompt. For an edit, say what changes, then that everything else stays as it is.",
-      "motion": "Vague motion gives artefacts and uneven pacing, so say how the action unfolds (reported). Very fast moves (whip pans, crash zooms) warp for a moment, and crowds of more than five or six blur or merge faces (reported). How closely it lands on a last frame is untested.",
+      "motion": "Vague motion gives artefacts and uneven pacing, so say how the action unfolds (reported). Very fast moves (whip pans, crash zooms) warp for a moment, and crowds of more than five or six blur or merge faces (reported). It eases into a set last frame and lands on it exactly, then holds it about 0.4 s (live check 2026-12-25).",
       "audio": "Native speech, effects, ambience and music, in Chinese, English, Japanese, Korean and Spanish. A line is the speaker, how it is said in brackets, then the words in quotes: Mum (softly, surprised): \"…\". Give each speaker a distinct name and mark each change of speaker, or lines merge (reported). An edit keeps the clip's own sound or none; it makes no new sound.",
       "takeForm": "Each shot is one multiPrompt segment (at most 6, 3-512 characters each, 1-15 s each, 3-15 s in all): its framing, the subject and the motion, as in 'Wide shot, …'. A shared style line may close the take. No last frame with a take.",
       "strengths": [
@@ -120,13 +120,13 @@
         "Crowds of more than five or six people blur or merge faces (reported).",
         "Unlabelled speakers get mixed up (reported).",
         "A take cannot end on a set last frame.",
-        "Not yet tried by us: faces from references and last-frame landing are untested."
+        "A frame given only as a reference is followed loosely (0.62-0.97, against 1.00 for a set frame); a long clip between set frames adds action of its own (live check 2026-12-25)."
       ],
       "sources": [
         "Runway openapi.json, guides/models.md, guides/pricing.md and llms-full.txt (inputs and changelog), read 2026-12-06.",
         "Kling API docs (kling.ai/document-api: 3.0 Omni video, image-to-video, video capability map), Kling 3.0 and 3.0 Omni user guides and Kling's prompt guide (2026-08-07), read 2026-12-06.",
         "fal.ai's Kling 3.0 prompting guide and O3 model page; kittl.com and genra.ai reviews, for facts marked reported.",
-        "Our notes: docs/production-tool/runway-catalogue-2026-10-15.md, provider-reference.md (no live check of this model yet)."
+        "Our notes: docs/production-tool/runway-catalogue-2026-10-15.md, provider-reference.md; our live checks of 2026-12-25 (features/make-together-continuous.clan): five clips of 5-10 s between set frames."
       ]
     },
     "kling3.0_pro": {

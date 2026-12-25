@@ -13,7 +13,7 @@ import { currentTake, shotNumber, shotSegment, shotsOf, storyboardOfVideo, takes
 import { videoQuality } from './clips'
 import { selectedFrame } from './frames'
 import { joinKind, planShot, type PlanShot } from './joins'
-import { isOneTake, isTakeRun, joinBlock, planModel, planRuns, shotsWords, speakerModel, takeModelFor, type PlannedRun, type PlanModel, type RunPlan } from './runs'
+import { continuousModelFor, isOneTake, isTakeRun, joinBlock, planModel, planRuns, shotsWords, speakerModel, takeModelFor, type PlannedRun, type PlanModel, type RunPlan } from './runs'
 import { isMoving, jobAt } from './select'
 
 /** How a video's shots join, when connected video is on (null: off, today's per-shot path). */
@@ -35,7 +35,7 @@ export function videoShots(d: ProductionDocument, videoId: Id | undefined): Plan
 
 /** The live plan for all of a video's shots (as if none were made yet): what Make all would do. */
 export function videoPlan(d: ProductionDocument, videoId: Id | undefined, model: PlanModel): RunPlan {
-  return planRuns(videoShots(d, videoId), model, { join: 'film', speaker: speakerModel(model), takeModel: takeModelFor(model) })
+  return planRuns(videoShots(d, videoId), model, { join: 'film', speaker: speakerModel(model), takeModel: takeModelFor(model), continuousModel: continuousModelFor(model) })
 }
 
 /** The join into a shot now: the stored person's join, else Dex's from the shots as they are now. */

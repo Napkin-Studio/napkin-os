@@ -21,11 +21,13 @@ def ff(*args: str) -> None:
     subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *args], check=True)
 
 
-def moving(path: Path, frames: int, snap: str | None = None, snap_frames: int = 0, start: int = 0) -> Path:
-    """A slow pan over testsrc2 (a small, even change every frame), `frames` long; with `snap`, its last
-    `snap_frames` frames are that colour instead (what a model's paste-in looks like)."""
-    pan = (f"testsrc2=s=640x360:r={FPS},crop=320:180:'min(300,(n+{start})*2)':40,trim=end_frame={frames - snap_frames},"
-           "setpts=PTS-STARTPTS,format=yuv420p")
+def moving(path: Path, frames: int, snap: str | None = None, snap_frames: int = 0, start: int = 0, step: int = 2,
+           hold: int = 0) -> Path:
+    """A slow pan over testsrc2 (a small, even change every frame, `step` px), `frames` long; with `snap`, its last
+    `snap_frames` frames are that colour instead (what a model's paste-in looks like); with `hold`, its last `hold`
+    frames stand still (what a model easing into its last frame looks like)."""
+    pan = (f"testsrc2=s=640x360:r={FPS},crop=320:180:'min(300,(min(n,{frames - 1 - hold})+{start})*{step})':40,"
+           f"trim=end_frame={frames - snap_frames},setpts=PTS-STARTPTS,format=yuv420p")
     if snap:
         graph = (f"[0:v]{pan.split(',', 1)[1]}[a];[1:v]trim=end_frame={snap_frames},setpts=PTS-STARTPTS,format=yuv420p[b];"
                  "[a][b]concat=n=2:v=1:a=0[v]")
@@ -66,6 +68,36 @@ def test_natural_end_trims_a_spike_and_nothing_else():
     # never more than trimMax, never below the floor
     assert chain.natural_end(calm + [30.0] * 6)[1] == chain.TRIM_MAX
     assert chain.natural_end([0.1] * 20 + [2.0])[1] == 0
+
+
+def test_held_cuts_a_still_end_and_no_more():
+    moving_then_still = [1.0] * 40 + [0.1] * 6
+    assert chain.held(moving_then_still, 46, 1.0, 12) == 6
+    assert chain.held(moving_then_still, 46, 1.0, 4) == 4          # never more than holdMax
+    assert chain.held([1.0] * 40, 40, 1.0, 12) == 0                 # a clip moving to its end keeps it
+    assert chain.held([0.1] * 10, 10, 1.0, 12) == 9                 # never its first frame
+    assert chain.held(moving_then_still, 46, 1.0, 0) == 0           # asked for none (a model that snaps)
+
+
+def test_speeds_play_the_slower_side_of_a_join_faster():
+    # the first ends at half the pace the second starts at: the first is played faster, up to the most
+    assert chain.speeds([(1.0, 0.5), (1.0, 1.0)], 1.5) == [1.5, 1.0]
+    assert chain.speeds([(1.0, 0.8), (1.0, 1.0)], 1.5) == [1.25, 1.0]
+    # the second starts slower than the first ends: the second
+    assert chain.speeds([(1.0, 1.0), (0.5, 1.0)], 1.5) == [1.0, 1.5]
+    # alike at the join (under PACE_GAP): neither; never slowed
+    assert chain.speeds([(1.0, 1.0), (0.9, 1.0)], 1.5) == [1.0, 1.0]
+    # a middle segment slow at both ends: the larger need
+    assert chain.speeds([(1, 1.0), (0.7, 0.5), (1.0, 1)], 1.5) == [1.0, 1.5, 1.0]
+
+
+@needs_ffmpeg
+def test_seg_end_cuts_a_held_end_when_asked(tmp_path):
+    moving(tmp_path / "seg.mp4", 48, hold=8)
+    res, _ = run(tmp_path, {"mode": "seg_end", "key": "seg.mp4", "stillKey": "end.png", "holdMax": 12})
+    assert res["held"] == 8 and res["endFrame"] == 39 and res["trimmed"] == 0
+    res, _ = run(tmp_path, {"mode": "seg_end", "key": "seg.mp4", "stillKey": "end.png"})
+    assert res["held"] == 0 and res["endFrame"] == 47
 
 
 @needs_ffmpeg
@@ -112,6 +144,20 @@ def test_chain_joins_on_the_shared_frame_shown_once(tmp_path):
     # no red frame got through, and the pan never jumps at the join
     changes = chain.motion("ffmpeg", str(puts["move.mp4"]))
     assert chain.natural_end(changes)[1] == 0 and max(changes) < chain.SPIKE_X * sorted(changes)[len(changes) // 2]
+
+
+@needs_ffmpeg
+def test_chain_plays_a_slow_segment_faster_up_to_speed_max(tmp_path):
+    moving(tmp_path / "a.mp4", 48, step=1)                     # a slow pan...
+    moving(tmp_path / "b.mp4", 48, start=47 // 3, step=3)       # ...then three times as fast
+    segs = [{"key": "a.mp4", "endFrame": 47}, {"key": "b.mp4", "endFrame": 47}]
+    res, puts = run(tmp_path, {"mode": "chain", "segments": segs, "speedMax": 1.5, "outKey": "move.mp4"})
+    assert res["ok"] and res["segments"][0]["speed"] == 1.5 and "speed" not in res["segments"][1]
+    assert res["joins"] == [round(32 / FPS, 3)]                 # 48 frames at 1.5x: 32
+    assert res["durationS"] == round((32 + 47) / FPS, 3)
+    # without speedMax, as before
+    res, _ = run(tmp_path, {"mode": "chain", "segments": segs, "outKey": "move.mp4"})
+    assert "speed" not in res["segments"][0] and res["durationS"] == round((48 + 47) / FPS, 3)
 
 
 @needs_ffmpeg

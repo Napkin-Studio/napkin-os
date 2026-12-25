@@ -14,7 +14,7 @@ import { drawnFrame, endFramed, makeClip, redoInTake, stitchInput } from './clip
 import { SOFTENED_NOTE, applyRunTake, applyTake, continuousNote, softenedWhy } from './handlers'
 import type { PlanShot } from './joins'
 import { joinKind } from './joins'
-import { billedS, makeClips, makeRuns, modelEntry, planRuns, remakeFromSegment, segmentRun, takeModelFor, takeTiming, takeWindows, type PlanModel } from './runs'
+import { billedS, continuousModelFor, makeClips, makeRuns, modelEntry, planRuns, remakeFromSegment, segmentRun, takeModelFor, takeTiming, takeWindows, type PlanModel } from './runs'
 import { frameMarks, joinBefore, joinHere, joinSelection, selectionBlock, separateAll, separateSelection, setBoxCuts, splitHere, videoJoin, videoPlan, videoShots, videoUnits } from './runView'
 import { END_FRAME_CHANGED, clipBehind, endFrameDrift } from './stale'
 import { mockContinuous, mockCuts } from '../relay/mock'
@@ -42,6 +42,19 @@ describe('planRuns', () => {
     const p = planRuns(shots, WAN3)
     expect(modes(p)).toEqual(['continuous:4'])
     expect(p.runs[0].lands).toEqual({}) // the move lands on each frame itself (features/make-together-continuous.clan)
+  })
+
+  it('makes a joined run one continuous move on a model that lands on every frame, split at six shots, never at 15 s', () => {
+    const KLING = modelEntry('runway', 'klingO3_standard')!
+    const eight = Array.from({ length: 8 }, () => ps({ durationS: 5 })) // 40 s
+    expect(modes(planRuns(eight, KLING))).toEqual(['continuous:6', 'continuous:2'])
+    expect(planRuns(eight, KLING).runs.every((r) => r.model.model === 'klingO3_standard')).toBe(true)
+    // with no pick, a continuous move goes to Kling O3; One take with cuts stays a take, on a model that makes takes
+    const p = planRuns([ps(), ps(), ps()], WAN3, { continuousModel: continuousModelFor(WAN3) })
+    expect(p.runs.map((r) => [r.mode, r.model.model, r.switched])).toEqual([['continuous', 'klingO3_standard', 'Kling O3 Standard lands on every storyboard frame']])
+    expect(modes(planRuns([ps({ cuts: true }), ps({ cuts: true })], WAN3, { continuousModel: continuousModelFor(WAN3) }))).toEqual(['take_refs:2'])
+    // a shot with no frame yet: no move (it runs from frame to frame)
+    expect(modes(planRuns([ps(), ps({ hasFrame: false })], KLING))).toEqual(['frames:2'])
   })
 
   it('makes One take with cuts where the person chose it, or where a shot has no frame yet', () => {

@@ -119,6 +119,17 @@ function canLand(model: PlanModel): boolean {
   return model.video.lastFrame && model.video.lastFrameFidelity !== 'loose'
 }
 
+/** The model eases into a set last frame and lands on it (video.lastFrameLanding, Kling O3). */
+function eases(model: PlanModel): boolean {
+  return model.video.lastFrameLanding === 'eases'
+}
+
+/** The model a continuous move is made on when none is picked: Kling O3 on the pick's provider (owner 2026-12-25). */
+export function continuousModelFor(model: PlanModel, sheets: Sheets = SHEETS): PlanModel | undefined {
+  const m = modelEntry(model.provider, 'klingO3_standard', sheets)
+  return m && eases(m) ? m : undefined
+}
+
 /** The model makes takes of several shots. */
 function canTake(model: PlanModel): boolean {
   return !!model.video.take?.ok
@@ -234,7 +245,7 @@ function hardBreak(prev: PlanShot, next: PlanShot, join: Seam): boolean {
  * The runs for `shots` (in order) on `model`. join "shots" makes every shot alone, as before. Shots marked
  * made are in no run but stay as frames to land on. Pure.
  */
-export function planRuns(shots: PlanShot[], model: PlanModel, opts: { join?: 'film' | 'shots'; speaker?: PlanModel; takeModel?: PlanModel } = {}): RunPlan {
+export function planRuns(shots: PlanShot[], model: PlanModel, opts: { join?: 'film' | 'shots'; speaker?: PlanModel; takeModel?: PlanModel; continuousModel?: PlanModel } = {}): RunPlan {
   const joins: Record<Id, Seam> = {}
   for (let i = 1; i < shots.length; i++) joins[shots[i].id] = joinKind(shots[i - 1], shots[i])
   const runs: PlannedRun[] = []
@@ -256,9 +267,22 @@ export function planRuns(shots: PlanShot[], model: PlanModel, opts: { join?: 'fi
     if (!groups.length || !prev || hardBreak(prev, s, joins[s.id])) groups.push([s])
     else groups.at(-1)!.push(s)
   }
+  // A model that eases into its last frame (Kling O3) makes a continuous move one clip a join, each landing on its
+  // storyboard frame (owner 2026-12-25): the pick when it does, else opts.continuousModel. It makes no takes, so its
+  // move is split only at six shots, never at a take's 15 s.
+  const cont = eases(model) ? model : opts.continuousModel && eases(opts.continuousModel) ? opts.continuousModel : undefined
   for (const g of groups) {
     if (g.length === 1) {
       runs.push(single(g[0]))
+      continue
+    }
+    if (cont && !g.some((s) => s.cuts) && g.every((s) => s.hasFrame && s.kind !== 'end_card')) {
+      const segs = segmentKept(g, joins, Infinity, CONTINUOUS_MAX_SHOTS)
+      for (const [k, seg] of segs.entries()) {
+        if (seg.length === 1) runs.push(single(seg[0]))
+        else runs.push({ shotIds: seg.map((s) => s.id), mode: 'continuous', model: cont, lands: {}, ...(cont !== model ? { switched: `${cont.label} lands on every storyboard frame` } : {}) })
+        if (k < segs.length - 1) runs.at(-1)!.splitAfter = true
+      }
       continue
     }
     const take = model.video.take
@@ -394,7 +418,7 @@ export async function makeRuns(deps: FrameDeps, opts: MakeRunsOpts): Promise<str
   // picked, Veo 3.1 with sound made, the third time this class came back).
   const plan = planRuns(facts, model, opts.modelChoice
     ? { join: 'film', speaker: model }
-    : { join: 'film', speaker: speakerModel(model, sheets), takeModel: takeModelFor(model, sheets) })
+    : { join: 'film', speaker: speakerModel(model, sheets), takeModel: takeModelFor(model, sheets), continuousModel: continuousModelFor(model, sheets) })
   const asked = new Set(opts.shotIds)
   // What is made: each take run an asked shot is in, unless it is one take already (or being made); each asked
   // lone shot with no clip yet (any, with again).
