@@ -15,6 +15,7 @@ Loop-2 client fact is never an insight or an SMP).
 from __future__ import annotations
 
 import base64
+import copy
 import hashlib
 import re
 
@@ -398,14 +399,27 @@ def _locate(mats: dict, mid, quote):
     return None, None
 
 
-def run_capture(view, mats: list[Material]) -> dict:
+def capture_schema(tags) -> dict:
+    """CAPTURE_SCHEMA with one more field on each item, optional: `tender`, the kind of bid fact it is (one of
+    `tags`) or null. For a tender only (brief/tender.py); the tag is returned beside the items, never stored in one."""
+    schema = copy.deepcopy(CAPTURE_SCHEMA)
+    schema["properties"]["items"]["items"]["properties"]["tender"] = {
+        "anyOf": [{"type": "string", "enum": list(tags)}, {"type": "null"}]}
+    return schema
+
+
+def run_capture(view, mats: list[Material], tender: dict | None = None) -> dict:
     """ONE structured call over the materials; every fact quote checked
     verbatim. Returns the capture pieces (items, gaps, how_to_win, ledger,
-    open questions, client/project) and what was dropped."""
+    open questions, client/project) and what was dropped. `tender` (tender.CAPTURE), when the brief is a tender:
+    the call is also told to keep every bid fact and to say each item's kind, with more room for its answer; the
+    kinds come back as `tags` {cap id: kind}. Without it the call is what it always was."""
     by = {m.id: m for m in mats if m.readable}
-    raw = view.model.structured("capture", EXTRACTION_SYSTEM, {"materials": material_payload(mats)}, CAPTURE_SCHEMA,
-                                max_tokens=12000)
-    items, dropped = {}, 0
+    system, schema, room = EXTRACTION_SYSTEM, CAPTURE_SCHEMA, 12000
+    if tender:
+        system, schema, room = EXTRACTION_SYSTEM + tender["note"], capture_schema(tender["tags"]), tender["max_tokens"]
+    raw = view.model.structured("capture", system, {"materials": material_payload(mats)}, schema, max_tokens=room)
+    items, dropped, tags = {}, 0, {}
     for it in raw.get("items") or []:
         value = (it.get("value") or "").strip()
         key = it.get("key")
@@ -429,7 +443,10 @@ def run_capture(view, mats: list[Material]) -> dict:
             item["quote"] = quote
         if key == "objective" and it.get("objective_type") in OBJECTIVE_TYPES:
             item["objective_type"] = it["objective_type"]
-        items.setdefault(cap_id(key, value, m.id), item)
+        cid = cap_id(key, value, m.id)
+        items.setdefault(cid, item)
+        if tender and it.get("tender") in tender["tags"]:
+            tags.setdefault(cid, it["tender"])
     htw = []
     for h in raw.get("how_to_win") or []:
         m, ev = _locate(by, h.get("material_id"), h.get("evidence"))
@@ -449,7 +466,7 @@ def run_capture(view, mats: list[Material]) -> dict:
             named[k] = {"value": v, "quote": quote, "material_id": m.id}
     gaps = [k for k in LOOP1_KEYS if not any(i["key"] == k for i in items.values())]
     return {"items": items, "gaps": gaps, "how_to_win": htw, "open_questions": oqs, "named": named,
-            "dropped": dropped, "ledger": build_ledger(mats, items, htw, oqs)}
+            "dropped": dropped, "ledger": build_ledger(mats, items, htw, oqs), "tags": tags}
 
 
 def segment(text: str) -> list[str]:

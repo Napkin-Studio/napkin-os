@@ -42,6 +42,7 @@ from .drafters import _query
 from .fields import ARRAY_KEYS, KEYS, LABELS, _is_human, bare, clean, filled, get, last_writer, put
 from .job import BriefJob, _why, log
 from . import checks, intake
+from . import tender as tender_part
 from . import planning_knowledge as _pk
 from .questions import answered_in_material, answered_items, cap as cap_questions, dedupe, without_answered
 
@@ -1356,6 +1357,18 @@ class PlannedBriefJob(BriefJob):
             e["value"] = new
             self.caps.runlog.note("fixed_line_carried", line=line[:120])
 
+    def _keep_tender_value(self):
+        """A tender's Budget & scope says what its figure covers (feature brief-tender-switch; stress test, 2026-12-24: the
+        ceiling kept its figure and lost "for the initial term, all agency fees, production and expenses", so it read as
+        one campaign's budget). Where this job writes the part and it does not already say so, code adds the tender's own
+        value sentence, cited to its capture item. Last, after the review's rewrites, so nothing counts or rewrites it."""
+        e = self.whole.get("budget_and_scope")
+        if not self.tender or not isinstance(e, dict):
+            return
+        added = tender_part.keep_value_words(e, self.tender["groups"])
+        if added:
+            self.caps.runlog.note("tender_value_kept", caps=added)
+
     def _propose_fixed_line(self):
         """The board's line is settled, but this job does not write mandatories (a person kept it, "Keep as is"): the end
         line is proposed, never written over the person's part. The person takes it with Use this (acceptance run A8:
@@ -1428,6 +1441,7 @@ class PlannedBriefJob(BriefJob):
         assumed = []
         client = self._client()
         self._carry_fixed_line()
+        self._keep_tender_value()
         for k, v in self.whole.items():
             if k == "open_questions":
                 continue
@@ -1486,7 +1500,7 @@ class PlannedBriefJob(BriefJob):
         qs += checks.figure_questions(self.whole, lambda k: LABELS.get(k, k))  # a figure left unmarked is still to confirm
         qs = self._line_question(qs)
         oq, merged = dedupe(without_answered(qs, self.intake_answered))
-        oq = cap_questions(oq, 7)
+        oq = self._buyer_questions(cap_questions(oq, 7))  # a tender's questions for the buyer come after the cap
         if merged:
             self.caps.runlog.note("questions_merged", detail="; ".join(f"{d!r} into {k!r}" for k, d in merged)[:600])
         oq = clean("open_questions", oq)
