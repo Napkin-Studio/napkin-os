@@ -1175,9 +1175,29 @@ export interface Size extends EntityBase {
   /** Facts measured when the picture landed (Jude reads them): type layers the relay drew, and how far its look is from the master's (0-1). */
   render?: { drawn?: number; look?: number; product?: 'kept' | 'restored' | 'changed' }
   /** The delivery-size file Export at full size made, for the asset it was made for (from). */
-  full?: { asset?: Sha256; job_id?: Id; from: Sha256; scale?: 4 | 8 }
+  full?: { asset?: Sha256; job_id?: Id; from: Sha256; scale?: 4 | 8; print?: SizePrint }
   /** method relayout (features/delayering.clan): how this size shows its master's layer stack. */
   placed?: Placement
+}
+/** The printing conditions a print PDF is converted to (relay printfile.COLOURS). */
+export type PrintColour = 'cmyk-fogra39'
+/** A format's print spec as a job sends it (relay-api PrintSpec; features/print-ready-48-sheet.clan). */
+export interface PrintSpec { spec: string; scale: number; dpi: number; bleedMm: number; colour: PrintColour }
+export interface BleedPx { left: number; top: number; right: number; bottom: number }
+/** The print package Export at full size made beside the size's full file (relay-api Job.print): the PNG master and
+ *  the CMYK PDF, both with the bleed, and what the manifest says about them. */
+export interface SizePrint {
+  master: Sha256
+  pdf: Sha256
+  spec: string
+  scale: number
+  dpi: number
+  bleed_mm: number
+  colour: string
+  profile: string
+  trim_px: DeliveryPx
+  bleed_px: BleedPx
+  file_px: DeliveryPx
 }
 export interface Check extends EntityBase {
   target: Target
@@ -1465,6 +1485,8 @@ export interface JobInput {
   ratio?: Ratio
   aspect?: Aspect
   delivery?: DeliveryPx
+  /** upscale for delivery only: the format's print spec (features/print-ready-48-sheet.clan). */
+  print?: PrintSpec
   safeArea?: SafeArea
   context?: JobContext[]
   /** The brief in the node's scope, its spine only (features/brief-node.clan). Absent: no brief. */
@@ -1958,6 +1980,8 @@ export interface Job {
   softened?: true
   /** resize only: how the size was made. */
   resize?: { method: SizeMethod; crop: PxBox; previewPx: DeliveryPx; layers?: number; plate?: Output; product?: { state: 'kept' | 'restored' | 'changed'; score?: number } }
+  /** upscale with input.print only (features/print-ready-48-sheet.clan): the print package. */
+  print?: Omit<PrintSpec, 'colour'> & { colour: string; profile: string; trimPx: DeliveryPx; bleedPx: BleedPx; filePx: DeliveryPx; master: Output; pdf: Output }
   /** cutdown step plan only. */
   cutdownPlan?: CutdownPlan
   /** resize step plan only (features/art-director.clan, slice C). */

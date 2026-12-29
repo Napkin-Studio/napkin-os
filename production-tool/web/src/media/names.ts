@@ -22,6 +22,7 @@ import type { CustomData, Id, Key, ProductionDocument, Render, Sha256, Shot, Siz
 import { extFor } from '../lib/hash'
 import { nameOf } from '../lib/names'
 import { mixOf } from '../radio/radio'
+import { fileSafe } from './fileSafe'
 import { assetsList, framesOf, mainStoryboard, radiosList, refsList, rendersOf, shotsOf, storyboardOfVideo, takesOf, takeVersion } from '../model/selectors'
 
 export type MediaKind = 'picture' | 'view' | 'frame' | 'clip' | 'ad' | 'cutdown' | 'radio'
@@ -41,15 +42,8 @@ export interface MediaItem {
 /** A turnaround view on the canvas: its picture, and the key and view it was made for. */
 export interface ViewOf { key: Key; view: View }
 
-const UNSAFE = /[/\\:*?"<>|.]/g
-const MAX_PROJECT = 40
-
-/** A project's name as the start of a file name: no / \ : * ? " < > | . or control characters (dots: the owner, 2026-10-09), spaces as one hyphen, at most 40 characters. */
-export function fileSafe(project: string | undefined): string {
-  const printable = [...(project ?? '')].map((ch) => (ch.charCodeAt(0) > 0x1f && ch.charCodeAt(0) !== 0x7f ? ch : ' ')).join('')
-  const s = printable.replace(UNSAFE, '').trim().replace(/\s+/g, '-').replace(/-{2,}/g, '-')
-  return s.slice(0, MAX_PROJECT).replace(/^[-.\s]+|[-.\s]+$/g, '') || 'napkin'
-}
+// A project's name in a file name, and the zip's name: in fileSafe.ts, which imports nothing (the shell's cross-tool test reads it).
+export { fileSafe, zipName } from './fileSafe'
 
 /** The views on a canvas, by picture: a finished view result whose source is named. */
 export function viewsOnCanvas(doc: ProductionDocument, elements: readonly { customData?: unknown; isDeleted?: boolean }[]): Map<Sha256, ViewOf> {
@@ -221,7 +215,3 @@ export function mediaItem(doc: ProductionDocument, project: string | undefined, 
   return all.find((m) => m.sha256 === sha && (!kind || m.kind === kind)) ?? all.find((m) => m.sha256 === sha)
 }
 
-/** The zip's name: `<project>-media.zip`. */
-export function zipName(project: string | undefined): string {
-  return `${fileSafe(project)}-media.zip`
-}

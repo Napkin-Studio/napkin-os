@@ -32,7 +32,7 @@ export function roots(d: ProductionDocument, onCanvas: Iterable<Sha256>): Set<Sh
   // A Video or Audio file node keeps its file, a video's poster and its read's stills (features/pt-media-inputs.clan).
   for (const m of Object.values(d.media ?? {})) { add(m.asset); add(d.assets[m.asset]?.poster); for (const s of m.stills ?? []) add(s.asset) }
   for (const t of Object.values(d.audio_takes ?? {})) add(t.asset) // every take of a sound, picked or not (features/audio-studio.clan)
-  for (const s of Object.values(d.sizes)) { add(s.asset); add(s.plate); add(s.full?.asset) } // a size's plate is what Edit type and the image editor draw on; its earlier versions are frames (size_id)
+  for (const s of Object.values(d.sizes)) { add(s.asset); add(s.plate); add(s.full?.asset); add(s.full?.print?.master); add(s.full?.print?.pdf) } // a size's plate is what Edit type and the image editor draw on; its earlier versions are frames (size_id)
   for (const r of Object.values(d.reviews)) add(r.still)
   for (const e of Object.values(d.exports)) add(e.asset)
   for (const f of Object.values(d.finals ?? {})) add(f.asset) // a final keeps its picture (features/prod-assets-route.clan)

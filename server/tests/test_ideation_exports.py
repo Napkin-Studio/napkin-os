@@ -310,3 +310,17 @@ def test_nothing_greenlit_is_said_in_words_by_the_task(srv):
 def test_the_footer_is_napkin_studio_once(d):
     for name, h in all_files(d).items():
         assert visible(h).count("Napkin Studio") == 1, name
+
+
+def test_the_board_is_headed_by_its_campaign_not_the_seed_word(d):
+    """features/campaign-name-exports.clan: a board still titled with the seed's "Ideation" (before its first run, or made before runs
+    named it) is headed, in its files, by the brief or research it was made from; a board's own title stays."""
+    assert f"<h1>{htmllib.escape(d['title'])}</h1>" in ex.board_html(d), "its own title"
+    d = copy.deepcopy(d)
+    d["title"] = "Ideation"
+    brief = next(v for v in d["upstream"].values() if isinstance(v, dict) and v.get("background"))
+    brief["project_name"] = "To confirm: Glenmore 12 relaunch (working name)"
+    assert ex.board_title(d) == "Glenmore 12 relaunch"
+    assert "<h1>Glenmore 12 relaunch</h1>" in ex.board_html(d) and "<h1>Ideation</h1>" not in ex.board_html(d)
+    assert ex.routes_json(d)["title"] == "Glenmore 12 relaunch"
+    assert ex.board_title({"title": "Ideation"}) == "Territories", "nothing names it: as before"

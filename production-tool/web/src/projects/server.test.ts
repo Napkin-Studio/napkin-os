@@ -600,6 +600,26 @@ describe('opening a project checks the relay for a newer version (re-test R2)', 
     expect(fake.projects.get(p.id)!.row.etag).not.toBe(theirs.etag)
   })
 
+  it('renamed in the OS while it was closed: it opens under the library\'s name, in its list and its .clan (features/campaign-name-exports.clan)', async () => {
+    forgetSent()
+    const fake = new FakeRelay()
+    const { laptop, p } = await made(fake)
+    await laptop.shell.goHome()
+    await quiet()
+    // The OS renames the library document (the document bar): only its manifest.title changes, as the host's set_title does.
+    const desktop = browser(fake)
+    await desktop.shell.openFromServer({ id: p.id })
+    await services(desktop.shell).clan!.clan.setTitle('Glenmore pitch film')
+    await services(desktop.shell).clan!.clan.mirrorNow('manual')
+    await laptop.shell.open(p.id)
+    expect(laptop.index.get(p.id)!.name).toBe('Glenmore pitch film')
+    expect(services(laptop.shell).doc.get().project.title).toBe('Glenmore pitch film')
+    // Opened again with nothing new there: nothing more to take, and the name stays.
+    await laptop.shell.goHome()
+    await laptop.shell.open(p.id)
+    expect(laptop.index.get(p.id)!.name).toBe('Glenmore pitch film')
+  })
+
   it('work of its own here: it opens as it was, and the choice is asked for before any save', async () => {
     const { fake, laptop, p, theirs, listed } = await newerElsewhere(true)
     expect(keys(laptop.shell)).toContain('kite')

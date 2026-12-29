@@ -3374,6 +3374,35 @@
                 8
               ],
               "description": "Magnific's scale; absent when the plate was only scaled (Magnific cannot take a side under 300 px)."
+            },
+            "print": {
+              "type": "object",
+              "description": "The print package made with the full file, for a format with a print spec (relay-api Job.print; features/print-ready-48-sheet.clan, added 2026-12-20, additive): master, the PNG with the bleed (sRGB, the dpi tagged); pdf, the CMYK PDF; and what the export's manifest says about them. trim_px is the delivery size, bleed_px what was added on each side, file_px both files' size.",
+              "properties": {
+                "master": { "$ref": "common.schema.json#/$defs/sha256" },
+                "pdf": { "$ref": "common.schema.json#/$defs/sha256" },
+                "spec": { "type": "string", "maxLength": 200 },
+                "scale": { "type": "integer", "minimum": 1 },
+                "dpi": { "type": "integer", "minimum": 1 },
+                "bleed_mm": { "type": "number", "minimum": 0 },
+                "colour": { "type": "string", "maxLength": 40 },
+                "profile": { "type": "string", "maxLength": 200 },
+                "trim_px": { "$ref": "common.schema.json#/$defs/deliveryPx" },
+                "bleed_px": {
+                  "type": "object",
+                  "properties": {
+                    "left": { "type": "integer", "minimum": 0 },
+                    "top": { "type": "integer", "minimum": 0 },
+                    "right": { "type": "integer", "minimum": 0 },
+                    "bottom": { "type": "integer", "minimum": 0 }
+                  },
+                  "required": ["left", "top", "right", "bottom"],
+                  "additionalProperties": false
+                },
+                "file_px": { "$ref": "common.schema.json#/$defs/deliveryPx" }
+              },
+              "required": ["master", "pdf", "spec", "scale", "dpi", "bleed_mm", "colour", "profile", "trim_px", "bleed_px", "file_px"],
+              "additionalProperties": false
             }
           },
           "required": [

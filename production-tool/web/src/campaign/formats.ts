@@ -3,7 +3,7 @@
 // each with its Campaign board lane and, for a film, the lengths it is cut to.
 
 import packsFile from '../../../contracts/format-packs.json'
-import type { DeliveryPx, FormatChannel, ReadAt, SafeArea } from '../contracts/types'
+import type { DeliveryPx, FormatChannel, PrintColour, ReadAt, SafeArea } from '../contracts/types'
 
 export interface PackFormat {
   id: string
@@ -17,11 +17,15 @@ export interface PackFormat {
   delivery_px: DeliveryPx
   safe_area?: SafeArea
   bleed_mm?: number
+  /** How it is printed (features/print-ready-48-sheet.clan): Export at full size then makes a PNG master and a CMYK PDF
+   *  with bleed_mm of bleed on the artwork as supplied. */
+  print?: PackPrint
   notes?: string
   verified: boolean
   /** How far away it is read (features/art-director.clan, slice F): the size planner sizes the type for it. */
   read_at?: ReadAt
 }
+export interface PackPrint { spec: string; scale: number; dpi: number; colour: PrintColour; source?: string }
 export interface Pack { id: string; name: string; formats: PackFormat[] }
 export interface Plan { id: string; name: string; note?: string; items: { pack_id: string; format_id: string; lengths_s?: number[] }[] }
 interface PacksFile { version: string; packs: Pack[]; plans?: Plan[] }

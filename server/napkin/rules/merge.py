@@ -7,6 +7,9 @@ Identity is entity + key + market (market None = market-independent).
   same identity, different values   a contest, open, nothing picked
   (including a market-independent key two market runs disagree on)
   a value the document already pins differently  -> a contest against the pin
+  same identity, values for different years  the latest year stands (a pin, or a contest when that
+                                    year's sources disagree); each earlier year's value is returned
+                                    as `earlier`, kept beside it and never a side of a contest
 
 Pure: takes candidates, returns what to pin and what to contest. Writing to
 the layers and minting ids is the caller's.
@@ -79,21 +82,51 @@ def split_lists(candidates: list[dict]) -> list[dict]:
     return out
 
 
+def _year(c: dict) -> str | None:
+    """The year a candidate's value is for, when its source stated the period (`as_of_from` "stated").
+    A date the fact was only published or read on says nothing about the period: None."""
+    as_of = c.get("as_of")
+    return as_of[:4] if c.get("as_of_from") == "stated" and re.match(r"\d{4}", str(as_of or "")) else None
+
+
+def latest_year(cs: list[dict]) -> tuple[list[dict], list[dict]]:
+    """(the candidates for the latest year, those for earlier years, each with `later_as_of`). Two years of
+    one measure are not sources that disagree: "grew 2% in 2013 and 4% in 2023" is two true values (stress
+    test 2026-12-24: 4 of 5 contests in one run were two years, and the report lost the figure). Only when
+    every candidate states its period and they span more than one year; otherwise all stand together."""
+    years = [_year(c) for c in cs]
+    if None in years or len(set(years)) < 2:
+        return cs, []
+    last = max(years)
+    later = max(c["as_of"] for c, y in zip(cs, years) if y == last)
+    return ([c for c, y in zip(cs, years) if y == last],
+            [{**c, "later_as_of": later} for c, y in zip(cs, years) if y != last])
+
+
+def _by_value(cs: list[dict]) -> dict[str, list[dict]]:
+    out: dict[str, list[dict]] = {}
+    for c in cs:
+        out.setdefault(_vkey(c["value"]), []).append(c)
+    return out
+
+
 def merge(candidates: list[dict], pinned: dict[tuple, dict], open_contest_keys: set[str]) -> dict:
     """candidates: [{entity, key, market?, value, unit, sources: [src ids], run: '<lens>/<market>', ...}]
     pinned: identity -> the pin the document holds.
     Returns {"pins": [merged candidate], "contests": [{key, values: [candidate | pin]}],
-             "already": [identity]}."""
+             "already": [identity], "earlier": [candidate for an earlier year than the one that stands]}."""
     groups: dict[tuple, list[dict]] = {}
     for c in split_lists(candidates):
         groups.setdefault(identity(c), []).append(c)
-    pins, contests, already = [], [], []
+    pins, contests, already, earlier = [], [], [], []
     for ident, cs in groups.items():
         entity, key, market = ident
         ckey = f"{entity}:{key}" + (f"@{market}" if market else "")
-        by_value: dict[str, list[dict]] = {}
-        for c in cs:
-            by_value.setdefault(_vkey(c["value"]), []).append(c)
+        by_value = _by_value(cs)
+        if len(by_value) > 1:  # values differ: by year first, and only one year's values can disagree
+            cs, old = latest_year(cs)
+            earlier += old
+            by_value = _by_value(cs)
         prior = pinned.get(ident)
         if len(by_value) == 1:
             merged = _combined(cs)
@@ -113,4 +146,4 @@ def merge(candidates: list[dict], pinned: dict[tuple, dict], open_contest_keys: 
             for vs in by_value.values():
                 vals.append(_combined(vs))
             contests.append({"key": ckey, "identity": ident, "pinned": prior, "values": vals})
-    return {"pins": pins, "contests": contests, "already": already}
+    return {"pins": pins, "contests": contests, "already": already, "earlier": earlier}

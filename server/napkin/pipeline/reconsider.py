@@ -40,6 +40,7 @@ from .. import origin
 from ..doc import CONF, LENSES, ctx_data, ctx_decisions, ctx_facts, ctx_findings, decision, field_value, \
     lens_of_key, out_of_use, read_of
 from ..jev import JevError, noul
+from ..in_words import why_in_words
 from ..rules import layout as rule
 from ..rules.cite import clean_claim
 from ..rules.confidence import finding_confidence
@@ -95,6 +96,8 @@ def validate(clan: dict, inp: dict) -> list[dict]:
         kind, iid = (e.get("kind"), e.get("id")) if isinstance(e, dict) else (None, None)
         if kind not in FACT_EVENTS + FINDING_EVENTS:
             raise bad(f"input.events[{i}].kind is one of {', '.join(FACT_EVENTS + FINDING_EVENTS)}")
+        if not isinstance(iid, str):
+            raise bad(f"input.events[{i}].id is required: the id of the pin or finding that was reviewed, as text")
         if not isinstance(e.get("decision"), str) or not re.fullmatch(r"d_[0-9A-Z]{6,}", e["decision"]):
             raise bad(f"input.events[{i}].decision is required: the decision that recorded the review")
         if kind in FACT_EVENTS and iid not in facts:
@@ -103,7 +106,7 @@ def validate(clan: dict, inp: dict) -> list[dict]:
             raise bad(f"input.events[{i}].id: {iid} is not a finding in this document")
         if kind == "fact_corrected":
             new = e.get("replaced_by")
-            if new not in facts or new == iid:
+            if not isinstance(new, str) or new not in facts or new == iid:
                 raise bad(f"input.events[{i}].replaced_by is required: the pin the correction made")
         ev = {"kind": kind, "id": iid, "decision": e["decision"]}
         if kind == "fact_corrected":
@@ -292,6 +295,7 @@ class Reconsider:
             taken.add(tuple(sorted(c["cites"])))
 
         # 3b. what fell is written again, in one call, and superseded by what it is written as
+        not_reworked = None  # why the model did not write them again, when it did not: said in the summary
         if fallen:
             lenses = {f.get("lens") or next((lens_of_key(pin_by[c]["key"]) for c in rem), None) for f, rem in fallen}
             pool = [p for p in pin_by.values() if lens_of_key(p.get("key")) in lenses] or list(pin_by.values())
@@ -308,8 +312,9 @@ class Reconsider:
                                                  max_tokens=4000)
             except Exception as e:  # noqa: BLE001 - the fallen findings stay flagged for a person; nothing halts
                 raw = {"findings": []}
+                not_reworked = why_in_words(e)
                 for f, _ in fallen:
-                    reworked[f["id"]] = {"why": f"could not be reworked: {str(e)[:160]}"}
+                    reworked[f["id"]] = {"why": f"could not be worked out again: {not_reworked}"}
             by_old = {f["id"]: f for f, _ in fallen}
             for item in raw.get("findings") or []:
                 old = by_old.get(item.get("id"))
@@ -391,6 +396,7 @@ class Reconsider:
 
         # 6. the report: only the parts that cite a changed item
         report_patch, rep_decs, rep_hits, held, redone = None, [], [], {}, {}
+        rep_notes = []  # why the model did not write the report parts again, when they are built from the record
         rep = self.data.get("report")
         if isinstance(rep, dict) and isinstance(rep.get("sections"), list):
             def refs_of(sec):
@@ -412,7 +418,8 @@ class Reconsider:
                         doc, clan3, handler, self.caps,
                         part={"old": rep, "sections": sections, "headline": head, "summary": summ,
                               "page": None if whole else page,
-                              "why": changed_lines + [f"finding {x} was rejected by a person" for x in sorted(fi_rejected)]})
+                              "why": changed_lines + [f"finding {x} was rejected by a person" for x in sorted(fi_rejected)]},
+                        notes=rep_notes)
                     report_patch = report
                     redone = {"sections": sorted(sections), "headline": head, "summary": summ, "page": page}
                     rdid = uid("d_", doc, self.base, "report-reconsider", did)
@@ -463,11 +470,19 @@ class Reconsider:
                    f"again as, {fell} no longer stand"
                    + (f"; {len(confidence)} confidence(s) changed" if confidence else "")
                    + (f"; {len(asks_patch)} answer(s) redone" if asks_patch else "")
-                   + ("; the report parts resting on it were written again" if report_patch is not None else "")
+                   + (f"; the model could not work {fell} of them out again ({not_reworked}): run the review again"
+                      if not_reworked and fell else "")
+                   + ("" if report_patch is None else "; the report parts resting on it were written again"
+                      if not rep_notes else f"; for the report parts resting on it, {rep_notes[0][:-1]}")
                    + (f"; {len(held)} page part(s) held for a person's wording" if held else "") + ".")
         attention = []
         if new_findings:
             attention.append("Verify the new finding(s); the one(s) they replace are superseded.")
+        if not_reworked and fell:
+            attention.append(f"The model could not work {fell} finding(s) out again ({not_reworked}); they no longer "
+                             f"stand until the review is run again.")
+        if rep_notes:
+            attention.append(f"For the report parts the review changed, {rep_notes[0]}")
         if held:
             attention.append(f"{len(held)} part(s) of the report hold your own wording and rest on something the "
                              f"review changed: they were not rewritten; check them.")

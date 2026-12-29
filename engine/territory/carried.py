@@ -117,6 +117,37 @@ def title_of(src: dict) -> str:
     return ""
 
 
+#: A board title nobody chose: the seed's "Ideation", the removed tool's "Territories", an untitled one.
+GENERIC_TITLE = re.compile(r"^(?:untitled\b.*|new board|ideation|territories)$", re.I)
+
+
+def _name(v) -> str:
+    """A project name as a board title: one line, without the brief's "To confirm:" mark, the words before any caveat
+    (the brief's own short-name rule, server/napkin/brief/fields.py short_name), at most 60 characters."""
+    s = re.sub(r"\s+", " ", text_of(v)).strip()
+    s = re.sub(r"^to confirm:\s*", "", s, flags=re.I)
+    head = re.split(r"\s*[(\[]|\s+[-\u2013\u2014]\s+|\s*[:;]\s+|,\s+", s, maxsplit=1)[0].strip()
+    s = head or s
+    if len(s) > 60:
+        s = s[:60].rsplit(" ", 1)[0]
+    return s.strip(" \t\"'\u201c\u201d\u2018\u2019.,;:-")
+
+
+def board_title(doc: dict) -> str:
+    """What the board is called (features/campaign-name-exports.clan): its own title when a person or a run named it, else the name of the
+    brief it was made from (project_name), else the research's (campaign.name); "" when nothing names it. The seed's "Ideation" is not a
+    name: every board's files said "Ideation"."""
+    own = re.sub(r"\s+", " ", text_of(_obj(doc).get("title"))).strip()
+    if own and not GENERIC_TITLE.match(own):
+        return own
+    brief, research = split(_obj(doc).get("upstream"))
+    for v in ((brief or ("", {}))[1].get("project_name"), _obj((research or ("", {}))[1].get("campaign")).get("name")):
+        n = _name(v)
+        if n and not GENERIC_TITLE.match(n):
+            return n
+    return ""
+
+
 def split(upstream: dict | None) -> tuple[tuple[str, dict] | None, tuple[str, dict] | None]:
     """((brief id, brief), (research id, research)) from ``data.upstream``; either is None. A kit (a Style Pack or Brand Clan) is neither."""
     brief = research = None
