@@ -16,6 +16,8 @@ import { applyPatch, changeCount, checkDelta, pick, planIn, planOf, rowsOf, tick
 import { assetRef } from '../../jobs/assets'
 import { askSetAgent, setPlanRefs } from './jobs'
 import { refPicks } from '../refPicks'
+import { pageBriefSource } from '../../brief/os'
+import { useUpstreamPaths } from '../../brief/openPath'
 import { runRounds, type LoopDeps } from './loop'
 import { agentRun, subscribeAgent, updateAgent, type AgentAsk, type AgentRun } from './store'
 
@@ -65,6 +67,10 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
   const [hover, setHover] = useState<string | null>(null)
   const builtRef = useRef(built)
   useEffect(() => { builtRef.current = built }, [built])
+  // where the linked brief opens in Napkin, for its pictures' bytes (features/producer-whole-brief.clan)
+  const paths = useUpstreamPaths()
+  const pathsRef = useRef(paths)
+  useEffect(() => { pathsRef.current = paths }, [paths])
 
   const ask = useCallback((a: AgentAsk) => {
     if (!engine) return
@@ -84,7 +90,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     // (features/producer-reads-all.clan): not only the first few linked.
     const lines = now.requirements ? linesForAsk(now, a.words ?? '', a.scope, builtRef.current ? checkAll(now, builtRef.current) : undefined) : []
     const matter = picturesForAsk(doc.get(), now, a.words ?? '', lines)
-    const refs = setPlanRefs(doc.get(), set.id, (sha) => assetRef(relay, sha, doc.get()), refPicks(set.id), matter).catch(() => [])
+    const refs = setPlanRefs(doc.get(), set.id, (sha) => assetRef(relay, sha, doc.get()), refPicks(set.id), matter, { os: pageBriefSource(), paths: pathsRef.current }).catch(() => [])
     void doc.flush().catch(() => {}).then(() => refs).then((linked) => {
       const settled = setOf(doc.get(), set.id) ?? now
       if (agentRun(set.id)?.controller !== controller) return null

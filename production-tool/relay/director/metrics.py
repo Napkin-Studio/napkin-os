@@ -10,9 +10,10 @@ metadata only, never a prompt or a reply. Read it back with `server/tools/run_re
 attempt is also written in full (system prompt, input, schema, reply) to
 `<dir>/model_calls.jsonl`, so a stage can be replayed or a cheaper model tried on the same
 input. Recordings hold whatever the job read; keep the directory out of git and away from
-client material. A Production Tool brief's spine (`{"title", "spine"}` under a `brief` key, the
-relay's JobInput.brief) is never recorded: it can carry parts a client marked Confidential, which
-Napkin's own systems never take in (features/brief-node.clan, owner 2026-11-13 and 2026-11-18).
+client material. A Production Tool brief (`{"title", "spine", "whole"?}` under a `brief` key, the
+relay's JobInput.brief), and the words of a Set read of a brief, are never recorded: they can carry
+parts a client marked Confidential, which Napkin's own systems never take in (features/brief-node.clan,
+owner 2026-11-13 and 2026-11-18; features/producer-whole-brief.clan, 2026-12-30).
 """
 
 from __future__ import annotations
@@ -55,13 +56,22 @@ _INPUT_OPEN, _INPUT_CLOSE = "<input>\n", "\n</input>"
 
 
 def _drop_briefs(node) -> int:
-    """Take every brief spine (`brief: {"spine": ...}`) out of a payload, in place; how many went."""
+    """Take every brief out of a payload, in place; how many went: a brief block (`brief: {"spine": ...}`, or one with
+    the whole brief, `whole`), and the words of a read of the brief (a Set read whose source or reading is of kind
+    brief: its `text`)."""
     n = 0
     if isinstance(node, dict):
         b = node.get("brief")
-        if isinstance(b, dict) and "spine" in b:
+        if isinstance(b, dict) and ("spine" in b or "whole" in b):
             del node["brief"]
             n += 1
+        for key in ("source", "reading"):
+            src = node.get(key)
+            if isinstance(src, dict) and src.get("kind") == "brief":
+                holder = src if "text" in src else node
+                if "text" in holder:
+                    del holder["text"]
+                    n += 1
         for v in node.values():
             n += _drop_briefs(v)
     elif isinstance(node, list):

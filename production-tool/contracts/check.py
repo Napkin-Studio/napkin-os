@@ -309,6 +309,7 @@ CASES = [
     ("examples/library-index.json", "relay-api.schema.json", "#/$defs/LibraryIndex", None),
     ("examples/library-publish.*.json", "relay-api.schema.json", "#/$defs/LibraryPublish", None),
     ("examples/me.response.json", "relay-api.schema.json", "#/$defs/Me", None),
+    ("examples/brief-whole.json", "common.schema.json", "#/$defs/briefWhole", None),
     ("examples/director.*.json", "director.schema.json", "", None),
     ("examples/customdata.*.json", "customdata.schema.json", "", None),
     ("examples/document*.json", "document.schema.json", "", document_rules),
@@ -471,6 +472,9 @@ for op, row in OP_READS.items():
         fail(f"✗ common opReads.{op}.context: kinds must be JobInput.context's, each once, in a positive budget ({context['kinds']})")
     if context["chars"] > 16 * 4000:
         fail(f"✗ common opReads.{op}.context reads more than JobInput.context can hold")
+    # the whole brief (features/producer-whole-brief.clan): never more than briefWhole holds
+    if "entire" in brief and not (0 < brief["entire"] <= 40000):
+        fail(f"✗ common opReads.{op}.brief.entire must be 1 to 40,000 characters (briefWhole holds that much)")
 print("✓ common opReads")
 
 # On-screen copy (features/pt-context-budgets.clan): the cases the relay's copy_of and the web's endLineOf / legalOf share.

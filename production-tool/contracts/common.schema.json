@@ -354,6 +354,31 @@
       "required": ["x", "y", "w", "h"],
       "additionalProperties": false
     },
+    "briefWhole": {
+      "type": "object",
+      "description": "The whole of a Brief Maker brief in words (features/producer-whole-brief.clan, owner 2026-12-30): every part a person did not mark Internal only, in Brief Maker's order, each labelled, Budget & scope and the objectives whole with their figures; never the machinery's own fields (its look, marks, files, review). Made by one function (web/src/brief/whole.ts wholeOf) and frozen on the Brief node beside the spine at the version taken. At most 60 parts and 40,000 characters of text in all (opReads.set_plan.brief.entire): a longer brief is cut only at its end, the last part kept marked cut and `cut` set. A part made from a brief part a person marked Confidential says so (confidential): it goes to the model, never into Napkin's own records. Read by the Set's Producer only (set_plan); examples/brief-whole.json.",
+      "properties": {
+        "parts": {
+          "type": "array",
+          "maxItems": 60,
+          "items": {
+            "type": "object",
+            "properties": {
+              "path": { "type": "string", "minLength": 1, "maxLength": 200, "description": "The brief's data path the part is made from (budget_and_scope, objectives.commercial)." },
+              "label": { "type": "string", "minLength": 1, "maxLength": 120, "description": "Its name as a person reads it (Budget & scope, Objectives: commercial)." },
+              "text": { "type": "string", "minLength": 1, "maxLength": 40000, "description": "Its words, whole: a list's lines one to a line." },
+              "confidential": { "const": true, "description": "Made from a part a person marked Confidential." },
+              "cut": { "const": true, "description": "Cut at its end to keep the whole brief within 40,000 characters." }
+            },
+            "required": ["path", "label", "text"],
+            "additionalProperties": false
+          }
+        },
+        "cut": { "const": true, "description": "The brief is longer than 40,000 characters: its last parts were cut or left out." }
+      },
+      "required": ["parts"],
+      "additionalProperties": false
+    },
     "briefSpine": {
       "type": "object",
       "description": "A brief's spine (features/brief-node.clan, owner 2026-11-17): the few parts of a Brief Maker brief the agents read, projected by one declaration (web/src/brief/spine.ts BRIEF_SPINE) and frozen at the version taken. A text part is cut at a word to its length here; a mandatory or a don't is a hard constraint and goes whole (only a line over its maxLength is cut). The relay's brief block has its own budget per op (opReads), and each op reads only its own parts. Never typed in Production.",
@@ -382,7 +407,7 @@
       }
     },
     "opReads": {
-      "description": "What each step's agent reads of the words linked to a job (features/pt-context-budgets.clan, owner 2026-12-11): one table, read by the relay (brief.py, job_context.py) and the web (brief/model.ts BRIEF_PARTS, jobs/context.ts CONTEXT_BUDGET), so the send tray lists what the relay keeps. Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). brief: the characters of briefSpine it reads in all; whole: the parts kept whole first, in order (a list keeps each line that fits); share: the parts that share what is left, each cut at a word to its share. context: the characters of JobInput.context it reads in all (a title and its text both count), and the kinds it keeps, in order. paints: an image or video step: on-screen copy (an end line, a legal line, a super, a line to carry word for word; examples/onscreen-lines.json) is taken out of its brief and its notes, except on a shot of kind end_card. An op absent here reads neither (a view, a stitch). offers (features/pt-claude-picks.clan): the most candidates one job of this op offers Claude (JobInput.offered; relay picks.py and the web's jobs/candidates.ts read it, config director.offerMax lowers it); an op without it offers none. media (features/pt-media-inputs.clan): a Video or Audio file linked into the node, as words; a Script and a Storyboard read a track's words and a video's card, a Film, a Shot and a sketch area a card and a voice's line.",
+      "description": "What each step's agent reads of the words linked to a job (features/pt-context-budgets.clan, owner 2026-12-11): one table, read by the relay (brief.py, job_context.py) and the web (brief/model.ts BRIEF_PARTS, jobs/context.ts CONTEXT_BUDGET), so the send tray lists what the relay keeps. Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). brief: the characters of briefSpine it reads in all; entire (features/producer-whole-brief.clan): the characters of the whole brief (briefWhole) it reads besides, an op without it is never sent the whole brief; whole: the parts kept whole first, in order (a list keeps each line that fits); share: the parts that share what is left, each cut at a word to its share. context: the characters of JobInput.context it reads in all (a title and its text both count), and the kinds it keeps, in order. paints: an image or video step: on-screen copy (an end line, a legal line, a super, a line to carry word for word; examples/onscreen-lines.json) is taken out of its brief and its notes, except on a shot of kind end_card. An op absent here reads neither (a view, a stitch). offers (features/pt-claude-picks.clan): the most candidates one job of this op offers Claude (JobInput.offered; relay picks.py and the web's jobs/candidates.ts read it, config director.offerMax lowers it); an op without it offers none. media (features/pt-media-inputs.clan): a Video or Audio file linked into the node, as words; a Script and a Storyboard read a track's words and a video's card, a Film, a Shot and a sketch area a card and a voice's line.",
       "const": {
         "write": { "brief": { "chars": 18000, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "insight", "format"] }, "context": { "chars": 4000, "kinds": ["note", "media", "brand_rule", "imagery", "document"] } },
         "shot_list": { "brief": { "chars": 18000, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "format", "insight"] }, "context": { "chars": 4000, "kinds": ["note", "media", "brand_rule", "imagery", "document"] } },
@@ -395,7 +420,7 @@
         "clip_patch": { "brief": { "chars": 400, "whole": ["donts"], "share": ["tone"] }, "context": { "chars": 400, "kinds": ["imagery", "brand_rule"] }, "paints": true },
         "cutdown": { "brief": { "chars": 1600, "whole": ["mandatories", "donts", "proposition"], "share": ["format", "tone"] }, "context": { "chars": 1200, "kinds": ["brand_rule", "imagery"] } },
         "edit_plan": { "brief": { "chars": 300, "whole": ["donts", "mandatories"], "share": [] }, "context": { "chars": 1600, "kinds": ["note", "imagery", "palette", "brand_rule", "typography", "document"] }, "paints": true },
-        "set_plan": { "brief": { "chars": 24000, "whole": ["mandatories", "donts", "proposition", "open_questions", "scope"], "share": ["insight", "audience", "feel", "tone", "format", "pictures"] }, "context": { "chars": 8000, "kinds": ["note", "brand_rule", "palette", "imagery", "document"] } },
+        "set_plan": { "brief": { "chars": 24000, "entire": 40000, "whole": ["mandatories", "donts", "proposition", "open_questions", "scope"], "share": ["insight", "audience", "feel", "tone", "format", "pictures"] }, "context": { "chars": 8000, "kinds": ["note", "brand_rule", "palette", "imagery", "document"] } },
         "resize": { "brief": { "chars": 3200, "whole": ["mandatories", "donts", "proposition"], "share": ["tone", "feel", "audience", "insight", "format"] }, "context": { "chars": 2400, "kinds": ["imagery", "brand_rule", "palette", "typography", "note", "document"] } }
       }
     },

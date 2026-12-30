@@ -385,8 +385,8 @@ async fn a_documents_attached_files_read_with_their_words_in_its_own_workspace_o
     let open = |bytes: Vec<u8>| clan_sdk::ClanFile::from_bytes(bytes).unwrap();
     let data = serde_json::json!({
         "reference_assets": [
-            {"type": "file", "name": "schedule.csv", "path": "human/assets/schedule.csv", "label": "Schedule.csv"},
-            {"type": "image", "name": "plan.png", "path": "human/assets/plan.png", "caption": "Site plan", "role": "site"},
+            {"type": "file", "name": "schedule.csv", "path": "human/assets/schedule.csv", "label": "Schedule.csv", "sha256": "not a hash"},
+            {"type": "image", "name": "plan.png", "path": "human/assets/plan.png", "caption": "Site plan", "role": "site", "sha256": "abababababababababababababababababababababababababababababababab"},
             {"type": "file", "name": "rates.csv", "path": "human/assets/rates.csv", "label": "Our rates.csv"},
             {"type": "file", "name": "x", "path": "../../manifest.json"},
         ],
@@ -435,6 +435,15 @@ async fn a_documents_attached_files_read_with_their_words_in_its_own_workspace_o
     assert_eq!(names, ["Schedule.csv", "plan.png", "forgotten.docx"], "{v}");
     assert_eq!(rows[0]["text"], "Row 1: Exit sign | 6");
     assert_eq!(rows[1]["caption"], "Site plan");
+    // features/producer-whole-brief.clan: a picture is matched and checked by the hash its brief stored
+    assert_eq!(
+        rows[1]["sha256"],
+        "sha256:abababababababababababababababababababababababababababababababab"
+    );
+    assert!(
+        rows[0].get("sha256").is_none(),
+        "a value that is not a hash is left out"
+    );
     assert!(rows[1].get("text").is_none() && rows[1]["viewed"] == true);
     assert!(!v.to_string().contains("Margin"), "{v}");
 

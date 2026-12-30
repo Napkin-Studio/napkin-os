@@ -8,6 +8,7 @@ import { briefSendRow } from '../brief/model'
 import { brandClanOf } from '../brandClan/model'
 import { brandRows, CONTEXT_BUDGET, readsMedia } from '../jobs/context'
 import { refsToSend, SET_REFS_MAX, type RefPicks } from '../set/refs'
+import { notSentWhy } from '../set/briefPictures'
 import { readers } from '../jobs/linkedText'
 import { scopeOf } from '../model/scope'
 import { lookLines } from '../jobs/looks'
@@ -154,7 +155,11 @@ export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number
 function picturesRow(d: ProductionDocument, setId: Id, picks?: RefPicks): SendRow[] {
   const { send, total, choices } = refsToSend(d, setId, picks)
   if (!total) return []
-  const names = send.map((r) => r.name.replace(/ \(ref_[0-9A-Z]+\)$/, '')).join(', ')
+  const own = send.filter((r) => !r.from), mine = send.filter((r) => r.from === 'brief')
+  const names = own.map((r) => r.name.replace(/ \(ref_[0-9A-Z]+\)$/, '')).join(', ')
+  // The linked brief's own pictures (features/producer-whole-brief.clan), listed apart: "From the brief: …".
+  const briefNames = mine.length ? `${names ? '; ' : ''}from the brief: ${mine.map((r) => r.name).join(', ')}` : ''
+  const failed = choices.filter((c) => c.fromBrief && c.on && notSentWhy(c.id)).map((c) => `${c.name} (${notSentWhy(c.id)})`)
   const out = choices.filter((c) => !c.on).map((c) => c.name)
   // The drawing under the plan (features/set-underlay.clan) goes as the site plan, with where it lies on the ground.
   const drawn = send.find((r) => r.sitePlan)
@@ -163,10 +168,10 @@ function picturesRow(d: ProductionDocument, setId: Id, picks?: RefPicks): SendRo
   return [{
     key: 'refs',
     label: `${send.length} linked ${send.length === 1 ? 'picture' : 'pictures'}${send.length < total ? ` of ${total}` : ''}`,
-    detail: `${names || 'none ticked'}: with each step's first round, for the look; the Producer says which it used${plan}${left}`,
+    detail: `${names || briefNames ? `${names}${briefNames}` : 'none ticked'}: with each step's first round, for the look; the Producer says which it used${plan}${left}${failed.length ? `. Not sent last time: ${failed.join(', ')}` : ''}`,
     choices: choices.map((c) => {
       const full = !c.on && choices.filter((x) => x.on && picks?.on.includes(x.id)).length >= SET_REFS_MAX
-      return { id: c.id, label: c.name, on: c.on, ...(full ? { disabled: true, title: `${SET_REFS_MAX} ticked pictures already go: untick one first` } : { title: c.on ? 'Goes to the Producer: untick to leave it out' : 'Left out: tick to send it instead of the last one that goes' }) }
+      return { id: c.id, label: c.fromBrief ? `From the brief: ${c.name}` : c.name, on: c.on, ...(full ? { disabled: true, title: `${SET_REFS_MAX} ticked pictures already go: untick one first` } : { title: c.on ? 'Goes to the Producer: untick to leave it out' : 'Left out: tick to send it instead of the last one that goes' }) }
     }),
   }]
 }

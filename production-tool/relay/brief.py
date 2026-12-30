@@ -2,7 +2,8 @@
 linked brief, cut to each op's budget, and the Review flags they may answer with.
 
 JobInput.brief carries a Brief node's spine (common.schema.json briefSpine: insight, proposition,
-audience, tone, feel, mandatories, don'ts, format), never the whole brief. Before a model sees it, the
+audience, tone, feel, mandatories, don'ts, format); on set_plan only, the whole brief too (briefWhole; features/
+producer-whole-brief.clan: whole_for, within opReads brief.entire). Before a model sees it, the
 relay keeps only the parts each op reads, most important first, within that op's character budget:
 a plan or a draft reads all of it; a frame or a clip reads the don'ts, the tone and the feeling in a
 thousand characters or so (common.schema.json opReads, features/pt-context-budgets.clan), and director
@@ -38,6 +39,13 @@ BUDGET: dict[str, tuple[int, tuple[str, ...]]] = {
     op: (row["brief"]["chars"], (*row["brief"]["whole"], *(("|", *row["brief"]["share"]) if row["brief"]["share"] else ())))
     for op, row in OP_READS.items() if "brief" in row
 }
+# The ops that read the whole brief besides (features/producer-whole-brief.clan, owner 2026-12-30): its characters (opReads
+# brief.entire). Only the Set's Producer (set_plan). On such an op the spine keeps only its hard lists (HARD) and the
+# brief's named pictures as words (they are not in the whole brief); every other spine part is inside the whole brief and
+# is not sent twice. Any other op never reads the whole brief, whatever a job carries.
+ENTIRE: dict[str, int] = {op: row["brief"]["entire"] for op, row in OP_READS.items() if row.get("brief", {}).get("entire")}
+HARD = ("mandatories", "donts", "open_questions")
+NOT_IN_WHOLE = ("pictures",)
 # Keys of BUDGET that are not ops (the web's BRIEF_OPS lists ops only).
 NOT_OPS = ("edit_plan",)
 # The ops whose model reads the brief (the web sends it on the same ops: web/src/brief/model.ts BRIEF_OPS).
@@ -144,6 +152,41 @@ def without_copy(spine: dict) -> dict:
     return out
 
 
+def whole_for(op: str, whole) -> dict | None:
+    """The whole brief this op reads: its parts in order within the op's `entire` characters (text only), cut only at its
+    end: the part that does not fit is cut at a word when MIN_CUT or more is left (and marked cut), the rest are left out
+    and the whole is marked cut. None: the op reads no whole brief, or there is none."""
+    room = ENTIRE.get(op, 0)
+    parts = (whole or {}).get("parts") if isinstance(whole, dict) else None
+    if not room or not isinstance(parts, list):
+        return None
+    out: list[dict] = []
+    cut = bool(whole.get("cut"))
+    for p in parts:
+        text = p.get("text") if isinstance(p, dict) else None
+        if not isinstance(text, str) or not text:
+            continue
+        if len(text) <= room:
+            out.append(p)
+            room -= len(text)
+            continue
+        if room >= MIN_CUT:
+            out.append({**p, "text": _cut(text, room), "cut": True})
+        cut = True
+        break
+    if not out:
+        return None
+    return {"parts": out, **({"cut": True} if cut else {})}
+
+
+def whole_size(whole) -> tuple[int, int]:
+    """(characters, parts) of a whole brief, for the trace: counts only, never a word."""
+    parts = (whole or {}).get("parts") if isinstance(whole, dict) else None
+    if not isinstance(parts, list):
+        return 0, 0
+    return sum(len(p.get("text") or "") for p in parts if isinstance(p, dict)), len(parts)
+
+
 def for_op(op: str, payload: dict) -> dict:
     """The job input as the model reads it: the brief cut to this op, or left out on an op that reads none. On an op
     that paints, the brief's on-screen copy goes first (paints_copy). No brief: the same dict, untouched (the director's
@@ -155,13 +198,17 @@ def for_op(op: str, payload: dict) -> dict:
     if op not in BUDGET:
         return rest
     spine = brief.get("spine") or {}
+    whole = whole_for(op, brief.get("whole"))
+    if whole:
+        # the whole brief holds every soft part: only the hard lists and what it does not hold stay in the spine
+        spine = {k: v for k, v in spine.items() if k in HARD or k in NOT_IN_WHOLE}
     cut = spine_for(op, without_copy(spine) if paints_copy(op, payload) else spine)
-    block: dict = {"title": brief.get("title", "Brief"), "spine": cut}
+    block: dict = {"title": brief.get("title", "Brief"), "spine": cut, **({"whole": whole} if whole else {})}
     # A job on a Territories node reads its route too (words, palette, pictures by hash: links, never bytes).
     route = brief.get("route")
     if op != "region_edit" and isinstance(route, dict) and route.get("name"):
         block["route"] = route
-    return {**rest, "brief": block} if (cut or "route" in block) else rest
+    return {**rest, "brief": block} if (cut or "route" in block or "whole" in block) else rest
 
 
 # "No real people's faces", "no real faces", "no identifiable people", "no recognisable faces", "no faces": the brief's

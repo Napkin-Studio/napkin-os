@@ -58,7 +58,7 @@ describe('the words of a source', () => {
   })
   it('a brief goes whole, but what is marked Internal only', () => {
     const w = briefWords({ background: { value: 'By the sea.' }, mandatories: ['A', 'B'], budget_and_scope: { value: { total: '40k' } }, layout: 'x', projection: { facts: 1 }, measurement: 'secret', internal_fields: ['measurement', 'mandatories[1]'] })
-    expect(w).toBe('Background: By the sea.\nMandatories: A\nBudget and scope: Total: 40k')
+    expect(w).toBe('Background: By the sea.\nMandatories: A\nBudget & scope: Total: 40k')
   })
 })
 

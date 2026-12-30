@@ -453,7 +453,8 @@ def test_the_linked_pictures_go_with_their_names_and_the_cameras_brief_and_palet
     cams = body["set"]["cameras"]
     assert cams["aerial"] == {"name": "aerial", "pos": [-210, 150, 230], "look": [0, 0, -5], "fov": 34}
     assert "rank" not in cams["gate"]
-    spine = body["brief"]["spine"]
+    assert "brief" not in body  # it goes first, in its own block (the port's lead: features/producer-whole-brief.clan)
+    spine = call["lead"]["brief"]["spine"]
     assert spine["proposition"] == BRIEF["spine"]["proposition"] and spine["insight"] == BRIEF["spine"]["insight"]
     assert spine["mandatories"] == BRIEF["spine"]["mandatories"] and spine["donts"] == ["No neon"]
     kinds = [c["kind"] for c in body["context"]]
@@ -791,7 +792,7 @@ def test_every_mandatory_goes_whole_with_the_open_questions_scope_and_named_pict
     r = req()
     r["input"]["brief"] = copy.deepcopy(BUILD_BRIEF)
     out = setplan.SetPlanner(port).plan(r)
-    spine = port.calls[0]["payload"]["brief"]["spine"]
+    spine = port.calls[0]["lead"]["brief"]["spine"]
     assert spine["mandatories"] == MANDATORIES and spine["donts"] == BUILD_BRIEF["spine"]["donts"]
     for part in ("open_questions", "scope", "pictures", "proposition", "insight", "audience", "tone", "feel", "format"):
         assert spine[part] == BUILD_BRIEF["spine"][part], part

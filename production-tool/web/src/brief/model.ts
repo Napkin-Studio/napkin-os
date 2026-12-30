@@ -20,6 +20,7 @@ import { landUpdate, systemUpdate, updateDoc, type DocumentStore } from '../doc/
 import { scopeOf, type ScopeItem } from '../model/scope'
 import { storyboardOfVideo } from '../model/selectors'
 import { projectSpine, spineSummary, BRIEF_APP_ID } from './spine'
+import { picturesOfBrief, wholeOf, wholeSummary } from './whole'
 import { isResearch, isResearchNode, newResearchNode, RESEARCH_APP_ID } from './research'
 import type { OsBriefRead } from './os'
 import { jobRoute } from './routes'
@@ -62,11 +63,15 @@ export function newBrief(read: OsBriefRead, how: 'link' | 'spinoff', now = new D
   // A research is a Research node, never a brief (features/pt-upstream-node-open.clan).
   if (read.appId === RESEARCH_APP_ID || isResearch(read.data)) return newResearchNode(read, how, now)
   const { spine, confidential } = projectSpine(read.data)
+  // The whole brief and its pictures, frozen with the spine (features/producer-whole-brief.clan): read by the Set's Producer.
+  const whole = wholeOf(read.data), pictures = picturesOfBrief(read.data)
   return {
     id: newId('brief'), v: 1, field_v: {},
     title: read.title.slice(0, 200) || 'Brief',
     source: { document_id: read.documentId, app_id: BRIEF_APP_ID, data_sha256: read.dataSha256 as BriefNode['source']['data_sha256'], taken: 1, version: read.version, at: now.toISOString(), how },
     spine,
+    ...(whole ? { whole } : {}),
+    ...(pictures.length ? { pictures } : {}),
     ...(confidential.length ? { confidential } : {}),
   }
 }
@@ -258,8 +263,13 @@ export function legalOf(spine: BriefSpine | undefined): string | undefined {
   return undefined
 }
 
-/** JobInput.brief: the title and the spine, nothing else of the brief. */
-const jobBrief = (b: BriefNode, op: Op): JobBrief => ({ title: b.title.slice(0, 200) || 'Brief', spine: withoutNarrow(b.spine, BRIEF_PARTS[op] ?? []), ...(b.route ? { route: jobRoute(b.route) } : {}) })
+/** JobInput.brief: the title and the spine; and the whole brief only on an op whose opReads row has brief.entire (the
+ *  Set's Producer: features/producer-whole-brief.clan). Every other op's brief is as it was, byte for byte. */
+const jobBrief = (b: BriefNode, op: Op): JobBrief => ({
+  title: b.title.slice(0, 200) || 'Brief', spine: withoutNarrow(b.spine, BRIEF_PARTS[op] ?? []),
+  ...(OP_READS[op]?.brief.entire && b.whole?.parts.length ? { whole: b.whole } : {}),
+  ...(b.route ? { route: jobRoute(b.route) } : {}),
+})
 
 /**
  * The job's input with the node's brief added (on the director-backed ops), and its inputs row. No brief, or
@@ -332,7 +342,9 @@ export function briefSendRow(d: Doc, nodeId: Id, op?: Op): BriefSendRow | undefi
   const named = (kind: string, title: string | undefined) => (title?.trim() && title.trim().toLowerCase() !== kind.toLowerCase() ? `${kind} · ${title.trim()}` : `the ${kind}`)
   const from = b.via === 'link' ? 'linked'
     : `from ${t && d.scripts?.[t] ? named('Script', d.scripts[t].title) : t && d.storyboards?.[t] ? named('Storyboard', d.storyboards[t].title) : t && d.videos?.[t] ? named('Film', d.videos[t].title) : 'upstream'}`
-  return { key: `brief:${b.brief.id}`, briefId: b.brief.id, label: b.item.label, detail: [spineSummary(spineForOp(b.brief.spine, op)), from].filter(Boolean).join(' · '), via: b.via }
+  // The Set's Producer reads the whole brief too (features/producer-whole-brief.clan): its size, and whether it was cut.
+  const whole = op && OP_READS[op]?.brief.entire && b.brief.whole ? `the whole brief: ${wholeSummary(b.brief.whole)}` : ''
+  return { key: `brief:${b.brief.id}`, briefId: b.brief.id, label: b.item.label, detail: [spineSummary(spineForOp(b.brief.spine, op)), whole, from].filter(Boolean).join(' · '), via: b.via }
 }
 
 /** The nodes a Brief node feeds, as its card says ("Feeds Script · Main, and what it drives"): its own links. */
@@ -357,7 +369,17 @@ export function freshness(b: BriefNode, now: Pick<OsBriefRead, 'dataSha256'> & {
  *  with what was cut. Only when the brief's words are at hand (Check for a newer version reads them). */
 function reread(b: BriefNode, now: { data?: unknown }): boolean {
   if (b.research || b.route || now.data === undefined) return false
-  return spineChanges(b.spine, projectSpine(now.data).spine).length > 0
+  return spineChanges(b.spine, projectSpine(now.data).spine).length > 0 || fullerParts(b, now.data).length > 0
+}
+
+/** What else of the brief would be read now (features/producer-whole-brief.clan): the whole brief and its pictures, for a
+ *  copy taken before they were kept or that holds them differently. */
+function fullerParts(b: BriefNode, data: unknown): string[] {
+  const out: string[] = []
+  if (JSON.stringify(b.whole ?? null) !== JSON.stringify(wholeOf(data) ?? null)) out.push('the whole brief')
+  const pics = picturesOfBrief(data)
+  if (JSON.stringify(b.pictures ?? []) !== JSON.stringify(pics)) out.push(pics.length || b.pictures?.length ? 'its pictures' : '')
+  return out.filter(Boolean)
 }
 
 /** The spine parts that differ between two spines (what the notice and the decision name). */
@@ -382,8 +404,9 @@ export function briefNotice(b: BriefNode, now: OsBriefRead): BriefNotice | null 
   const changes = spineChanges(b.spine, projectSpine(now.data).spine)
   const words = changes.map((p) => (p === 'donts' ? 'don’ts' : p === 'open_questions' ? 'open questions' : p))
   if (now.dataSha256 === b.source.data_sha256) {
-    const list = words.length === 1 ? words[0] : `${words.slice(0, -1).join(', ')} and ${words.at(-1)}`
-    return { briefId: b.id, text: 'More of this brief can be read: update?', detail: `The brief is the same in Brief Maker. Napkin now reads more of it (every mandatory whole, the scope, open questions and named pictures): ${list} would change.`, changes, read: now }
+    const all = [...words, ...fullerParts(b, now.data)]
+    const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`
+    return { briefId: b.id, text: 'More of this brief can be read: update?', detail: `The brief is the same in Brief Maker. Napkin now reads more of it (every mandatory whole, the scope, open questions and named pictures; for the Set's Producer the whole brief and its pictures): ${list} would change.`, changes, read: now }
   }
   const what = !words.length
     ? 'The brief changed in Brief Maker, but not its spine'
@@ -428,6 +451,7 @@ export async function takeNewer(store: DocumentStore, briefId: Id, now: OsBriefR
   if (!before || freshness(before, now) === 'same') return before
   if (before.research) return takeNewerResearch(store, before, now, at)
   const { spine, confidential } = projectSpine(now.data)
+  const whole = wholeOf(now.data), pictures = picturesOfBrief(now.data)
   const changes = spineChanges(before.spine, spine)
   const taken = before.source.taken + 1
   const version = now.version
@@ -437,6 +461,10 @@ export async function takeNewer(store: DocumentStore, briefId: Id, now: OsBriefR
     if (!b) return
     b.title = title
     b.spine = spine
+    if (whole) b.whole = whole
+    else delete b.whole
+    if (pictures.length) b.pictures = pictures
+    else delete b.pictures
     if (confidential.length) b.confidential = confidential
     else delete b.confidential
     b.source = { ...b.source, data_sha256: now.dataSha256 as BriefNode['source']['data_sha256'], taken, version, at: at.toISOString() }

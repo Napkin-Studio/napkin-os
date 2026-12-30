@@ -181,21 +181,29 @@ _SCHEMA_TOO_LARGE = re.compile(r"grammar is too large|schemas? (contains|is) too
                                r"properties)|union types|compilation cost|simplify your (tool )?schemas?", re.I)
 
 
+# A 400 naming the cache marker: the endpoint refused a cache point inside a turn (the system prompt's is older).
+_REFUSED_CACHE = re.compile(r"cache_control|cache point|prompt cach", re.I)
+
+
 class AnthropicWire:
     """`api` is `anthropic` or `bedrock`: one request shape, two endpoints."""
+
+    lead_cache = True  # off once the endpoint refuses a cache point inside a turn (then a lead goes plain)
 
     def __init__(self, client, api: str = "anthropic"):
         self.client = client
         self.api = api
 
-    @staticmethod
-    def _content(turn):
-        if not turn.get("images"):
+    def _content(self, turn):
+        # A turn's `lead` (ModelPort.call): its first block, with a cache point after it when the endpoint takes one.
+        lead = [{"type": "text", "text": turn["lead"],
+                 **({"cache_control": {"type": "ephemeral"}} if self.lead_cache else {})}] if turn.get("lead") else []
+        if not turn.get("images") and not lead:
             return turn["text"]
         parts = [{"type": "document" if im["media_type"] in DOC_TYPES else "image",
                   "source": {"type": "base64", "media_type": im["media_type"], "data": im["data"]}}
-                 for im in turn["images"]]
-        return parts + [{"type": "text", "text": turn["text"]}]
+                 for im in turn.get("images") or []]
+        return lead + parts + [{"type": "text", "text": turn["text"]}]
 
     def send(self, *, model, system, turns, schema, purpose, max_tokens, effort, timeout, headers=None,
              schema_mode="enforced") -> Reply:
@@ -215,13 +223,28 @@ class AnthropicWire:
             kwargs["output_config"] = config
         if headers:
             kwargs["extra_headers"] = dict(headers)
-        try:
+
+        def create(kw):
             if self.api == "bedrock":
                 # The Bedrock clients' with_options() drops their http client (a new pool
                 # per call); they are built with max_retries=1 and take the timeout per call.
-                resp = self.client.messages.create(timeout=timeout, **kwargs)
-            else:
-                resp = self.client.with_options(timeout=timeout, max_retries=1).messages.create(**kwargs)
+                return self.client.messages.create(timeout=timeout, **kw)
+            return self.client.with_options(timeout=timeout, max_retries=1).messages.create(**kw)
+
+        try:
+            try:
+                resp = create(kwargs)
+            except Exception as e:
+                # A cache point inside a turn refused (an endpoint that takes only the system prompt's): sent once
+                # more without it, and never again from this wire. The answer is the same; only the cache is lost.
+                leads = any(t.get("lead") for t in turns)
+                if not (leads and self.lead_cache and getattr(e, "status_code", None) == 400
+                        and _REFUSED_CACHE.search(str(getattr(e, "message", "") or e))):
+                    raise
+                log.warning("model %s: the %s endpoint refused a cache point in the turn; it goes without one", purpose,
+                            self.api)
+                self.lead_cache = False
+                resp = create({**kwargs, "messages": [{"role": t["role"], "content": self._content(t)} for t in turns]})
         except Exception as e:  # transport / API failure: mapped to a kind, attributable
             kind = _anthropic_kind(e)
             said = str(getattr(e, "message", "") or e)
@@ -318,6 +341,8 @@ class OpenAIWire:
 
     @staticmethod
     def _content(turn):
+        if turn.get("lead"):  # (no cache point on this wire: the lead is the start of the text)
+            turn = {**turn, "text": f"{turn['lead']}\n\n{turn['text']}"}
         if not turn.get("images"):
             return turn["text"]
         if any(im["media_type"] in DOC_TYPES for im in turn["images"]):
@@ -438,11 +463,14 @@ class ModelPort:
 
     def call(self, purpose: str, system: str, payload: dict, schema: dict, *, usage: Usage, attribution: str,
              max_tokens: int | None = None, effort: str | None = None, images=None, model: str | None = None,
-             headers: dict | None = None, vision: bool = False) -> dict:
+             headers: dict | None = None, vision: bool = False, lead: dict | None = None) -> dict:
         """`headers`: the attribution headers (`X-Napkin-Handler`, `X-Napkin-Job`,
         peripherals.md §0.2) — metadata only, never auth, never content.
         `vision`: an image transcription (the `vision` route). `model`: an id that
-        overrides the route's (tests, one-off tools)."""
+        overrides the route's (tests, one-off tools). `lead`: a part of the input that is
+        the same for many calls (a Set ask's brief): it goes first in the turn, in its own
+        `<input>` block with a cache point after it, so a later call with the same system
+        prompt and lead reads both from the prompt cache; `payload` follows as the rest."""
         from .model_routes import with_caller
         if not PURPOSE_RE.match(purpose or ""):
             raise ModelError(f"purpose {purpose!r} is not a slug", "invalid_request")
@@ -457,6 +485,9 @@ class ModelPort:
         # Compact JSON: indentation was 5-21% of every payload's characters (21% of the report's), paid as input.
         user = f"Task: {purpose}\n\n<input>\n{json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n</input>"
         first = {"role": "user", "text": user, "images": images}
+        if lead:
+            first["lead"] = f"Task: {purpose}\n\n<input>\n{json.dumps(lead, ensure_ascii=False, separators=(',', ':'))}\n</input>"
+            first["text"] = f"<input>\n{json.dumps(payload, ensure_ascii=False, separators=(',', ':'))}\n</input>"
         turns = [first]
         validator = jsonschema.Draft202012Validator(schema)
         last_err = None
@@ -510,6 +541,7 @@ class ModelPort:
                  handler=(headers or {}).get("X-Napkin-Handler"))
             record("model_calls", purpose=purpose, model=model, attempt=attempt, stop=reply.stop, system=system,
                    user=turns[-1]["text"] if len(turns) == 1 else turns[0]["text"], turns=len(turns), schema=schema,
+                   **({"lead": first["lead"]} if first.get("lead") else {}),
                    reply=reply.text, usage=reply.usage, breakdown=reply.breakdown, max_tokens=max_tokens or self.max_tokens,
                    effort=effort, schema_mode=mode, job=(headers or {}).get("X-Napkin-Job"))
             if reply.stop == "truncated":
