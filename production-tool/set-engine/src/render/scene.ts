@@ -4,6 +4,8 @@
 import * as THREE from 'three'
 import { buildSteps, makeMaterials, poseBatches } from './batch'
 import type { Built } from './batch'
+import { sendBands } from './bands'
+import type { BandIO } from './bands'
 import { zonePoly } from '../plan/geom'
 import { quote } from '../text/clean'
 import type { Atlas } from '../art/atlas'
@@ -97,7 +99,6 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
    *  that doesn't finish in 10 s is left to the first frame. */
   let gpuLock = Promise.resolve()
   const withGpu = (fn: Json) => { const run = gpuLock.then(fn, fn); gpuLock = run.then(() => {}, () => {}); return run }
-  const BAND = 256
   /** One redrawn cell of an uploaded page, sent in bands of rows (with its padding), each after the GPU took the last;
    *  then the page's mip levels are made again. Runs under the GPU lock, after any build's own uploads. */
   const cellJobs = new Set<Json>()   // cell uploads not finished: a shot taken meanwhile sends just those cells first
@@ -138,53 +139,32 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
     })
   }
   async function cellBands(tx: Json, cv: Json, cell: Json, job: Json) {
-    {
-      const gl = (renderer.getContext() as Json), glTex = props(tx).__webglTexture; if (!glTex || tx.image !== cv) { tx.needsUpdate = true; return }
-      const H = cv.height, x0 = Math.max(0, cell.x - cell.pad), y0 = Math.max(0, cell.y - cell.pad)
-      const x1 = Math.min(cv.width, cell.x + cell.w + cell.pad), y1 = Math.min(H, cell.y + cell.h + cell.pad), W = x1 - x0
-      try {
-        let fence = null
-        for (let y = y0; y < y1; y += BAND) {
-          const h = Math.min(BAND, y1 - y)
-          const bm = await createImageBitmap(cv, x0, y, W, h, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-          if (fence) { for (let k = 0; k < 200 && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED; k++) await tick(); gl.deleteSync(fence); fence = null }
-          if (job.off || !props(tx).__webglTexture) { bm.close?.(); return }   // a shot sent it whole, or the set was freed
-          renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
-          gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
-          gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, H - y - h, W, h, gl.RGBA, gl.UNSIGNED_BYTE, bm); bm.close?.()
-          fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); await tick()
-        }
-        if (fence) gl.deleteSync(fence)
-        if (job.off || !props(tx).__webglTexture) return
-        renderer.state.bindTexture(gl.TEXTURE_2D, glTex); if (tx.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D)
-        props(tx.source).__version = tx.source.version
-      } catch { tx.needsUpdate = true }   // anything odd: the whole page at the next frame
-    }
+    const gl = (renderer.getContext() as Json), glTex = props(tx).__webglTexture; if (!glTex || tx.image !== cv) { tx.needsUpdate = true; return }
+    const H = cv.height, x0 = Math.max(0, cell.x - cell.pad), y0 = Math.max(0, cell.y - cell.pad)
+    const x1 = Math.min(cv.width, cell.x + cell.w + cell.pad), y1 = Math.min(H, cell.y + cell.h + cell.pad)
+    try {
+      const g = cv.getContext('2d')
+      // stops when a shot sent the cell whole (job.off) or the set was freed
+      const io: BandIO = { gl, tick, bind: () => renderer.state.bindTexture(gl.TEXTURE_2D, glTex), read: (x, y, w, h) => g.getImageData(x, y, w, h).data, stop: () => job.off || !props(tx).__webglTexture }
+      if (!(await sendBands(io, { x0, y0, x1, y1, H, mips: !!tx.generateMipmaps }))) return
+      props(tx.source).__version = tx.source.version
+    } catch { tx.needsUpdate = true }   // anything odd: the whole page at the next frame
   }
+  /** A whole page, a band of rows per task (render/bands.ts): three allocates the texture with no data, the bands are
+   *  read from the page's CPU-backed canvas as bytes and copied in, each after the GPU took the last, then the mip
+   *  levels are made. False if it could not (no WebGL2, anything odd) or a newer build started (stale). */
   async function uploadBands(tx: Json, cv: Json, stale: Json) {
-    if (typeof createImageBitmap !== 'function' || !renderer.capabilities.isWebGL2) return false
+    if (!renderer.capabilities.isWebGL2) return false
     const gl = (renderer.getContext() as Json), W = cv.width, H = cv.height
     try {
       // allocate only: the texture's image says the size; no pixels are sent
       tx.image = { width: W, height: H }; tx.flipY = false; tx.source.dataReady = false; tx.needsUpdate = true
       renderer.initTexture(tx)
       const glTex = props(tx).__webglTexture; if (!glTex) return false
-      let fence = null
-      for (let y = 0; y < H; y += BAND) {
-        const h = Math.min(BAND, H - y)
-        const bm = await createImageBitmap(cv, 0, y, W, h, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
-        await tick(); if (stale()) { bm.close?.(); return false }
-        // the GPU must have taken the last band before the next goes in: a full command buffer makes the main thread
-        // wait (a 64 ms task on a busy machine); the fence is polled between tasks, so the wait is spread out
-        if (fence) { for (let k = 0; k < 200 && gl.getSyncParameter(fence, gl.SYNC_STATUS) !== gl.SIGNALED; k++) { await tick(); if (stale()) { gl.deleteSync(fence); bm.close?.(); return false } } gl.deleteSync(fence); fence = null }
-        renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE)
-        // canvas row y is texture row H - y - h (the page is shown the right way up, as flipY would)
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, H - y - h, W, h, gl.RGBA, gl.UNSIGNED_BYTE, bm); bm.close?.(); fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush()
-      }
-      await tick(); if (fence) gl.deleteSync(fence); if (stale()) return false
-      renderer.state.bindTexture(gl.TEXTURE_2D, glTex)
-      if (tx.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D)
+      const g = cv.getContext('2d')
+      const io: BandIO = { gl, tick, bind: () => renderer.state.bindTexture(gl.TEXTURE_2D, glTex), read: (x, y, w, h) => g.getImageData(x, y, w, h).data, stop: stale }
+      await tick(); if (stale()) return false
+      if (!(await sendBands(io, { x0: 0, y0: 0, x1: W, y1: H, H, mips: !!tx.generateMipmaps }))) return false
       tx.source.dataReady = true
       // later redraws of this page (a replaced artwork) upload the canvas as usual
       tx.image = cv; tx.flipY = true; tx.__bandUploaded = true
@@ -204,8 +184,9 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
     return withGpu(async () => {
       if (stale()) { freeSet(B.group); return null }
       // Each page goes up a band of rows at a time, one task per band: three allocates the page's storage with no
-      // data (source.dataReady = false), then each band is cut from the canvas off the main thread (an ImageBitmap)
-      // and copied in with texSubImage2D, and the mip levels are made at the end. One upload of a whole 2048² page
+      // data (source.dataReady = false), then each band is read from the page's CPU-backed canvas as bytes and
+      // copied in with texSubImage2D after the GPU took the last (render/bands.ts), and the mip levels are made at
+      // the end behind a fence. One upload of a whole 2048² page
       // makes the main thread wait for the GPU process (30-60 ms on a busy machine), and a canvas upload converts
       // 4 M pixels on it.
       for (let i = 0; i < (atlas?.pages.length || 0); i++) {

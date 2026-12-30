@@ -83,7 +83,9 @@ export class Atlas {
       Atlas._void ||= newCanvas(1, 1); this.virtual++
       this.canvases.push(Atlas._void); this.pages.push(new Texture()); this.rows.push([]); return this.pages.length - 1
     }
-    const c = newCanvas(PAGE, PAGE)
+    // CPU-backed (willReadFrequently, set at the first getContext): the scene reads each page back in bands to upload
+    // it (render/bands.ts), and reading a GPU-backed canvas flushes and copies the whole page back first (~133 ms)
+    const c = newCanvas(PAGE, PAGE); c.getContext('2d', { willReadFrequently: true })
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4
     this.canvases.push(c); this.pages.push(t); this.rows.push([]); return this.pages.length - 1
   }
