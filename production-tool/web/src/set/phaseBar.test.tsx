@@ -124,3 +124,29 @@ describe('the outliner in a phase', () => {
     expect(host.querySelector('[data-item="bar"] .sl-phase')).toBeNull()
   })
 })
+
+describe('the date scrubber (features/set-phases-more.clan)', () => {
+  it('shows when two or more phases have dates; dragging a day shows the phase standing then', () => {
+    const onPhase = vi.fn()
+    const dated = { ...set, phases: { ...set.phases, wk2: { rank: 'b', name: 'Week 2', start: '2027-06-10', end: '2027-06-12' } } } as unknown as SetEntity
+    mount(createElement(PhaseBar, { set: dated, phase: null, onPhase, onChange: vi.fn() }))
+    const range = host.querySelector('.sv-scrub input[type="range"]') as HTMLInputElement
+    expect(host.querySelector('[data-set-scrubday]')!.textContent).toBe('Drag to pick a day')
+    const day = (iso: string) => String(Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86400000))
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, day('2027-06-08'))
+      range.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(onPhase).toHaveBeenLastCalledWith('wk1')
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(range, day('2027-06-09'))
+      range.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    expect(onPhase).toHaveBeenLastCalledWith('wk1')
+  })
+
+  it('is not there when fewer than two phases have dates', () => {
+    mount(createElement(PhaseBar, { set, phase: null, onPhase: vi.fn(), onChange: vi.fn() }))
+    expect(host.querySelector('.sv-scrub')).toBeNull()
+  })
+})

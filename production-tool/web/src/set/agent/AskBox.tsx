@@ -9,28 +9,31 @@ import { SendDisclosure } from '../../ui/SendDisclosure'
 import { setPlanRows } from '../../ui/sendRows'
 import type { SetIssue } from '../engine'
 import { itemName, type SetEntity } from '../model'
-import { ASK_FOCUS_EVENT } from './store'
+import { ASK_FILL_EVENT, ASK_FOCUS_EVENT } from './store'
 import { pickRef, useRefPicks } from '../refPicks'
 import type { SetAgent } from './useSetAgent'
 
 
-export function AskBox({ agent, set, selected, issues, onDeselect }: {
+export function AskBox({ agent, set, selected, issues, onDeselect, phase }: {
   agent: SetAgent
   set: SetEntity
   selected: readonly string[]
   issues: readonly SetIssue[]
   onDeselect(id: string): void
+  /** The phase shown, by name (features/set-phases-more.clan): the rounds check only it. */
+  phase?: string
 }) {
   const doc = useDoc()
   const root = useRef<HTMLDivElement>(null)
   const [waiting, setWaiting] = useState<string | null>(null)
+  const [fill, setFill] = useState<{ text: string; n: number } | undefined>(undefined)
   const scope = selected.filter((id) => set.items[id])
   const running = agent.run?.phase === 'running'
   const reviewing = agent.run?.phase === 'review'
   const picks = useRefPicks(set.id)
   const rows = useMemo(() => setPlanRows(doc, set.id, {
-    items: Object.keys(set.items).length, checks: issues.filter((i) => i.level !== 'info').length, scope: scope.map((id) => itemName(id, set.items[id])), layout: !Object.keys(set.items).length, picks,
-  }), [doc, set.id, set.items, issues, scope, picks])
+    items: Object.keys(set.items).length, checks: issues.filter((i) => i.level !== 'info').length, scope: scope.map((id) => itemName(id, set.items[id])), layout: !Object.keys(set.items).length, picks, ...(phase ? { phase } : {}),
+  }), [doc, set.id, set.items, issues, scope, picks, phase])
   // A tick in the pictures row chooses which linked pictures go (UAT 2026-12-21 R27)
   const choose = (row: string, id: string, on: boolean) => {
     const choices = rows.find((r) => r.key === row)?.choices
@@ -46,9 +49,12 @@ export function AskBox({ agent, set, selected, issues, onDeselect }: {
       e.preventDefault()
       focus()
     }
+    // a shot's Ask for a move fills the box and puts the cursor at its end (features/set-phases-more.clan)
+    const filled = (e: Event) => { const text = (e as CustomEvent<string>).detail; if (typeof text === 'string') setFill((f) => ({ text, n: (f?.n ?? 0) + 1 })) }
     window.addEventListener(ASK_FOCUS_EVENT, focus)
+    window.addEventListener(ASK_FILL_EVENT, filled)
     window.addEventListener('keydown', key)
-    return () => { window.removeEventListener(ASK_FOCUS_EVENT, focus); window.removeEventListener('keydown', key) }
+    return () => { window.removeEventListener(ASK_FOCUS_EVENT, focus); window.removeEventListener(ASK_FILL_EVENT, filled); window.removeEventListener('keydown', key) }
   }, [])
 
   const send = (words: string) => agent.ask({ words, scope })
@@ -61,7 +67,7 @@ export function AskBox({ agent, set, selected, issues, onDeselect }: {
           <button type="button" className="btn sm" onClick={() => setWaiting(null)}>Keep it</button>
         </div>
       )}
-      <BoothBox placeholder="Tell the Producer what to change…" button="Ask" busy={running}
+      <BoothBox placeholder="Tell the Producer what to change…" button="Ask" busy={running} fill={fill}
         scope={scope.length ? (
           <span className="sa-scopes">
             <span className="faint" title="The Producer starts from what is selected. It may change other items when the ask needs it; the proposal says how many.">Focus, not a limit:</span>

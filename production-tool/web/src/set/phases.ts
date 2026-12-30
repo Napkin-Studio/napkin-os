@@ -2,11 +2,11 @@
 // phase the person is looking at, the words for the phase bar and its legend, and a free id for a new phase. The rules
 // are the engine's (set-engine plan/phases.ts: pure data, no three), so the view, the checks and the Producer agree.
 
-import { phaseCounts, phasesOf, planAtPhase, spanOf, standing, type Phase } from '../../../set-engine/src/plan/phases'
+import { datedSpan, phaseCounts, phaseOnDay, phasesOf, planAtPhase, spanOf, standing, type Phase } from '../../../set-engine/src/plan/phases'
 import { PHASE_LIMITS } from '../../../set-engine/src/plan/schema'
 import type { SetEntity } from './model'
 
-export { phaseCounts, phasesOf, planAtPhase, spanOf, standing }
+export { datedSpan, phaseCounts, phaseOnDay, phasesOf, planAtPhase, spanOf, standing }
 export type { Phase }
 
 /** The most phases a set may name. */
@@ -42,4 +42,23 @@ export function spanWords(it: Record<string, unknown>, phases: readonly Phase[])
   const name = (id: unknown) => phases.find((p) => p.id === id)?.name
   const a = name(it.phase_in), b = name(it.phase_out)
   return a && b ? `${a} → out in ${b}` : a ? a : b ? `out in ${b}` : ''
+}
+
+// ── the date scrubber (features/set-phases-more.clan) ──
+
+const DAY = 86400000
+export const dayN = (iso: string): number => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / DAY)
+export const isoOf = (n: number): string => new Date(n * DAY).toISOString().slice(0, 10)
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+/** A day in words: "Tue 9 Jun". */
+export function dayWords(n: number): string {
+  const d = new Date(n * DAY)
+  return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+}
+
+/** What a day shows, in words: "Tue 9 Jun · Build", "Thu 11 Jun · after Build", "Mon 1 Jun · before the build". */
+export function scrubWords(list: readonly Phase[], n: number): string {
+  const on = phaseOnDay(list, isoOf(n))
+  const name = on ? list.find((p) => p.id === on.id)?.name ?? on.id : ''
+  return `${dayWords(n)} · ${on ? `${on.after ? 'after ' : ''}${name}` : 'before the build'}`
 }

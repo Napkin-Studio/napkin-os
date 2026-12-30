@@ -16,6 +16,7 @@ import { applyPatch, changeCount, checkDelta, pick, planIn, planOf, rowsOf, tick
 import { assetRef } from '../../jobs/assets'
 import { askSetAgent, setPlanRefs } from './jobs'
 import { refPicks } from '../refPicks'
+import { phasesOf, planAtPhase } from '../phases'
 import { runRounds, type LoopDeps } from './loop'
 import { agentRun, subscribeAgent, updateAgent, type AgentAsk, type AgentRun } from './store'
 
@@ -49,16 +50,20 @@ export interface SetAgent {
   undoApplied(): Promise<void>
 }
 
-/** The engine's two calls the rounds need, on a plan copy. */
-export function loopDeps(engine: SetEngine, send: LoopDeps['send']): LoopDeps {
+/** The engine's two calls the rounds need, on a plan copy. The checks are of the phase the person is looking at
+ *  (features/set-phases-more.clan): what stands in it, and its shots; null (All) is the whole set less the shots that
+ *  show a phase (planAtPhase). The pin check is on the whole plan. */
+export function loopDeps(engine: SetEngine, send: LoopDeps['send'], phase: string | null = null): LoopDeps {
   return {
     send,
     accept: (plan: DocPlan, patch) => engine.accept(planIn(plan), patch),
-    compile: async (plan: DocPlan) => (await engine.compile(planIn(plan))).issues,
+    compile: async (plan: DocPlan) => (await engine.compile(planIn(planAtPhase(plan, phase)))).issues,
   }
 }
 
-export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Built | null): SetAgent {
+/** The Set agent for a set. `built`: the room's last build of what is shown (the phase's when one is); `phase`: the
+ *  phase shown (null: All). */
+export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Built | null, phase: string | null = null): SetAgent {
   const { runner, doc, relay } = useServices()
   const run = useSyncExternalStore(useCallback((fn) => subscribeAgent(set.id, fn), [set.id]), () => agentRun(set.id))
   const [preview, setPreview] = useState<Preview | null>(null)
@@ -72,8 +77,10 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
     if (!now) return
     agentRun(set.id)?.controller?.abort()
     const controller = new AbortController()
-    updateAgent(set.id, () => ({ phase: 'running', ask: a, baseV: now.v, rounds: [], controller, at: Date.now() }))
-    const deps = loopDeps(engine, (input, signal) => askSetAgent(runner, doc, set.id, input, signal))
+    const shown = phase ? phasesOf(now).find((p) => p.id === phase) : undefined
+    const inPhase = shown ? { id: shown.id, name: shown.name } : undefined
+    updateAgent(set.id, () => ({ phase: 'running', ask: a, baseV: now.v, rounds: [], controller, at: Date.now(), ...(inPhase ? { inPhase } : {}) }))
+    const deps = loopDeps(engine, (input, signal) => askSetAgent(runner, doc, set.id, input, signal), inPhase?.id ?? null)
     const checks = builtRef.current?.issues
     // The person's last edit is in the document at once, but its version lands only when the document's writes drain
     // (model/store.ts, a 250 ms debounce). Asked inside that window, the proposal was based on the old version and
@@ -90,7 +97,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
       if (agentRun(set.id)?.controller !== controller) return null
       updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, baseV: settled.v } : r))
       const plan = planOf(settled)
-      return runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}), ...(linked.length ? { refs: linked } : {}), ...(lines.length ? { requirements: lines } : {}) }, deps, {
+      return runRounds({ plan, words: a.words, scope: a.scope, issues: a.issues, ...(checks ? { checks } : {}), ...(a.steps ? { steps: a.steps } : {}), ...(linked.length ? { refs: linked } : {}), ...(lines.length ? { requirements: lines } : {}), ...(inPhase ? { phase: inPhase } : {}) }, deps, {
         signal: controller.signal,
         onRound: (rounds) => updateAgent(set.id, (r) => (r?.controller === controller ? { ...r, rounds } : r)),
       }).then((result) => ({ result, plan }))
@@ -107,7 +114,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
         return { ...r, phase: 'review', controller: undefined, result, rows, ticked: new Set(rows.map((x) => x.id)), ...(result.error ? { error: result.error } : {}) }
       })
     })
-  }, [engine, doc, runner, relay, set.id])
+  }, [engine, doc, runner, relay, set.id, phase])
 
   const stop = useCallback(() => agentRun(set.id)?.controller?.abort(), [set.id])
 
@@ -118,6 +125,7 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
   // The preview of the ticked changes, on a copy of the set as it is now (debounced; the engine yields as it goes).
   const ticked = run?.phase === 'review' ? run.ticked : undefined
   const proposal = run?.phase === 'review' ? run.result?.proposal : undefined
+  const inPhaseId = run?.inPhase?.id ?? null
   useEffect(() => {
     if (!engine || !proposal || !ticked) return
     let alive = true
@@ -127,12 +135,13 @@ export function useSetAgent(set: SetEntity, engine: SetEngine | null, built: Bui
       const plan = planOf(now)
       const { accepted } = await engine.accept(planIn(plan), pick(proposal, ticked))
       if (!alive) return
-      const after = await engine.compile(planIn(applyPatch(plan, accepted)))
+      // the checks if applied, of the phase the rounds checked (the card's "Checked in Build")
+      const after = await engine.compile(planIn(planAtPhase(applyPatch(plan, accepted), inPhaseId)))
       if (!alive) return
       setPreview({ built: after, delta: checkDelta(builtRef.current?.issues ?? [], after.issues), ticked, proposal })
     }, PREVIEW_MS)
     return () => { alive = false; clearTimeout(t) }
-  }, [engine, proposal, ticked, doc, set.id])
+  }, [engine, proposal, ticked, doc, set.id, inPhaseId])
 
   const apply = useCallback(async () => {
     const r = agentRun(set.id)

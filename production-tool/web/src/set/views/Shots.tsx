@@ -7,13 +7,16 @@
 // Camera controls in v1 (set-views decision): Plan (the room's) and the look-through moves (turn, orbit about what it
 // looks at, move sideways and up, move forward). Fly, Walk and shot templates come later (set-clip writes moves).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useDoc } from '../../app/context'
 import { Float } from '../../ui/Float'
 import { useBlobUrl } from '../../ui/hooks'
 import { fmt, type SetEntity } from '../model'
 import { isWalkKey, useWalk } from '../walk'
-import { artImages, planKey, studioPlan } from './plan'
+import { artImages, planKey, shotPhase, studioPlan } from './plan'
+import { phaseColour, phasesOf } from '../phases'
+import { fillAsk } from '../agent/store'
+import { askForMove, moveLength, moveOf, moveWords, planPlayer, poseAt } from './moves'
 import { defaultStoryboard, loadStudio } from './send'
 import {
   aimed, ASPECTS, aspectId, atHeight, dolly, fovOf, heightWords, LENSES, lensWords, mmOf, moveBy, orbit, RUN_MPS, sentCount, settled, shotFacts, stride, truck, turn, WALK_MPS, type CamPose, type Shot, type Vec3,
@@ -79,8 +82,15 @@ export function ShotList({ set, shots, picked, issuesOf, sendingWords, busy, onP
       ) : (
         <p className="sl-empty faint">No shots yet. Frame the set in the viewport and press <kbd>C</kbd>: each shot is one camera, and its view goes to the Storyboard.</p>
       )}
+      {shots.length > 0 && <p className="vw-foot faint">A sent view is built from the phase its shot shows: one build for each phase the shots use.</p>}
     </div>
   )
+}
+
+/** A phase by id, with its colour, as the room's phase bar shows it (null: All). */
+function phaseLook(set: SetEntity, id: string | null): { name: string; colour: string | null } {
+  const list = phasesOf(set), k = id ? list.findIndex((p) => p.id === id) : -1
+  return k < 0 ? { name: 'All', colour: null } : { name: list[k]!.name, colour: phaseColour(k) }
 }
 
 /** Send every shot to the Storyboard, and how many have gone (#561: the way on was only in the band's ⋯). */
@@ -125,6 +135,7 @@ function ShotRow({ set, shot, n, last, on, issues, onPick, onLook, onMove, onDel
       <span className="vw-text">
         <b className="vw-name">{shot.name}</b>
         <span className="vw-facts pt-mono">{shotFacts(shot).split(' · ').map((f, i) => <span key={i}>{f}</span>)}</span>
+        <ShotPills set={set} shot={shot} />
       </span>
       {level && <i className={`sl-dot ${level}`} aria-label={level === 'error' ? 'This camera has an error' : 'This camera has a warning'} />}
       <button ref={more} type="button" className="sl-col" aria-label={`${shot.name}: more`} aria-haspopup="menu" aria-expanded={!!open} onClick={(e) => { e.stopPropagation(); setOpen(open ? null : 'menu') }}>⋯</button>
@@ -149,6 +160,18 @@ function ShotRow({ set, shot, n, last, on, issues, onPick, onLook, onMove, onDel
         )}
       </Float>
     </li>
+  )
+}
+
+/** A row's pills (features/set-phases-more.clan): the phase the shot shows, and its move. */
+function ShotPills({ set, shot }: { set: SetEntity; shot: Shot }) {
+  const ph = phaseLook(set, shotPhase(set, shot.cam))
+  const mv = moveOf(set, shot.id)
+  return (
+    <span className="vw-pills">
+      <span className="vw-pill" data-shot-shows={shotPhase(set, shot.cam) ?? 'all'}>{ph.colour && <i className="sv-phasedot" style={{ background: ph.colour }} aria-hidden="true" />}Shows {ph.name}</span>
+      {mv && <span className="vw-pill mv" data-shot-has-move={mv.id}>↗ move {fmt(moveLength(mv.move))} s</span>}
+    </span>
   )
 }
 
@@ -181,6 +204,9 @@ type ShotInspectorProps = {
   set: SetEntity; shot: Shot; issues: { level: string; msg: string }[]; looking: boolean
   onLook(): void
   onChange(fields: Record<string, unknown>, words: string): void
+  /** Play on the plan (features/set-phases-more.clan): start or stop the picked shot's move. */
+  onPlay?(on: boolean): void
+  onRemoveMove?(id: string): void
 }
 
 /** The shot's inspector, one per shot: its fields (the note, the name, the number drafts) are the shot's own and start
@@ -190,7 +216,7 @@ export function ShotInspector(props: ShotInspectorProps) {
   return <ShotFields key={props.shot.id} {...props} />
 }
 
-function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspectorProps) {
+function ShotFields({ set, shot, issues, looking, onLook, onChange, onPlay, onRemoveMove }: ShotInspectorProps) {
   const c = shot.cam
   const [naming, setNaming] = useState(false)
   const q = `"${shot.name}"`
@@ -272,6 +298,8 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
           </div>
         </div>
       )}
+      {shot.kind !== 'ride' && <ShowsRow set={set} shot={shot} onChange={onChange} />}
+      {shot.kind === 'eye' && <MoveGroup set={set} shot={shot} onPlay={onPlay ?? (() => {})} onRemove={onRemoveMove ?? (() => {})} />}
       {shot.kind !== 'ride' && (
         <div className="si-row">
           <span className="si-label" title="See inside tents in this shot's view">Roofs off</span>
@@ -296,6 +324,61 @@ function ShotFields({ set, shot, issues, looking, onLook, onChange }: ShotInspec
   )
 }
 
+/** Shows: the phase the shot shows (All, or one of the set's), with what that means. */
+function ShowsRow({ set, shot, onChange }: { set: SetEntity; shot: Shot; onChange(fields: Record<string, unknown>, words: string): void }) {
+  const now = shotPhase(set, shot.cam)
+  const list = phasesOf(set)
+  const name = phaseLook(set, now).name
+  return (
+    <div className="si-row">
+      <span className="si-label">Shows</span>
+      <div className="si-ctl">
+        <div className="si-seg" role="radiogroup" aria-label="The phase this shot shows">
+          {[null, ...list.map((p) => p.id)].map((id) => {
+            const ph = phaseLook(set, id)
+            return (
+              <button key={id ?? 'all'} type="button" role="radio" aria-checked={now === id} className={now === id ? 'on' : ''} data-shows={id ?? 'all'}
+                onClick={() => now !== id && onChange({ phase: id ?? undefined }, `shot "${shot.name}" shows ${ph.name}`)}>
+                {ph.colour && <i className="sv-phasedot" style={{ background: ph.colour }} aria-hidden="true" />}{ph.name}
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <span className="si-hint faint">{now ? `Its view and Look through show only what stands in ${name}. Picking this shot shows ${name} in the room, and its checks are ${name}’s.` : 'Its view shows everything, whichever phase it stands in.'}</span>
+    </div>
+  )
+}
+
+/** Move: the shot's camera move, made by the Producer (Play on the plan, Remove), or a way to ask for one. */
+function MoveGroup({ set, shot, onPlay, onRemove }: { set: SetEntity; shot: Shot; onPlay(on: boolean): void; onRemove(id: string): void }) {
+  const mv = moveOf(set, shot.id)
+  const played = useSyncExternalStore(planPlayer.subscribe, planPlayer.of)
+  const playAt = played && played.cam === shot.id ? played.t : null
+  return (
+    <div className="vw-move" data-shot-move-group={mv ? mv.id : 'none'}>
+      <div className="vw-ghead">Move<span className="pt-mono">{mv ? '1 move' : 'none'}</span></div>
+      {mv ? (
+        <>
+          <b data-move-words="">{moveWords(mv.move)}</b>
+          <span className="faint" style={{ fontSize: 12 }}>Straight between keys, as the checks read it. Made by the Producer; ask it to change the move.</span>
+          <div className="row">
+            <button type="button" className={`btn sm ${playAt !== null ? '' : 'primary'}`} aria-pressed={playAt !== null} onClick={() => onPlay(playAt === null)}>{playAt !== null ? '❚❚ Stop' : '▶ Play on the plan'}</button>
+            <span className="pt-mono" style={{ fontSize: 12 }} data-move-time="">{fmt(playAt ?? 0)} / {fmt(moveLength(mv.move))} s</span>
+            <span className="pt-grow" />
+            <button type="button" className="btn sm ghost" onClick={() => onRemove(mv.id)}>Remove</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="si-facts">No move. Ask the Producer for one, e.g. “a slow drone rise from the gate, ending on the main stage”.</p>
+          <button type="button" className="btn sm" style={{ alignSelf: 'flex-start' }} onClick={() => fillAsk(askForMove(shot.name))}>Ask for a move</button>
+        </>
+      )}
+    </div>
+  )
+}
+
 // ── look through ──────────────────────────────────────────────────────────────────────────────────────────────
 
 export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
@@ -314,6 +397,20 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
   const [built, setBuilt] = useState(0)
   const live = useRef<CamPose | null>(null)
   const drawing = useRef<{ busy: boolean; again: boolean }>({ busy: false, again: false })
+  // The shot's move, played here (features/set-phases-more.clan): a preview only, nothing is written. While it plays or
+  // stands part-way, the view is the move's camera at that time and the drags wait; Esc stops it, then steps out.
+  const mv = useMemo(() => moveOf(set, shot.id), [set, shot.id])
+  const length = mv ? moveLength(mv.move) : 0
+  const [t, setT] = useState(0)
+  const [playing, setPlaying] = useState(false)
+  const previewing = !!mv && (playing || t > 0)
+  const previewPose = useMemo(() => {
+    if (!mv || !previewing) return null
+    const p = poseAt(mv.move, t)
+    return p ? { pos: p.pos, ...(p.look ? { look: p.look } : {}), ...(p.fov !== null ? { fov: p.fov } : {}) } : null
+  }, [mv, previewing, t])
+  const preview = useRef<{ pos: Vec3; look?: Vec3; fov?: number } | null>(null)
+  useEffect(() => { preview.current = previewPose }, [previewPose])
   const aspect = shot.aspect
   // drawn as a send draws it (shots.ts aimed): a look point under the ground is aimed again, so a move starts from what shows
   const stored = useMemo((): CamPose | null => (shot.cam.pos && shot.cam.look ? aimed({ pos: shot.cam.pos as Vec3, look: shot.cam.look as Vec3 }) : null), [shot.cam.pos, shot.cam.look])
@@ -349,7 +446,7 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
     if (drawing.current.busy) { drawing.current.again = true; return }
     drawing.current.busy = true
     try {
-      const pose = live.current ?? stored
+      const pose = preview.current ?? live.current ?? stored
       const ok = await s.preview({ ...shot.cam, ...(pose ?? {}) }, aspect, c)
       if (!ok && s.lost) fail(new Error('The browser closed the 3D view'))
     } catch (e) {
@@ -373,7 +470,9 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
     }).catch((e) => { if (alive) fail(e) })
     return () => { alive = false; setStudio(null); release?.() }
   }, [tries, fail])
-  const plan = useMemo(() => studioPlan(set), [set])
+  // built as the shot's phase stands (features/set-phases-more.clan): only what stands then
+  const showsPhase = shotPhase(set, shot.cam)
+  const plan = useMemo(() => studioPlan(set, showsPhase), [set, showsPhase])
   useEffect(() => {
     if (!studio) return
     let alive = true
@@ -416,8 +515,38 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
     const d = Math.hypot(from.look[0] - from.pos[0], from.look[1] - from.pos[1], from.look[2] - from.pos[2])
     return Math.max(0.02, d / Math.max(200, size?.w ?? 800))
   }
+  // Play: a real-time clock on animation frames; a frame still drawing when the next is due is dropped (draw's guard)
+  useEffect(() => {
+    if (!playing || !mv) return
+    let raf = 0
+    const from = performance.now(), t0 = t >= length ? 0 : t
+    const tick = (now: number) => {
+      const at = Math.min(length, t0 + (now - from) / 1000)
+      setT(at)
+      if (at >= length) { setPlaying(false); return }
+      raf = requestAnimationFrame(tick)
+    }
+    raf = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(raf)
+    // t is read once, when Play starts
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [playing, mv, length])
+  useEffect(() => { if (state === 'ready' && mv) void draw() }, [t, previewing, state, mv, draw])
+  // Space plays and pauses; Esc stops a move that plays or stands part-way (the next Esc steps out)
+  const stopped = useRef({ previewing, mv: !!mv })
+  useEffect(() => { stopped.current = { previewing, mv: !!mv } }, [previewing, mv])
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t0 = e.target as HTMLElement | null
+      if (t0?.closest?.('input:not([type="range"]), textarea, select, [contenteditable="true"]')) return
+      if (e.key === ' ' && stopped.current.mv) { e.preventDefault(); e.stopImmediatePropagation(); setPlaying((p) => !p); return }
+      if (e.key === 'Escape' && stopped.current.previewing) { e.preventDefault(); e.stopImmediatePropagation(); setPlaying(false); setT(0) }
+    }
+    window.addEventListener('keydown', key, true)
+    return () => window.removeEventListener('keydown', key, true)
+  }, [])
   const onDown = (e: React.PointerEvent) => {
-    if (!stored || shot.kind !== 'eye' || state !== 'ready') return
+    if (!stored || shot.kind !== 'eye' || state !== 'ready' || previewing) return
     e.preventDefault()
     unwait()
     ;(e.target as Element).setPointerCapture?.(e.pointerId)
@@ -438,14 +567,14 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
     if (g && !walking.current) save()
   }
   const onWheel = (e: React.WheelEvent) => {
-    if (!stored || shot.kind !== 'eye' || state !== 'ready') return
+    if (!stored || shot.kind !== 'eye' || state !== 'ready' || previewing) return
     const from = live.current ?? stored
     const step = -Math.sign(e.deltaY) * Math.max(0.5, perPx(from) * 40)
     live.current = dolly(from, step)
     void draw()
     if (!walking.current) saveSoon()
   }
-  useWalk(!!stored && shot.kind === 'eye' && state === 'ready', shot.id, {
+  useWalk(!!stored && shot.kind === 'eye' && state === 'ready' && !previewing, shot.id, {
     step(right, forward, fast) {
       const from = live.current ?? stored
       if (!from) return
@@ -494,6 +623,15 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
         <b>Looking through {shot.name}</b>
         <span className="pt-mono faint">{shotFacts(shot)}</span>
         <span className="pt-grow" />
+        {shot.kind === 'eye' && (
+          <span className="vw-lookplay">
+            <button type="button" className={`btn sm ${playing ? '' : 'primary'}`} disabled={!mv} title={mv ? undefined : 'This shot has no move. Ask the Producer for one.'}
+              aria-pressed={playing} data-look-play="" onClick={() => setPlaying((p) => !p)}>{playing ? '❚❚ Pause' : '▶ Play'}</button>
+            <span className="pt-mono" data-look-time="">{fmt(t)} / {fmt(length)} s</span>
+            <input type="range" min={0} max={length || 1} step={0.1} value={t} disabled={!mv} aria-label="Time in the move"
+              onChange={(e) => { setPlaying(false); setT(Number(e.target.value)) }} />
+          </span>
+        )}
         <button type="button" className="btn sm" onClick={onExit}>Step out <kbd>Esc</kbd></button>
       </div>
       {size && (
@@ -513,7 +651,14 @@ export function LookThrough({ set, doc, shot, onExit, onMoved, onFailed }: {
           )}
         </div>
       )}
-      <div className="vw-hints" aria-hidden="true">{shot.kind === 'eye' ? <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Shift</kbd> faster · Drag to turn · <kbd>Alt</kbd>-drag to orbit · Right- or <kbd>Shift</kbd>-drag to move · Wheel to go forward · <kbd>Esc</kbd> to step out</> : 'This camera moves with its own rules: change it in the plan.'}</div>
+      <LookPhase set={set} phase={showsPhase} />
+      <div className="vw-hints" aria-hidden="true">{shot.kind === 'eye' && mv ? 'Space plays · Esc stops the move, then steps out · straight lines between keys, as the checks read it' : shot.kind === 'eye' ? <><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> to walk, <kbd>Shift</kbd> faster · Drag to turn · <kbd>Alt</kbd>-drag to orbit · Right- or <kbd>Shift</kbd>-drag to move · Wheel to go forward · <kbd>Esc</kbd> to step out</> : 'This camera moves with its own rules: change it in the plan.'}</div>
     </div>
   )
+}
+
+/** What a look-through shows: "Shows Build: only what stands then", or All. */
+function LookPhase({ set, phase }: { set: SetEntity; phase: string | null }) {
+  const ph = phaseLook(set, phase)
+  return <span className="vw-lookphase" data-look-phase={phase ?? 'all'}>{ph.colour && <i className="sv-phasedot" style={{ background: ph.colour }} aria-hidden="true" />}{phase ? `Shows ${ph.name}: only what stands then` : 'Shows All'}</span>
 }

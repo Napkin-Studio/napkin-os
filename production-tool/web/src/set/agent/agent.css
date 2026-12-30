@@ -49,3 +49,7 @@
 .sa-ghost.on { stroke-width: 2.5; }
 @media (prefers-reduced-motion: no-preference) { .sa-ghost { transition: opacity .15s; } }
 .sv-empty-acts { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+
+/* the phase the rounds check (features/set-phases-more.clan) */
+.sa-scope { margin: 0; display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--ink) 6%, transparent); font-size: 12px; font-weight: 600; }
+.sa-scope .sv-phasedot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }

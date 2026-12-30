@@ -7,7 +7,7 @@ import { useRef, useState } from 'react'
 import type { SetPhaseRow } from '../contracts/types'
 import { Float } from '../ui/Float'
 import type { SetEntity } from './model'
-import { MAX_PHASES, dateWords, freePhaseId, phaseColour, phaseCounts, phasesOf } from './phases'
+import { MAX_PHASES, datedSpan, dateWords, dayN, dayWords, freePhaseId, isoOf, phaseColour, phaseCounts, phaseOnDay, phasesOf, scrubWords, type Phase } from './phases'
 
 export function PhaseBar({ set, phase, onPhase, onChange }: {
   set: SetEntity
@@ -51,8 +51,9 @@ export function PhaseBar({ set, phase, onPhase, onChange }: {
         })}
         <button ref={edit} type="button" className="sv-phase sv-phaseedit" aria-haspopup="dialog" aria-expanded={open} aria-label="Edit the phases" title="Name the phases, set their dates and order" onClick={() => setOpen(!open)}>Edit</button>
       </div>
+      <Scrubber list={list} phase={phase} onPhase={onPhase} />
       <Float anchor={edit} open={open} onClose={() => setOpen(false)} role="dialog" label="Build phases" align="start" className="pt-menu sv-phaselist">
-        <p className="faint">The phases of the build, in order. An item says the phase it goes in and, if it comes out before the end, the phase it comes out.</p>
+        <p className="faint">The phases of the build, in order. An item says the phase it goes in and, if it comes out before the end, the phase it comes out. Give two or more phases dates and the bar gets a date scrubber.</p>
         {list.map((p, k) => (
           <div key={p.id} className="sv-phaserow" data-phase-row={p.id}>
             <i className="sv-phasedot" style={{ background: phaseColour(k) }} aria-hidden="true" />
@@ -78,6 +79,40 @@ export function PhaseBar({ set, phase, onPhase, onChange }: {
           <button type="button" className="btn sm" onClick={() => setOpen(false)}>Done</button>
         </div>
       </Float>
+    </div>
+  )
+}
+
+// ── the date scrubber (features/set-phases-more.clan) ──────────────────────────────────────────────────────
+
+/** Drag a day: the room shows the phase standing that day (the earlier one on a day between phases, the later one
+ *  where two overlap). Shown when two or more phases have dates. */
+function Scrubber({ list, phase, onPhase }: { list: readonly Phase[]; phase: string | null; onPhase(id: string | null): void }) {
+  const [day, setDay] = useState<number | null>(null)
+  const span = datedSpan(list)
+  if (!span) return null
+  const a = dayN(span.from), b = dayN(span.to), width = Math.max(1, b - a)
+  // a phase picked on the bar that is not the day's: the day is no longer what shows
+  const shownDay = day !== null && (phaseOnDay(list, isoOf(day))?.id ?? null) === phase ? day : null
+  const every = Math.max(1, Math.ceil(width / 8))
+  const ticks: number[] = []
+  for (let k = 0; k <= width; k += every) ticks.push(k)
+  return (
+    <div className="sv-scrub" data-set-scrub={shownDay === null ? '' : isoOf(shownDay)}>
+      <div className="sv-scrubtrack">
+        <div className="sv-scrubsegs" aria-hidden="true">
+          {list.map((p, k) => {
+            const s = p.start ?? p.end, e = p.end ?? p.start
+            if (!s || !e) return null
+            return <i key={p.id} style={{ left: `${((dayN(s) - a) / width) * 100}%`, width: `${((dayN(e) - dayN(s) + 0.001) / width) * 100}%`, background: phaseColour(k) }} />
+          })}
+        </div>
+        <div className="sv-scrubticks" aria-hidden="true">{ticks.map((k) => <span key={k} style={{ left: `${(k / width) * 100}%` }}>{dayWords(a + k).replace(/^\w+ /, '')}</span>)}</div>
+        <input type="range" min={a} max={b} step={1} value={shownDay ?? a} aria-label="Pick a day"
+          aria-valuetext={shownDay === null ? 'No day picked' : scrubWords(list, shownDay)}
+          onChange={(e) => { const n = Number(e.target.value); setDay(n); onPhase(phaseOnDay(list, isoOf(n))?.id ?? null) }} />
+      </div>
+      <span className="sv-scrubday" data-set-scrubday="">{shownDay === null ? <i>Drag to pick a day</i> : scrubWords(list, shownDay)}</span>
     </div>
   )
 }

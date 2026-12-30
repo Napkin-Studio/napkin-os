@@ -86,6 +86,8 @@ export interface PlanIn {
   cameras: (Record<string, unknown> & { id: string; name: string })[]
   /** The set's own phases (the document's map); absent: the defaults. */
   phases?: Record<string, { rank: string; name: string; start?: string; end?: string; note?: string }>
+  /** The set's camera moves, keyed by id (features/set-phases-more.clan): camera_path_collides sweeps them. */
+  camera_paths?: Record<string, { rank?: string; camera?: string; keys: { t: number; pos: [number, number, number]; look?: [number, number, number]; fov?: number }[]; [field: string]: unknown }>
 }
 
 /** The view modes this room offers (Fly and Walk are set-views'; decision recorded in features/set-node.clan). */

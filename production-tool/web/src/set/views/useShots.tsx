@@ -2,7 +2,7 @@
 // Booth, over its viewport and in its band, and the keys it gives Shots first (C, Numpad 0, Esc, Delete). The parts are
 // in views/Shots.tsx.
 
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useDoc, useServices } from '../../app/context'
 import type { Built, SetView } from '../engine'
 import type { SetEntity } from '../model'
@@ -12,6 +12,9 @@ import { activeShot } from './active'
 import { progressWords, sending, sendViews, sentWords } from './send'
 import { addShot, cameraFromPlan, changeShot, deleteShot, moveShot, shotsOf, type Vec3 } from './shots'
 import { BandMenu, LookThrough, ShotInspector, ShotList } from './Shots'
+import { ShotMarks } from './ShotMarks'
+import { moveLength, moveOf, planPlayer, removeMove } from './moves'
+import { shotPhase } from './plan'
 import type { SendTarget } from './views'
 
 /** What the room gives the Shots workspace. */
@@ -26,6 +29,12 @@ export interface ShotsHost {
   /** Go to the Shots workspace (after + Shot from this view in another one). */
   toShots(): void
   say(text: string): void
+  /** The phase shown in the room (null: All), and a way to show another (a shot that shows a phase switches the room
+   *  to it: features/set-phases-more.clan). */
+  phase: string | null
+  onPhase(id: string): void
+  /** The room's view is the 3D one (the marks stand at their heights). */
+  orbit: boolean
 }
 
 export interface ShotsParts {
@@ -35,6 +44,8 @@ export interface ShotsParts {
   inspector: ReactNode | null
   /** Look through, over the viewport. */
   overlay: ReactNode | null
+  /** The shots' cameras, the picked shot's move and Play on the plan, over the view (in Shots). */
+  marks: ReactNode | null
   /** The band's ⋯ with Send views to Storyboard. */
   menu: ReactNode
   /** The room's keys go here first: true when Shots took it. */
@@ -45,7 +56,7 @@ export interface ShotsParts {
 type CameraView = SetView & { camera?(): { pos: Vec3; look: Vec3; fov: number } | null }
 
 export function useShots(host: ShotsHost): ShotsParts {
-  const { set, built, view, workspace, say } = host
+  const { set, built, view, workspace, say, phase, onPhase, orbit } = host
   const services = useServices()
   const doc = useDoc()
   const store = services.doc
@@ -57,7 +68,20 @@ export function useShots(host: ShotsHost): ShotsParts {
   const report: Report = (e) => services.relay.log(e)
   const lookingAt = looking && set.cameras?.[looking] ? looking : null
 
-  const pick = useCallback((id: string | null) => activeShot.set(set.id, id), [set.id])
+  // picking a shot that shows a phase shows that phase in the room, and its checks are that phase's
+  const pick = useCallback((id: string | null) => {
+    activeShot.set(set.id, id)
+    const ph = id && set.cameras?.[id] ? shotPhase(set, set.cameras[id]!) : null
+    if (ph) onPhase(ph)
+  }, [set, onPhase])
+
+  // Play on the plan (features/set-phases-more.clan): the picked shot's move, a preview only; it stops at the end, when
+  // another shot is picked or the workspace changes, or when the move goes.
+  const played = useSyncExternalStore(planPlayer.subscribe, planPlayer.of)
+  const playMove = picked ? moveOf(set, picked) : null
+  const playing = played && played.cam === picked && playMove ? played : null
+  useEffect(() => { if (played && (played.cam !== picked || !playMove || workspace !== 'shots')) planPlayer.stop() }, [played, picked, playMove, workspace])
+  useEffect(() => () => planPlayer.stop(), [])
 
   /** + Shot from this view (C): the room's camera when its view has one (Orbit), else what the plan view shows. */
   const fromView = useCallback(async () => {
@@ -87,13 +111,14 @@ export function useShots(host: ShotsHost): ShotsParts {
 
   const onKey = useCallback((e: KeyboardEvent, inField: boolean): boolean => {
     if (lookingAt && e.key === 'Escape') { setLooking(null); return true }
+    if (playing && e.key === 'Escape') { planPlayer.stop(); return true }
     if (inField || e.metaKey || e.ctrlKey || e.altKey) return false
     if (e.key === 'c' || e.key === 'C') { e.preventDefault(); void fromView(); return true }
     if (workspace !== 'shots') return false
     if ((e.code === 'Numpad0' || e.key === '0') && picked) { e.preventDefault(); setLooking((l) => (l ? null : picked)); return true }
     if ((e.key === 'Delete' || e.key === 'Backspace') && picked && !lookingAt) { e.preventDefault(); void deleteShot(store, set.id, picked); return true }
     return false
-  }, [lookingAt, fromView, workspace, picked, store, set.id])
+  }, [lookingAt, fromView, workspace, picked, store, set.id, playing])
 
   const shot = shots.find((s) => s.id === picked) ?? null
   const issuesOf = (id: string) => (built?.issues ?? []).filter((i) => i.id === id || i.ids?.includes(id))
@@ -108,7 +133,12 @@ export function useShots(host: ShotsHost): ShotsParts {
     inspector: workspace === 'shots' && shot ? (
       <ShotInspector set={set} shot={shot} issues={issuesOf(shot.id)} looking={lookingAt === shot.id}
         onLook={() => setLooking((l) => (l ? null : shot.id))}
-        onChange={(fields, words) => void changeShot(store, set.id, shot.id, fields, words)} />
+        onChange={(fields, words) => {
+          void changeShot(store, set.id, shot.id, fields, words)
+          if (typeof fields.phase === 'string') onPhase(fields.phase)
+        }}
+        onPlay={(on) => { const m = moveOf(set, shot.id); if (on && m) planPlayer.play(shot.id, moveLength(m.move)); else planPlayer.stop() }}
+        onRemoveMove={(id) => { planPlayer.stop(); void removeMove(store, set.id, id, `remove the move of shot "${shot.name}"`) }} />
     ) : null,
     overlay: workspace === 'shots' && lookingAt ? (
       <ViewBoundary key={lookingAt} what="Look through" report={report} back={{ label: 'Step out', go: () => setLooking(null) }}>
@@ -117,6 +147,7 @@ export function useShots(host: ShotsHost): ShotsParts {
           onMoved={(pose) => void changeShot(store, set.id, lookingAt, { pos: pose.pos, look: pose.look }, `move shot "${shots.find((s) => s.id === lookingAt)?.name ?? lookingAt}"`)} />
       </ViewBoundary>
     ) : null,
+    marks: workspace === 'shots' && !lookingAt ? <ShotMarks view={view} set={set} shots={shots} picked={picked} phase={phase} orbit={orbit} /> : null,
     menu: <BandMenu set={set} busy={!!progress && !progress.ended} onSend={(t, where) => void send(t, undefined, where)} />,
     onKey,
   }

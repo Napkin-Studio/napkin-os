@@ -59,6 +59,8 @@ export interface RoundLog {
   unplacedBefore?: number
   /** The part of a longer note this round did (note.ts partName). */
   part?: string
+  /** The phase the round's checks were of, by name (features/set-phases-more.clan): "Round 1 · in Build · …". */
+  inPhase?: string
 }
 
 export interface LoopDeps {
@@ -88,6 +90,9 @@ export interface LoopAsk {
   refs?: SetPlanInput['refs']
   /** The lines of the set's list that matter to the ask (set/needs/ask.ts): they go with every round. */
   requirements?: SetPlanInput['requirements']
+  /** The phase the person is looking at (features/set-phases-more.clan): it goes with each round, and the checks
+   *  (LoopDeps.compile) are of what stands in it. */
+  phase?: { id: string; name: string }
 }
 
 export type StopReason = 'clean' | 'rounds' | 'nothing' | 'stopped' | 'failed'
@@ -283,6 +288,7 @@ const ranOut = (e: unknown): boolean => (e as { code?: unknown } | null)?.code =
 export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: AbortSignal; onRound?: (rounds: RoundLog[]) => void; maxRounds?: number } = {}): Promise<LoopResult> {
   const signal = opts.signal ?? new AbortController().signal
   const max = Math.max(1, Math.min(MAX_ROUNDS, opts.maxRounds ?? MAX_ROUNDS))
+  const inPhase = ask.phase ? { inPhase: ask.phase.name } : {}
   const start = ask.plan
   const steps = ask.steps ?? stepsFor(start)
   const scope = (ask.scope ?? []).filter((id) => start.items[id])
@@ -359,7 +365,8 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         const input: SetPlanInput = {
           step: first ? step : 'change',
           base_version: copy.version,
-          plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}), ...(copy.phases ? { phases: copy.phases } : {}) },
+          plan: { name: copy.name, version: copy.version, site: copy.site, items: copy.items, ...(copy.cameras ? { cameras: copy.cameras } : {}), ...(copy.camera_paths ? { camera_paths: copy.camera_paths } : {}), ...(copy.phases ? { phases: copy.phases } : {}) },
+          ...(ask.phase ? { phase: ask.phase.id } : {}),
           ...(sending.length ? { issues: sending as unknown as NonNullable<SetPlanInput['issues']> } : {}),
           // A note done in parts is not asked for again whole by its fix rounds: that is the call that ran out of time.
           words: first ? (inParts ? partWords(note, doing!, room) : clip(asked, room)) + scoped
@@ -403,7 +410,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         // which is not true of the whole.
         if (inParts) { if (answer.words && !(nothing && dropped.length)) said.push(answer.words); words = said.join(' ') || answer.words || words } else words = answer.words || words
         if (nothing) {
-          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced, unplacedBefore: unplaced, ...part })
+          rounds.push({ ...inPhase, step, round, words: answer.words, by: answer.by, changes: 0, refused: [], errors, warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced, unplacedBefore: unplaced, ...part })
           opts.onRound?.([...rounds])
           // Everything this answer proposed was left out: the next round tells the agent why, so it can try again.
           if (queue.length || (leftOut.length && repairs < max - 1)) continue
@@ -414,7 +421,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
         if (proposal.base_version !== copy.version) {
           const r = { id: 'proposal', why: `The proposal was made against version ${proposal.base_version}; the set is version ${copy.version}. Nothing was applied: ask again` }
           refused.push(r)
-          rounds.push({ step, round, words: answer.words, by: answer.by, changes: 0, refused: [r], errors, warnings: warningsOf(issues), errorsBefore: errors, unplaced, unplacedBefore: unplaced, ...part })
+          rounds.push({ ...inPhase, step, round, words: answer.words, by: answer.by, changes: 0, refused: [r], errors, warnings: warningsOf(issues), errorsBefore: errors, unplaced, unplacedBefore: unplaced, ...part })
           opts.onRound?.([...rounds])
           stepStop = 'nothing'
           break
@@ -436,7 +443,7 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
           issues = await deps.compile(copy)
           check()
         }
-        rounds.push({ step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced: unplacedOf(issues), unplacedBefore: unplaced, ...part })
+        rounds.push({ ...inPhase, step, round, words: answer.words, by: answer.by, changes: kept, refused: no, errors: errorsOf(issues), warnings: warningsOf(issues), errorsBefore: errors, ...lost, unplaced: unplacedOf(issues), unplacedBefore: unplaced, ...part })
         opts.onRound?.([...rounds])
         if (!kept && !queue.length) { stepStop = 'nothing'; break }
       }
@@ -456,10 +463,10 @@ export async function runRounds(ask: LoopAsk, deps: LoopDeps, opts: { signal?: A
 
 const STEP_WORDS: Record<RoundLog['step'], string> = { site: 'paths and fences', units: 'structures and rows', people: 'people and dressing', change: '' }
 
-/** "Round 1 · paths and fences · 6 changes · 2 errors", "Round 2 · changes · 1 change · fixed 6 · no errors",
+/** "Round 1 · paths and fences · 6 changes · 2 errors", "Round 1 · in Build · 1 change · no errors", "Round 2 · changes · 1 change · fixed 6 · no errors",
  *  "Round 1 · people and dressing · 12 changes · no errors · 3 not placed", "Round 1 · no change · no errors · 8 left out". */
 export function roundWords(r: RoundLog): string {
-  const parts = [`Round ${r.round}`, ...(r.part ? [r.part] : []), ...(r.step === 'change' ? [] : [STEP_WORDS[r.step]])]
+  const parts = [`Round ${r.round}`, ...(r.inPhase ? [`in ${r.inPhase}`] : []), ...(r.part ? [r.part] : []), ...(r.step === 'change' ? [] : [STEP_WORDS[r.step]])]
   parts.push(r.changes ? `${r.changes} ${r.changes === 1 ? 'change' : 'changes'}` : 'no change')
   const was = r.errorsBefore + (r.unplacedBefore ?? 0), now = r.errors + (r.unplaced ?? 0)
   if (r.round > 1 && was > now) parts.push(`fixed ${was - now}`)

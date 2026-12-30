@@ -37,12 +37,38 @@ export function mockSetPlan(input: SetPlanInput): SetPlanResult {
       })
     return { proposal: { ...base, add }, words: `No model here: ${STEP_WORDS[step]} of the example festival.`, by: 'rules' }
   }
+  const move = mockMove(input)
+  if (move) return move
   const ex = example as unknown as SetProposal
   const named = [...Object.keys(ex.set ?? {}), ...(ex.remove ?? [])]
   if (named.every((id) => id in have) && !(ex.add ?? []).some((a) => a.id in have)) {
     return { proposal: { ...ex, base_version: input.base_version }, words: "No model here: the example festival's proposal.", by: 'rules' }
   }
   return { proposal: base, words: 'No model here: nothing proposed for this set.', by: 'rules' }
+}
+
+/** No model here: an ask for a camera move on a set with a shot answers a slow five-key rise for the shot the words name
+ *  (or the first), from where it stands to 40 m, looking where it looks (features/set-phases-more.clan). */
+function mockMove(input: SetPlanInput): SetPlanResult | null {
+  const words = (input.words ?? '').toLowerCase()
+  if (!/\b(move|rise|drone|fly|dolly|crane)\b/.test(words) || !/\b(camera|shot|drone)\b/.test(words)) return null
+  const cams = Object.entries((input.plan.cameras ?? {}) as Record<string, { name?: string; pos?: [number, number, number]; look?: [number, number, number] }>)
+    .filter(([, c]) => Array.isArray(c.pos) && Array.isArray(c.look))
+  if (!cams.length) return null
+  const [id, cam] = cams.find(([cid, c]) => words.includes((c.name ?? cid).toLowerCase())) ?? cams[0]!
+  const [x, y, z] = cam.pos!, look = cam.look!
+  const n = 5, keys = Array.from({ length: n }, (_, k) => {
+    const u = k / (n - 1)
+    return { t: k * 2, pos: [x + (look[0] - x) * 0.4 * u, Math.max(3, y) + (40 - Math.max(3, y)) * u, z + (look[2] - z) * 0.4 * u] as [number, number, number], look }
+  })
+  const mid = `${id}_rise`.slice(0, 64)
+  const taken = new Set(Object.keys(input.plan.camera_paths ?? {}))
+  const moveId = taken.has(mid) ? `${mid.slice(0, 60)}_2` : mid
+  return {
+    proposal: { base_version: input.base_version, set: {}, add: [], remove: [], moves: { add: [{ id: moveId, camera: id, name: `${cam.name ?? id} rise`, keys }], why: { [moveId]: `No model here: a slow rise from where ${cam.name ?? id} stands to 40 m, looking where it looks.` } } },
+    words: `No model here: a slow rise for ${cam.name ?? id}.`,
+    by: 'rules',
+  }
 }
 
 /** No model here: each line of a source's words is one thing it needs, with the first number in it as how many; a picture

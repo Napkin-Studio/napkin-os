@@ -67,7 +67,10 @@ function fixWords(i: SetIssue): string | undefined {
 function docForm(plan: PlanIn, version?: number): Record<string, unknown> {
   const items = Object.fromEntries(plan.items.map(({ id, ...it }) => [id, structuredClone(it)]))
   const cameras = Object.fromEntries(plan.cameras.map(({ id, ...c }, i) => [id, { ...structuredClone(c), rank: (c.rank as string | undefined) ?? `c${String(i).padStart(4, '0')}` }]))
-  return { name: plan.name, site: { ...plan.site }, items, ...(plan.cameras.length ? { cameras } : {}), ...(plan.phases ? { phases: structuredClone(plan.phases) } : {}), ...(version !== undefined ? { version } : {}) }
+  // the camera moves (features/set-phases-more.clan), each with a rank, as the document keeps them
+  const paths = plan.camera_paths && Object.keys(plan.camera_paths).length
+    ? Object.fromEntries(Object.entries(plan.camera_paths).map(([id, m], i) => [id, { ...structuredClone(m), rank: m.rank ?? `m${String(i).padStart(4, '0')}` }])) : null
+  return { name: plan.name, site: { ...plan.site }, items, ...(plan.cameras.length ? { cameras } : {}), ...(paths ? { camera_paths: paths } : {}), ...(plan.phases ? { phases: structuredClone(plan.phases) } : {}), ...(version !== undefined ? { version } : {}) }
 }
 
 const sameValue = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -108,7 +111,7 @@ export const setEngine: SetEngine = {
     const version = 0
     // the site, a scale, the phases and the cameras go through the same path (set-engine plan/ops.ts); a scale comes
     // back as the item, camera and site changes it came to, so what the room writes is always plain changes
-    const more = { ...(patch.site ? { site: patch.site } : {}), ...(patch.scale ? { scale: patch.scale } : {}), ...(patch.phases ? { phases: patch.phases } : {}), ...(patch.cameras ? { cameras: patch.cameras } : {}) }
+    const more = { ...(patch.site ? { site: patch.site } : {}), ...(patch.scale ? { scale: patch.scale } : {}), ...(patch.phases ? { phases: patch.phases } : {}), ...(patch.cameras ? { cameras: patch.cameras } : {}), ...(patch.moves ? { moves: patch.moves } : {}) }
     const r = await applyProposalAsync(docForm(plan, version), { base_version: version, set: patch.set ?? {}, add: patch.add ?? [], remove: patch.remove ?? [], ...more })
     const before = itemsById(plan), after = itemsById(r.plan)
     const set: NonNullable<Proposal['set']> = {}
@@ -129,7 +132,7 @@ export const setEngine: SetEngine = {
     return {
       accepted: {
         ...(Object.keys(set).length ? { set } : {}), ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}), ...(Object.keys(why).length ? { why } : {}),
-        ...(r.changes.site ? { site: r.changes.site } : {}), ...(r.changes.phases ? { phases: r.changes.phases } : {}), ...(r.changes.cameras ? { cameras: r.changes.cameras as Proposal['cameras'] } : {}), ...(r.changes.scaled ? { scaled: r.changes.scaled } : {}),
+        ...(r.changes.site ? { site: r.changes.site } : {}), ...(r.changes.phases ? { phases: r.changes.phases } : {}), ...(r.changes.cameras ? { cameras: r.changes.cameras as Proposal['cameras'] } : {}), ...(r.changes.moves ? { moves: r.changes.moves as Proposal['moves'] } : {}), ...(r.changes.scaled ? { scaled: r.changes.scaled } : {}),
       },
       refused,
     }

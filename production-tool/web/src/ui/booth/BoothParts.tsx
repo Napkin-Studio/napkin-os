@@ -2,7 +2,7 @@
 // box to tell them what to do (only where an existing action takes words), and cards. A card is a thing to
 // keep or answer: a draft, an edit, an ask, a note. Never a chat bubble.
 
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useServices, useUi } from '../../app/context'
 import type { Ask } from '../../contracts/types'
 import { LOCAL_PERSON } from '../../jobs/runner'
@@ -25,7 +25,7 @@ export function ScopeChip({ label, quote, on, onClear, clearLabel }: { label: st
 }
 
 /** The box: tell the agent what to write or change. Enter sends; Shift+Enter is a new line. */
-export function BoothBox({ placeholder, button, scope, onSend, disabled, busy, hint, initial = '' }: {
+export function BoothBox({ placeholder, button, scope, onSend, disabled, busy, hint, initial = '', fill }: {
   placeholder: string
   button: string
   scope: ReactNode
@@ -34,8 +34,20 @@ export function BoothBox({ placeholder, button, scope, onSend, disabled, busy, h
   busy?: boolean
   hint?: ReactNode
   initial?: string
+  /** Words put in the box from outside (each new n puts them in again), the cursor at their end. */
+  fill?: { text: string; n: number }
 }) {
   const [text, setText] = useState(initial)
+  const area = useRef<HTMLTextAreaElement>(null)
+  // new words from outside replace the box's (once each), then the cursor goes to their end
+  const [filled, setFilled] = useState(fill?.n)
+  if (fill && fill.n !== filled) { setFilled(fill.n); setText(fill.text) }
+  useEffect(() => {
+    const t = area.current
+    if (!fill || !t) return
+    const raf = requestAnimationFrame(() => { t.focus(); t.setSelectionRange(fill.text.length, fill.text.length) })
+    return () => cancelAnimationFrame(raf)
+  }, [fill])
   const send = async () => {
     const words = text.trim()
     if (!words || disabled || busy) return
@@ -44,7 +56,7 @@ export function BoothBox({ placeholder, button, scope, onSend, disabled, busy, h
   }
   return (
     <form className="bt-box" onSubmit={(e) => { e.preventDefault(); void send() }}>
-      <textarea rows={2} value={text} placeholder={placeholder} aria-label={placeholder} disabled={disabled}
+      <textarea ref={area} rows={2} value={text} placeholder={placeholder} aria-label={placeholder} disabled={disabled}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send() } }} />
       {hint && <div className="bt-hint">{hint}</div>}
