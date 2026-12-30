@@ -1,0 +1,122 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7S00000000000000000SP02",
+  "op": "set_plan",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_setplan02",
+  "purpose": "set_plan",
+  "node": {
+    "kind": "set",
+    "id": "set_01K7S00000000000000000ST01"
+  },
+  "parentIds": [],
+  "input": {
+    "setPlan": {
+      "step": "site",
+      "base_version": 1,
+      "plan": {
+        "name": "Kiosk",
+        "version": 1,
+        "site": {
+          "w": 40,
+          "d": 30
+        },
+        "items": {}
+      },
+      "refs": [
+        {
+          "role": "texture",
+          "name": "Kiosk front, timber and cream",
+          "asset": {
+            "sha256": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+            "url": "https://cdn.example.com/in/d.png",
+            "mime": "image/png"
+          },
+          "from": "brief"
+        },
+        {
+          "role": "style",
+          "name": "morning-mood.jpg",
+          "asset": {
+            "sha256": "sha256:eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "url": "https://cdn.example.com/in/e.jpg",
+            "mime": "image/jpeg"
+          },
+          "from": "brief"
+        }
+      ]
+    },
+    "brief": {
+      "title": "First Light brief",
+      "spine": {
+        "proposition": "Lumen is what the day starts with.",
+        "mandatories": [
+          "Lumen name first",
+          "Morning moment"
+        ],
+        "donts": [
+          "Don't show a gym or a sports drink cliché"
+        ],
+        "open_questions": [
+          "Power on site in the second city"
+        ],
+        "scope": "Build budget EUR 120,000, all in. One pop-up kiosk of about 6 x 4 m in each city."
+      },
+      "whole": {
+        "parts": [
+          {
+            "path": "single_minded_proposition",
+            "label": "Proposition",
+            "text": "Lumen is what the day starts with."
+          },
+          {
+            "path": "insight",
+            "label": "Insight",
+            "text": "People choose their drink at home, early in the day."
+          },
+          {
+            "path": "audience",
+            "label": "Audience",
+            "text": "Adults 25 to 40 who start the day at home.",
+            "confidential": true
+          },
+          {
+            "path": "objectives.commercial",
+            "label": "Objectives: commercial",
+            "text": "Lift trial by 8% in the launch quarter."
+          },
+          {
+            "path": "objectives.behavioural",
+            "label": "Objectives: behavioural",
+            "text": "Pick Lumen up on the morning shop."
+          },
+          {
+            "path": "background",
+            "label": "Background",
+            "text": "A new morning drink, launched in three cities this spring."
+          },
+          {
+            "path": "budget_and_scope",
+            "label": "Budget & scope",
+            "text": "Build budget EUR 120,000, all in. One pop-up kiosk of about 6 x 4 m in each city, a sampling team of four, two weekends each."
+          },
+          {
+            "path": "mandatories",
+            "label": "Mandatories",
+            "text": "Lumen name first\nMorning moment\nDon't show a gym or a sports drink cliché"
+          },
+          {
+            "path": "open_questions",
+            "label": "Open questions",
+            "text": "Power on site in the second city\nThe kiosk's final footprint"
+          },
+          {
+            "path": "measurement",
+            "label": "Measurement",
+            "text": "Samples handed out a day; trial in the weeks after."
+          }
+        ]
+      }
+    }
+  }
+}

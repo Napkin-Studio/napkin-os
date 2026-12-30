@@ -1289,10 +1289,11 @@
         },
         "brief": {
           "type": "object",
-          "description": "The brief in the node's scope (features/brief-node.clan): its own linked Brief node, else the one its Script (or the Storyboard that drives it) has linked. Its spine only, never the whole brief. Sent on the director-backed ops (write, shot_list, generate, frame, frame_edit, region_edit, clip, clip_edit, clip_patch, cutdown, resize; generate since features/pt-dex-context.clan, reading the project's only brief when its canvas node has none); the director writes it in a brief block cut to that op's budget (relay/brief.py: a Generate its don'ts, tone and feeling, a region_edit its don'ts only, a view none), and reports a cut or size that breaks a mandatory or a don't in briefFlags (it never blocks or asks). Absent: no brief, and the director's input is exactly as before. The relay never records it in the run log.",
+          "description": "The brief in the node's scope (features/brief-node.clan): its own linked Brief node, else the one its Script (or the Storyboard that drives it) has linked. Its spine, and on set_plan only the whole brief too (whole). Sent on the director-backed ops (write, shot_list, generate, frame, frame_edit, region_edit, clip, clip_edit, clip_patch, cutdown, resize; generate since features/pt-dex-context.clan, reading the project's only brief when its canvas node has none); the director writes it in a brief block cut to that op's budget (relay/brief.py: a Generate its don'ts, tone and feeling, a region_edit its don'ts only, a view none), and reports a cut or size that breaks a mandatory or a don't in briefFlags (it never blocks or asks). Absent: no brief, and the director's input is exactly as before. The relay never records it in the run log.",
           "properties": {
             "title": { "type": "string", "minLength": 1, "maxLength": 200 },
             "spine": { "$ref": "common.schema.json#/$defs/briefSpine" },
+            "whole": { "$ref": "common.schema.json#/$defs/briefWhole", "description": "The whole brief in words (features/producer-whole-brief.clan, owner 2026-12-30): sent only on an op whose opReads row has brief.entire (set_plan). The relay keeps the spine's mandatories, don'ts and open questions whole, then this within entire, and drops the soft spine parts it repeats; the trace logs its characters and parts, never its words. Added 2026-12-30 (additive)." },
             "route": {
               "type": "object",
               "description": "A job on a Territories node reads the route as well as the brief spine it carries (features/territories-spinoff-out-production.clan): the route's words and palette, and its pictures by hash with their rights (links, never bytes).",
@@ -2247,6 +2248,7 @@
                   "role": { "$ref": "common.schema.json#/$defs/refRole" },
                   "name": { "type": "string", "minLength": 1, "maxLength": 80 },
                   "asset": { "$ref": "common.schema.json#/$defs/assetRef" },
+                  "from": { "const": "brief", "description": "A picture of the linked brief (Brief Maker's Your pictures; features/producer-whole-brief.clan): the relay labels it as from the brief. Added 2026-12-30 (additive)." },
                   "sitePlan": {
                     "type": "object",
                     "description": "This picture is the drawing under the set's plan (features/set-underlay.clan; the set's site.underlay): where it lies on the ground. mPerPx: metres of ground per pixel; px: its width and height in pixels; at: its middle on the site [x, z] in metres; yaw: its turn in degrees, as an item's; calibrated: a person set the scale from a known length. At most one ref that is not a part carries it. part: a cut of that drawing, with its own place on the ground (features/producer-reads-all.clan). Added 2026-12-22 (additive).",

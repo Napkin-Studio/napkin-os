@@ -1010,6 +1010,12 @@ export interface BriefSpine {
 }
 export type BriefSpinePart = keyof BriefSpine
 export const BRIEF_SPINE_PARTS: readonly BriefSpinePart[] = ['insight', 'proposition', 'audience', 'tone', 'feel', 'mandatories', 'donts', 'format', 'scope', 'open_questions', 'pictures']
+/** One labelled part of the whole brief (common.schema.json#/$defs/briefWhole; features/producer-whole-brief.clan). */
+export interface BriefWholePart { path: string; label: string; text: string; confidential?: true; cut?: true }
+/** The whole brief in words, every part not marked Internal only, at most 40,000 characters (read by the Set's Producer only). */
+export interface BriefWhole { parts: BriefWholePart[]; cut?: true }
+/** One of the brief's own pictures (Brief Maker reference_assets), as a link by hash: never bytes. */
+export interface BriefPicture { sha256: Sha256; label: string; caption?: string; role?: string; media_type: string }
 /** Where a Brief node was taken from (as the OS keeps a link: clan_sdk Attached). */
 export interface BriefSource {
   document_id: string
@@ -1085,6 +1091,10 @@ export interface BriefNode extends EntityBase {
   title: string
   source: BriefSource
   spine: BriefSpine
+  /** The whole brief in words, frozen with the spine (features/producer-whole-brief.clan): read by the Set's Producer only. */
+  whole?: BriefWhole
+  /** The brief's own pictures, by hash (features/producer-whole-brief.clan): fetched from Napkin when they go. */
+  pictures?: BriefPicture[]
   /** Spine parts made from brief parts marked Confidential: never in Napkin's own records. */
   confidential?: BriefSpinePart[]
   /** Territories node: the route this node is (a frozen copy), its spine the brief it carries. Absent: a Brief Maker brief. */
@@ -1430,7 +1440,7 @@ export interface SetPlanInput {
   issues?: SetIssue[]
   words?: string
   views?: AssetRef[]
-  refs?: { role: RefRole; name?: string; asset: AssetRef; sitePlan?: SetSitePlan }[]
+  refs?: { role: RefRole; name?: string; asset: AssetRef; sitePlan?: SetSitePlan; from?: 'brief' }[]
   /** features/producer-reads-all.clan: change's stage and lines; read's source; merge's findings; check's lines. */
   stage?: SetStage
   requirements?: SetNeedLine[]
@@ -1534,7 +1544,8 @@ export interface JobContext { kind: 'note' | 'document' | 'brand_rule' | 'imager
  *  characters and its parts (whole first, then sharing what is left), the context's characters and its kinds in order, and
  *  whether it paints (an image or a video: on-screen copy is taken out of what it reads, except on an end card). */
 export interface OpRead {
-  brief: { chars: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
+  /** entire (features/producer-whole-brief.clan): the characters of the whole brief it reads besides; absent: never sent it. */
+  brief: { chars: number; entire?: number; whole: BriefSpinePart[]; share: BriefSpinePart[] }
   context: { chars: number; kinds: JobContext['kind'][] }
   paints?: boolean
   /** The most candidates one job of this op offers Claude (JobInput.offered; features/pt-claude-picks.clan); absent: none. */
@@ -1543,7 +1554,7 @@ export interface OpRead {
 /** Keyed by op, plus edit_plan (the edit planner: a region_edit with input.editPlan). */
 export type OpReads = Partial<Record<Op | 'edit_plan', OpRead>>
 
-export interface JobBrief { title: string; spine: BriefSpine; route?: JobRoute }
+export interface JobBrief { title: string; spine: BriefSpine; whole?: BriefWhole; route?: JobRoute }
 /** The route a job on a Territories node reads: words and palette, its pictures by hash with their rights. */
 export interface JobRoute { name: string; thought: string; why?: string; words?: string[]; palette?: string[]; not?: string[]; pictures?: { sha256: Sha256; rights: string }[] }
 

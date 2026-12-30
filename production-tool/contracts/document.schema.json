@@ -2534,6 +2534,27 @@
         "spine": {
           "$ref": "common.schema.json#/$defs/briefSpine"
         },
+        "whole": {
+          "$ref": "common.schema.json#/$defs/briefWhole",
+          "description": "The whole brief in words (features/producer-whole-brief.clan, owner 2026-12-30), frozen with the spine at the version taken: every part not marked Internal only, labelled. Sent only to the Set's Producer (opReads.set_plan.brief.entire). A node taken before it has none, and offers 'More of this brief can be read: update?'. Added 2026-12-30 (additive)."
+        },
+        "pictures": {
+          "type": "array",
+          "maxItems": 24,
+          "description": "The brief's own pictures (Brief Maker reference_assets of type image, not Internal only; features/producer-whole-brief.clan, owner 2026-12-30), as links by hash, never bytes: the web fetches a picture's bytes from Napkin (GET /materials, matched by sha256) when it is to go to the Set's Producer, like any ref. caption and role are a person's words in Brief Maker's Your pictures. Added 2026-12-30 (additive).",
+          "items": {
+            "type": "object",
+            "properties": {
+              "sha256": { "$ref": "common.schema.json#/$defs/sha256" },
+              "label": { "type": "string", "minLength": 1, "maxLength": 200, "description": "Its file label in Brief Maker." },
+              "caption": { "type": "string", "minLength": 1, "maxLength": 160 },
+              "role": { "type": "string", "minLength": 1, "maxLength": 40, "description": "Brief Maker's role word (mood, texture, colour, material, site, …), as the person gave it." },
+              "media_type": { "type": "string", "pattern": "^image/[a-z0-9.+-]+$" }
+            },
+            "required": ["sha256", "label", "media_type"],
+            "additionalProperties": false
+          }
+        },
         "route": {
           "type": "object",
           "description": "A Territories node (features/territories-spinoff-out-production.clan; owner 2026-11-23: Territories is just another node; an Ideation board's campaign, ie.napkin.ideation, is one too): the route this node is, frozen at the version taken. Pictures are links by hash with the rights the document stated, never bytes. Its spine is the brief it carries.",
