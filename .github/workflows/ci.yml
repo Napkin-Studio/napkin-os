@@ -506,7 +506,7 @@ jobs:
         working-directory: production-tool/relay
         env:
           PRODUCER_WORKER_REQUIRED: "1"
-        run: uv run --python 3.12 pytest -q tests/test_producer_set.py
+        run: uv run --python 3.12 pytest -q tests/test_producer_set.py tests/test_producer_run_host.py
       - name: Set engine — keep the acceptance report
         if: failure() && hashFiles('production-tool/set-engine/acceptance/out/report.json') != ''
         uses: actions/upload-artifact@v4

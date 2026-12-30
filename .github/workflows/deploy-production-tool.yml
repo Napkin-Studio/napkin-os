@@ -12,6 +12,10 @@ name: Deploy production tool
 #           publish a version, move the `live` alias
 #   stitch  the same for production-tool/stitch; builds and attaches the
 #           ffmpeg layer when the function has none (or when asked)
+#   producer the Producer's run image (production-tool/Dockerfile.producer;
+#           features/producer-run-host.clan): build for x86, push to ECR,
+#           register a revision of the task family with it. Not part of `all`:
+#           it needs PRODUCER_ECR_REPO, set once the run host is applied.
 #
 # config.json is never written here: it is uploaded by hand (aws s3 cp).
 # Rollback: aws lambda update-alias --function-name <fn> --name live
@@ -20,6 +24,7 @@ name: Deploy production tool
 # Repository variables (terraform output in infra/envs/hackathon):
 #   AWS_DEPLOY_ROLE_ARN_HACKATHON   deploy_role_arn
 #   HACKATHON_BUCKET                bucket
+#   PRODUCER_ECR_REPO               producer_repository_url (part producer only)
 
 on:
   workflow_dispatch:
@@ -27,7 +32,7 @@ on:
       parts:
         description: What to deploy
         type: choice
-        options: [ all, relay, stitch ]
+        options: [ all, relay, stitch, producer ]
         default: all
       rebuild_ffmpeg_layer:
         description: Rebuild and attach the ffmpeg layer even if stitch has one
@@ -49,6 +54,7 @@ env:
   RELAY_FN: napkin-hackathon-relay
   STITCH_FN: napkin-hackathon-stitch
   LAYER: napkin-hackathon-ffmpeg
+  PRODUCER_FAMILY: napkin-hackathon-producer
   PARTS: ${{ inputs.parts }}
 
 jobs:
@@ -156,3 +162,23 @@ jobs:
             --description "${GITHUB_REF_NAME}@${GITHUB_SHA::7}" --query Version --output text)
           aws lambda update-alias --function-name "$STITCH_FN" --name live --function-version "$ver" >/dev/null
           echo "stitch: live → $ver (was $prev)" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build and push the Producer's run image, register a task revision
+        if: env.PARTS == 'producer'
+        env:
+          REPO: ${{ vars.PRODUCER_ECR_REPO }}
+        run: |
+          set -euo pipefail
+          if [ -z "$REPO" ]; then echo "::error::PRODUCER_ECR_REPO is empty: terraform output -raw producer_repository_url (infra/envs/hackathon)"; exit 1; fi
+          tag="${GITHUB_SHA::12}"
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}"
+          # x86_64, as the task definition says (infra/envs/hackathon/producer.tf runtime_platform)
+          docker build --platform linux/amd64 -f production-tool/Dockerfile.producer -t "$REPO:$tag" production-tool
+          docker push "$REPO:$tag"
+          aws ecs describe-task-definition --task-definition "$PRODUCER_FAMILY" --query taskDefinition > td.json
+          jq --arg img "$REPO:$tag" '{family, taskRoleArn, executionRoleArn, networkMode, requiresCompatibilities, cpu, memory,
+              runtimePlatform, containerDefinitions: (.containerDefinitions | map(if .name == "producer" then .image = $img else . end))}' \
+            td.json > new.json
+          rev=$(aws ecs register-task-definition --cli-input-json file://new.json --query taskDefinition.revision --output text)
+          # The relay starts runs on the family's newest revision (producer/runs.py); a run already working keeps its own.
+          echo "producer: $PRODUCER_FAMILY:$rev runs $REPO:$tag (was revision $(jq -r .revision td.json); roll back by registering its image again)" >> "$GITHUB_STEP_SUMMARY"
