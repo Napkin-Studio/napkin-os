@@ -50,7 +50,7 @@ export interface Lineage {
   about(address: string): TreeNode[]
 }
 
-const CREW = new Set(['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude'])
+const CREW = new Set(['dex', 'skye', 'wren', 'rhea', 'edie', 'ellis', 'jude', 'set'])
 const PICK_VERBS = new Set(['pick', 'keep_both', 'restore'])
 const ASK_VERBS = new Set(['ask', 'answer', 'change_answer'])
 const ENTITY = /^([^#]+)#([a-z_]+)\[([^\]]+)\]/

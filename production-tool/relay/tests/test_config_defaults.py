@@ -19,7 +19,7 @@ LIVE = json.loads((EXAMPLES / "config.live.json").read_text())
 # The live routing every config.json carried before this feature: the defaults must keep it op for op.
 BEFORE = {"generate": ["runway"], "view": ["runway"], "shot_list": [], "frame": ["runway"], "region_edit": ["runway"],
           "frame_edit": ["runway"], "clip": ["runway"], "clip_edit": ["runway"], "clip_patch": ["runway"], "stitch": [],
-          "upscale": ["runway"], "resize": ["runway"], "cutdown": ["runway"], "cutout": [], "read": []}
+          "upscale": ["runway"], "resize": ["runway"], "cutdown": ["runway"], "cutout": [], "read": [], "set_plan": []}
 # Sound (features/audio-elevenlabs.clan): made by ElevenLabs or by our own steps, never by Runway.
 SOUND = {**{op: ["elevenlabs"] for op in audio.PROVIDER_OPS}, "audio_mix": [], **{op: [] for op in audio.CLAUDE_OPS}}
 
@@ -63,7 +63,7 @@ def test_the_flag_defaults():
     assert DEFAULT_FLAGS == {"video": True, "videoRegionEdit": False, "feelEdit": False, "moreOptions": False,
                              "dogfood": False, "clipPatch": False, "connectedVideo": True, "artDirectorPlan": True,
                              "autoModel": True, "layers": False, "producer": False, "mediaInputs": False, "stepControls": False,
-                             "sound": False}
+                             "sound": False, "set": False}
     assert with_defaults(minimal(flags={"video": False}))["flags"] == {**DEFAULT_FLAGS, "video": False}
 
 

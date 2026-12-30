@@ -1,0 +1,15 @@
+{
+  "name": "Bad plan",
+  "version": 0,
+  "site": {
+    "w": 60,
+    "d": 40
+  },
+  "items": {
+    "loop": {
+      "rank": "a0",
+      "kind": "path",
+      "shape": "circle"
+    }
+  }
+}

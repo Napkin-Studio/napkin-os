@@ -103,7 +103,7 @@ describe('canLink: every row of 3.4', () => {
     else expect(got).toEqual({ ok: true, roles: want })
   })
 
-  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film, media file and Radio ad rows: twenty-nine rows, four refusals', () => {
+  it('the table is 3.4 as written, plus the owner’s Script → Video, Brief, Brand Clan, Brand board → Note, Brief → Sketch, Note → Shot, Film, media file, Radio ad and Set rows: thirty-three rows, four refusals', () => {
     expect(LINK_TABLE.map((r) => r.fromTo)).toEqual([
       'Script → Storyboard', 'Storyboard → Video', 'Script → Video', 'Reference → any generating node, or a Shot', 'Board or group → any generating node',
       'Note, ink group or Document → any generating node', 'Brand board → any generating node', 'Brand board → Note', 'Frame, key visual or Video → Format set',
@@ -112,6 +112,7 @@ describe('canLink: every row of 3.4', () => {
       'Video file → Script, Storyboard, Film, Sketch area or Shot', 'Video file → Storyboard, Film or Shot', 'Audio file → Script or Storyboard', 'Audio file → Film', 'Audio file → Film or Shot',
       'Audio file → Radio ad', 'Audio file → Script, Storyboard, Film, Shot or Radio ad', 'Audio file → Script, Storyboard, Film or Radio ad',
       'Script → Radio ad', 'Brief → Radio ad', 'Brand Clan → Radio ad', 'Film → Radio ad',
+      'Reference → Set', 'Brand Clan → Set', 'Set → Storyboard', 'Set → Shot',
     ])
     expect(REFUSALS.map((r) => r.fromTo)).toEqual([
       'Anything → Reference, Product, Document, Media file, Brief, Brand Clan or Brand board', 'Film → anything but a Script, Storyboard, Film, Sketch area, Format set or Radio ad', 'Radio ad → anything', 'A link that would form a loop',

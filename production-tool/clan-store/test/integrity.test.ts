@@ -174,3 +174,19 @@ describe('integrity of layer stacks', () => {
     })
   }
 })
+
+// A set's references (features/set-contracts.clan): check.py set_rules refuses the same three examples.
+describe('integrity: sets', () => {
+  it('passes the set example', () => {
+    expect(integrity(example<Doc>('document.set.json'))).toEqual([])
+  })
+  for (const [name, want] of [
+    ['document.set-missing-art-ref', /sets\[set_\w+\]\.items\[\w+\]: its picture ref_\w+ is not in refs/],
+    ['document.set-camera-attach-missing', /sets\[set_\w+\]\.cameras\[\w+\]: it rides \w+/],
+    ['document.set-view-missing-ref', /sets\[set_\w+\]\.views\[\w+\]: its still ref_\w+ is not in refs/],
+  ] as const) {
+    it(`refuses ${name}`, () => {
+      expect(integrity(example<Doc>(`invalid/${name}.json`)).join('\n')).toMatch(want)
+    })
+  }
+})
