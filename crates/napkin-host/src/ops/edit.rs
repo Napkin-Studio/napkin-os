@@ -781,6 +781,67 @@ pub fn upload_asset(
     Ok(Outcome::changed(reply, doc.change(bytes)?))
 }
 
+/// Keep the words of a recording as its extracted text, so every agent reads them as it reads any
+/// file's (features/brief-audio.clan).
+///
+/// `heard`: what the listener says about them (`{seconds, speakers, language, check}`); like an
+/// upload's extracted text they are a cache, so no decision is recorded, and words already there
+/// stand: a person may have typed them while the recording was being listened to. Without it they
+/// are a person's, written or corrected: that is a decision, and it is refused once the document is
+/// locked. Their names are then checked, so `check` goes.
+pub fn set_asset_text(
+    ctx: &Ctx,
+    doc: &Document,
+    blobs: Option<&dyn crate::store::BlobStore>,
+    name: &str,
+    text: &str,
+    heard: Option<&Value>,
+) -> HostResult<Outcome> {
+    let now = super::read::asset_text(doc, blobs, name)?;
+    let name = now["name"].as_str().unwrap_or(name).to_string();
+    let had = now["text"].is_string();
+    let text = text.trim();
+    if text.is_empty() {
+        return Err(HostError::bad_request("Write what was said first."));
+    }
+    if heard.is_some() && had {
+        return Ok(Outcome::unchanged(now));
+    }
+    let (about, decision) = match heard {
+        Some(a) => (a.clone(), None),
+        None => {
+            super::review::not_locked(doc)?;
+            let mut about = match &now["about"] {
+                Value::Object(m) => m.clone(),
+                _ => Default::default(),
+            };
+            about.remove("check");
+            about.insert("by".into(), "person".into());
+            let did = if had { "checked" } else { "wrote" };
+            let why = format!("{did} the words of the recording {name}");
+            let d = attribute(ctx, "human", "set-asset-text", &why, false, None);
+            (Value::Object(about), Some(d))
+        }
+    };
+    let text = super::clamp_chars(text, super::MAX_EXTRACT_CHARS);
+    let side = |suffix: &str| format!("human/assets/.extracted/{name}{suffix}");
+    let bytes = patch_asset_with(
+        doc.clan(),
+        &side(".about.json"),
+        serde_json::to_vec(&about).map_err(|e| HostError::internal(e.to_string()))?,
+        None,
+    )?;
+    let with_about = clan_sdk::ClanFile::from_bytes(bytes)?;
+    let bytes = patch_asset_with(
+        &with_about,
+        &side(".txt"),
+        text.clone().into_bytes(),
+        decision,
+    )?;
+    let reply = serde_json::json!({ "ok": true, "name": name, "text": text, "about": about });
+    Ok(Outcome::changed(reply, doc.change(bytes)?))
+}
+
 /// Retitle the document (e.g. to the AI-set brief name). Title is not covered
 /// by the app signature, so trust is preserved.
 pub fn set_title(_ctx: &Ctx, doc: &Document, title: &str) -> HostResult<Outcome> {

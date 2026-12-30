@@ -167,7 +167,36 @@
       },
       "role": "track",
       "start_s": 0.5,
-      "gain_db": -6
+      "gain_db": -6,
+      "about": "Our lid click, on the last shot"
+    },
+    "link_01K7A00000000000000000MH01": {
+      "id": "link_01K7A00000000000000000MH01",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "media",
+        "id": "media_01K7A0000000000000000000MH"
+      },
+      "to": {
+        "kind": "script",
+        "id": "script_01K7A000000000000000000002"
+      },
+      "role": "input"
+    },
+    "link_01K7A00000000000000000MH02": {
+      "id": "link_01K7A00000000000000000MH02",
+      "v": 1,
+      "field_v": {},
+      "from": {
+        "kind": "media",
+        "id": "media_01K7A0000000000000000000MH"
+      },
+      "to": {
+        "kind": "storyboard",
+        "id": "storyboard_01K7A000000000000000000003"
+      },
+      "role": "like"
     }
   },
   "keys": {},
@@ -240,6 +269,32 @@
       ],
       "words": {
         "text": "Every morning, the same hill."
+      },
+      "read": {
+        "state": "read"
+      }
+    },
+    "media_01K7A0000000000000000000MH": {
+      "id": "media_01K7A0000000000000000000MH",
+      "v": 2,
+      "field_v": {},
+      "kind": "audio",
+      "title": "client-call",
+      "file_name": "client-call.mp3",
+      "asset": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+      "duration_s": 15.2,
+      "asked": true,
+      "has_speech": true,
+      "heard": {
+        "text": "Speaker 1: Hi, it's Maya. The tea is for the evening, not the morning.\nSpeaker 2: So slow and quiet?\nSpeaker 1: Yes. Harbour Tea is the quiet one.",
+        "sheet": "Length: 15.2 s. Speakers: 2. Language: eng.\n0.4-4.6 Speaker 1: \"Hi, it's Maya. The tea is for the evening, not the morning.\" (3.1 words a second)\n5.4-7.0 Speaker 2: \"So slow and quiet?\" (2.5 words a second, after a 0.8 s pause)\n9.3-9.8 a sound, UNSURE: maybe \"laughs\"\n10.1-13.9 Speaker 1: \"Yes. Harbour Tea is the quiet one.\" (1.8 words a second, slow)\nNot heard: what any music is like, who the speakers are, and what the unsure sounds really are.",
+        "speakers": 2,
+        "language": "eng",
+        "names": [
+          "Harbour Tea",
+          "Maya"
+        ],
+        "check": []
       },
       "read": {
         "state": "read"

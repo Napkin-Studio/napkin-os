@@ -711,6 +711,29 @@
   @media (max-width:1100px){ #structured .bdesk{grid-template-columns:minmax(0,1fr)} }
   #structured .sheetcol{padding-top:16px}
 
+  /* the tender switch on the ask, and the tender part under the sheet (features/brief-tender-switch) */
+  .tsw{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;padding:12px 4px 2px;font-size:13.5px;line-height:1.45;color:var(--ink3)}
+  .tsw label{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:var(--ink);cursor:pointer}
+  .tsw input{width:16px;height:16px;margin:0;accent-color:var(--create)}
+  .tpart{max-width:794px;margin:18px 0 0;padding:28px 32px 30px;background:#FFFDF8;color:#2A2620;border:1px solid var(--line);border-radius:3px;font-family:var(--ui)}
+  .tpart-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px}
+  .tpart-h h3{font:700 12px/1.2 var(--ui);letter-spacing:.12em;text-transform:uppercase;color:#9E321A;margin:0}
+  .tpart-n{font-size:13.5px;color:#6D655A}
+  .tpart-h .sp-btn{margin-left:auto}
+  .tpart-why{font-size:13.5px;line-height:1.5;color:#6D655A;margin:6px 0 0}
+  .tpart-warn{font-size:13.5px;line-height:1.5;color:#704C00;background:#F4E7C6;border-radius:8px;padding:8px 12px;margin:10px 0 0}
+  .tgroup{margin:22px 0 0}
+  .tgroup h4{font:700 11px/1.2 var(--ui);letter-spacing:.1em;text-transform:uppercase;color:#2A2620;margin:0;padding-bottom:7px;border-bottom:1px solid rgba(42,38,32,.16)}
+  .tgroup dl{margin:0}
+  .trow{display:grid;grid-template-columns:minmax(110px,170px) minmax(0,1fr);column-gap:16px;align-items:start;padding:9px 0;border-bottom:1px solid rgba(42,38,32,.08)}
+  .trow dt{font-size:13px;line-height:1.5;color:#6D655A}
+  .trow dd{margin:0;font-size:14.5px;line-height:1.5;overflow-wrap:anywhere}
+  .trow .tsrc{display:block;font-size:12.5px;color:#6D655A;margin-top:2px}
+  .trow.miss dd{color:#704C00}
+  .tnone{font-size:14px;line-height:1.5;color:#6D655A;font-style:italic;margin:0;padding:9px 0}
+  .tpart-off{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:13.5px;color:#6D655A}
+  @media (max-width:640px){.tpart{padding:20px 16px}.trow{grid-template-columns:1fr}}
+
   /* the folder tab over the sheet */
   #structured .sheettab{left:24px;top:0;height:17px;padding:0 10px;display:inline-flex;align-items:center;border:1px solid #C4AA75;border-bottom:0;border-radius:4px 4px 0 0;background:#E7D5AC;color:#5A4A2A!important;font:600 10.5px var(--font-mono);letter-spacing:.1em;text-transform:uppercase;box-shadow:none;max-width:60%}
 
@@ -1283,6 +1306,28 @@
   .ifiles .chip .x{width:auto;height:auto;padding:0;border-radius:0;font-size:12px;line-height:1.55;color:var(--nd-muted);opacity:0;transition:opacity .12s}
   .ifiles .chip:hover .x,.ifiles .chip .x:focus-visible{opacity:1}
   .ifiles .chip .x:hover{background:none;color:var(--nd-alert)}
+  /* a recording: how the listening goes, then its words to look at and correct (features/brief-audio.clan) */
+  .recs{display:grid;gap:10px}
+  .recs:empty{display:none}
+  .ifiles .recs{margin-top:12px}
+  #sheet .recs{margin:0 64px 20px}
+  @media (max-width:640px){ #sheet .recs{margin:0 16px 20px} }
+  .rec{display:grid;gap:8px;min-width:0;padding:12px 14px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-card);color:var(--nd-ink);font:400 14px/1.5 var(--font-ui)}
+  .rec p{margin:0;overflow-wrap:anywhere}
+  .rec .rc-why{color:var(--nd-muted);font-size:13px}
+  .rec .rc-live::before{content:"";display:inline-block;width:8px;height:8px;margin-right:8px;border-radius:50%;background:var(--ag-act);animation:rc-live 1.4s ease-in-out infinite}
+  @keyframes rc-live{50%{opacity:.25}}
+  @media (prefers-reduced-motion:reduce){.rec .rc-live::before{animation:none}}
+  .rec .rc-names{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px}
+  .rec .rc-names button{min-height:30px;padding:3px 11px;border:1px solid var(--nd-line);border-radius:99px;background:var(--nd-paper);color:var(--nd-ink);font:600 13px var(--font-ui);cursor:pointer}
+  .rec .rc-names button:hover{border-color:var(--nd-ink)}
+  .rec textarea{display:block;box-sizing:border-box;width:100%;min-height:150px;margin:0;padding:12px 14px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-paper);color:var(--nd-ink);font:400 15px/1.55 var(--font-serif);resize:vertical}
+  .rec .rc-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+  .rec .rc-acts .side-link{padding:5px 0}
+  .rec .rc-save{min-height:36px;padding:0 14px;border:1px solid var(--nd-line);border-radius:4px;background:var(--nd-paper);color:var(--nd-ink);font:600 13px var(--font-ui);cursor:pointer}
+  .rec .rc-save:hover{border-color:var(--nd-ink)}
+  .rec .rc-save:disabled{opacity:.5;cursor:default}
+  .rec button:focus-visible,.rec textarea:focus-visible{outline:2px solid var(--ag-act);outline-offset:2px}
   .cfoot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding-top:12px;border-top:1px solid var(--nd-line)}
   .cfoot-l{display:flex;align-items:center;gap:10px}
   .cfoot-hint{display:none}
@@ -1492,7 +1537,11 @@
       <div class="ifiles" id="filesBox" hidden>
         <div class="plabel"><span>Attached files on the desk</span></div>
         <div class="chips" id="chips"></div>
+        <div class="recs" id="recs"></div>
       </div>
+      <!-- The tender switch (features/brief-tender-switch): ticked, every bid fact is kept in its own section. Left alone,
+           the middleware turns it on when what was sent reads as a tender (middleware-api.md §10.1). -->
+      <div class="tsw" id="tenderRow"><label for="tenderSw"><input type="checkbox" id="tenderSw" aria-describedby="tenderNote" /><span>This is a tender</span></label><span class="tsw-n" id="tenderNote"></span></div>
       <div class="cfoot" data-tour="brief.start">
         <div class="cfoot-l">
           <label class="attach" title="Add the client’s files"><span aria-hidden="true">+</span><span class="sr">Add the client’s files</span><input type="file" class="sr" id="addAny" multiple /></label>
@@ -1552,8 +1601,11 @@
           <div class="sechead" id="boardsHead" style="display:none">Your pictures</div>
           <p class="pnote" id="boardsNote" hidden>From what you sent. Tap + to add more, or tap one to take it out.</p>
           <div class="boards" id="boards"></div>
+          <div class="recs" id="docRecs"></div>
           <footer class="b-foot" id="sheetFoot"></footer>
         </article>
+        <!-- The tender part (features/brief-tender-switch): every bid fact, in the tender's own words; not on the sheet. -->
+        <section class="tpart" id="tenderPart" hidden aria-label="The tender: every bid fact"></section>
       </div>
 
       <aside class="stab" id="stab" data-tour="booth" aria-label="Booth: the brief’s controls">
@@ -2857,7 +2909,7 @@
       }).join('');
   }
   function renderIntake(){
-    buildIntroCrew(); syncKind(); renderFromUp();
+    buildIntroCrew(); syncKind(); renderFromUp(); syncTenderPick();
     var nm=$('noMw'), off=noMiddleware();
     // The button is drawn disabled and turned on here, once its click is wired: a page still
     // loading must not offer a press that does nothing (UAT round 5).
@@ -2881,6 +2933,7 @@
       c.querySelector('.x').addEventListener('click',function(){var n=(data().reference_assets||[]).slice();n.splice(i,1);patch('reference_assets',n);});
       chips.appendChild(c);
     });
+    renderRecs();
   }
   // ---------- the tool's header: where you are, and the three steps ----------
   // "CLIENT · PROJECT" over the tool's name; a brief nobody has named yet is a new brief.
@@ -2937,7 +2990,7 @@
   $('prompt').addEventListener('input', growPrompt);
   $('prompt').addEventListener('keydown',function(e){ if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){ e.preventDefault(); $('genBtn').click(); } });
 
-  function fileType(f){var m=f.type||'';return m.indexOf('image/')===0?'image':m.indexOf('audio/')===0?'audio':m.indexOf('video/')===0?'video':'document';}
+  function fileType(f){var m=f.type||'';if(isTape(f)) return 'audio';return m.indexOf('image/')===0?'image':m.indexOf('audio/')===0?'audio':m.indexOf('video/')===0?'video':'document';}
   function uploadFiles(input, statusEl){ uploadList(input.files, statusEl, function(){ input.value=''; }); }
   // While files go up, Write the brief waits: a draft started now would go without them. A file that
   // could not be added is named, with why; "Adding…" never stays (UAT attachment journeys, 2026-11-12).
@@ -2956,7 +3009,7 @@
     var exts=[]; names.forEach(function(n){ var e=(n.split('.').length>1?n.split('.').pop():'').toLowerCase(); if(exts.indexOf(e)===-1) exts.push(e); });
     var what=exts.map(function(e){ return e?'.'+e:'files without a type'; }).join(' or ');
     return names.join(', ')+(names.length===1?' is':' are')+' added, but the agents can’t read '+what+(exts.length===1&&exts[0]?' files':'')
-      +'. They read PDF, Word, PowerPoint, pictures and text.';
+      +'. They read PDF, Word, PowerPoint, pictures and text.'+(/^(aac|aiff?|amr|flac|ogg|opus|wma|webm)$/.test(exts.join())?' Save the recording as an MP3, WAV or M4A and add that.':'');
   }
   function uploadList(list, statusEl, done){
     var files=Array.prototype.slice.call(list||[]); if(!files.length) return;
@@ -2965,15 +3018,16 @@
     if(statusEl){ statusEl.classList.remove('err'); statusEl.textContent='Adding '+files.length+' '+(files.length===1?'file':'files')+'…'; }
     files.reduce(function(p,file,i){return p.then(function(){
       if(!file.size){ failed.push(file.name+' (it is empty)'); return; }
-      var type=fileType(file), ext=(file.name.split('.').pop()||'bin').replace(/[^a-zA-Z0-9]/g,'').toLowerCase();
+      var type=fileType(file), tape=/\.(mp3|wav|m4a)$/i.test(file.name), ext=(file.name.split('.').pop()||'bin').replace(/[^a-zA-Z0-9]/g,'').toLowerCase();
       var name=type+'-'+Date.now()+'-'+i+'.'+ext;
       return file.arrayBuffer().then(function(buf){ return sha256Hex(buf).then(function(h){
           return fetch(clanScheme+'/upload-asset?name='+encodeURIComponent(name)+'&agent=human',{method:'POST',body:buf})
             .then(function(r){return r.json().catch(function(){ return {error:'the studio answered '+r.status}; });}).then(function(res){
               if(!(res&&res.internal_path)){ failed.push(file.name+' ('+upWhy(res, file)+')'); return; }
-              if(!READ_EXT.test(ext)) unread.push(file.name);
+              if(!tape&&!READ_EXT.test(ext)) unread.push(file.name);   // a recording says for itself how it is read
               var n=(data().reference_assets||[]).slice();n.push({type:type,name:name,path:res.internal_path,label:file.name,sha256:h,media_type:mediaTypeOf(file.name,file.type)});
               return Promise.resolve(patch('reference_assets',n)).then(function(){
+                if(tape) listen(name);   // not waited for: the next file goes up meanwhile
                 // Tell the shell a file is stored (it asks, once, whether a brand bible is a Brand Clan): contract middleware-api.md, brand section.
                 try{ if(window.parent&&window.parent!==window) window.parent.postMessage({type:'clan:file-added',name:name,label:file.name},'*'); }catch(_){}
               });
@@ -2989,6 +3043,129 @@
     });
   }
   $('addAny').addEventListener('change',function(){ uploadFiles(this, $('intakeStatus')); });
+
+  // ---------- a recording: listened to once, its words kept as the file's text (features/brief-audio.clan) ----------
+  // The host does the listening (POST /hear-asset starts it, GET says how it goes) and writes the words where every
+  // file's text is, so a draft reads them as it reads a PDF. This page shows how it goes, and lets a person correct
+  // the words, or type them when nobody can listen.
+  // One entry a file, by its stored name: {state, message, text, about, open, draft, saving, err, tries, lost}.
+  var REC={}, REC_WARNED='', REC_SAID='';
+  function isTape(f){ return /\.(mp3|wav|m4a)$/i.test(String(f&&f.name||'')); }
+  function tapes(){ return arr(data().reference_assets).filter(isTape); }
+  function tapeName(n){ var a=tapes().filter(function(x){ return x.name===n; })[0]; return a&&a.label||n; }
+  var REC_LOST='The studio could not be reached to see how the listening went. Try again, or type what was said.';
+  // How long it is, from the browser: the relay is told, and refuses one over an hour. 0 when it cannot say.
+  function tapeSeconds(name){
+    return new Promise(function(done){
+      var a=new Audio(), t=setTimeout(function(){ end(0); }, 8000);
+      function end(s){ clearTimeout(t); a.onloadedmetadata=a.onerror=null; a.removeAttribute('src'); done(isFinite(s)&&s>0?s:0); }
+      a.preload='metadata'; a.onloadedmetadata=function(){ end(a.duration); }; a.onerror=function(){ end(0); };
+      a.src=assetUrl(name);
+    });
+  }
+  function hearCall(name, method, more){
+    return fetch(clanScheme+'/hear-asset?name='+encodeURIComponent(name)+(more||''),{method:method})
+      .then(function(r){ return r.json().catch(function(){ return null; }).then(function(v){
+        if(v&&v.state) return v;
+        // a studio that cannot listen at all (the desktop app) does not know the route; its words are still kept
+        return r.status===404||r.status===405?{state:'off', message:'Listening is not set up here. Type what was said.'}:{state:'listening', poll_s:5, lost:true};
+      }); }, function(){ return {state:'listening', poll_s:5, lost:true}; });
+  }
+  function listen(name){
+    var r=REC[name]=REC[name]||{}; clearTimeout(r.t);
+    r.state='listening'; r.message=''; r.lost=0; r.tries=(r.tries||0)+1; renderRecs();
+    tapeSeconds(name).then(function(s){ return hearCall(name, 'POST', '&try='+r.tries+(s?'&seconds='+Math.round(s*10)/10:'')); })
+      .then(function(v){ onHeard(name, v); });
+  }
+  function onHeard(name, v){
+    var r=REC[name]; if(!r||r.state==='heard'||!tapes().some(function(a){ return a.name===name; })) return;   // a person wrote it, or took it out
+    if(v.state==='listening'){
+      r.state='listening'; r.lost=v.lost?(r.lost||0)+1:0;
+      if(r.lost>12){ r.state='refused'; r.message=REC_LOST; }
+      else { clearTimeout(r.t); r.t=setTimeout(function(){ hearCall(name, 'GET', '&try='+(r.tries||1)).then(function(x){ onHeard(name, x); }); }, (v.poll_s||3)*1000); }
+    }else{ r.state=v.state; r.message=v.message||''; if(v.state==='heard'){ r.text=v.text; r.about=v.about||{}; } }
+    renderRecs();
+  }
+  // A recording this page has not asked about yet (the brief was opened again): how it stands.
+  function lookAtTapes(){
+    tapes().forEach(function(a){ if(REC[a.name]) return; REC[a.name]={state:'asking', tries:1}; hearCall(a.name, 'GET', '&try=1').then(function(v){ onHeard(a.name, v); }); });
+  }
+  function tapeLength(s){ s=Math.round(+s||0); if(s<1) return ''; var h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return [h?h+' h':'', m?m+' min':'', x&&!h?x+' s':''].filter(Boolean).join(' '); }
+  function tapeLine(r){
+    var b=r.about||{}, n=+b.speakers||0, said=[tapeLength(b.seconds), n?n+' '+(n===1?'person':'people'):''].filter(Boolean).join(', ');
+    return said?'Read: '+said+(b.by==='person'?'. Checked by a person.':''):b.by==='person'?'Read: the words you typed.':'Read.';
+  }
+  function recHtml(a, r, locked){
+    var nm='<p><b>'+esc(a.label||a.name)+'</b></p>', chk=arr((r.about||{}).check).filter(function(x){ return typeof x==='string'&&x; });
+    var box=function(ph){ return '<textarea rows="6" aria-label="What was said in '+esc(a.label||a.name)+'" placeholder="'+esc(ph)+'"'+(locked?' readonly':'')+'></textarea>'; };
+    var err=r.err?'<p class="rc-why" role="alert">'+esc(r.err)+'</p>':'';
+    var save=function(w){ return locked?'':'<button type="button" class="rc-save" data-rec="save"'+(r.saving?' disabled':'')+'>'+(r.saving?'Saving…':w)+'</button>'; };
+    if(r.state==='heard') return nm+'<p role="status">'+esc(tapeLine(r))+'</p>'
+      +(chk.length&&!locked?'<div class="rc-names"><span>Check '+(chk.length===1?'this name':'these names')+':</span>'+chk.map(function(n){ return '<button type="button" data-name="'+esc(n)+'">'+esc(n)+'</button>'; }).join('')+'</div>':'')
+      +(r.open?box('')+err+'<div class="rc-acts">'+save('Save the words')+'<button type="button" class="side-link" data-rec="close">Close</button></div>'
+        :'<div class="rc-acts"><button type="button" class="side-link" data-rec="open">'+(locked?'See the words':'See and correct the words')+'</button></div>');
+    if(r.state==='listening') return nm+'<p class="rc-live" role="status">Listening…</p><p class="rc-why">Sent to ElevenLabs to be written down. This can take a few minutes; you can go on working.</p>';
+    if(r.state==='asking') return nm;
+    var none=r.state==='none';
+    return nm+'<p role="status">'+esc(none?'Nobody has listened to this yet.':r.message||'It could not be listened to. Type what was said.')+'</p>'
+      +(locked?'':box('Type what was said, or what matters in it')+err+'<div class="rc-acts">'+save('Save the words')
+        +(r.state==='off'?'':'<button type="button" class="side-link" data-rec="listen">'+(none?'Listen to it':'Try again')+'</button>')+'</div>'
+        +(none?'<p class="rc-why">Listening sends it to ElevenLabs to be written down.</p>':''));
+  }
+  // Each recording is drawn again only when something about it changed, so what is being typed keeps its place.
+  function renderRecs(){
+    lookAtTapes();
+    // what held a draft back is taken down once every recording has been read
+    if(REC_SAID&&$('intakeStatus').textContent===REC_SAID&&tapes().every(function(a){ return REC[a.name].state==='heard'; })) $('intakeStatus').textContent=REC_SAID='';
+    var box=$(phase==='doc'?'docRecs':'recs'), locked=docLocked(), list=tapes(); if(!box) return;
+    [].slice.call(box.children).forEach(function(el){ if(!list.some(function(a){ return a.name===el.getAttribute('data-n'); })) el.remove(); });
+    list.forEach(function(a){
+      var r=REC[a.name], el=[].filter.call(box.children, function(x){ return x.getAttribute('data-n')===a.name; })[0];
+      if(!el){ el=document.createElement('div'); el.className='rec'; el.setAttribute('data-n', a.name); box.appendChild(el); }
+      var html=recHtml(a, r, locked); if(el._html===html) return;
+      el._html=html; el.innerHTML=html;
+      var t=el.querySelector('textarea');
+      if(t){ t.value=r.draft!=null?r.draft:r.text||''; t.addEventListener('input',function(){ r.draft=t.value; }); }
+      el.querySelectorAll('[data-rec]').forEach(function(b){ b.addEventListener('click',function(){
+        var w=b.getAttribute('data-rec');
+        if(w==='save') saveWords(a.name, t.value); else if(w==='listen') listen(a.name);
+        else { r.open=w==='open'; if(!r.open){ r.draft=null; r.err=''; } renderRecs(); var f=el.querySelector(r.open?'textarea':'[data-rec=open]'); if(f){ if(r.open) f.setSelectionRange(0, 0); f.focus(); } }
+      }); });
+      // a name to check: its place in the words, selected
+      el.querySelectorAll('[data-name]').forEach(function(b){ b.addEventListener('click',function(){
+        r.open=true; renderRecs(); var x=el.querySelector('textarea'), n=b.getAttribute('data-name'), at=x.value.indexOf(n); x.setSelectionRange(Math.max(at, 0), at<0?0:at+n.length); x.focus();
+      }); });
+    });
+  }
+  function saveWords(name, text){
+    var r=REC[name]; if(r.saving) return Promise.resolve(false);
+    if(!String(text||'').trim()){ r.err='Type what was said first.'; renderRecs(); return Promise.resolve(false); }
+    r.draft=text; r.saving=true; r.err=''; renderRecs();
+    return hostPost('/set-asset-text?name='+encodeURIComponent(name), {text:text}).then(function(res){
+      r.saving=false;
+      if(!(res&&res.ok)){ r.err=hostErrText(res); renderRecs(); return false; }
+      clearTimeout(r.t); r.state='heard'; r.text=res.text; r.about=res.about||{}; r.draft=null; r.open=false; renderRecs(); toast('The words are kept.');
+      return true;
+    }, function(){ r.saving=false; r.err='That did not go through. Check your connection and try again.'; renderRecs(); return false; });
+  }
+  // Words typed under a recording and not saved yet go with the draft: they are saved first.
+  function typedWords(r){ return !!(r&&r.draft!=null&&r.draft.trim()&&r.draft!==r.text); }
+  function saveTyped(){
+    return tapes().reduce(function(p, a){ var r=REC[a.name]; if(!typedWords(r)) return p;
+      return p.then(function(ok){ return ok?saveWords(a.name, r.draft):false; }); }, Promise.resolve(true));
+  }
+  // Why a draft should not start yet, or '': `alone`, when the recordings are all there is to read. With other
+  // material the person is told once, and may go on without them.
+  function tapesHold(alone){
+    var un=tapes().filter(function(a){ return (REC[a.name]||{}).state!=='heard'; });
+    var names=function(l){ return l.map(function(a){ return a.label||a.name; }).join(', '); };
+    var live=un.filter(function(a){ return /^(listening|asking)$/.test((REC[a.name]||{}).state); });
+    if(alone&&un.length&&un.length===tapes().length) return live.length?'Still listening to '+names(live)+'. You can write the brief when it has been read.'
+      :'The agents have no words from '+names(un)+' yet. Type what was said in it, or say what the brief is.';
+    var key=live.map(function(a){ return a.name; }).join();
+    if(!key||key===REC_WARNED) return '';
+    REC_WARNED=key; return 'Still listening to '+names(live)+'. Wait for it, or press again to go on without it.';
+  }
   // Files dropped anywhere on the page are added, as the attach button adds
   // them (not while the crew is working).
   var dragN=0;
@@ -3488,8 +3665,76 @@
   // In place (Draft it again on a drafted brief, features/brief-redraft-in-place): the same job and the same
   // polling, but the sheet stays on screen. Each part the run is writing sweeps (markSweep), the agent at work
   // is in the side panel (sideAgent), and the agents ask nothing (intake false: their defaults apply).
-  // The client the desk already names rides with the draft, so intake does not ask who the brief is for.
-  function withClient(input){ var c=clientName(); if(c) input.client=c; return input; }
+  // The client the desk already names rides with the draft, so intake does not ask who the brief is for. So does the
+  // tender switch, when a person touched it (withTender, below).
+  function withClient(input){ var c=clientName(); if(c) input.client=c; return withTender(input); }
+  // ---------- the tender switch and the tender part (features/brief-tender-switch; middleware-api.md §10.1, §10.4) ----------
+  // What the person chose on the ask: true, false, or null (not touched: the middleware turns the switch on when what was
+  // sent reads as a tender). It rides with the first draft only: a draft made again keeps the choice stored in the brief.
+  var TENDER_PICK=null;
+  var TENDER_NONE='Not stated in the tender';
+  function withTender(input){ if(input.redraft!==true&&(TENDER_PICK===true||TENDER_PICK===false)) input.tender=TENDER_PICK; return input; }
+  function tenderPickNote(pick){
+    return pick===true?'On. Every bid fact is kept in its own section: marking, pass or fail, dates, the contract and how to submit.'
+      :pick===false?'Off. This will be written as an ordinary brief.'
+      :'Left alone, it turns on by itself when what you send reads as a tender. You can turn it off after.';
+  }
+  function syncTenderPick(){ var sw=$('tenderSw'), n=$('tenderNote'); if(!sw||!n) return; sw.checked=TENDER_PICK===true; n.textContent=tenderPickNote(TENDER_PICK); }
+  // Where a row came from, in words: the file's name, or what was typed.
+  function tenderSource(row, mats){ var m=(mats||{})[row&&row.material_id]; return !m?'':m.kind==='prompt'?'what you typed':String(m.label||m.name||''); }
+  // The five groups. Pure: it reads only what it is given. Each row is a label and the tender's own words; a fact a bid
+  // needs that the tender does not state is a row that says so, with its question for the buyer; a group with neither
+  // says "Not stated in the tender".
+  function tenderGroupsHtml(t, mats){
+    return arr(t&&t.groups).map(function(g){
+      var rows=arr(g.rows).map(function(r){ var src=tenderSource(r, mats);
+        return '<div class="trow"><dt>'+esc(r.label)+'</dt><dd>'+esc(r.words)+(src?'<span class="tsrc">From '+esc(src)+'</span>':'')+'</dd></div>'; });
+      var miss=arr(g.missing).map(function(m){ var q=String(m.ask||'').split(' — ')[0];
+        return '<div class="trow miss"><dt>'+esc(m.label)+'</dt><dd>'+esc(TENDER_NONE)+(q?'<span class="tsrc">Ask the buyer: '+esc(q)+'</span>':'')+'</dd></div>'; });
+      return '<div class="tgroup"><h4>'+esc(g.label)+'</h4>'
+        +(rows.length||miss.length?'<dl>'+rows.join('')+miss.join('')+'</dl>':'<p class="tnone">'+esc(TENDER_NONE)+'</p>')+'</div>';
+    }).join('');
+  }
+  function tenderCount(t){ var n=0; arr(t&&t.groups).forEach(function(g){ n+=arr(g.rows).length; }); return n; }
+  // The tender part under the sheet. Pure. Nothing for a brief that is no tender. Turned off by a person, it is one line
+  // and a way back (the rows are kept). A locked brief shows it without the switch.
+  function tenderHtml(t, mats, lockedNow){
+    if(!t||typeof t!=='object'||!arr(t.groups).length) return '';
+    if(t.on!==true) return '<div class="tpart-off"><span>The tender part is hidden: this brief was marked as not a tender.</span>'
+      +(lockedNow?'':'<button type="button" class="sp-btn" data-tender="on">Show it</button>')+'</div>';
+    var n=tenderCount(t);
+    return '<div class="tpart-h"><h3>Tender</h3><span class="tpart-n">'+n+' bid '+(n===1?'fact':'facts')+', in the tender’s own words</span>'
+      +(lockedNow?'':'<button type="button" class="sp-btn" data-tender="off">This is not a tender</button>')+'</div>'
+      +'<p class="tpart-why">'+(t.set_by==='material'?'Turned on because what you sent reads as a tender. ':'')
+      +'Bid rules are kept here, not in Mandatories or Budget &amp; scope. Nothing here is rewritten.</p>'
+      +(t.partial?'<p class="tpart-warn">The tender is longer than was read in one go. Check the rest of it by hand.</p>':'')
+      +tenderGroupsHtml(t, mats);
+  }
+  function renderTender(){
+    var el=$('tenderPart'); if(!el) return;
+    var h=tenderHtml(get('tender'), get('materials'), docLocked());
+    el.hidden=!h; el.innerHTML=h;
+  }
+  // A person turns the part off or back on. Only on and set_by are written; the rows stay as the middleware built them.
+  function setTender(on){
+    TENDER_PICK=null;
+    return patch({tender:{on:!!on, set_by:'person'}}, {actor:'human', pinned:false, action:on?'show the tender part':'mark the brief as not a tender'});
+  }
+  // The tender part in the Text-only PDF: after the brief, starting on a page of its own. Pure. The two-page sheet and
+  // the client copy do not carry it (the sheet is two pages and a back page, always).
+  function tenderExportHtml(t, mats){
+    if(!t||typeof t!=='object'||t.on!==true||!arr(t.groups).length) return '';
+    return '<section class="tender"><h2>Tender</h2><p class="tnote">Every bid fact, in the tender’s own words. Bid rules are kept here, not in Mandatories or Budget &amp; scope.</p>'
+      +(t.partial?'<p class="tnote">The tender is longer than was read in one go. Check the rest of it by hand.</p>':'')
+      +tenderGroupsHtml(t, mats)+'</section>';
+  }
+  var TENDER_EXPORT_CSS=".tender{page-break-before:always;break-before:page;page-break-inside:auto;break-inside:auto}"
+    +".tender .tnote{font-size:10pt;color:#555;margin:0 0 6px}"
+    +".tgroup{margin:16px 0 0}.tgroup h4{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#333;border-bottom:1px solid #e2e2e2;padding-bottom:4px}"
+    +".tgroup dl{margin:0}.trow{display:grid;grid-template-columns:42mm 1fr;column-gap:5mm;padding:5px 0;border-bottom:1px solid #eee;page-break-inside:avoid;break-inside:avoid}"
+    +".trow dt{font-size:9pt;color:#666}.trow dd{margin:0;font-size:10.5pt;line-height:1.45}.trow .tsrc{display:block;font-size:8pt;color:#767676}"
+    +".tnone{font-size:10pt;color:#666;font-style:italic;padding:5px 0}";
+
   function startDraft(prompt, atts, resumeId, inPlace){
     var j=DRAFT={task:'draft_brief', fields:{}, inPlace:!!inPlace, onUpdate:inPlace?draftInPlace:renderProc, onEnd:function(j){
       linkRunEnded(j);
@@ -3564,7 +3809,7 @@
   function mediaTypeOf(name, given){
     if(given) return given;
     var e=(/\.([a-z0-9]+)$/i.exec(name||'')||[])[1]||'';
-    return {pdf:'application/pdf', txt:'text/plain', md:'text/markdown', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp',
+    return {pdf:'application/pdf', mp3:'audio/mpeg', wav:'audio/wav', m4a:'audio/mp4', txt:'text/plain', md:'text/markdown', png:'image/png', jpg:'image/jpeg', jpeg:'image/jpeg', gif:'image/gif', webp:'image/webp',
       docx:'application/vnd.openxmlformats-officedocument.wordprocessingml.document', pptx:'application/vnd.openxmlformats-officedocument.presentationml.presentation'}[e.toLowerCase()]||'application/octet-stream';
   }
   // In a brief started from research, the client's files that came with it
@@ -3592,6 +3837,7 @@
     if(STARTING) return;   // the first click is still reading the files: one run per click
     if(noMiddleware()){ renderIntake(); return; }
     if(!ask&&!(data().reference_assets||[]).length&&!upMaterials().length){ $('intakeStatus').textContent='Say what the brief is, or attach the client’s material.'; return; }
+    if(tapesFirst(ask, prompt, inPlace)) return;
     $('intakeStatus').classList.remove('err'); $('intakeStatus').textContent='';
     // The ask is the planner's own words: theirs to write.
     var why=typed||!isResearchFed()?'The ask, in the planner’s words':'The ask that started the research “'+(upTitle()||'it')+'”, in the planner’s words';
@@ -3600,7 +3846,22 @@
     ready.then(attachmentsFor).then(function(atts){ STARTING=false; genOff(); startDraft(ask, atts, null, !!inPlace&&phase==='doc'); })
       .catch(function(e){ STARTING=false; genOff(); $('intakeStatus').textContent='Could not read the attachments: '+(e&&e.message||e); $('intakeStatus').classList.add('err'); });
   }
+  // True when the recordings hold this start back: what is typed under one is saved first (and the draft then
+  // starts), and one still being listened to is said before a run is paid for.
+  function tapesFirst(ask, prompt, inPlace){
+    if(tapes().some(function(a){ return typedWords(REC[a.name]); })){
+      STARTING=true; saveTyped().then(function(ok){ STARTING=false; if(ok) draftNow(prompt, inPlace); });
+      return true;
+    }
+    var other=arr(data().reference_assets).some(function(a){ return !isTape(a); })||upMaterials().length>0;
+    var hold=REC_SAID=tapesHold(!ask&&!other);
+    if(hold){ if(phase==='doc') toast(hold); else $('intakeStatus').textContent=hold; }
+    return !!hold;
+  }
   $('genBtn').addEventListener('click',function(){ draftNow($('prompt').value.trim()); });
+  $('tenderSw').addEventListener('change',function(){ TENDER_PICK=!!this.checked; syncTenderPick(); });
+  $('tenderPart').addEventListener('click',function(e){ var b=e.target&&e.target.closest?e.target.closest('[data-tender]'):null; if(!b||docLocked()) return;
+    var p=setTender(b.getAttribute('data-tender')==='on'); if(p&&p.then) p.then(function(){ renderTender(); }); });
 
   // On open, and while the brief is open: the runs still going on it. The shell says which of the
   // document's jobs the host has not seen finish (clan:jobs, ids only), on load and whenever its
@@ -4006,6 +4267,7 @@
     try{ sideAgent(); }catch(e){}
     $('docIdent').innerHTML=IDENT;
     renderMadeFrom();
+    renderTender();
     var pn=shortName(get('project_name')), dt=pn?'':derivedTitle();
     $('hProj').textContent=pn||dt||'Untitled campaign';
     $('hProj').classList.toggle('derived', !pn&&!!dt);
@@ -4046,6 +4308,7 @@
     $('boardsNote').hidden=!showBoards;
     $('boards').classList.toggle('on',showBoards);
     if(showBoards) renderBoards(false);
+    renderRecs();
     renderLock(); renderLinkNote(); renderUpNote($('upNote'));
     renderCrewline(); renderReview();
     renderLook(); renderSelPart(); scheduleBreaks(); markSweep();
@@ -4212,7 +4475,7 @@
     var rationale=why||('Changed from "'+short(oldText)+'" to "'+short(newText)+'"');
     Promise.resolve(window.clan.patchData(f.key,value,{actor:'human',pinned:isLocked(f.key),action:'edit '+f.key,rationale:rationale})).then(function(res){
       if(res&&res.ok===false){ fail('That did not save. '+hostErrText(res)); return; }
-      if(f.key==='project_name'&&value&&shortName(value)) window.clan.setTitle(shortName(value));
+      if(f.key==='project_name') retitleFor(oldText, value);
       done();
     },function(){ fail('That did not go through. Check your connection and try again.'); });
     return true;
@@ -4573,13 +4836,14 @@
         +".fn{font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:7.5pt;color:#767676;margin-left:2px}.mk{margin-top:-6px}"
         +".srcs ol{margin:0 0 0 22px;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:9pt;line-height:1.5;color:#333}.srcs li{margin:4px 0}"
         +".srcs li,.srcs a,a{overflow-wrap:anywhere;word-break:break-word}.srcs a{color:#1a1a1a}"
-        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;color:#767676;text-align:center}";
+        +"footer{margin-top:32px;padding-top:12px;border-top:1px solid #e2e2e2;font-family:'Geist','Helvetica Neue',Arial,sans-serif;font-size:8.5pt;color:#767676;text-align:center}"
+        +TENDER_EXPORT_CSS;
       // NB: keep closing tags escaped (<\/head>, <\/body>) so the host's
       // bridge/style injectors can never mistake these literals for the
       // document's real closing tags.
       return '<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8">'+EXPORT_CSP+'<title>'+proj+'</title><style>'+css+'</style><\/head><body>'
         +'<header>'+(logos.length?'<div class="logos" style="display:flex;gap:14px;align-items:center;margin-bottom:14px">'+logos.filter(function(l){ return dataImage(l.src); }).map(function(l){ return '<img src="'+esc(dataImage(l.src))+'" alt="'+esc(l.alt)+'" style="height:34px;max-width:140px;object-fit:contain">'; }).join('')+'</div>':'')+'<div class="ey">Creative brief</div><h1>'+proj+'</h1>'+(client?'<div class="cli">'+client+'</div>':'')+'</header>'
-        +body+boards
+        +body+boards+tenderExportHtml(get('tender'), get('materials'))
         +'<footer>'+(CHAIN.state==='unavailable'?'Sources could not be read for this export. ':'')+'Generated with Napkin · powered by CLAN · '+esc(date)+'</footer>'
         +'<\/body><\/html>';
     });
@@ -4760,7 +5024,7 @@
           toast('The grid is too full for this brief, so this is the Brief PDF. To use the grid, shorten '+(names||'its parts')+'.'); return v; });
       }
       if(style==='grid'&&LAST_GRID_WARNINGS.length) toast('Printed smaller to fit its box: '+LAST_GRID_WARNINGS.map(function(w){ return w.label.toLowerCase(); }).join(', ')+'.');
-      var base=(get('project_name')||'brief').replace(/[^\w.-]+/g,'-')+(style==='client'?'-client-copy':style==='grid'?'-grid':'');
+      var base=briefFileName().replace(/[^\w.-]+/g,'-')+(style==='client'?'-client-copy':style==='grid'?'-grid':'');
       if(style==='grid'&&GRID_UNCHECKED) toast('Exported without the fit check: look over both sheets before you send them.');
       return exportWithWatchdog(kind,base,html).then(function(res){
         if(res&&res.ok===false) exportFailed(kind, style, res);
@@ -5042,12 +5306,40 @@
     if(!t) return;
     document.title=t+' · Brief';
     if(TITLE.done===t||m.title===t||!(window.clan&&window.clan.setTitle)) return;
-    var cur=String(m.title||'').trim(), fed=isResearchFed(), ut=fed?upTitle():'', st=fed?upStoreTitle():'';
-    // "<source> · Brief" is the shell's first name for a spin-off, not a person's.
-    var ours=!cur||/^(untitled.*|new .*|brief( maker)?.*|creative brief.*|x)$/i.test(cur)||/ · Brief$/.test(cur)||cur===TITLE.last||cur===derivedTitle()||(!!ut&&cur===ut)||(!!st&&cur===st);
-    if(!ours) return;
+    if(!briefTitleOurs(m.title)) return;
     TITLE.done=t;
     window.clan.setTitle(t).then(function(res){ if(res&&res.ok!==false){ m.title=t; TITLE.last=t; } else TITLE.done=''; }, function(){ TITLE.done=''; });
+  }
+  // Whether the document's title is one nobody chose: untitled, the app's, the research's it was spun off from, one set
+  // here, or `was` (the short name of the project name before an edit, which titled it).
+  function briefTitleOurs(title, was){
+    var cur=String(title||'').trim(), fed=isResearchFed(), ut=fed?upTitle():'', st=fed?upStoreTitle():'';
+    // "<source> · Brief" is the shell's first name for a spin-off, not a person's.
+    return !cur||/^(untitled.*|new .*|brief( maker)?.*|creative brief.*|x)$/i.test(cur)||/ · Brief$/.test(cur)||cur===TITLE.last||cur===derivedTitle()||(!!ut&&cur===ut)||(!!st&&cur===st)||(!!was&&cur===was);
+  }
+  // A project name edited from the tab moves the title with it, unless the person gave the document a title of their
+  // own in the OS (features/campaign-name-exports.clan: an edit here renamed a document the person had renamed).
+  function retitleFor(oldName, value){
+    var t=shortName(value), m=(window.__CLAN__||{}).manifest||{};
+    if(!t||m.title===t||!(window.clan&&window.clan.setTitle)||!briefTitleOurs(m.title, shortName(oldName))) return;
+    TITLE.done=t;
+    Promise.resolve(window.clan.setTitle(t)).then(function(res){ if(!res||res.ok!==false){ m.title=t; TITLE.last=t; } else TITLE.done=''; }, function(){ TITLE.done=''; });
+  }
+  // What a download is called (features/campaign-name-exports.clan): the project name, else the working title, else
+  // the document's own title without the shell's " · Brief", else the client; "brief" only when nothing names it.
+  function briefFileName(){
+    return nameForFiles([get('project_name')], '')||nameForFiles([derivedTitle(), ((window.__CLAN__||{}).manifest||{}).title, clientName()], 'brief');
+  }
+  // The first of `names` that names something: not empty, not a tool's word for a document nobody has named, and
+  // without the kind the shell adds to a spin-off's title ("Glenmore 12 relaunch · Research"). The same rule in
+  // each tool (Brief Maker, Research, Ideation, Deck Maker) until one resolver serves them all.
+  function nameForFiles(names, fallback){
+    for(var i=0;i<names.length;i++){
+      var v=names[i]; if(v&&typeof v==='object') v=v.value;
+      var n=(typeof v==='string'?v:'').replace(/\s+/g,' ').trim().replace(/^to confirm:\s*/i,'').replace(/\s+·\s+(Research|Brief|Ideation|Deck|Production)$/,'').trim();
+      if(n&&!/^(untitled\b.*|new (brief|question|board|deck|document)|brief( maker)?|research( tool)?|campaign research|ideation|territories|deck( maker)?|production)$/i.test(n)) return n;
+    }
+    return fallback;
   }
 
   // ---------- the OS's decision panel and client review ----------

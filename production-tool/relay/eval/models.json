@@ -1,0 +1,10 @@
+{
+  "opus-5.6": {"id": "claude-opus-5-6", "input": 4.0, "output": 20.0},
+  "sonnet-5.6": {"id": "claude-sonnet-5-6", "input": 2.0, "output": 10.0},
+  "opus-5.5": {"id": "claude-opus-5-5", "input": 4.0, "output": 20.0},
+  "sonnet-5.5": {"id": "claude-sonnet-5-5", "input": 2.0, "output": 10.0},
+  "haiku-5.5": {"id": "claude-haiku-5-5", "input": 0.1, "output": 0.5},
+  "fable-5.2": {"id": "claude-fable-5-2", "input": 8.0, "output": 40.0},
+  "opus-4.6": {"id": "claude-opus-4-6", "input": 5.0, "output": 25.0},
+  "haiku-4.5": {"id": "claude-haiku-4-5", "input": 1.0, "output": 5.0}
+}

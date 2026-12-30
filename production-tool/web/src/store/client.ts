@@ -223,6 +223,10 @@ export class StoreClient implements ClanStoreApi {
     return this.call<SpunOffFrom | null>('spunOffFrom')
   }
 
+  title(): Promise<string> {
+    return this.call<string>('title')
+  }
+
   onChange(cb: (d: Doc) => void): () => void {
     this.listeners.add(cb)
     return () => void this.listeners.delete(cb)

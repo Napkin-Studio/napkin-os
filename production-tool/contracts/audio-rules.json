@@ -1,0 +1,75 @@
+{
+  "about": "The one table of numbers for sound. stitch/mix.py makes the mix from it and the web preview plays from it, so what a person hears before a render is what they get. Loudness is LUFS (ITU-R BS.1770), peaks are dBTP, levels are dB, times are seconds. The duck envelope both sides build is tested against examples/audio-duck.json.",
+  "version": 1,
+  "targets": {
+    "online": { "i": -14, "tp": -1 },
+    "tv": { "i": -23, "tp": -1 },
+    "radio": { "i": -16, "tp": -1 }
+  },
+  "defaults": {
+    "target": "online",
+    "musicUnderDb": -12,
+    "effectsUnderDb": -8,
+    "nativeUnderDb": -10
+  },
+  "base": {
+    "voice": -18,
+    "music": -21,
+    "effects": -20,
+    "native": -20,
+    "quietest": -55,
+    "maxLiftDb": 30,
+    "nativeMaxLiftDb": 12,
+    "peakCeiling": -1.5,
+    "oneShotS": 3
+  },
+  "speech": {
+    "frameS": 0.01,
+    "belowLoudDb": 30,
+    "aboveFloorDb": 8,
+    "alwaysLoudDb": 12,
+    "silenceDb": -60,
+    "bridgeS": 0.15,
+    "shortestS": 0.04,
+    "padBeforeS": 0.02,
+    "padAfterS": 0.05,
+    "trimBelowLoudDb": 42,
+    "trimBeforeS": 0.05,
+    "trimAfterS": 0.15
+  },
+  "duck": {
+    "mergeGapS": 0.45,
+    "aheadS": 0.14,
+    "holdS": 0.05,
+    "liftS": 0.35,
+    "fullLiftGapS": 1.0,
+    "shape": [0, 0.15625, 0.5, 0.84375, 1],
+    "dip": { "hz": 2500, "q": 0.9, "db": -3 }
+  },
+  "voice": {
+    "speed": { "min": 1, "max": 1.06 },
+    "highpassHz": 80,
+    "lowMid": { "hz": 300, "q": 1.0, "db": -2.5 },
+    "presence": { "hz": 4000, "q": 0.8, "db": 2 },
+    "deEss": { "hz": 5500, "thresholdDb": -30, "ratio": 4, "attackMs": 1, "releaseMs": 60 },
+    "compressors": [
+      { "thresholdDb": -22, "ratio": 2, "attackMs": 15, "releaseMs": 180, "kneeDb": 6 },
+      { "thresholdDb": -16, "ratio": 2.5, "attackMs": 4, "releaseMs": 80, "kneeDb": 6 }
+    ]
+  },
+  "glue": { "thresholdDb": -18, "ratio": 1.6, "attackMs": 25, "releaseMs": 200, "kneeDb": 6 },
+  "loop": { "crossfadeS": 0.35, "edgeBelowDb": 14 },
+  "fades": { "edgeS": 0.004, "voiceEndS": 0.03, "effectsEndS": 0.25, "musicEndS": 0.9, "nativeEndS": 0.05 },
+  "master": {
+    "marginDb": 0.2,
+    "attackMs": 4,
+    "releaseMs": 80,
+    "toleranceLu": 0.5,
+    "closeLu": 0.1,
+    "maxPushDb": 8,
+    "passes": 5,
+    "overTailS": 0.15,
+    "overToleranceS": 0.03
+  },
+  "clearMinDb": 10
+}

@@ -103,6 +103,7 @@ export class StoreServer {
       case 'record': return await this.need().record(args[0] as Parameters<ClanDocumentStore['record']>[0], args[1] as { once?: boolean })
       case 'exportClan': return await this.need().exportClan()
       case 'spunOffFrom': return await this.need().spunOffFrom()
+      case 'title': return await this.need().title()
       case 'chain': return await this.need().chain()
       case 'flush': {
         await this.sceneQueue

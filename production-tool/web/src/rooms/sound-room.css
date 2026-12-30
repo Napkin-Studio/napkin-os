@@ -1,0 +1,60 @@
+/* The Film's Sound tab (features/audio-studio.clan). */
+.sd-room { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) var(--side-w, 340px); }
+.sd-main { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 16px; overflow-y: auto; }
+.sd-program { flex: 1 1 260px; min-height: 220px; display: flex; flex-direction: column; gap: 8px; }
+.sd-program .rm-viewer { flex: 1; min-height: 0; }
+.sd-nofilm { height: 100%; min-height: 160px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; text-align: center; border: 1px dashed var(--line); border-radius: 12px; color: var(--ink2); font-size: 13px; padding: 16px; }
+.sd-nofilm p { margin: 0; max-width: 44ch; }
+.sd-tools { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.sd-start { margin: 0; }
+.sd-side { border-left: 1px solid var(--line-soft); background: var(--paper); padding: 14px 16px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 20px; min-height: 0; }
+.sd-mix { display: flex; flex-direction: column; gap: 10px; }
+.sd-side > * + * { border-top: 1px solid var(--line-soft); padding-top: 16px; }
+.sd-mix .rm-seg button { min-height: 32px; }
+.sd-under { display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; color: var(--ink2); }
+.sd-lanes { flex-shrink: 0; display: grid; grid-template-columns: 158px minmax(0, 1fr); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--card); }
+.sd-heads { border-right: 1px solid var(--line); }
+.sd-head { box-sizing: border-box; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.sd-head b { white-space: nowrap; }
+.sd-head .rm-row { gap: 4px; }
+.sd-head.off b { color: var(--ink3); }
+.sd-head.sd-ruler, .sd-lane.sd-ruler { height: 26px; }
+.sd-head.sd-pic, .sd-lane.sd-pic { height: 38px; }
+.sd-head.sd-pic { justify-content: center; }
+.sd-ms { width: 24px; height: 22px; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: var(--card); color: var(--ink2); font: 600 10.5px var(--f-mono); cursor: pointer; }
+.sd-ms.on { background: var(--plan); color: var(--paper); border-color: var(--plan); }
+.sd-ms:disabled { opacity: 0.45; cursor: not-allowed; }
+.sd-level { display: flex; align-items: center; gap: 6px; }
+.sd-level input { flex: 1; min-width: 0; height: 16px; accent-color: var(--ag-act, var(--tool)); }
+.sd-level .rm-trkdb { width: 44px; text-align: right; }
+.sd-scroll { overflow-x: auto; min-width: 0; }
+.sd-area { position: relative; min-width: 100%; }
+.sd-lane { position: relative; box-sizing: border-box; border-bottom: 1px solid var(--line-soft); background: var(--paper); }
+.sd-lane.sd-ruler { background: var(--card); cursor: pointer; }
+.sd-lane.off .sd-cue, .sd-lane.off .sd-own { opacity: 0.4; }
+.sd-tick { position: absolute; top: 5px; padding-left: 4px; border-left: 1px solid var(--line); font-size: 10.5px; pointer-events: none; }
+.sd-shot, .sd-own { position: absolute; top: 6px; height: 26px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--line); background: var(--soft-2); color: var(--ink2); font-size: 11px; line-height: 24px; padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; pointer-events: none; }
+.sd-own { height: 32px; line-height: 30px; border-style: dashed; }
+.sd-empty { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); font-size: 12.5px; color: var(--ink3); pointer-events: none; }
+.sd-cue { position: absolute; height: 32px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 5px; border: 1px solid var(--tool); background: var(--tool-soft); color: var(--ink); font-size: 11.5px; overflow: hidden; cursor: grab; touch-action: none; user-select: none; }
+.sd-cue.sfx, .sd-cue.ambience { border-color: var(--ok-border); background: var(--ok-bg); }
+.sd-cue.music { background: var(--soft-2); border-color: var(--ink3); }
+.sd-cue.empty { border-style: dashed; background: transparent; }
+.sd-cue.warn { border-color: var(--warn); background: var(--warn-bg); }
+.sd-cue.failed { border-color: var(--danger); background: var(--danger-bg); }
+.sd-cue .rm-spin { flex-shrink: 0; }
+.sd-cue.muted .sd-words { text-decoration: line-through; opacity: 0.6; }
+.sd-cue.sel { outline: 2px solid var(--tool); outline-offset: 1px; z-index: 2; }
+.sd-cue:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; z-index: 3; }
+.sd-words { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.sd-mark { flex-shrink: 0; width: 15px; height: 15px; border-radius: 50%; background: var(--warn); color: var(--paper); font: 700 10px/15px var(--f-mono); text-align: center; }
+.sd-cue.failed .sd-mark { background: var(--danger); }
+.sd-edge { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; }
+.sd-edge.head { left: 0; }
+.sd-edge.tail { right: 0; }
+.sd-edge:hover { background: color-mix(in srgb, var(--ink) 18%, transparent); }
+.sd-duck { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; }
+.sd-duck polyline { fill: none; stroke: var(--ink2); stroke-width: 1.5; opacity: 0.55; }
+.sd-head-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--create); z-index: 4; pointer-events: none; }
+@media (max-width: 1100px) { .sd-room { grid-template-columns: minmax(0, 1fr) 300px; } }
+.sd-sr { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

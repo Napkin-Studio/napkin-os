@@ -425,13 +425,27 @@ def create_app(settings: Settings | None = None, **components) -> FastAPI:
             body = json.loads(raw)
         except (json.JSONDecodeError, UnicodeDecodeError):
             return err(400, "invalid_input", "the body is not JSON")
-        task = (body.get("payload") or {}).get("task", "?") if isinstance(body, dict) else "?"
+        except RecursionError:
+            return err(400, "invalid_input", "the body is nested too deeply to read")
+        # A lone surrogate ("\ud800" with no pair) parses, then fails wherever the text is next encoded:
+        # refused here, in words. Only a body that writes such an escape is checked.
+        if b"\\ud" in raw.lower():
+            try:
+                json.dumps(body, ensure_ascii=False).encode("utf-8")
+            except UnicodeEncodeError:
+                return err(400, "invalid_input", "the body holds text that is not valid Unicode (half of a "
+                                                 "surrogate pair)")
+        payload = body.get("payload") if isinstance(body, dict) else None
+        task = payload.get("task", "?") if isinstance(payload, dict) else "?"  # what is wrong with it: mw.handle
         try:
             import anyio
             out = await anyio.to_thread.run_sync(mw.handle, body, request.headers.get("x-napkin-scope") or None)
         except TaskError as e:
             log.info("%s %s %s", e.status, task, e.etype)
             return err(e.status, e.etype, e.message, getattr(e, "extra", None))
+        except RecursionError:  # a body that parsed, too deep to walk; logged whole, in case it is ours instead
+            log.warning("400 %s invalid_input (nested too deeply)", task, exc_info=True)
+            return err(400, "invalid_input", "the body is nested too deeply to read")
         except Exception as e:
             log.error("500 %s %s: %s", task, type(e).__name__, e, exc_info=True)
             return err(500, "internal", "the middleware failed to handle this task")

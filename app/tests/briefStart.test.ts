@@ -128,7 +128,7 @@ test('two clicks on Write send one draft: the button is held until the run is se
   const ctx: Record<string, unknown> = {
     window: { clan: {} }, $: () => ({ textContent: '', classList: { remove() {} } }), draftLive: () => false, noMiddleware: () => false,
     get: () => '', data: () => ({ reference_assets: [] }), upMaterials: () => [], isResearchFed: () => false, upPrompt: () => '', upTitle: () => '',
-    patch: () => Promise.resolve(), genOff() {}, startDraft: () => { starts++ }, setPhase() {}, renderProc() {},
+    patch: () => Promise.resolve(), tapesFirst: () => false, genOff() {}, startDraft: () => { starts++ }, setPhase() {}, renderProc() {},
     attachmentsFor: () => new Promise(r => { release = r }), phase: 'intake', renderIntake() {}, Promise,
   }
   vm.createContext(ctx)

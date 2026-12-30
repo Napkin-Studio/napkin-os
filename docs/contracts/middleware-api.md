@@ -209,7 +209,7 @@ name the stand-in, its port, or branch on which implementation answered.
 | `start_campaign` | `{ "prompt": "...", "attachments": [{ "material_id", "name", "sha256", "text"? }] }` | The chat intake (§8). Long. Each `material_id` must be a key of `clan.data.materials` with that `sha256` (the view indexes the file first). Nothing to read at all is `400 invalid_input`, as for `extract_ask` |
 | `answer_question` | `{ "job_id": "...", "question_id": "...", "option_id"?: "...", "text"?: "...", "skip"?: true }` | Exactly one of `option_id` / `text` / `skip` (§8.3; *`skip` added 2026-11-12*). For a `draft_brief` job waiting at intake it is `{ "job_id", "questions_id", "answers": { "<question id>": "<text>" \| null } }` instead (§10.3) |
 | `compose_report` | `{}` | Short. Re-composes `data.report` from the document as it stands (§8.5) |
-| `draft_brief` | `{ "prompt"?: "...", "attachments": [{ "name", "label"?, "sha256", "media_type"?, "asset"?, "text"?, "image"?: { "media_type", "data" } }], "intake"?: true, "redraft"?: true }` | Brief Maker (§10). Long. `image` is base64 bytes of a picture attachment (§10.1). `label` is the file's own name as the person chose it; `name` is the stored one the host reads it by. The material is named by `label` when given (*`label` added 2026-11-25*). `intake: true` lets the job stop once for a few questions (§10.3). Nothing to read at all is `400 invalid_input` |
+| `draft_brief` | `{ "prompt"?: "...", "attachments": [{ "name", "label"?, "sha256", "media_type"?, "asset"?, "text"?, "image"?: { "media_type", "data" } }], "intake"?: true, "redraft"?: true, "tender"?: true \| false }` | Brief Maker (§10). Long. `image` is base64 bytes of a picture attachment (§10.1). `label` is the file's own name as the person chose it; `name` is the stored one the host reads it by. The material is named by `label` when given (*`label` added 2026-11-25*). `intake: true` lets the job stop once for a few questions (§10.3). `tender` is the tender switch (§10.1, §10.4; *added 2026-12-24*). Nothing to read at all is `400 invalid_input` |
 | `regenerate_field` | `{ "field": "<dotted field key>", "guidance"?: "..." }` | Brief Maker (§10.10). Long. `field` one of the eighteen keys of §10.4 |
 | `fix_parts` | `{ "verdict": "<decision id>", "guidance"?: "..." }` | Brief Maker (§10.15). Long. `verdict` a bad verdict still standing on the brief |
 | `ask_research` | `{ "question": "...", "lens"?: "<lens id>", "about"?: "f_…" \| "fi_…", "ask_id"?: "ask_…", "again"?: true, "hint"?: "...", "attachments"?: [{ "name", "sha256", "text"? }] }` | Research Tool. Long. `question` up to 1000 characters. `lens` puts the answer after that lens's section; without it the answer gets a section of its own. `about` is the fact or finding the question was asked from: it must be in the document and in use (a fact not superseded, excluded or rejected; a finding `proposed` or `verified` that cites no fact out of use), else `400 invalid_input`. It leads the evidence, and the prompt says the question is about it. The answer is written to `data.asks[<id>]`, which records `about` (`null` when none was given) and `in_report`: `true` for a general question, `false` for one with `about`, whose answer the view shows under that item until a person adds it to the report (their attributed write of `in_report: true`, `in_report_by`, `in_report_at`; Take out writes `false`). Needs markets and categories, as `research_lens` does (*`about`, `in_report` added 2026-11-12*). `ask_id` names a question already in `data.asks`: it is answered again in that record, keeping its `asked_in` (`prompt` for one `start_campaign` found in the prompt), else `400 invalid_input`. jev decides the answer's `status` (a choice: answered / partly / not answered); on the final answer, when it is not answered fully, a second jev call says for each missing item whether the sources read speak to it, written to `gaps[]` (`no_source`, `unconfirmed`, or `not_searched` from the search record). No claim about where information exists (*added 2026-12-03*). It searches when jev's status is not answered, or (setting `NAPKIN_ASK_SEARCH_GAPS`, on) the first answer lists something missing or jev's grounded score is under `NAPKIN_ASK_GROUNDED_MIN` (0.5). Before searching, an earlier record of the same question (same words, lower case, punctuation and whitespace collapsed; same lens asked in) whose searches ran and added no facts holds the search back: the answer is from what is here and the record carries `already_searched: {at, sources, searches}`. `again: true` lifts that; `hint` (up to 300 characters, where else to look) joins the search focus (`… Look in: <hint>`), and pages earlier searches on the question read are dropped before pinning (the research port cannot exclude URLs), counted in `searches[].left_out` and `left_out`. A record that searched carries `found_nothing` (no new facts) and `searched_cost` (USD, when the research service reports `trace.cost_usd`; each search's in `searches[].cost`), plus `asked_lens`, and `again`/`hint` when given (*added 2026-12-11*) |
@@ -931,7 +931,7 @@ not reach a brief; and the data flag let a view lock around the lock list.
 
 ### 10.1 Input
 
-`draft_brief`: `{ "prompt"?, "attachments": [...], "intake"?, "redraft"? }`.
+`draft_brief`: `{ "prompt"?, "attachments": [...], "intake"?, "redraft"?, "tender"? }`.
 
 - `prompt` — the planner's typed ask (`data.brief_input`). It is a material
   (`kind: prompt`, sha256 of its UTF-8 bytes).
@@ -958,6 +958,15 @@ not reach a brief; and the data flag let a view lock around the lock list.
   capped, and `by`: `person` or `agent`, from its last writer). Locked parts are
   never in it, and the holder rule is unchanged: a part a person wrote last is
   proposed, not written.
+- `tender` — optional boolean (*added 2026-12-24*, brief-tender-switch): the
+  tender switch. `true` says the brief is made from a tender, and the job keeps
+  every bid fact in `data.tender` (§10.4). `false` says it is not, whatever the
+  material reads as. Absent: a choice a person stored in the brief
+  (`data.tender.set_by: person`) stands; else the switch is on when the material
+  reads as a tender (the test the planned flow's tender filter already uses,
+  `brief/checks.py`). Anything
+  else is `400 invalid_input`. `regenerate_field` and `fix_parts` do not take
+  it: they read `data.tender` as it stands.
 
 The drafters also read `clan.facts` and `clan.findings` (§1) — in a brief
 spun off from research, the pins and findings it carried (§10.13); capture
@@ -1148,7 +1157,7 @@ decisions that target them, not in an envelope. Addresses are
 patch merges key-wise (`{objectives: {commercial: …}}` leaves `behavioural`
 alone).
 
-Four blocks, written only by the middleware — additions to Brief Maker's
+Four blocks (and a fifth for a tender, below), written only by the middleware — additions to Brief Maker's
 `schema.json` (shapes: `docs/contracts/peripherals/brief-maker.schema.json`;
 Contract 5 §9, O5 and O12):
 
@@ -1212,6 +1221,65 @@ An attachment's text is never stored here; it stays in the host's
 embedded `schema.json` allows it (an older brief's `materials` refuse
 unknown keys, and pack would refuse the document); otherwise the prompt is
 indexed as before and Sources names it without quoting it.
+
+*Added 2026-12-24* (brief-tender-switch; owner: a brief made from a tender
+"should be able to take all facts"). A fifth block, `tender`, present only when
+the tender switch was on (§10.1) or a person turned it off:
+
+```yaml
+tender:                           # replaced whole by each extract stage while the switch is on
+  on: true
+  set_by: person | material       # who turned it on or off; material: the material reads as a tender
+  built_at: …
+  handler: draft_brief@1.0
+  partial: false                  # true: the material is longer than the capture reads, check the rest by hand
+  groups:                         # always these five, in this order
+    - id: marking | pass_fail | dates | contract | submit
+      label: "How we get marked"  # | Pass or fail | Key dates | The contract | How to submit
+      rows:
+        - kind: criterion         # a kind of golden_brief.schema.json modules.tender
+          label: "Award criterion"
+          words: "8.1 Creative approach and campaign idea: 25% (250 marks)"   # the tender's own sentence
+          cap: cap_1a2b3c4d5e6f7a8b   # the capture item it came from: its quote and material
+          material_id: mat_…
+      missing:                    # facts a bid needs that the tender does not state
+        - { kind: submission_deadline, label: "Submission deadline", ask: "What is the deadline, …? — Not stated in the tender: ask the buyer." }
+```
+
+- **Built by code, never drafted.** With the switch on, the capture call is
+  also told to keep every bid fact and to say each item's kind (one optional
+  field on the model's answer, `tender`; it is not stored in `capture.items`),
+  and it gets more room for its answer. Each row is a capture item that is a
+  `fact` with a verified quote. Its kind is the capture's tag; without one, a
+  rule on the item's own words; without that, its Loop-1 key (an award
+  criterion, a budget line and a date are always rows). `words` is the whole
+  sentence of the material that holds the item's quote, as written; no model
+  writes or rewords a row. With the switch off the capture call is exactly
+  what it was.
+- **It does not depend on the first 12,000 characters** the plan and the draft
+  read of the client's words: the rows come from every capture item, and the
+  capture reads all the material up to its own limit (`partial` says when the
+  material is longer).
+- **Nothing is silently missing.** A group with no rows is shown as "Not stated
+  in the tender". Each `missing` entry is a fact a bid needs (the kinds that
+  declare an `ask`) that no row and no captured sentence states; a stated value
+  that does not say whether it includes VAT or media asks that too. Their
+  questions are added to `open_questions` after the cap of seven, each asked
+  once, at most six, in the order of need; `missing` lists every one.
+- **The creative brief stays a creative brief.** Mandatories and Budget &
+  scope still carry no bidder administration (the planned flow's tender filter,
+  unchanged). Budget & scope keeps what
+  a stated value covers: where the planned flow writes the part and it does not
+  already say so, code adds `The tender says: “<the value row's words>”`, with
+  a `client` claim citing the row's `cap_` item.
+- **A person's switch.** The view may write `tender.on` and `tender.set_by:
+  person` to turn the part off or back on; the groups stay as built. A person's
+  "not a tender" is stored as `{ on: false, set_by: person }` and the material
+  does not turn it back on.
+- **For the other tools** (none reads it yet): a tender-response deck would take
+  its compliance and marking slides from `groups[].rows` (`label`, `words`, and
+  `cap` for the source); research would read `marking` rows for what the buyer
+  scores.
 
 ### 10.5 Fields the middleware never writes
 
@@ -1306,11 +1374,12 @@ reply's.
 | the intake answers, when there are any | `edit`, action `capture` | `#capture`, `#materials[mat_…]` (the `Intake answers` material) | that `mat_`; flatten tail `material_read` |
 | intake questions skipped or not answered in time | `edit`, action `capture`, no target | none | none: the reasoning says which, and why |
 | the scorecard, the review | `edit`, action `score` / `review` | `#review` | `mat_` ids / the verdict decision ids |
+| the tender part, when the switch is on or a person turned it off (§10.4) | `edit`, action `tender` | `#tender` | the `cap_` items its rows are, and the `mat_` ids |
 | one per drafted field written | `edit`, action `draft` (`regenerate` for §10.10) | `#K` | its `psg_`, `cap_`, `f_`, `fi_` grounds; in the planned engine every claim cite too, flatten `claims` |
 | one per judged field | `verdict`, `polarity: good \| bad`, `reason_code` when bad, `taxonomy_version: "reason-codes/1"` | `#K` | the edit decision it judges; loop-7 `psg_` |
 | a coherence failure | `verdict`, polarity `bad` | every field it names | their edit decisions |
 | a proposal | `edit`, action `propose`, flatten `proposed_value` | `#K` | as a draft or an extraction |
-| the open questions | `edit`, action `questions` | `#open_questions` | the verdicts and capture gaps they come from |
+| the open questions | `edit`, action `questions` | `#open_questions` | the verdicts and capture gaps they come from; for a tender, the tender part's questions for the buyer are in the same list (§10.4) |
 
 Reasoning, by what decided:
 

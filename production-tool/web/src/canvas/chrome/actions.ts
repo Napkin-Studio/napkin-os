@@ -32,6 +32,12 @@ export interface CanvasActions {
   scriptFor(storyboardId: string): Promise<{ scriptId: string }>
   /** Make a storyboard from these shots (3.13): a video's own shot list as a node beside it, one undo step. */
   storyboardFromShots(videoId: string): Promise<{ storyboardId: string }>
+  /** Make a radio ad from a script (features/audio-studio.clan): beside it, driven by it, one undo step. */
+  makeRadio(scriptId: string): Promise<{ radioId: string }>
+  /** Duplicate a radio ad: its sounds, their takes and what is linked into it, one undo step. */
+  copyRadio(radioId: string): Promise<{ radioId: string }>
+  /** Type a new name on a radio ad's card. */
+  rename(radioId: string): void
 }
 
 type Listener = () => void
@@ -44,6 +50,7 @@ class Bus {
   private fits: Pick<CanvasActions, 'fitTo'> | null = null
   private makes: Pick<CanvasActions, 'storyboardFor' | 'makeVideo' | 'storyboardFromShots'> | null = null
   private scripts: Pick<CanvasActions, 'scriptFor'> | null = null
+  private radios: Pick<CanvasActions, 'makeRadio' | 'copyRadio' | 'rename'> | null = null
   private madeCb: ((m: MadeOnCanvas) => void) | null = null
   private editCb: ((nodeId: string) => void) | null = null
   private current: CanvasMode = null
@@ -59,6 +66,7 @@ class Bus {
     if (part.fitTo) this.fits = { fitTo: part.fitTo }
     if (part.storyboardFor && part.makeVideo && part.storyboardFromShots) this.makes = { storyboardFor: part.storyboardFor, makeVideo: part.makeVideo, storyboardFromShots: part.storyboardFromShots }
     if (part.scriptFor) this.scripts = { scriptFor: part.scriptFor }
+    if (part.makeRadio && part.copyRadio && part.rename) this.radios = { makeRadio: part.makeRadio, copyRadio: part.copyRadio, rename: part.rename }
     this.emit()
     return () => {
       if (part.node && this.nodes?.node === part.node) this.nodes = null
@@ -68,6 +76,7 @@ class Bus {
       if (part.fitTo && this.fits?.fitTo === part.fitTo) this.fits = null
       if (part.makeVideo && this.makes?.makeVideo === part.makeVideo) this.makes = null
       if (part.scriptFor && this.scripts?.scriptFor === part.scriptFor) this.scripts = null
+      if (part.makeRadio && this.radios?.makeRadio === part.makeRadio) this.radios = null
       this.current = null
       this.emit()
     }
@@ -134,6 +143,20 @@ class Bus {
     if (!this.editCb) return false
     this.editCb(nodeId)
     return true
+  }
+
+  /** A radio ad from a script, or a copy of one, on the canvas; null when no canvas can. */
+  makeRadio(scriptId: string): Promise<{ radioId: string }> | null {
+    return this.radios ? this.radios.makeRadio(scriptId) : null
+  }
+
+  copyRadio(radioId: string): Promise<{ radioId: string }> | null {
+    return this.radios ? this.radios.copyRadio(radioId) : null
+  }
+
+  rename(radioId: string): boolean {
+    this.radios?.rename(radioId)
+    return !!this.radios
   }
 
   /** The canvas page listens for a node made from an editor, to offer its Undo there (one canvas step). */

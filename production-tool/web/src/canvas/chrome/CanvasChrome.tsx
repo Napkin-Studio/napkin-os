@@ -3,6 +3,7 @@
 // Boards pill (⌥1…⌥9 jump on a keyboard; boards are frames on the canvas, the floating rail is gone). Engine-neutral: it reads the engine only through CanvasChrome (controls.ts) and is fed its
 // rows and actions by the stage, so it sits over either canvas adapter.
 
+import type { CardKind } from '../nodes/cardChrome'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useToolSlot } from '../../ui/shell/toolSlot'
@@ -126,9 +127,12 @@ const ICON: Record<string, ReactNode> = {
   text: line(<path d="M5 6V4h14v2M12 4v16M9 20h6" />),
 }
 
-export type NewNode = 'script' | 'storyboard' | 'video' | 'picture' | 'sketch'
+export type NewNode = CardKind | 'picture' | 'sketch'
 
-export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertical = false }: {
+/** + Node's first rows. */
+const NODES: readonly CardKind[] = ['script', 'storyboard', 'video']
+
+export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertical = false, sound = false }: {
   chrome: CanvasChrome | null
   /** The storyboard's ratio: the sketch area's shape (ui-behaviour 3.7). */
   ratio: string
@@ -140,6 +144,8 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   onAssets?: () => void
   /** iPad (mock TabletCanvas): a column on the left, each tool with its name, 44px targets, undo and redo in it. */
   vertical?: boolean
+  /** Sound is on (config flags.sound): + Node offers a Radio ad. */
+  sound?: boolean
 }) {
   const { tool, area, text } = useChrome(chrome)
   // A sketch area selected: the picker copies it into another shape (owner decision 2026-10-14); it never reshapes it.
@@ -206,8 +212,8 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
       {ICON[m]}{vertical && <span className="tb-name">{label}</span>}
     </button>
   )
-  const NAME: Record<'script' | 'storyboard' | 'video', string> = { script: 'Script', storyboard: 'Storyboard', video: 'Film' }
-  const newKind = (k: 'script' | 'storyboard' | 'video') => {
+  const NAME: Record<CardKind, string> = { script: 'Script', storyboard: 'Storyboard', video: 'Film', radio: 'Radio' }
+  const newKind = (k: CardKind) => {
     setMenu(false)
     if (!canvasActions.node(k)) onNode(k)
   }
@@ -220,7 +226,7 @@ export function CanvasToolbar({ chrome, ratio, onNode, onBrief, onAssets, vertic
   const sketchIcon = <svg width="16" height="16" viewBox="0 0 18 12" aria-hidden="true"><rect x="1" y="1" width="16" height="10" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
   const menuItems = (
     <>
-      {(['script', 'storyboard', 'video'] as const).map((k) => (
+      {([...NODES, ...(sound ? ['radio' as const] : [])]).map((k) => (
         <button key={k} type="button" role="menuitem" className="pt-menurow" onClick={() => newKind(k)}>
           <NodeIcon kind={k} size={16} />{NAME[k]}<span className="hint">{actions.canNode ? 'new' : 'open'}</span>
         </button>

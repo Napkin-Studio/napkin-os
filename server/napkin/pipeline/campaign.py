@@ -282,6 +282,7 @@ class CampaignJob:
         self._early = {}               # ask id -> the Future of its early search
         self._answers = {}             # ask id -> the Future of its answer
         self.stage_errors = []         # [(stage, message)]: the stages that raised or ran out of time
+        self.research_note = None      # why research could not run at all (every search, or every read, failed)
         self._asked_at = None
         self._report_wait_from = None
         self._report_from = "landed"   # landed | working: which document the report composes from
@@ -780,7 +781,8 @@ class CampaignJob:
             stages = ", ".join(dict.fromkeys(g["stage"] for g in self.gaps))
             head = "Campaign ready: the report is in the document" if self.reported else \
                 "Campaign finished without a report"
-            return f"{head}, with {len(self.gaps)} gap(s) ({stages}); each is named in the chat."
+            tail = f" Research {self.research_note}" if self.research_note else ""
+            return f"{head}, with {len(self.gaps)} gap(s) ({stages}); each is named in the chat.{tail}"
         if v["state"] == "failed":
             return f"Failed at {v['stage']}: {self.error['message']}"
         if v["state"] == "cancelled":
@@ -1558,6 +1560,7 @@ class CampaignJob:
             with self.lock:
                 self.gaps.append({"stage": "select", "reason": kind})
             raw, failed = {}, f"{WHAT[kind]} ({detail[:160]})"
+            failed_said = WHY.get(kind, WHY["raised"])  # the chat's words; the detail stays in the reasoning
         skip = {}
         for item in raw.get("lenses") or []:
             l, reason = item.get("lens"), (item.get("reason") or "").strip()
@@ -1596,7 +1599,7 @@ class CampaignJob:
                           f"{' in ' + market_list([s['market']]) if 'market' in s else ''}: {s['reason']}"
                           for s in skipped))
         if failed:
-            text += f" The model could not plan the research: {failed}. Every lens runs in every market, the default."
+            text += f" We could not plan the research: {failed_said}. Every lens runs in every market, the default."
         self.add_chunk("select", {"selection": {"lenses_skipped": prior + skipped}}, [d], text=text)
         with self.lock:
             self.selected = (pairs, skipped)
@@ -1787,6 +1790,10 @@ class CampaignJob:
             a = f"{self.doc}#selection.{k}"
             if not any(t == a or t.startswith(a + "[") for d in decs for t in d["targets"]):
                 merge["targets"].append(a)
+        if result.get("could_not_run"):  # every search or every read failed: a gap the chat and the summary name
+            with self.lock:
+                self.gaps.append({"stage": "research", "reason": "could_not_run"})
+                self.research_note = result["could_not_run"]
         srcs = result.get("sources") or {}
         tiers = {}
         for s in srcs.values():
@@ -1849,8 +1856,9 @@ class CampaignJob:
         # the request's document, now holding every earlier stage — or, when no
         # poll brought them in time, the job's own copy of it
         clan = self.working_clan() if working else self.latest_clan
+        notes = []  # why the model did not write it, when the report is the one built from the record
         try:
-            report, cites, hits, why = report_stage.compose(self.doc, clan, self.handler, self.caps)
+            report, cites, hits, why = report_stage.compose(self.doc, clan, self.handler, self.caps, notes=notes)
         except TaskError as e:  # nothing to cite: no report, and the reason, never a stalled job
             return self.no_report(e.message)
         if working:
@@ -1864,9 +1872,12 @@ class CampaignJob:
                      reasoning=why)
         self.hits += hits
         self.add_chunk("report", {"report": report}, [d], base=clan.get("version"), read_from=ctx_data(clan),
-                       text="Report ready. The short list under it is what to confirm before the brief.")
+                       text=("Report ready. " if not notes else f"Report ready, but {notes[0]} ")
+                       + "The short list under it is what to confirm before the brief.")
         with self.lock:
             self.reported = True
+            if notes:  # delivered, and not the model's: a gap the summary names
+                self.gaps.append({"stage": "report", "reason": "model"})
         return True
 
     def stage_answer(self):

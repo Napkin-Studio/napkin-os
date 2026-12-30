@@ -6,7 +6,7 @@
 Environment (infra/envs/hackathon/relay.tf):
   BUCKET, PUBLIC_BASE_URL (or PUBLIC_BASE_URL_PARAM, an SSM name), JOBS_TABLE, QUOTAS_TABLE, BLOCKED_TABLE,
   TENANTS_TABLE, STITCH_FUNCTION, STITCH_TIMEOUT_S (the stitch Lambda's timeout, default 600), SECRET_ARNS,
-  CONFIG_KEY (default config.json)
+  CONFIG_KEY (default config.json), AUDIO_WORKER_FUNCTION (the sound worker, worker.handler; unset: sound is not set up)
 
 SECRET_ARNS names SERVICE_KEY too: the key napkin-web's service credential (Authorization: Bearer and
 X-Napkin-User) is signed with, and TOKEN_SECRET, the key of the Deck's read-only assets pass (both
@@ -28,7 +28,7 @@ import identity
 from blobs import S3Blobs, s3_client
 from contracts import Contracts
 from director import load_director
-from providers import load_registry
+from providers import elevenlabs, load_registry
 from runtime import CachedConfig, EnvSecrets
 from service import Raw, Relay, use_lambda_room
 from store import DynamoStore
@@ -59,6 +59,12 @@ def _build() -> Relay:
     secrets()  # keys into the environment before the adapters start
     identity.use_secrets(secrets)  # and again (at most every 5 minutes) before each credential check
     blobs = S3Blobs(bucket, public_base, client=s3)
+    worker_fn = os.environ.get("AUDIO_WORKER_FUNCTION")
+
+    def start_worker(event: dict) -> None:
+        lam.invoke(FunctionName=worker_fn, InvocationType="Event", Payload=json.dumps(event).encode())
+
+    elevenlabs.use_worker(start_worker if worker_fn else None, blobs)  # before the registry loads: it registers with a worker only
     director = load_director()
     return Relay(
         store=DynamoStore(os.environ["JOBS_TABLE"], os.environ["QUOTAS_TABLE"], os.environ["BLOCKED_TABLE"],

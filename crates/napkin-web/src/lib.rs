@@ -33,6 +33,7 @@ pub mod flags;
 pub mod frame_cache;
 pub mod gen_etag;
 pub mod health;
+pub mod hearing;
 pub mod invites;
 pub mod media;
 pub mod meter;

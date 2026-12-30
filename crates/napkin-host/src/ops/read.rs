@@ -417,6 +417,45 @@ fn asset_bytes(
         .or_else(|| read(format!("{dir}{}{suffix}", crate::routes::uri_encode(name))))
 }
 
+/// The words written down from a recording in this document, as the agents read them:
+/// `{ok, name, text, about}` (features/brief-audio.clan). `text` is null while nothing is written
+/// down. `about` is what was kept beside it: `{seconds, speakers, language, check}` from the
+/// listener, and `by: "person"` once a person has written or checked the words. A name that is not a
+/// recording is a `400`; one that is not in this document a `404`.
+pub fn asset_text(doc: &Document, blobs: Option<&dyn BlobStore>, name: &str) -> HostResult<Value> {
+    let name = super::edit::parse_asset_name(name)?;
+    if !super::is_recording(&name) {
+        return Err(HostError::bad_request(
+            "not a recording: only .mp3, .wav and .m4a files are written down",
+        ));
+    }
+    if recording_sha(doc, &name).is_none() {
+        return Err(HostError::not_found(format!(
+            "{name} is not in this document"
+        )));
+    }
+    let side = |suffix: &str| asset_bytes(doc, blobs, "human/assets/.extracted/", &name, suffix);
+    let text = side(".txt")
+        .and_then(|b| String::from_utf8(b).ok())
+        .filter(|t| !t.trim().is_empty());
+    let about: Value = side(".about.json")
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or(Value::Null);
+    Ok(serde_json::json!({ "ok": true, "name": name, "text": text, "about": about }))
+}
+
+/// The sha256 the manifest keeps for a file under `human/assets/`, whether its bytes are in the
+/// archive or in the workspace's file store. `None`: the document has no such file.
+pub fn recording_sha(doc: &Document, name: &str) -> Option<String> {
+    let path = format!("human/assets/{name}");
+    doc.clan()
+        .manifest()
+        .files
+        .iter()
+        .find(|f| f.path == path)
+        .map(|f| f.sha256.clone().unwrap_or_default())
+}
+
 /// For each attachment carrying a `name`, read its cached extracted-text
 /// sidecar and splice it in. Read at call time so the text never has to live
 /// in the data layer or be re-extracted.

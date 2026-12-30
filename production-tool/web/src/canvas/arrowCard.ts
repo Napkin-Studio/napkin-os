@@ -50,7 +50,7 @@ export interface CardOptions {
   fmtTime?: (iso: string) => string
 }
 
-const PROVIDER: Record<Provider, string> = { runway: 'Runway', mock: 'the mock' }
+const PROVIDER: Record<Provider, string> = { runway: 'Runway', mock: 'the mock', elevenlabs: 'ElevenLabs' }
 /** A document's madeBy can name a provider no longer routed (features/drop-hackathon-extras.clan): as recorded, then. */
 const providerName = (p: string) => PROVIDER[p as Provider] ?? p
 const VIEW: Record<View, string> = { front: 'front', 'three-quarter': '3/4', side: 'side', back: 'back' }

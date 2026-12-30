@@ -8,6 +8,7 @@ import os
 import threading
 import time
 
+from audio import SOUND_OPS
 from contracts import Contracts
 from contracts_dir import contracts_dir
 
@@ -31,9 +32,16 @@ def with_defaults(cfg: dict) -> dict:
     Runway) and every flag set (the file's, else its default). The director block stays as written: the
     director fills its own prompt and model defaults (director/claude.py)."""
     routing = cfg.get("routing") or {}
+
+    def routed(op: str) -> list[str]:
+        if op not in SOUND_OPS:
+            return list(routing.get(op, DEFAULT_ROUTING.get(op, [DEFAULT_PROVIDER])))
+        # No sound ever goes to Runway (owner, 2026-12-23), whatever a file already deployed says or leaves out.
+        return [p for p in routing.get(op, DEFAULT_ROUTING.get(op, [])) if p != DEFAULT_PROVIDER]
+
     return {
         **cfg,
-        "routing": {op: list(routing.get(op, DEFAULT_ROUTING.get(op, [DEFAULT_PROVIDER]))) for op in OPS},
+        "routing": {op: routed(op) for op in OPS},
         "flags": {**DEFAULT_FLAGS, **(cfg.get("flags") or {})},
         "director": dict(cfg.get("director") or {}),
     }

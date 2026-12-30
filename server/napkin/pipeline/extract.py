@@ -33,6 +33,7 @@ from ..doc import (CAMPAIGN_FIELDS, GATES, LIST_FIELDS, NOT_EXTRACTED, build_mat
 from ..rules import budget as budget_rules
 from ..rules import markets as market_rules
 from ..rules.quotes import find_quote
+from ..brief.fields import short_name
 from ..util import bad, iso, lid, slug, uid
 from .. import reasoning as rsn
 
@@ -286,8 +287,11 @@ def roster_proposals(facts: list, subject_ref: str | None) -> dict:
     return out
 
 
-# brief ask path -> campaign field, first non-empty wins (objective).
+# brief ask path -> campaign field, first non-empty wins (objective). The brief's project name is the research's
+# working name, so a research made from a brief is called what the brief is (features/campaign-name-exports.clan:
+# it downloaded as "campaign-research.pdf").
 UPSTREAM_ASK = [
+    ("project_name", "name"),
     ("client", "client_org"),
     ("audience", "audience_stated"),
     ("background", "problem"),
@@ -356,6 +360,12 @@ def upstream_proposals(clan: dict) -> dict:
         v = v.strip()
         if fname == "client_org":
             v = org_value(brief_name(v, workspace_client(clan)) or "")
+            if not v:
+                continue
+        elif fname == "name":
+            # the words before any caveat, as the brief titles itself ("Proper Crunch (working name…)" -> "Proper Crunch"),
+            # and never the brief's "To confirm:" mark
+            v = short_name(re.sub(r"^\s*to confirm:\s*", "", v, flags=re.I))
             if not v:
                 continue
         out[fname] = {"value": v, "upstream_refs": [f"{brief}#{path}"]}

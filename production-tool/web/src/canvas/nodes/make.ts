@@ -8,7 +8,7 @@
 // the entity out with its links; reconcileLinks takes out a link whose element went), and redo brings
 // them back the same way. Nothing is hidden: what a make adds is on the canvas, beside what it came from.
 
-import type { Link, LinkEndpoint, ProductionDocument, Script, Storyboard, Video } from '../../contracts/types'
+import type { Link, LinkEndpoint, ProductionDocument, Radio, Script, Storyboard, Video } from '../../contracts/types'
 import { systemUpdate } from '../../doc/store'
 import { newId } from '../../lib/ulid'
 import { ownShotsOf, storyboardOfScript } from '../../model/selectors'
@@ -26,8 +26,8 @@ const BESIDE_GAP = 96
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
-/** The flow, left to right (owner 2026-12-11): a Script drives a Storyboard, which renders a Film. */
-const FLOW: Record<CardKind, number> = { script: 0, storyboard: 1, video: 2 }
+/** The flow, left to right (owner 2026-12-11): a Script drives a Storyboard, which renders a Film; a Radio ad sits where the Film does. */
+const FLOW: Record<CardKind, number> = { script: 0, storyboard: 1, video: 2, radio: 2 }
 
 /**
  * Where a new node of `kind` goes beside `src`, top-aligned and moved down clear of other nodes: on the flow side of it
@@ -66,10 +66,11 @@ export function drivenStoryboard(d: Doc, scriptId: string): Storyboard | undefin
   return ids.map((id) => d.storyboards[id]).find(Boolean) ?? storyboardOfScript(d, scriptId)
 }
 
-const newLink = (from: LinkEndpoint, to: LinkEndpoint, role: 'drives' | 'renders'): Link => ({ id: newId('link'), v: 1, field_v: {}, from, to, role })
+export const newLink = (from: LinkEndpoint, to: LinkEndpoint, role: Link['role']): Link => ({ id: newId('link'), v: 1, field_v: {}, from, to, role })
 
-/** Write a new node and its links: the canvas first (one undoable step), then the document (a system write). */
-async function place(env: NodeEnv, kind: CardKind, entity: Storyboard | Video | Script | { id: string }, box: Box, links: { link: Link; from: string; to: string }[], action: string): Promise<CanvasElement> {
+/** Write a new node and its links: the canvas first (one undoable step), then the document (a system write). `more`: what
+ *  goes in with it, in the same write (a radio ad's cues). */
+export async function place(env: NodeEnv, kind: CardKind, entity: Storyboard | Video | Script | Radio | { id: string }, box: Box, links: { link: Link; from: string; to: string }[], action: string, more?: (d: Doc) => void): Promise<CanvasElement> {
   const { canvas } = env
   const el = canvas.node({ x: box.x, y: box.y, width: box.w, height: box.h, customData: { kind, id: entity.id } })
   const ends = new Map<string, string>([[entity.id, el.id]])
@@ -80,7 +81,8 @@ async function place(env: NodeEnv, kind: CardKind, entity: Storyboard | Video | 
   canvas.transact((all) => {
     let out: CanvasElement[] = [...all, el]
     for (const l of links) {
-      const from = ends.get(l.from)
+      // A brief, a Brand Clan or a file has no card kind: its element is found by what the link names.
+      const from = ends.get(l.from) ?? elementOfEnd(all, env.doc.get(), l.link.from)?.id
       const to = ends.get(l.to)
       if (!from || !to) continue
       const arrow = canvas.link({ fromElId: from, toElId: to, role: l.link.role, linkId: l.link.id })
@@ -92,6 +94,8 @@ async function place(env: NodeEnv, kind: CardKind, entity: Storyboard | Video | 
     if (kind === 'storyboard') d.storyboards[entity.id] = entity as Storyboard
     else if (kind === 'video') d.videos[entity.id] = entity as Video
     else if (kind === 'script') d.scripts[entity.id] = entity as Script
+    else (d.radios ??= {})[entity.id] = entity as Radio
+    more?.(d)
     for (const l of links) d.links[l.link.id] = l.link
   }, action)
   canvas.select([el.id])

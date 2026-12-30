@@ -7,7 +7,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { adTimeToSource } from '../../../clan-store/src'
-import { useDoc, useJobsTick, useServices, useUi } from '../app/context'
+import { useConfig, useDoc, useJobsTick, useServices, useUi } from '../app/context'
+import { ownSounds } from '../audio/ownSounds'
+import { filmMix, heardLines, soundChecks, withoutMixedTracks } from '../audio/filmSound'
+import { cuesOf, sameWords } from '../audio/kit'
+import { useFilmSound } from '../audio/useFilmSound'
 import { isMoving, jobAt } from '../jobs/select'
 import { spokenOf } from '../campaign/film'
 import { currentRender, rendersOf, shotNumber, shotsOf, storyboardOfVideo } from '../model/selectors'
@@ -30,7 +34,7 @@ import { cardWordsChecks, compileWithEndLine, heardChecks } from './endLine'
 import { Viewer } from './Viewer'
 import { TrackBooth, RENDERING_WHY } from './TrackParts'
 import { dbWords, filmTracks, removeTrack, setTrackLevel, setTrackStart, trackTarget, type FilmTrack } from './tracks'
-import type { ProductionDocument, TimelinePlan } from '../contracts/types'
+import type { AudioCue, ProductionDocument, TimelinePlan } from '../contracts/types'
 import type { UiState } from '../doc/ui'
 import { sendRender } from './renderSend'
 import { DownloadButton } from '../ui/Download'
@@ -62,7 +66,9 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
   const ui = useUi()
   useJobsTick()
   const cut = useMemo(() => readCut(doc, data.videoId), [doc, data.videoId])
-  const plan = useMemo(() => compileWithEndLine(doc, data.videoId), [doc, data.videoId])
+  const { config } = useConfig()
+  const soundOn = config.flags.sound === true
+  const plan = useMemo(() => compileWithEndLine(doc, data.videoId, soundOn ? heardLines(doc, data.videoId) : undefined), [doc, data.videoId, soundOn])
   const [t, setT] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [marks, setMarks] = useState<{ in?: number; out?: number }>({})
@@ -82,6 +88,9 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
   // The preview plays the clips' own sound (owner 2026-11-18); the band's toggle mutes it, per browser.
   const [muted, setMuted] = useState(() => loadPreviewMuted())
   const toggleMute = () => setMuted((m) => { savePreviewMuted(!m); return !m })
+  // A film with sound of its own plays it here too, as the render mixes it (features/audio-studio.clan).
+  const cueCount = soundOn ? cuesOf(doc as { audio_cues?: Record<string, AudioCue> }, { kind: 'video', id: data.videoId }).length : 0
+  const own = useFilmSound({ videoId: data.videoId, on: soundOn, plan, t, playing: playing && view === 'preview', muted })
   const [, rerender] = useState(0)
   const v1 = cut.v1
   // What is picked: a clip (the selection carries across: Make's take or shot picks its clip here), a text, the card.
@@ -230,10 +239,10 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
         </button>, viewSlot)}
       <section className="rm-program" aria-label="Program">
         {view === 'rendered' && render ? (
-          <RenderedPlayer sha={render.asset} onSound={onSound} tracks={renderTracksWords(doc, ui, render.job_id, tracks)} />
+          <RenderedPlayer sha={render.asset} onSound={onSound} tracks={renderTracksWords(doc, ui, render.job_id, tracks)} soundOn={soundOn} mixed={!!ui.jobs[render.job_id]?.request?.input.mix} />
         ) : (
           <div className="rm-viewer">
-            <Viewer label="Preview" plan={plan} t={t} onTime={setT} ratio={data.ratio} playing={playing} onPlaying={setPlaying} muted={muted} />
+            <Viewer label="Preview" plan={own.plan} t={t} onTime={setT} ratio={data.ratio} playing={playing} onPlaying={setPlaying} muted={muted} gains={own.gains} />
           </div>
         )}
         {view === 'preview' && (
@@ -280,6 +289,7 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
       <div className="rm-tlwrap" style={tracks.length ? { height: `calc(var(--tl-h) + ${Math.min(3, tracks.length) * 52}px)` } : undefined}>
         <Timeline data={data} cut={cut} t={t} marks={marks} picked={picked} ripple={ripple} onRipple={setRipple} snap={snap} onSnap={setSnap}
           making={making} ready={ready} tools={toolSlot} fit={plan.lengthS > 0 ? fit : undefined} loses={assembleLoses(cut, data.gens)}
+          soundWords={cueCount ? `${cueCount} ${cueCount === 1 ? 'sound' : 'sounds'} in the Sound tab, heard in the preview once made` : undefined}
           tracks={tracks} planTracks={plan.tracks} trackWhy={rendering ? RENDERING_WHY : undefined}
           actions={{
             seek: (s) => { setPlaying(false); setT(Math.min(Math.max(0, s), Math.max(plan.lengthS, 0))) },
@@ -330,7 +340,7 @@ export function EditRoom({ data, sel, onSel, onChange, onSound, register, ready:
   )
 }
 
-function RenderedPlayer({ sha, onSound, tracks }: { sha: string; onSound: () => void; tracks?: string }) {
+function RenderedPlayer({ sha, onSound, tracks, soundOn, mixed }: { sha: string; onSound: () => void; tracks?: string; soundOn: boolean; mixed: boolean }) {
   const doc = useDoc()
   const url = useAssetUrl(sha)
   // The rendered file itself (UAT 2026-11-21, F19: only Download all media (zip) or the player's own menu had it).
@@ -343,7 +353,7 @@ function RenderedPlayer({ sha, onSound, tracks }: { sha: string; onSound: () => 
         <span className="rm-viewlabel rendered">Rendered</span>
       </div></div>
       <div className="rm-banner info rm-renderbar">
-        <span>{tracks ? `This render keeps each clip's own sound, with ${tracks} under it.` : 'This render keeps each clip\'s own sound.'} <button type="button" className="btn link" onClick={onSound}>Open Sound</button> {tracks ? 'for ducking and the mix, when it comes.' : 'for music and voice.'}</span>
+        <span>{soundOn ? <>{mixed ? 'This render has the film\u2019s sound mixed in.' : `This render keeps each clip\u2019s own sound${tracks ? `, with ${tracks} under it` : ''}.`} <button type="button" className="btn link" onClick={onSound}>Open Sound</button></> : <>{tracks ? `This render keeps each clip's own sound, with ${tracks} under it.` : 'This render keeps each clip\'s own sound.'} <button type="button" className="btn link" onClick={onSound}>Open Sound</button> {tracks ? 'for ducking and the mix, when it comes.' : 'for music and voice.'}</>}</span>
         {item && <DownloadButton items={[item]} className="btn sm primary" title={`Download the ad (${item.name})`} />}
       </div>
     </div>
@@ -362,7 +372,12 @@ export function RenderAd({ data }: { data: RoomData }) {
   const close = useCallback(() => setOpen(false), [])
   const [sending, send] = useSending()
   const [error, setError] = useState<string | null>(null)
-  const plan = useMemo(() => compileWithEndLine(doc, data.videoId), [doc, data.videoId])
+  const { config } = useConfig()
+  const soundOn = config.flags.sound === true
+  const heard = useMemo(() => (soundOn ? heardLines(doc, data.videoId) : []), [doc, data.videoId, soundOn])
+  const mix = useMemo(() => (soundOn ? filmMix(doc, data.videoId) : null), [doc, data.videoId, soundOn])
+  const full = useMemo(() => compileWithEndLine(doc, data.videoId, heard), [doc, data.videoId, heard])
+  const plan = useMemo(() => withoutMixedTracks(full, mix), [full, mix])
   const cut = useMemo(() => readCut(doc, data.videoId), [doc, data.videoId])
   const job = jobAt(doc, ui, (c) => c.for === 'stitch' && c.videoId === data.videoId)
   const rendering = isMoving(doc, job)
@@ -388,21 +403,24 @@ export function RenderAd({ data }: { data: RoomData }) {
   for (const x of plan.tracks ?? []) {
     const f = under.find((y) => y.linkId === x.link_id)
     const cutShort = f && x.outS < f.durationS - 0.05 ? `, its first ${Math.round(x.outS * 10) / 10} s of ${Math.round(f.durationS * 10) / 10}` : ''
-    checks.push({ text: `${f?.fileName ?? 'A track'} plays under the film from ${x.startS.toFixed(1)} s at ${dbWords(x.gainDb)}${cutShort}; no ducking yet`, ok: true })
+    checks.push({ text: `${f?.fileName ?? 'A track'} plays under the film from ${x.startS.toFixed(1)} s at ${dbWords(x.gainDb)}${cutShort}; ${mix ? 'it goes down under a voice' : 'no ducking yet'}`, ok: true })
   }
-  for (const f of under) if (!plan.tracks?.some((x) => x.link_id === f.linkId)) checks.push({ text: `${f.fileName} starts after the film ends: nothing of it plays`, ok: false })
-  checks.push({ text: plan.tracks?.length ? 'The clips keep their own sound under the tracks' : 'The render keeps each clip\u2019s own sound; music and voice come with Sound', ok: true })
+  for (const f of under) if (!full.tracks?.some((x) => x.link_id === f.linkId)) checks.push({ text: `${f.fileName} starts after the film ends: nothing of it plays`, ok: false })
+  if (mix) checks.push(...soundChecks(doc, data.videoId, mix))
+  else checks.push({ text: soundOn && !plan.tracks?.length ? 'The render keeps each clip\u2019s own sound' : plan.tracks?.length ? 'The clips keep their own sound under the tracks' : 'The render keeps each clip\u2019s own sound; music and voice come with Sound', ok: true })
+  // A person's own sound that no one placed yet is not heard (features/audio-inputs.clan).
+  if (soundOn) for (const f of ownSounds(doc, { kind: 'video', id: data.videoId })) if (!f.placed) checks.push({ text: `Your sound ${f.name} is not placed yet, so it will not be heard: place it in the Sound tab`, ok: false })
   // A line or voice-over no clip voices is said before the render, not found after it (UAT 2026-11-21, F8: the
   // NARRATOR's end-card voice-over was never voiced and nothing said so).
   const sb = storyboardOfVideo(doc, data.videoId)
   // The brief's end line no clip voices and nothing says: a super over the last shot, said here (R4-F6, UX 5).
   // UAT round 4 F34: the end line that is only an unvoiced voice-over is said plainly, with where the film shows it.
   checks.push(...cardWordsChecks(plan.endCard))
-  checks.push(...heardChecks(plan.endLine, lineFacts(doc, data.videoId, sb ? shotsOf(doc, sb.id).map((s) => s.id) : []).filter((l) => !l.voiced)))
+  checks.push(...heardChecks(plan.endLine, lineFacts(doc, data.videoId, sb ? shotsOf(doc, sb.id).map((s) => s.id) : []).filter((l) => !l.voiced && !heard.some((h) => sameWords(l.text, h)))))
   const go = () => send(async () => {
     setError(null)
     try {
-      await sendRender(relay, runner, doc, data, plan)
+      await sendRender(relay, runner, doc, data, full, soundOn)
       setOpen(false)
     } catch (e) {
       setError(e instanceof Error ? e.message : 'That did not work.')
@@ -433,12 +451,14 @@ export function RenderAd({ data }: { data: RoomData }) {
 /** Retry from a track's Booth after a failed mix: the same render, sent again once. */
 function RetryRender({ data }: { data: RoomData }) {
   const { relay, runner } = useServices()
+  const { config } = useConfig()
   const doc = useDoc()
   const sentRef = useRef(false)
   useEffect(() => {
     if (sentRef.current) return
     sentRef.current = true
-    void sendRender(relay, runner, doc, data, compileWithEndLine(doc, data.videoId)).catch(() => {})
+    const on = config.flags.sound === true
+    void sendRender(relay, runner, doc, data, compileWithEndLine(doc, data.videoId, on ? heardLines(doc, data.videoId) : undefined), on).catch(() => {})
     // Once, on the Retry that made it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

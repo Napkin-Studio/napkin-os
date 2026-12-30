@@ -36,6 +36,13 @@ describe('attribution: people and the crew', () => {
     expect([opVerb('cutout'), crewFor('cutout')]).toEqual(['retouch', 'rhea'])
     expect([opVerb('read'), crewFor('read')]).toEqual(['read', 'ellis']) // Nell reads a document (features/claude-layer.clan)
     expect([opVerb('delayer'), crewFor('delayer')]).toEqual(['retouch', 'rhea']) // Rhea splits a picture into layers (features/delayering.clan)
+    for (const op of ['vo', 'sfx', 'music', 'revoice']) expect([opVerb(op), crewFor(op)]).toEqual(['render', 'wren']) // sound (features/audio-studio.clan)
+    expect([opVerb('audio_mix'), crewFor('audio_mix')]).toEqual(['edit', 'edie'])
+    expect([opVerb('listen'), crewFor('listen')]).toEqual(['check', 'ellis'])
+    expect([opVerb('voices'), crewFor('voices')]).toEqual(['read', 'wren'])
+    expect([opVerb('sound_plan'), crewFor('sound_plan')]).toEqual(['plan', 'dex'])
+    expect([opVerb('readings'), crewFor('readings')]).toEqual(['write', 'dex'])
+    expect([opVerb('sound_review'), crewFor('sound_review')]).toEqual(['check', 'jude'])
     expect([opVerb('write'), crewFor('write')]).toEqual(['write', 'skye'])
   })
 

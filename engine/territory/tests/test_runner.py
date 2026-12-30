@@ -100,6 +100,19 @@ def test_prepare_fills_a_spun_off_board_from_ideations_seed():
     assert set(first["board"]) >= {"ideas", "themes", "people"} and list(first["board"]["ideas"]) == ["id_0a1b2c"]
 
 
+def test_prepare_names_the_board_for_what_it_was_made_from():
+    """features/campaign-name-exports.clan: a spun-off board takes its brief's project name (or its research's working name), not the seed's
+    "Ideation", which named every board's files; a title a person or an earlier run gave it stays."""
+    brief = {"project_name": "To confirm: Glenmore 12 relaunch (working name)", "audience": "Whiskey drinkers", "objectives": {"commercial": "Relaunch it"}}
+    research = {"campaign": {"name": {"value": "Weekend push", "origin": "proposed"}}}
+    assert runner.prepare({"upstream": {"b1": brief}})["title"] == "Glenmore 12 relaunch"
+    assert runner.prepare({"upstream": {"r1": research}})["title"] == "Weekend push"
+    assert runner.prepare({"title": "Ideation", "upstream": {"b1": brief, "r1": research}})["title"] == "Glenmore 12 relaunch"
+    assert runner.prepare({"title": "Our board", "upstream": {"b1": brief}})["title"] == "Our board"
+    assert runner.prepare({"board": {}})["title"] == "Ideation", "nothing names it: the seed's"
+    assert contract.check(runner.prepare({"upstream": UPSTREAM["upstream"]})) == []
+
+
 # ---------------------------------------------------------------- the insights segment
 
 

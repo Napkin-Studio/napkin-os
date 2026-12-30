@@ -19,6 +19,7 @@ import { readBase, type LocalBase, type ServerCopy } from './serverCopy'
 import { openProjectSession, personOf, ProjectRefused, type ProjectSession, type SessionDeps } from './session'
 import { baseKeyFor, canvasKeyFor, clanDbFor, docKeyFor, uiKeyFor } from './storage'
 import { autoName, hasContent, summarise, UNTITLED as UNTITLED_TITLE } from './summary'
+import { libraryName } from './libraryName'
 import { updateDoc } from '../doc/store'
 import { sha256Hex } from '../lib/hash'
 import { clearPending, pendingKey } from '../model/recover'
@@ -51,6 +52,8 @@ export class Shell {
   private state: ShellState = { view: 'home', session: null, busy: null, notice: null, started: false, pending: 0 }
   private readonly listeners = new Set<() => void>()
   private queue: Promise<unknown> = Promise.resolve()
+  /** A name the library gave a project while it was closed (an OS rename), taken when the project opens. */
+  private readonly renamedThere = new Map<string, string>()
 
   constructor(deps: SessionDeps) {
     this.deps = deps
@@ -95,6 +98,11 @@ export class Shell {
           if (held) session.services.serverCopy?.hold(held)
           else await this.pushUnsaved(id, session)
           this.set({ session })
+          // Renamed in the OS (the document bar or the library) since this browser named it: the film takes that name, in its
+          // list, its .clan and every file it saves (UAT: "Untitled project" in Production, the person's name in the library).
+          const there = this.renamedThere.get(id)
+          this.renamedThere.delete(id)
+          if (there) await this.rename(id, there).catch((e) => console.warn('could not take the library\'s name', e))
         } catch (e) {
           if (e instanceof ProjectRefused) await this.remember({ view: 'home' })
           throw e
@@ -391,8 +399,10 @@ export class Shell {
     const got = await this.download(id)
     const store = makeClan(storage.clan(clanDbFor(id)), { person: personOf(this.deps.app.get().me) })
     let doc: ProductionDocument
+    let title: string
     try {
       doc = await store.open(got.bytes)
+      title = await store.clan.title().catch(() => '')
       if (server) await fetchAssets(doc, server, id)
     } finally {
       await store.close().catch(() => {})
@@ -409,6 +419,8 @@ export class Shell {
     await index.setServer(id, mark)
     await index.touch(id, summarise(doc), { name: autoName(doc), changed: false })
     await this.based(id, { mark, unsaved: false })
+    const named = libraryName(title, index.get(id)?.name)
+    if (named) this.renamedThere.set(id, named)
   }
 
   /** What this browser's copy of `id` is based on now (serverCopy.ts LocalBase). */

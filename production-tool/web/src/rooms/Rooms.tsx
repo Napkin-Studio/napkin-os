@@ -23,6 +23,7 @@ import { useProjectName } from '../ui/useDownload'
 import { Float } from '../ui/Float'
 import { SoundView } from '../stages/SoundView'
 import { Bin } from './Bin'
+import { SoundRoom } from './SoundRoom'
 import { ChangeDrawer, type ChangeOpen } from './ChangeDrawer'
 import { EditRoom, RenderAd } from './EditRoom'
 import { MakeRoom } from './MakeRoom'
@@ -100,6 +101,8 @@ export function Rooms() {
   }, [routed, router])
   const room: RoomName = now === 'sound' ? picture : now
   const sound = now === 'sound'
+  // Sound is a tab of the film where the workspace has it (features/audio-studio.clan, flags.sound); else the view it was.
+  const soundOn = config.flags.sound === true
   const setRoom = useCallback((r: RoomName) => goRoom(r), [goRoom])
   const setSound = useCallback((on: boolean) => goRoom(on ? 'sound' : picture), [goRoom, picture])
   // Nothing selected at first: no Booth until a box, shot, take or clip is picked (the Booth rule).
@@ -143,10 +146,11 @@ export function Rooms() {
       if (typing || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === '1') setRoom('make')
       if (e.key === '2') setRoom('edit')
+      if (e.key === '3' && soundOn) setSound(true)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [change, sound, back, setRoom, setSound, picked, sel, room])
+  }, [change, sound, soundOn, back, setRoom, setSound, picked, sel, room])
 
   // A Film node opened whose film is not in the document (UAT walkthrough 2026-11-21: the node Make clips made opened
   // "No film here yet", a dead end): the storyboard's own film when it has one, else make it from the storyboard.
@@ -178,20 +182,20 @@ export function Rooms() {
       {/* The shell bar and the band (mock production-new-ui-v2 make, edit): Make | Edit, the film's length, what
           is being made, Open Sound, undo; Go to Edit or Render ad in the bar. */}
       <EditorBar back="Canvas" onBack={back} icon="video" title={sound ? 'Sound' : room === 'make' ? 'Make' : 'Edit'} undo escapeBack={false}
-        view={{ label: 'Room', value: room, options: [{ id: 'make', label: 'Make' }, { id: 'edit', label: 'Edit' }], onPick: (v) => setRoom(v as RoomName) }}
+        view={{ label: 'Room', value: soundOn && sound ? 'sound' : room, options: [{ id: 'make', label: 'Make' }, { id: 'edit', label: 'Edit' }, ...(soundOn ? [{ id: 'sound', label: 'Sound' }] : [])], onPick: (v) => goRoom(v as RoomRoute) }}
         afterView={<><span className="rm-meta pt-mono" title="The film's length now, and the length it is aiming for">{filmMeta(data.ratio, data.lengthS, data.targetS)}</span>
           {room === 'edit' && !sound && <span ref={setViewSlot} className="rm-bandview" />}</>}
         right={<>
           {room === 'edit' && !sound ? <span ref={setToolSlot} className="rm-bandtools" /> : <JobsPill data={data} />}
-          <button type="button" className={`sp-btn rm-sound-btn ${sound ? 'on' : ''}`} aria-pressed={sound} onClick={() => setSound(!sound)} title="Open Sound" aria-label="Open Sound">
+          {!soundOn && <button type="button" className={`sp-btn rm-sound-btn ${sound ? 'on' : ''}`} aria-pressed={sound} onClick={() => setSound(!sound)} title="Open Sound" aria-label="Open Sound">
             <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6v4h3l4 3V3L5 6H2z M11.5 5.5a3.5 3.5 0 0 1 0 5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" /></svg>
             <span className="rm-soundword">Open Sound</span>
-          </button>
+          </button>}
         </>}
-        primary={room === 'make'
+        primary={room === 'make' && !(soundOn && sound)
           ? <button type="button" className="btn primary rm-primary" onClick={() => setRoom('edit')}>Go to Edit</button>
           : <RenderAd data={data} />} />
-      {sound ? (
+      {sound && soundOn ? <SoundRoom key={data.videoId} data={data} shots={shots} register={register} /> : sound ? (
         <div className="rm-sound">
           <div className="rm-soundhead"><button type="button" className="btn" onClick={() => setSound(false)}>‹ Back to the picture</button></div>
           <SoundView shots={shots} videoId={data.videoId} />

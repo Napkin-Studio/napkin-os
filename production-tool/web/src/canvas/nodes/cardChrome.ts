@@ -9,7 +9,10 @@ import { createContext, createElement, type ReactNode } from 'react'
 import { AgentFigure } from '../../ui/agents/AgentFigure'
 import type { CastKey } from '../../ui/agents/cast'
 
-export type CardKind = 'script' | 'storyboard' | 'video'
+/** The film's own nodes: a new project has one of each, and each has a board. */
+export type FilmCardKind = 'script' | 'storyboard' | 'video'
+/** Every node with a card and an editor. A radio ad (features/audio-studio.clan) is only there when a person adds one. */
+export type CardKind = FilmCardKind | 'radio'
 export type Agent = 'dex' | 'skye' | 'wren' | 'edie'
 
 export interface CardChrome {
@@ -21,7 +24,7 @@ export interface CardChrome {
    * An empty node's start (ui-behaviour 3.3 Empty; ui/prompt): drawn in the card in place of the
    * "No script yet" line while the node is empty. Optional: without it the card keeps that line.
    */
-  PromptStart?: (p: { kind: CardKind; nodeId: string }) => ReactNode
+  PromptStart?: (p: { kind: FilmCardKind; nodeId: string }) => ReactNode
 }
 
 /** production-ui's nodeTitle rule (ui/chrome/panels.ts), as the default. */
@@ -34,7 +37,7 @@ function defaultTitle(own: string | undefined, templateWord: string, project: st
 const CAST: readonly string[] = ['dex', 'ellis', 'jude', 'skye']
 
 export const DEFAULT_CHROME: CardChrome = {
-  icon: (kind) => createElement('span', { className: 'bl-icon', 'aria-hidden': 'true' }, kind === 'script' ? '✎' : kind === 'storyboard' ? '▦' : '▶'),
+  icon: (kind) => createElement('span', { className: 'bl-icon', 'aria-hidden': 'true' }, kind === 'script' ? '✎' : kind === 'storyboard' ? '▦' : kind === 'radio' ? '◉' : '▶'),
   title: defaultTitle,
   agent: (agent, working) => (CAST.includes(agent)
     ? createElement(AgentFigure, { agent: agent as CastKey, size: 24, decorative: true, ...(working ? { state: 'working' as const } : {}) })

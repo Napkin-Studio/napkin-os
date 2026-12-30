@@ -14,7 +14,7 @@ import { boardLayout, MIN_BOARD_W, tileSize } from './board'
 import { cropBox, previewSize, protectedInside, safeFracs, panCrop, zoomCrop } from './crop'
 import { channelOf, PACKS, planChoices, rowsOf } from './formats'
 import { availableMethods, extendFits, extendSteps, methodFor, methodModels, methodWords, redrawWords, SET_REGENERATE_BELOW, setMethodFor, filled } from './rules'
-import { deliveryInput, deliveryScale, fullPlan } from './delivery'
+import { deliveryInput, deliveryScale, fullPlan, printSpecOf } from './delivery'
 import { checksFor, flagged } from './checks'
 import { applySize, placeBoard, setProtect } from './make'
 import { SnapshotDocumentStore } from '../doc/store'
@@ -232,10 +232,12 @@ describe('Export zip', () => {
     const ooh = size({ id: 'size_01K7C00000000000000000CS02', format: { pack_id: 'ooh-uk-ie', pack_version: 'x', format_id: 'uk-48-sheet' }, delivery: { width: 7200, height: 3600 }, asset: sha, status: 'ready', locked: true })
     const d = doc([ooh])
     d.assets = { [sha]: { sha256: sha, kind: 'image', mime: 'image/png', w: 2048, h: 1024, origin: 'generated', locations: [] } }
-    expect(fileName('First Light', ooh, 2048, 1024)).toBe('first-light_uk-48-sheet_2048x1024.png')
+    // A preview says so in its name (audit D9); a file at the delivery size does not.
+    expect(fileName('First Light', ooh, 2048, 1024)).toBe('first-light_uk-48-sheet_2048x1024_preview.png')
+    expect(fileName('First Light', ooh, 7200, 3600)).toBe('first-light_uk-48-sheet_7200x3600.png')
     const out = await exportSizes(d, SET.id, 'First Light')
     const files = unzipSync(new Uint8Array(await out.blob.arrayBuffer()))
-    expect(Object.keys(files).sort()).toEqual(['first-light_uk-48-sheet_2048x1024.png', 'manifest.json'])
+    expect(Object.keys(files).sort()).toEqual(['first-light_uk-48-sheet_2048x1024_preview.png', 'manifest.json'])
     const text = strFromU8(files['manifest.json'])
     expect(JSON.parse(text).files[0]).toMatchObject({ format_id: 'uk-48-sheet', method: 'crop', preview: true, locked: true, confirm: 'Confirm with the media owner' })
     expect(text).not.toMatch(/cost|usd|\$|credit/i)
@@ -255,6 +257,51 @@ describe('Export zip', () => {
     expect(m.files.find((f: { format_id: string }) => f.format_id === 'uk-48-sheet')).toMatchObject({ delivery: 'upscaled', upscale: { model: 'Magnific Precision Upscaler v2', scale: 4 }, preview: false })
     expect(m.files.find((f: { format_id: string }) => f.format_id === 'iab-300x250')).toMatchObject({ delivery: 'exact', method: 'layout' })
     expect(JSON.stringify(m)).not.toMatch(/cost|usd|\$|credit/i)
+  })
+  it('at full size with a print spec: the CMYK PDF and the PNG master with the bleed, and the manifest says the spec', async () => {
+    const sha = `sha256:${'7'.repeat(64)}`
+    const big = `sha256:${'8'.repeat(64)}`
+    const master = `sha256:${'a'.repeat(64)}`
+    const pdf = `sha256:${'b'.repeat(64)}`
+    const print = {
+      master, pdf, spec: 'Global UK/IE 48-sheet: 1/10-scale artwork 609.6 x 304.8 mm, 3 mm bleed, 300 dpi, CMYK PDF FOGRA39', scale: 10, dpi: 300, bleed_mm: 3,
+      colour: 'cmyk-fogra39', profile: 'FOGRA39L Coated (colord, CC0-1.0)', trim_px: { width: 7200, height: 3600 },
+      bleed_px: { left: 35, top: 35, right: 36, bottom: 36 }, file_px: { width: 7271, height: 3671 },
+    }
+    const ooh = size({ id: 'size_01K7C00000000000000000CS02', format: { pack_id: 'ooh-uk-ie', pack_version: 'x', format_id: 'uk-48-sheet' }, delivery: { width: 7200, height: 3600 }, asset: sha, plate: sha, status: 'ready', full: { from: sha, asset: big, scale: 4, job_id: 'job_01K7C00000000000000000UP01', print } })
+    const d = doc([ooh])
+    d.assets = {
+      [sha]: { sha256: sha, kind: 'image', mime: 'image/png', w: 2048, h: 1024, origin: 'generated' },
+      [big]: { sha256: big, kind: 'image', mime: 'image/png', w: 7200, h: 3600, origin: 'generated' },
+      [master]: { sha256: master, kind: 'image', mime: 'image/png', w: 7271, h: 3671, origin: 'generated' },
+      [pdf]: { sha256: pdf, kind: 'document', mime: 'application/pdf', origin: 'generated' },
+    } as never
+    const out = await exportSizes(d, SET.id, 'First Light', undefined, { model: 'Magnific Precision Upscaler v2' })
+    const files = unzipSync(new Uint8Array(await out.blob.arrayBuffer()))
+    expect(Object.keys(files).sort()).toEqual(['first-light_uk-48-sheet_7271x3671.pdf', 'first-light_uk-48-sheet_7271x3671.png', 'manifest.json'])
+    expect(out.files).toBe(1)
+    const f = JSON.parse(strFromU8(files['manifest.json'])).files[0]
+    expect(f).toMatchObject({
+      file: 'first-light_uk-48-sheet_7271x3671.png', preview: false, delivery: 'upscaled', file_px: { width: 7271, height: 3671 },
+      print: {
+        spec: print.spec, scale: '1:10', dpi: 300, trim_mm: { width: 609.6, height: 304.8 }, bleed_mm: 3,
+        trim_px: { width: 7200, height: 3600 }, bleed_px: { left: 35, top: 35, right: 36, bottom: 36 }, file_px: { width: 7271, height: 3671 },
+        pdf: { file: 'first-light_uk-48-sheet_7271x3671.pdf', colour: 'CMYK', condition: 'cmyk-fogra39' },
+        png: { file: 'first-light_uk-48-sheet_7271x3671.png', colour: 'sRGB' },
+      },
+    })
+  })
+})
+
+describe('print spec (features/print-ready-48-sheet.clan)', () => {
+  it('the 48-sheet sends the pack\'s print spec and bleed; a format with none sends nothing', () => {
+    const ooh = size({ format: { pack_id: 'ooh-uk-ie', pack_version: 'x', format_id: 'uk-48-sheet' }, delivery: { width: 7200, height: 3600 }, bleed_mm: 1 })
+    // The bleed is the pack's now (3 mm, Global), not the copy the size took when it was made.
+    expect(printSpecOf(ooh)).toEqual({ spec: expect.stringContaining('Global UK/IE 48-sheet'), scale: 10, dpi: 300, bleedMm: 3, colour: 'cmyk-fogra39' })
+    expect(printSpecOf(size({ format: { pack_id: 'display', pack_version: 'x', format_id: 'iab-300x250' } }))).toBeNull()
+    // The pack's delivery size is the 1/10-scale artwork at 300 dpi: 609.6 x 304.8 mm.
+    const f = PACKS.flatMap((p) => p.formats).find((x) => x.id === 'uk-48-sheet')!
+    expect(f.delivery_px).toEqual({ width: Math.round((f.width / f.print!.scale / 25.4) * f.print!.dpi), height: Math.round((f.height / f.print!.scale / 25.4) * f.print!.dpi) })
   })
 })
 
@@ -281,7 +328,25 @@ describe('phase 4: paid sizes, plates and full size', () => {
     // A new picture (Redo, Edit type) puts it out of date: the next Export at full size upscales again.
     expect(fullPlan({ ...s, asset: `sha256:${'9'.repeat(64)}` })).toEqual({ kind: 'upscale', scale: 4 })
   })
+  it('an upscale with a print package keeps it on the full file (features/print-ready-48-sheet.clan)', () => {
+    const d = doc([size({ asset: out.sha256, plate: PLATE, full: { from: out.sha256, job_id: 'job_01K7C00000000000000000UP01', scale: 4 } })])
+    const o = (c: string, mime: string) => ({ sha256: `sha256:${c.repeat(64)}`, url: 'https://x/y', mime })
+    const print = {
+      spec: 'Global UK/IE 48-sheet', scale: 10, dpi: 300, bleedMm: 3, colour: 'cmyk-fogra39', profile: 'FOGRA39L Coated (colord, CC0-1.0)',
+      trimPx: { width: 7200, height: 3600 }, bleedPx: { left: 35, top: 35, right: 36, bottom: 36 }, filePx: { width: 7271, height: 3671 },
+      master: { ...o('a', 'image/png'), w: 7271, h: 3671 }, pdf: o('b', 'application/pdf'),
+    }
+    applySize(d, { jobId: 'job_01K7C00000000000000000UP01', op: 'upscale', outputs: [{ ...out, sha256: `sha256:${'8'.repeat(64)}` }], print } as never, 'size_01K7C00000000000000000CS01')
+    expect(d.sizes['size_01K7C00000000000000000CS01'].full?.print).toEqual({
+      master: `sha256:${'a'.repeat(64)}`, pdf: `sha256:${'b'.repeat(64)}`, spec: 'Global UK/IE 48-sheet', scale: 10, dpi: 300, bleed_mm: 3,
+      colour: 'cmyk-fogra39', profile: 'FOGRA39L Coated (colord, CC0-1.0)', trim_px: { width: 7200, height: 3600 },
+      bleed_px: { left: 35, top: 35, right: 36, bottom: 36 }, file_px: { width: 7271, height: 3671 },
+    })
+  })
   it('Export at full size: x4, else x8, under Magnific\'s 25.3 MP (the relay\'s vectors)', () => {
+    // The 48-sheet as the pack has it (audit D6): the plate goes at 1778 x 889 and Magnific returns 7112 x 3556.
+    expect(deliveryScale([2048, 1024], [7200, 3600])).toBe(4)
+    expect(deliveryInput([2048, 1024], [7200, 3600], 4)).toEqual([1778, 889])
     expect(deliveryScale([2048, 1024], [6096, 3048])).toBe(4)
     expect(deliveryInput([2048, 1024], [6096, 3048], 4)).toEqual([1524, 762])
     expect(deliveryScale([1024, 1024], [5000, 5000])).toBe(8)

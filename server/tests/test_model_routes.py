@@ -4,8 +4,9 @@ import time
 
 import pytest
 
+from napkin.config import Settings
 from napkin.model import ModelPort, Usage
-from napkin.model_routes import Routes, RoutesError, parse
+from napkin.model_routes import ALIASES, Routes, RoutesError, parse
 from tests.test_model import GOOD, SCHEMA, U, FakeSDK
 
 ROUTES = {
@@ -24,7 +25,7 @@ ROUTES = {
 def test_a_purpose_takes_its_route_then_the_default_then_the_environment():
     r = Routes("bedrock", "env-model", "env-vision", json.dumps(ROUTES))
     x = r.resolve("extract_category_facts")
-    assert (x.model, x.effort, x.schema, x.alias) == ("global.anthropic.claude-opus-5-5", "low", "auto", "opus-5.5")
+    assert (x.model, x.effort, x.schema, x.alias) == ("eu.anthropic.claude-opus-5-5", "low", "auto", "opus-5.5")
     cell = r.resolve("write_dossier_cell")      # its own effort and cap, the default's model
     assert (cell.model, cell.effort, cell.max_tokens) == ("eu.anthropic.claude-opus-4-6-v1", "high", 8000)
     other = r.resolve("synthesise")              # no route of its own
@@ -35,13 +36,13 @@ def test_a_purpose_takes_its_route_then_the_default_then_the_environment():
 def test_aliases_resolve_for_the_configured_wire():
     doc = json.dumps({"default": {"model": "opus-5.5"}})
     assert Routes("anthropic", "x", source=doc).resolve("p").model == "claude-opus-5-5"
-    assert Routes("bedrock", "x", source=doc).resolve("p").model == "global.anthropic.claude-opus-5-5"
+    assert Routes("bedrock", "x", source=doc).resolve("p").model == "eu.anthropic.claude-opus-5-5"
 
 
 def test_vision_calls_take_the_vision_route_and_their_purpose_route_first():
     r = Routes("bedrock", "env-model", "env-vision", json.dumps(ROUTES))
     t = r.resolve("transcribe", vision=True)
-    assert (t.model, t.effort) == ("global.anthropic.claude-sonnet-5-5", "medium")
+    assert (t.model, t.effort) == ("eu.anthropic.claude-sonnet-5-5", "medium")
     assert Routes("anthropic", "env-model", "env-vision").resolve("transcribe", vision=True).model == "env-vision"
     assert Routes("anthropic", "env-model").resolve("transcribe", vision=True).model == "env-model"
 
@@ -88,7 +89,7 @@ def test_an_edited_routes_file_applies_to_the_next_call_without_a_restart(tmp_pa
     assert r.resolve("extract").model == "eu.anthropic.claude-opus-4-6-v1"
     _write(f, {"default": {"model": "opus-5.5", "effort": "low"}})
     x = r.resolve("extract")
-    assert (x.model, x.effort) == ("global.anthropic.claude-opus-5-5", "low")
+    assert (x.model, x.effort) == ("eu.anthropic.claude-opus-5-5", "low")
 
 
 @pytest.mark.parametrize("bad", ["{not json", json.dumps({"default": {"model": "opus-5.5", "effort": "huge"}}),
@@ -104,7 +105,7 @@ def test_a_bad_edit_is_refused_and_the_last_good_routes_stay_in_force(tmp_path, 
     assert r.resolve("extract").model == "eu.anthropic.claude-opus-4-6-v1"
     assert r.error and r.table()["error"]
     _write(f, {"default": {"model": "opus-5.5"}})      # a good edit clears it
-    assert r.resolve("extract").model == "global.anthropic.claude-opus-5-5" and r.error is None
+    assert r.resolve("extract").model == "eu.anthropic.claude-opus-5-5" and r.error is None
 
 
 def test_a_bad_routes_file_at_startup_is_refused_loudly(tmp_path):
@@ -123,7 +124,7 @@ def test_the_table_shows_what_is_in_force(tmp_path):
     t = r.table()
     assert t["source"] == "inline" and t["error"] is None
     assert t["default"]["model"] == "eu.anthropic.claude-opus-4-6-v1"
-    assert t["purposes"]["extract_category_facts"] == {"model": "global.anthropic.claude-opus-5-5", "effort": "low",
+    assert t["purposes"]["extract_category_facts"] == {"model": "eu.anthropic.claude-opus-5-5", "effort": "low",
                                                        "schema": "auto", "alias": "opus-5.5"}
 
 
@@ -133,8 +134,8 @@ def test_the_shipped_routes_name_every_brief_purpose_without_changing_the_defaul
 
     routes_path = Path(__file__).resolve().parents[1] / "model-routes.example.json"
     r = Routes("bedrock", "unused", source=str(routes_path))
-    sonnet = "global.anthropic.claude-sonnet-5-5"
-    opus = "global.anthropic.claude-opus-5-5"
+    sonnet = "eu.anthropic.claude-sonnet-5-5"
+    opus = "eu.anthropic.claude-opus-5-5"
 
     # The default and unrelated tools retain the same resolution.
     default = r.resolve("unknown_purpose")
@@ -164,3 +165,13 @@ def test_the_shipped_routes_name_every_brief_purpose_without_changing_the_defaul
     for purpose in ("extract_facts", "extract_category_facts"):
         route = r.resolve(purpose)
         assert (route.model, route.effort) == ("eu.anthropic.claude-opus-4-6-v1", None), purpose
+
+
+def test_every_bedrock_alias_stays_in_the_eu_except_fable(monkeypatch):
+    """Client material stays on Bedrock's EU route (features/bedrock-eu-profiles.clan). Fable is offered on the global route
+    only, and a person chooses it after a warning. A new alias on another route has to be added here on purpose."""
+    outside = {a for a, ids in ALIASES.items() if not ids["bedrock"].startswith("eu.anthropic.")}
+    assert outside == {"fable-5.2"}
+    monkeypatch.delenv("NAPKIN_MODEL", raising=False)
+    monkeypatch.setenv("NAPKIN_MODEL_API", "bedrock")
+    assert Settings.from_env().model.startswith("eu.anthropic.")

@@ -52,7 +52,7 @@ describe('the Booth on an audio file', () => {
   it('asks once; "No words: music or sound" answers it and the question leaves', async () => {
     const { el, doc } = await mount(createElement(MediaBooth, { mediaId: AUDIO.id, onClose: () => {}, onDelete: () => {} }))
     expect(el.textContent).toContain('Are there words in it that matter?')
-    expect(el.textContent).toContain('without your words it knows only this')
+    expect(el.textContent).toContain('Without its words it knows only this')
     expect(el.textContent).toContain('sound from')
     await act(async () => { button(el, 'No words: music or sound').click() })
     expect(doc.get().media![AUDIO.id]).toMatchObject({ has_speech: false, asked: true })

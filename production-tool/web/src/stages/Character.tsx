@@ -398,8 +398,8 @@ export function Character({ initial, active, onPictureEditor }: {
     if (!canvasActions.canMake()) off['make-video'] = 'Make film needs the canvas'
     if (!controls.generate) off.generate = 'Generate is turned off here'
     const pictures = resizableIn(all).count
-    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(pictures ? { pictures } : {}) }, els: all }
-  }, [ownEdit, vs, els, doc, controls.generate])
+    return { info: { cards, links, group, units, locked: all.every((e) => (e as El & { locked?: boolean }).locked), off, ...(config.flags.sound === true ? { sound: true } : {}), ...(pictures ? { pictures } : {}) }, els: all }
+  }, [ownEdit, vs, els, doc, controls.generate, config.flags.sound])
   const zoom = vs?.view.zoom ?? 1
 
   const doDelete = useCallback((ids: string[]) => {
@@ -565,6 +565,12 @@ export function Character({ initial, active, onPictureEditor }: {
     }
     void makeVideoFrom({ ...(scripts[0] ? { scriptId: scripts[0] } : {}), ...(storyboards[0] ? { storyboardId: storyboards[0] } : {}) })
   }, [makeVideoFrom])
+
+  /** A radio ad made from a script, or copied (features/audio-studio.clan): the node layer says it with Undo. */
+  const onRadio = useCallback((make: () => Promise<unknown> | null) => {
+    setPlaceError(null)
+    void (make() ?? Promise.reject(new Error('A radio ad needs the canvas.'))).catch((err: unknown) => setPlaceError(errText(err)))
+  }, [])
 
   /** Plan shots from the selection (3.10): the script's storyboard (made beside it when it has none), or the selected one. */
   const onPlanShots = useCallback(async (sel: El[]) => {
@@ -743,7 +749,7 @@ export function Character({ initial, active, onPictureEditor }: {
   // The rail lists the loose nodes first (Script, Storyboard, Video), then the boards (board-autolayout).
   const rail = useMemo((): RailNode[] => (own ? railNodes(els, doc).map((n) => ({ card: n.card, elId: n.el.id })) : []), [els, doc, own])
   const rows = useMemo(() => boardRows(doc, counts, rail), [doc, counts, rail])
-  const open = useCallback((editor: 'script' | 'storyboard' | 'video', id?: string) => {
+  const open = useCallback((editor: CardKind, id?: string) => {
     if (editor === 'script') {
       if (id) return router.push(scriptRoute(project.id, id))
       // A blank project has no script yet: one is made as + Node → Script makes it.
@@ -848,6 +854,9 @@ export function Character({ initial, active, onPictureEditor }: {
               <SelectionBar info={ownSel.info} anchor={{ x: top.x, top: top.y - (ownSel.info.group?.ink ? 30 : 0), bottom: toView({ x: b.minX, y: b.maxY }).y, ...(ownSel.info.cards.length ? { left: toView({ x: b.minX, y: b.minY }).x } : {}) }} actions={{
                 open: () => { const c = ownSel.els.map(cardOf).find(Boolean); if (c) open(c.kind, c.id) },
                 makeVideo: () => onMakeVideo(ownSel.els),
+                makeRadio: () => { const c = ownSel.els.map(cardOf).find((x) => x?.kind === 'script'); if (c) onRadio(() => canvasActions.makeRadio(c.id)) },
+                rename: () => { const c = ownSel.els.map(cardOf).find((x) => x?.kind === 'radio'); if (c) canvasActions.rename(c.id) },
+                duplicate: () => { const c = ownSel.els.map(cardOf).find((x) => x?.kind === 'radio'); if (c) onRadio(() => canvasActions.copyRadio(c.id)) },
                 // The storyboard's film opens on its Make room; with no film yet, Make film makes one and opens it.
                 makeClips: () => {
                   const c = ownSel.els.map(cardOf).find((x) => x?.kind === 'storyboard')
@@ -982,7 +991,7 @@ export function Character({ initial, active, onPictureEditor }: {
         {placeError && <div className="place-error" role="alert">{placeError}<FrontButtons text={placeError} /> <button className="btn xs ghost" onClick={() => setPlaceError(null)}>OK</button></div>}
         {/* Boards are frames on the canvas (⌥1…⌥9 jump, ⌥0 fits); on touch, with no ⌥, the Boards pill opens the jump sheet. */}
         {narrow && <BoardRail rows={rows} current={board} onPick={pickBoard} narrow />}
-        <CanvasToolbar chrome={chrome} ratio={ratio} onNode={onNode} onBrief={() => { canvas?.select([]); panels.openAssets('napkin') }}
+        <CanvasToolbar chrome={chrome} ratio={ratio} sound={config.flags.sound === true} onNode={onNode} onBrief={() => { canvas?.select([]); panels.openAssets('napkin') }}
           onAssets={() => { canvas?.select([]); if (!panels.assets) panels.toggle('assets') }} vertical={narrow} />
         <ZoomPill chrome={chrome} touch={narrow} />
         <LinksToggle chrome={chrome} />

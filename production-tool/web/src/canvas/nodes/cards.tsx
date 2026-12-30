@@ -11,6 +11,7 @@ import { useContext, useState, type CSSProperties, type ReactNode } from 'react'
 import { useDoc, useJobsTick, useServices, useUi } from '../../app/context'
 import { filmInputs, flaggedFrames, producerBusy, scriptLineCount } from '../../jobs/producer'
 import { FilmPro } from './FilmPro'
+import { RadioCard } from './RadioCard'
 import { useProducerOn, useStepControlsOn } from './useProducerOn'
 import { FilmFoot, StoryboardFoot } from './StepFoot'
 
@@ -28,7 +29,7 @@ import type { ProductionDocument, Shot, Suggestion } from '../../contracts/types
 import { InputsStrip } from '../../stages/InputsStrip'
 import { isEmptyNode } from './nodes'
 import { waitsOnScriptAsk } from '../../jobs/scriptVideo'
-import { CardChromeContext, type Agent, type CardKind } from './cardChrome'
+import { CardChromeContext, type Agent, type CardKind, type FilmCardKind } from './cardChrome'
 import { useBlobUrl } from '../../ui/hooks'
 import { useProjectName } from '../../ui/useDownload'
 import { shotsWords } from '../../jobs/runs'
@@ -47,7 +48,7 @@ const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).rep
  *  caps and its facts on the right; the body; its inputs as chips at the foot. No Open in the head: a click
  *  selects it, and the selection bar's Open (or a double-click) opens it (`openButton` puts one in the head). */
 export function Card({ icon, kind, name, meta, extra, inputs, foot, tag, made = false, onOpen, openButton = false, children, style, className = '' }: {
-  icon: CardKind; kind: string; name?: string; meta?: ReactNode; extra?: ReactNode; inputs?: ReactNode
+  icon: CardKind; kind: string; name?: ReactNode; meta?: ReactNode; extra?: ReactNode; inputs?: ReactNode
   /** The step's foot under the inputs (features/pt-step-controls.clan): Claude decides and the step's button. */
   foot?: ReactNode
   /** An agent's question waits on this node: the amber tag on its edge ("Needs your call"; mock "ask"). */
@@ -62,8 +63,8 @@ export function Card({ icon, kind, name, meta, extra, inputs, foot, tag, made = 
       {tag && <span className="paper-tag" role="status">{tag}</span>}
       <div className="bl-cardhead">
         {chrome.icon(icon)}
-        <b title={name ? `${kind} · ${name}` : kind}>{kind}</b>
-        {name && <span className="bl-kind">· {name}</span>}
+        <b title={typeof name === 'string' && name ? `${kind} · ${name}` : kind}>{kind}</b>
+        {name && (typeof name === 'string' ? <span className="bl-kind">· {name}</span> : name)}
         {extra}
         <span className="pt-grow" />
         {/* Inside the head, at the card's scale (canvas v2, owner 2026-12-11): on the edge it piled up zoomed out. */}
@@ -96,7 +97,7 @@ const runningOn = (doc: ProductionDocument, op: string, kind: string, id: string
 
 
 /** The chrome's prompt start for an empty node, if it lends one; else `fallback`. */
-function Start({ kind, id, fallback }: { kind: CardKind; id: string | undefined; fallback: ReactNode }) {
+function Start({ kind, id, fallback }: { kind: FilmCardKind; id: string | undefined; fallback: ReactNode }) {
   const chrome = useContext(CardChromeContext)
   const doc = useDoc()
   if (!id || !chrome.PromptStart || !isEmptyNode(doc, kind, id)) return <>{fallback}</>
@@ -335,9 +336,10 @@ export function VideoCard({ id, onOpen, openButton }: { id?: string; onOpen: () 
 }
 
 /** The card for a node: `id` is its document entity (absent: the main one of its kind). */
-export function NodeCard({ kind, id, onOpen, openButton, width }: { kind: CardKind; id?: string; onOpen: () => void; openButton?: boolean; width?: number }) {
+export function NodeCard({ kind, id, onOpen, openButton, width, renaming, onRenamed }: { kind: CardKind; id?: string; onOpen: () => void; openButton?: boolean; width?: number; renaming?: boolean; onRenamed?: () => void }) {
   if (kind === 'script') return <ScriptCard id={id} onOpen={onOpen} openButton={openButton} />
   if (kind === 'storyboard') return <StoryboardCard id={id} onOpen={onOpen} openButton={openButton} width={width} />
+  if (kind === 'radio') return <RadioCard id={id} onOpen={onOpen} openButton={openButton} renaming={renaming} onRenamed={onRenamed} />
   return <VideoCard id={id} onOpen={onOpen} openButton={openButton} />
 }
 

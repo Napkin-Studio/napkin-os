@@ -31,7 +31,7 @@ INPUTS = {
 
 # A maker listed in the notice but not yet turned on by default: OpenAI (GPT Image, added 2026-12-06 for the Art
 # Director's redraws) waits for the owner's say before every agency sends it pictures (features/art-director.clan,
-# open_questions). Remove it from here when spend-policy.json turns it on.
+# open_questions). Remove one from here when spend-policy.json turns it on.
 NOT_YET_DEFAULT = {"openai"}
 
 
