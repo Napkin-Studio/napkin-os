@@ -15,11 +15,11 @@ export function newCanvas(w: number, h: number): Json {
   throw new Error('no canvas here: art needs a page or a worker with OffscreenCanvas')
 }
 
-/** Files bigger than any cell can use (a cell is ≤ 2016 px) are shrunk to 4096 px once per file. A file (Blob) is
+/** Files bigger than any cell can use (a cell is ≤ 2016 px) are shrunk to 2048 px once per file. A file (Blob) is
  *  decoded and shrunk off the main thread; a canvas or image already in the page is shrunk a strip of rows at a
  *  time with the page free between strips (scaling a 16 k² image in one go blocks it for a second).
  *  The shrunk copy remembers its source size, so the resolution checks still judge the real file. */
-export const MAX_SRC = 4096
+export const MAX_SRC = 2048   // 4096 until 2026-12-30: one drawImage of a 4096 px picture into its cell was 445-1390 ms
 const shrunk = new WeakMap<object, Src>()
 /** A source's pixel size: an <img> by its file (naturalWidth), never by its width/height attributes. */
 export const srcSize = (src: Src): [number, number] => typeof HTMLImageElement !== 'undefined' && src instanceof HTMLImageElement ? [src.naturalWidth, src.naturalHeight] : [src?.width, src?.height]
@@ -43,7 +43,8 @@ export async function shrinkOne(src: Src): Promise<Src> {
   // huge canvas, works on the main thread for 90-170 ms at 12000 × 6750.
   if (typeof createImageBitmap === 'function') {
     try {
-      const out = newCanvas(W, H), o = out.getContext('2d'), BAND = 256
+      // the copy is CPU-backed: the atlas (CPU-backed pages) draws from it without a read back from the GPU
+      const out = newCanvas(W, H), o = out.getContext('2d', { willReadFrequently: true }), BAND = 256
       for (let dy = 0; dy < H; dy += BAND) {
         const dh = Math.min(BAND, H - dy), sy = Math.min(h - 1, Math.round(dy / s)), sh = Math.max(1, Math.min(h - sy, Math.round((dy + dh) / s) - sy))
         const bm = await createImageBitmap(src, 0, sy, w, sh, { resizeWidth: W, resizeHeight: dh, resizeQuality: 'high' })
@@ -52,7 +53,7 @@ export async function shrinkOne(src: Src): Promise<Src> {
       out.__srcPx = [w, h]; return out
     } catch { /* the strip-by-strip fallback below */ }
   }
-  const c = newCanvas(W, H), g = c.getContext('2d'); g.imageSmoothingQuality = 'high'
+  const c = newCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true }); g.imageSmoothingQuality = 'high'
   const rows = Math.max(1, Math.floor(4e6 / w))   // about 4 M source pixels per strip
   for (let y = 0; y < h; y += rows) {
     const sh = Math.min(rows, h - y), dy = Math.round(y * s), dh = Math.max(1, Math.round((y + sh) * s) - dy)

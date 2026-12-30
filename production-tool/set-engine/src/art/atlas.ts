@@ -310,7 +310,7 @@ export class Atlas {
     }
   }
   /** Swap one surface's art in place (a dressing change): redraw its cell and re-upload that page only. */
-  //  A file too big to draw in one go (over 4096 px on a side) is shrunk first, a band at a time with the page free
+  //  A file too big to draw in one go (over MAX_SRC, 2048 px, on a side) is shrunk first, a band at a time with the page free
   //  between bands: then the answer is { ok, pending: true, done } and `done` resolves with the issues once the
   //  new art is on the surface. The newest replace of a picture wins: an older one still shrinking is dropped.
   //  What is replaced is the picture: every surface of the item showing it (every cell it is in) gets the new art,

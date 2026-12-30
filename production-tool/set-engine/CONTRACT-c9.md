@@ -42,8 +42,10 @@ prompt's first words) and added the section at the end.
   It is never passed through, because an invalid item takes with it what is placed from it.
 
 ## Images
-- Art bigger than 4096 px on a side is shrunk before use, a band of rows at a time (createImageBitmap with a crop
-  and resize, about 5 ms each). The page never blocks on it. Resolution checks still judge the file's real size.
+- Art bigger than 2048 px on a side is shrunk to 2048 px before use, a band of rows at a time (createImageBitmap
+  with a crop and resize, about 5 ms each). The page never blocks on it. Resolution checks still judge the file's
+  real size. (4096 px until 2026-12-30, features/set-engine-speed.clan Q7: a cell is at most 2016 px, and one
+  drawImage of a 4096 px picture into its cell took 445-1390 ms.)
 - `atlas.replace(id, src)` with art that big returns `{ ok, pending: true, done }`. `done` resolves with the issues
   once the new art is on the surface. If the same surface is replaced again meanwhile, the newer replace wins.
 
