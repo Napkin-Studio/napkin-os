@@ -41,6 +41,9 @@ struct Attached {
     label: String,
     caption: Option<String>,
     role: Option<String>,
+    /// The hash of its bytes as the document stored it (Brief Maker keeps one for each
+    /// upload), `sha256:<hex>`: what another tool matches and checks a picture by.
+    sha256: Option<String>,
     media_type: String,
 }
 
@@ -52,6 +55,17 @@ fn id_of(name: &str) -> String {
         .chars()
         .take(24)
         .collect()
+}
+
+/// An entry's `sha256` as `sha256:<64 lowercase hex>` (stored bare or prefixed), or None.
+fn hash_of(v: &Value) -> Option<String> {
+    let s = said(v, "sha256")?;
+    let hex = s.strip_prefix("sha256:").unwrap_or(&s);
+    (hex.len() == 64
+        && hex
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    .then(|| format!("sha256:{hex}"))
 }
 
 fn said(v: &Value, key: &str) -> Option<String> {
@@ -103,6 +117,7 @@ fn attached(doc: &Document, data: &Value) -> Vec<Attached> {
                 .unwrap_or_else(|| name.clone()),
             caption: said(m, "caption"),
             role: said(m, "role"),
+            sha256: hash_of(m),
             // by the name first: what a document says of its own file decides nothing
             media_type: match content_type_for(&name) {
                 "application/octet-stream" => said(m, "media_type").unwrap_or_default(),
@@ -203,7 +218,7 @@ fn paged(_bytes: &[u8]) -> Option<(String, usize)> {
     None
 }
 
-/// `{asked, materials: [{id, name, caption?, role?, media_type, text?, truncated?, pages?, viewed}]}`:
+/// `{asked, materials: [{id, name, caption?, role?, sha256?, media_type, text?, truncated?, pages?, viewed}]}`:
 /// what the person asked for in their own words, and every attached file.
 /// `viewed` says [`file`] serves the file itself.
 pub fn list(doc: &Document, blobs: Option<&dyn BlobStore>) -> Value {
@@ -235,6 +250,9 @@ pub fn list(doc: &Document, blobs: Option<&dyn BlobStore>) -> Value {
             }
             if let Some(r) = &a.role {
                 o.insert("role".into(), json!(r));
+            }
+            if let Some(h) = &a.sha256 {
+                o.insert("sha256".into(), json!(h));
             }
             if let Some(n) = pages {
                 o.insert("pages".into(), json!(n));
