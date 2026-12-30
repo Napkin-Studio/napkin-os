@@ -45,6 +45,12 @@ mock_provider "aws" {
   mock_resource "aws_dynamodb_table" {
     defaults = { arn = "arn:aws:dynamodb:eu-west-1:111111111111:table/x" }
   }
+  mock_resource "aws_ecs_cluster" {
+    defaults = { arn = "arn:aws:ecs:eu-west-1:111111111111:cluster/napkin-hackathon-producer" }
+  }
+  mock_resource "aws_ecr_repository" {
+    defaults = { arn = "arn:aws:ecr:eu-west-1:111111111111:repository/napkin-hackathon/producer", repository_url = "111111111111.dkr.ecr.eu-west-1.amazonaws.com/napkin-hackathon/producer" }
+  }
   mock_resource "aws_ssm_parameter" {
     defaults = { arn = "arn:aws:ssm:eu-west-1:111111111111:parameter/x" }
   }
@@ -212,4 +218,56 @@ run "refuses_an_origin_with_a_path" {
   }
 
   expect_failures = [var.cors_origins]
+}
+
+# The Producer's run host (features/producer-run-host.clan).
+run "the_producer_run_host" {
+  command = apply
+
+  assert {
+    condition     = aws_ecs_task_definition.producer.cpu == "1024" && aws_ecs_task_definition.producer.memory == "2048" && aws_ecs_task_definition.producer.runtime_platform[0].cpu_architecture == "X86_64"
+    error_message = "a run's task is 1 vCPU, 2 GB, x86"
+  }
+  assert {
+    condition     = length(aws_subnet.producer_public) == 2 && length([for r in aws_route_table.producer_public.route : r if r.gateway_id != null && r.gateway_id != ""]) == 1
+    error_message = "two public subnets with one route out, through the internet gateway"
+  }
+  assert {
+    condition     = aws_vpc_endpoint.producer_s3.vpc_endpoint_type == "Gateway" && endswith(aws_vpc_endpoint.producer_s3.service_name, ".s3")
+    error_message = "the record's S3 reads and writes go through a gateway endpoint"
+  }
+  assert {
+    condition     = length(aws_security_group.producer.ingress) == 0 && alltrue([for e in aws_security_group.producer.egress : e.from_port == 443 && e.to_port == 443 && e.protocol == "tcp"])
+    error_message = "the task takes nothing in and goes out on HTTPS only"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_group.producer.retention_in_days == 14
+    error_message = "run logs kept 14 days"
+  }
+  assert {
+    condition     = jsondecode(aws_ecr_lifecycle_policy.producer.policy).rules[0].selection.countNumber == 5
+    error_message = "the repository keeps the last 5 images"
+  }
+  assert {
+    condition = alltrue(flatten([for s in data.aws_iam_policy_document.producer_task.statement : [
+      for r in s.resources : startswith(r, "arn:aws:bedrock:eu-west-1:111111111111:inference-profile/eu.anthropic.claude-") || startswith(r, "arn:aws:bedrock:eu-*::foundation-model/anthropic.claude-")
+    ] if s.sid == "ClaudeInTheEU"]))
+    error_message = "the run calls Claude through the EU inference profiles only (owner rule 2026-12-25)"
+  }
+  assert {
+    condition     = !anytrue([for s in data.aws_iam_policy_document.producer_task.statement : anytrue([for r in s.resources : strcontains(r, "global.") || strcontains(r, "us.")])])
+    error_message = "no global or US route for the Producer"
+  }
+  assert {
+    condition     = aws_lambda_function.relay.environment[0].variables["PRODUCER_CLUSTER"] == "napkin-hackathon-producer" && aws_lambda_function.relay.environment[0].variables["PRODUCER_TASK_FAMILY"] == "napkin-hackathon-producer" && length(split(",", aws_lambda_function.relay.environment[0].variables["PRODUCER_SUBNETS"])) == 2
+    error_message = "the relay knows where to start a run's task"
+  }
+  assert {
+    condition     = toset([for s in data.aws_iam_policy_document.relay.statement : s.sid if startswith(s.sid, "Producer")]) == toset(["ProducerMarkers", "ProducerRunTask", "ProducerTasks", "ProducerPassRoles"])
+    error_message = "the relay may start, read and stop a run's task and pass its roles, nothing more"
+  }
+  assert {
+    condition     = toset([for s in data.aws_iam_policy_document.deploy.statement : s.sid if startswith(s.sid, "Producer")]) == toset(["ProducerRegistryLogin", "ProducerImage", "ProducerTaskDefinition", "ProducerPassRoles"])
+    error_message = "the deploy may push the run image and register the task"
+  }
 }

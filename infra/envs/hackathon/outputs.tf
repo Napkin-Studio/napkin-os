@@ -50,3 +50,26 @@ output "secret_ids" {
   description = "Put each value by hand (secrets.tf)"
   value       = { for k, s in aws_secretsmanager_secret.relay : k => s.name }
 }
+
+# ── the Producer's run host (producer.tf) ──
+
+output "producer_cluster" {
+  value = aws_ecs_cluster.producer.name
+}
+
+output "producer_task_family" {
+  value = aws_ecs_task_definition.producer.family
+}
+
+output "producer_repository_url" {
+  description = "Repository variable PRODUCER_ECR_REPO (deploy-production-tool.yml, part producer)"
+  value       = aws_ecr_repository.producer.repository_url
+}
+
+output "producer_subnet_ids" {
+  value = aws_subnet.producer_public[*].id
+}
+
+output "producer_security_group" {
+  value = aws_security_group.producer.id
+}

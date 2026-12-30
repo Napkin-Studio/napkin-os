@@ -65,7 +65,8 @@ data "aws_iam_policy_document" "relay" {
     actions = ["s3:GetObject", "s3:PutObject"]
     # dogfood/: the beta's record (features/production-tool-dogfood.clan)
     # tenants/: each agency's projects and library (features/os-sign-in.clan)
-    resources = [for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*"] : "${aws_s3_bucket.site.arn}/${p}"]
+    # producer-active/: one marker a run while its task may be working (features/producer-run-host.clan)
+    resources = [for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*", "producer-active/*"] : "${aws_s3_bucket.site.arn}/${p}"]
   }
   statement {
     sid       = "Config"
@@ -80,7 +81,40 @@ data "aws_iam_policy_document" "relay" {
     condition {
       test     = "StringLike"
       variable = "s3:prefix"
-      values   = ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*"]
+      values   = ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*", "producer-active/*"]
+    }
+  }
+  # The sweep clears the marker of a run whose task died for the last time.
+  statement {
+    sid       = "ProducerMarkers"
+    actions   = ["s3:DeleteObject"]
+    resources = ["${aws_s3_bucket.site.arn}/producer-active/*"]
+  }
+  # Producer runs (features/producer-run-host.clan): the relay starts a run's task, reads whether it still runs, stops
+  # it, and hands ECS the task's two roles. It never waits on a task.
+  statement {
+    sid       = "ProducerRunTask"
+    actions   = ["ecs:RunTask"]
+    resources = ["arn:aws:ecs:${var.region}:${local.account_id}:task-definition/${aws_ecs_task_definition.producer.family}:*"]
+    condition {
+      test     = "ArnEquals"
+      variable = "ecs:cluster"
+      values   = [aws_ecs_cluster.producer.arn]
+    }
+  }
+  statement {
+    sid       = "ProducerTasks"
+    actions   = ["ecs:DescribeTasks", "ecs:StopTask"]
+    resources = ["arn:aws:ecs:${var.region}:${local.account_id}:task/${aws_ecs_cluster.producer.name}/*"]
+  }
+  statement {
+    sid       = "ProducerPassRoles"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.producer_task.arn, aws_iam_role.producer_exec.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ecs-tasks.amazonaws.com"]
     }
   }
   statement {
@@ -149,6 +183,11 @@ resource "aws_lambda_function" "relay" {
       STITCH_TIMEOUT_S      = tostring(aws_lambda_function.stitch.timeout) # how long the relay waits for a render
       SECRET_ARNS           = jsonencode({ for k, s in aws_secretsmanager_secret.relay : k => s.arn })
       NAPKIN_MODEL_API      = "bedrock" # the director calls Claude on Bedrock with the relay role (IAM), no API key
+      # Producer runs (producer.tf): where the relay starts a run's task. Dark until flags.producerRuns is on.
+      PRODUCER_CLUSTER     = aws_ecs_cluster.producer.name
+      PRODUCER_TASK_FAMILY = aws_ecs_task_definition.producer.family
+      PRODUCER_SUBNETS     = join(",", aws_subnet.producer_public[*].id)
+      PRODUCER_SG          = aws_security_group.producer.id
     }
   }
 
