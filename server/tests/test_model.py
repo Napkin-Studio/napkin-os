@@ -453,7 +453,7 @@ def test_bedrock_endpoint_selection_and_default_model(monkeypatch):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setenv("NAPKIN_MODEL_API", "bedrock")
     st = Settings.from_env()
-    assert st.model == "global.anthropic.claude-opus-5-5" and st.model_bedrock_endpoint == "runtime"
+    assert st.model == "eu.anthropic.claude-opus-5-5" and st.model_bedrock_endpoint == "runtime"
     monkeypatch.setenv("NAPKIN_MODEL_API", "anthropic")
     assert Settings.from_env().model == "claude-opus-5"
 

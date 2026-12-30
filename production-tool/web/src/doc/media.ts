@@ -2,11 +2,13 @@
 // An .mp4 (H.264), .mp3, .wav or .m4a dropped on the canvas or picked in the Upload tab becomes a media[media_…] entity and
 // a Video file or Audio file node. Its length (and a video's size and poster, an audio file's waveform) is measured here in
 // the browser as it is added; then one `read` job (Nell, relay mediaread.py) reads it once: a video gets 6 stills and a
-// card from one Claude look, an audio file only its length (no model hears it: its words are the ones the person types).
+// card from one Claude look, an audio file only its length. An audio file linked to be read or copied is sent to ElevenLabs
+// once, the person's own choice, to be written down (features/audio-inputs.clan; heard.ts); words the person types always win.
 // Linked, a media file goes to jobs as its card and words (jobs/context.ts), a video's stills as pictures Claude may add
 // (jobs/select.ts offeredFrames). Sending the file itself to a model that takes it is part 2.
 
-import type { DocAsset, Id, InputMime, Job, MediaFile, MediaKind, Mime, ProductionDocument, Sha256 } from '../contracts/types'
+import type { DocAsset, Heard, Id, InputMime, Job, MediaFile, MediaHeard, MediaKind, Mime, ProductionDocument, Sha256 } from '../contracts/types'
+import { namesOf } from './heard'
 import { landUpdate, systemUpdate, updateDoc } from './store'
 import type { DocumentStore, WriteWhy } from './types'
 import type { CanvasAdapter, CanvasElement, Pt } from '../canvas/core/canvasAdapter'
@@ -14,6 +16,7 @@ import { getBlob, putBlob, putBlobAs } from '../lib/blobs'
 import { newId } from '../lib/ulid'
 import type { Relay } from '../relay'
 import type { JobRunner } from '../jobs/runner'
+import { HEARD_BY } from '../model/purpose'
 import { posterAsset, videoPoster } from '../lib/videoPoster'
 
 /** The largest file the relay takes (relay-api UploadRequest.bytes: 32 MiB). */
@@ -173,18 +176,24 @@ export function readJobOf(d: Pick<ProductionDocument, 'jobs'>, id: Id) {
 }
 
 /** How a file's read stands, as its card says it (mock 02, 03, 04): "Reading…", "Read · 6 stills", "Not read: <why>";
- *  an audio file: "No words yet · Claude can't hear it", "Words typed · 21 words", "No words: music or sound". */
+ *  an audio file: "Being written down…", "Written down · 2 people speak", "No words yet · Claude can't hear it", "Words typed · 21 words", "No words: music or sound". */
 export function mediaLine(d: Pick<ProductionDocument, 'media' | 'jobs'>, id: Id): { text: string; tone: 'busy' | 'ok' | 'warn' | 'failed' } {
   const m = d.media?.[id]
   if (!m) return { text: '', tone: 'ok' }
   if (m.read.state === 'failed') {
     const job = readJobOf(d, id)
+    if (hearingOf(d, id)) return { text: `Not written down · ${job?.error?.message ?? NOT_WRITTEN}`, tone: 'failed' }
     return { text: `Not read · ${job?.error?.message ?? 'Nell could not read it.'}`, tone: 'failed' }
   }
   if (m.kind === 'video') {
     if (m.read.state === 'reading' || m.read.state === 'unread') return { text: 'Reading…', tone: 'busy' }
     const n = m.stills?.length ?? 0
     return { text: n ? `Read · ${n} ${n === 1 ? 'still' : 'stills'}` : 'Read', tone: 'ok' }
+  }
+  if (hearingOf(d, id) === 'busy') return { text: 'Being written down…', tone: 'busy' }
+  if (m.heard) {
+    const left = m.heard.check?.length ?? 0
+    return left ? { text: `Written down · ${left} ${left === 1 ? 'name' : 'names'} to check`, tone: 'warn' } : { text: m.heard.speakers ? `Written down · ${m.heard.speakers} ${m.heard.speakers === 1 ? 'person speaks' : 'people speak'}` : 'Written down · no one speaks', tone: 'ok' }
   }
   if (m.words?.text?.trim()) {
     const n = wordCount(m.words.text)
@@ -200,13 +209,13 @@ export const wordCount = (t: string) => t.trim().split(/\s+/).filter(Boolean).le
 export const clock = (s: number) => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0')}`
 
 /** The hint at the foot of a card: what linking it does. */
-export function mediaHint(m: Pick<MediaFile, 'kind'>): string {
-  return m.kind === 'video' ? 'Link it to what it should inform, or a shot to move like it' : 'Link it to a Film as a track, or a shot as a voice'
+export function mediaHint(m: Pick<MediaFile, 'kind'>, sound = false): string {
+  return m.kind === 'video' ? 'Link it to what it should inform, or a shot to move like it' : sound ? 'Link it, and say whether to read it, make the ad like it, or put it in' : 'Link it to a Film as a track, or a shot as a voice'
 }
 
 /** Does this audio file still ask whether it has words that matter (mock 04)? Never once answered or put off, never once it
  *  has words, never blocking a job. */
-export const asksForWords = (m: MediaFile | undefined) => !!m && m.kind === 'audio' && !m.asked && m.has_speech === undefined && !m.words?.text?.trim()
+export const asksForWords = (m: MediaFile | undefined) => !!m && m.kind === 'audio' && !m.asked && m.has_speech === undefined && !m.words?.text?.trim() && !m.heard
 
 export interface MediaDeps {
   doc: DocumentStore
@@ -262,7 +271,7 @@ export async function addMedia(deps: MediaDeps, file: File): Promise<{ id: Id; j
       ...(probe.levels?.length ? { levels: probe.levels.slice(0, LEVELS) } : {}),
       read: { state: 'reading' },
     }
-  }, `add the ${kind} file “${name}”`, kind === 'video' ? 'a video file: Nell reads it once, 6 stills and a card' : 'an audio file: no model hears it; its words are the person’s')
+  }, `add the ${kind} file “${name}”`, kind === 'video' ? 'a video file: Nell reads it once, 6 stills and a card' : 'an audio file: its length is read; nothing is sent to be written down until the person asks')
   try {
     return { id, jobId: await readMedia(deps, id) }
   } catch (e) {
@@ -273,7 +282,7 @@ export async function addMedia(deps: MediaDeps, file: File): Promise<{ id: Id; j
 
 /** Send a media file to be read (once per file: the relay answers a file it read before from what it kept, free). The bytes
  *  go up first, as a document's do. Resolves the read job's id. */
-export async function readMedia(deps: Pick<MediaDeps, 'doc' | 'relay' | 'runner'>, id: Id): Promise<string> {
+export async function readMedia(deps: Pick<MediaDeps, 'doc' | 'relay' | 'runner'>, id: Id, hear = false): Promise<string> {
   const d = deps.doc.get()
   const m = d.media?.[id]
   if (!m) throw new Error('That file is no longer here.')
@@ -281,13 +290,57 @@ export async function readMedia(deps: Pick<MediaDeps, 'doc' | 'relay' | 'runner'
   if (!blob) throw new Error('This browser no longer has the file. Add it again.')
   const mime = d.assets[m.asset]?.mime ?? (m.kind === 'video' ? 'video/mp4' : 'audio/mpeg')
   const up = await deps.relay.upload(blob, mime as InputMime)
-  if (m.read.state !== 'reading') await systemUpdate(deps.doc, (x) => { const y = x.media?.[id]; if (y) y.read = { state: 'reading' } }, `read “${m.file_name}” again`)
+  if (m.read.state !== 'reading') await systemUpdate(deps.doc, (x) => { const y = x.media?.[id]; if (y) y.read = { state: 'reading' } }, hear ? `send “${m.file_name}” to be written down` : `read “${m.file_name}” again`)
   return deps.runner.submit('read', {
     media: [{
       id, kind: m.kind, asset: { sha256: up.sha256 as Sha256, url: up.url, mime: mime as Mime }, fileName: m.file_name, title: m.title, durationS: m.duration_s,
       ...(m.has_speech !== undefined ? { hasSpeech: m.has_speech } : {}), ...(m.words?.text?.trim() ? { words: m.words.text.trim() } : {}),
+      ...(hear ? { hear: { names: namesOf(d) } } : {}),
     }],
-  }, [], { for: 'media_read', mediaId: id })
+  }, [], { for: 'media_read', mediaId: id, ...(hear ? { hear } : {}) })
+}
+
+// ── written down by ElevenLabs (features/audio-inputs.clan) ──
+
+/** The longest recording that is written down (relay/hearing.py HEAR_MAX_S). */
+export const HEAR_MAX_S = 3600
+export const TOO_LONG = 'Over an hour long, so it cannot be written down. Cut it into parts, or type its words.'
+const NOT_WRITTEN = 'It could not be written down.'
+
+/** Whether a file was sent to be written down and is not yet, by its latest read: still busy, or it failed. */
+export function hearingOf(d: Pick<ProductionDocument, 'media' | 'jobs'>, id: Id): 'busy' | 'failed' | undefined {
+  const state = d.media?.[id]?.read.state
+  if ((state !== 'reading' && state !== 'failed') || !readJobOf(d, id)?.inputs?.some((r) => r.used_as === HEARD_BY)) return undefined
+  return state === 'reading' ? 'busy' : 'failed'
+}
+
+/** Does linking this file for `role` send it to be written down? An audio file to be read or copied, once. */
+export const isHeardFor = (m: MediaFile | undefined, role: string): boolean => !!m && m.kind === 'audio' && !m.heard && (role === 'input' || role === 'like')
+
+/** Send a recording to ElevenLabs to be written down: the person's own choice, said on screen where they make it. Once per
+ *  file: nothing goes when it is there already or on its way. A send that did not work is said on its card. */
+export async function hearMedia(deps: Pick<MediaDeps, 'doc' | 'relay' | 'runner'>, id: Id): Promise<void> {
+  const d = deps.doc.get()
+  const m = d.media?.[id]
+  if (!isHeardFor(m, 'input') || hearingOf(d, id) === 'busy') return
+  if (m!.duration_s > HEAR_MAX_S) throw new Error(TOO_LONG)
+  try {
+    await readMedia(deps, id, true)
+  } catch (e) {
+    await mediaReadFailed(deps.doc, id)
+    throw e
+  }
+}
+
+/** A person's change to what was written down (heard.ts correctTurn, checkName). One undo step. */
+export async function saveHeard(store: DocumentStore, id: Id, change: (h: MediaHeard) => MediaHeard | null, what: string): Promise<void> {
+  const h = store.get().media?.[id]?.heard
+  if (!h || !change(h)) return
+  await updateDoc(store, (d) => {
+    const m = d.media?.[id]
+    const next = m?.heard && change(m.heard)
+    if (m && next) m.heard = next
+  }, what)
 }
 
 /** A read that did not work: the card says so ("Not read · …"); its words and length still go with jobs. */
@@ -322,7 +375,7 @@ export async function answerWords(store: DocumentStore, id: Id, answer: 'none' |
 }
 
 /** What a media read landed (op read with input.media): a video's stills (fetched into this browser) and card, state read. */
-export function applyMediaRead(d: ProductionDocument, mediaId: Id, read: { stills: { sha: Sha256; atS: number; asset?: DocAsset }[]; card?: string; durationS?: number }): boolean {
+export function applyMediaRead(d: ProductionDocument, mediaId: Id, read: { stills: { sha: Sha256; atS: number; asset?: DocAsset }[]; card?: string; durationS?: number; heard?: Heard; names?: string[]; jobId?: string }): boolean {
   const m = d.media?.[mediaId]
   if (!m) return false
   for (const s of read.stills) if (s.asset) d.assets[s.sha] ??= s.asset
@@ -332,6 +385,10 @@ export function applyMediaRead(d: ProductionDocument, mediaId: Id, read: { still
     const card = read.card?.replace(/\s+/g, ' ').trim().slice(0, CARD_MAX)
     if (card) m.card = { text: card }
   }
+  // Words a person put right are never written over.
+  if (m.kind === 'audio' && read.heard && !m.heard?.corrected) m.heard = { ...read.heard, ...(read.names?.length ? { names: read.names } : {}) }
+  // The read a file gets as it is added can land while the recording is still being written down.
+  if (read.jobId && hearingOf(d, mediaId) === 'busy' && readJobOf(d, mediaId)?.id !== read.jobId) return true
   m.read = { state: 'read' }
   return true
 }
@@ -379,7 +436,7 @@ export async function addMediaFiles(deps: MediaDeps & { canvas?: CanvasAdapter }
 
 /** Fetch a media read's stills into this browser (as a job's outputs are) and land them with its card: one landing by the
  *  crew, never anyone's undo step. A still that cannot be fetched is left out; the read still lands. */
-export async function landMediaRead(store: DocumentStore, relay: Pick<Relay, 'fetchOutput'>, job: Job, mediaId: Id, why: WriteWhy): Promise<void> {
+export async function landMediaRead(store: DocumentStore, relay: Pick<Relay, 'fetchOutput'>, job: Job, mediaId: Id, why: WriteWhy, names?: string[]): Promise<void> {
   const read = job.media
   const m = store.get().media?.[mediaId]
   const rights = m ? store.get().assets[m.asset]?.rights : undefined
@@ -396,6 +453,6 @@ export async function landMediaRead(store: DocumentStore, relay: Pick<Relay, 'fe
     }
   }
   await landUpdate(store, (d) => {
-    if (!applyMediaRead(d, mediaId, { stills, ...(read?.card ? { card: read.card } : {}) })) return
+    if (!applyMediaRead(d, mediaId, { stills, jobId: job.jobId, ...(read?.card ? { card: read.card } : {}), ...(read?.heard ? { heard: read.heard } : {}), ...(names ? { names } : {}) })) return
   }, why)
 }

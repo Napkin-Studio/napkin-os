@@ -57,6 +57,16 @@ override_resource {
   values = { arn = "arn:aws:dynamodb:eu-west-1:111111111111:table/napkin-hackathon-tenants" }
 }
 
+# The sound worker's own ARNs, so the tests can tell what reaches its key and who may start it.
+override_resource {
+  target = aws_secretsmanager_secret.worker
+  values = { arn = "arn:aws:secretsmanager:eu-west-1:111111111111:secret:napkin-hackathon/ELEVENLABS_API_KEY" }
+}
+override_resource {
+  target = aws_lambda_alias.worker_live
+  values = { arn = "arn:aws:lambda:eu-west-1:111111111111:function:napkin-hackathon-worker:live" }
+}
+
 run "plans_the_hackathon_stack" {
   # apply against the mocks: computed values (the Function URL host) come from the defaults above
   command = apply
@@ -157,6 +167,36 @@ run "plans_the_hackathon_stack" {
   assert {
     condition     = alltrue([for p in ["in/*", "out/*", "ads/*"] : anytrue([for s in data.aws_iam_policy_document.stitch.statement : contains(s.actions, "s3:GetObject") && anytrue([for r in s.resources : endswith(r, "/${p}")])])])
     error_message = "stitch reads clips under in/ and out/ and the relay's layers under ads/"
+  }
+
+  # features/audio-elevenlabs.clan: one function holds ElevenLabs' key, and only the relay starts it.
+  assert {
+    condition     = aws_secretsmanager_secret.worker.name == "napkin-hackathon/ELEVENLABS_API_KEY" && one([for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "Key"]) == toset([aws_secretsmanager_secret.worker.arn])
+    error_message = "the sound worker reads its own secret and no other"
+  }
+  assert {
+    condition     = alltrue([for d in [data.aws_iam_policy_document.relay, data.aws_iam_policy_document.stitch] : alltrue([for s in d.statement : !contains(s.resources, aws_secretsmanager_secret.worker.arn)])]) && !contains(keys(jsondecode(aws_lambda_function.relay.environment[0].variables["SECRET_ARNS"])), "ELEVENLABS_API_KEY")
+    error_message = "neither the relay nor stitch can read ElevenLabs' key"
+  }
+  assert {
+    condition     = aws_lambda_function.relay.environment[0].variables["AUDIO_WORKER_FUNCTION"] == "napkin-hackathon-worker:live" && one([for s in data.aws_iam_policy_document.relay.statement : s.resources if s.sid == "StartWorker"]) == toset([aws_lambda_alias.worker_live.arn])
+    error_message = "the relay starts the worker's live alias"
+  }
+  assert {
+    condition     = aws_lambda_function.worker.handler == "worker.handler" && aws_lambda_function.worker.timeout == 900 && aws_lambda_function_event_invoke_config.worker.maximum_retry_attempts == 0 && aws_lambda_function_event_invoke_config.worker.maximum_event_age_in_seconds == 300
+    error_message = "a sound request runs once, within 5 minutes or never, for up to 900 s"
+  }
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.worker.statement : s.actions if s.sid == "WriteSounds"]) == toset(["s3:PutObject"]) && alltrue([for s in data.aws_iam_policy_document.worker.statement : s.sid == "Work" || !contains(s.actions, "s3:GetObject")]) && one([for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "Work"]) == toset(["${aws_s3_bucket.site.arn}/work/*"])
+    error_message = "the worker reads only its own work/ and writes sounds to out/"
+  }
+  assert {
+    condition     = anytrue([for s in data.aws_iam_policy_document.relay.statement : anytrue([for r in s.resources : endswith(r, "/work/*")]) if s.sid == "Objects"]) && anytrue([for s in data.aws_iam_policy_document.relay.statement : contains(one(s.condition).values, "work/*") if s.sid == "ListForExists"])
+    error_message = "the relay may read the worker's results, and a result not there yet is a 404"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_group.worker.retention_in_days == 14
+    error_message = "the worker's logs are kept 14 days"
   }
 }
 

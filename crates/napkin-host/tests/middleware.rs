@@ -281,6 +281,65 @@ fn an_uploaded_attachment_reaches_a_middleware_task_as_text() {
     assert!(agent["attachments"][0].get("text").is_none());
 }
 
+/// A recording has no text on upload; the words written down from it reach a task like any file's
+/// (features/brief-audio.clan). The listener's are a cache; a person's are their decision.
+#[test]
+fn the_words_of_a_recording_reach_a_task_and_a_persons_correction_is_theirs() {
+    let f = fixture();
+    let ctx = napkin_host::Ctx::local();
+    let name = "audio-1.m4a";
+    let up = f
+        .session
+        .upload_asset(name, Some("human"), b"sound".to_vec())
+        .unwrap();
+    assert_eq!(up["extracted_chars"], 0);
+    assert!(f.session.asset_text(name).unwrap()["text"].is_null());
+    let sent = || {
+        let mut p = json!({ "task": "draft_brief", "input": {
+            "attachments": [{ "name": name, "sha256": "sha256:00" }] } });
+        f.session.attach_extracted_text(&mut p);
+        p["input"]["attachments"][0]["text"].clone()
+    };
+    assert!(sent().is_null());
+
+    let decisions = chain(&on_disk(&f)).decisions.len();
+    let about = json!({ "seconds": 61.0, "speakers": 1, "check": ["Larkmore"] });
+    let heard = "Speaker 1: Larkmore should own Tuesdays.";
+    f.session
+        .set_asset_text_as(&ctx, name, heard, Some(&about))
+        .unwrap();
+    assert_eq!(sent(), heard);
+    assert_eq!(chain(&on_disk(&f)).decisions.len(), decisions);
+
+    let right = "Speaker 1: Larkmoor should own Tuesdays.";
+    let done = f
+        .session
+        .set_asset_text_as(&ctx, name, right, None)
+        .unwrap();
+    assert_eq!(
+        done.reply["about"],
+        json!({ "seconds": 61.0, "speakers": 1, "by": "person" })
+    );
+    assert_eq!(sent(), right);
+    assert_eq!(chain(&on_disk(&f)).decisions.len(), decisions + 1);
+    // the listener never writes over what is there
+    f.session
+        .set_asset_text_as(&ctx, name, heard, Some(&about))
+        .unwrap();
+    assert_eq!(sent(), right);
+
+    let refused = |n: &str, t: &str| {
+        f.session
+            .set_asset_text_as(&ctx, n, t, None)
+            .err()
+            .expect("refused")
+            .status
+    };
+    assert_eq!(refused(name, "  "), 400);
+    assert_eq!(refused("client-email.txt", "x"), 400);
+    assert_eq!(refused("other.mp3", "x"), 404);
+}
+
 #[test]
 fn a_change_lands_once_as_the_middleware_with_members_and_projection() {
     let f = fixture();

@@ -5,6 +5,7 @@
 #   ads/<id>.mp4  stitched ads                          → /ads/*
 #   clan/         server copies of documents (the hackathon's, kept as they are)
 #   tenants/<id>/ each agency's saved projects and library (features/os-sign-in.clan)
+#   work/<id>/    the sound worker's notes and results (worker.tf); not served, gone after 30 days
 #   config.json   the remote config, uploaded by hand   → /config.json (uncached)
 # Providers read /in/* and /out/*: HTTPS, HEAD answers with Content-Type and
 # Content-Length, no redirects (Runway's input rules).
@@ -62,6 +63,12 @@ resource "aws_s3_bucket_lifecycle_configuration" "site" {
     filter {}
     noncurrent_version_expiration { noncurrent_days = 30 }
     abort_incomplete_multipart_upload { days_after_initiation = 1 }
+  }
+  rule {
+    id     = "sound-work"
+    status = "Enabled"
+    filter { prefix = "work/" }
+    expiration { days = 30 }
   }
 }
 

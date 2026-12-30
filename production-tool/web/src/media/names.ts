@@ -8,6 +8,7 @@
 //   clips/<project>-shot3-clip-v1.mp4        every version of every clip (its version as the Bin numbers it)
 //   ad/<project>-ad.mp4                      the ad's render (ad-v1, ad-v2… when there are several)
 //   ad/<project>-ad-6s-9x16.mp4              each made size of the film (its length and shape; -v2… when two match)
+//   ad/<project>-radio-30s.wav, .mp3         each radio ad's newest mix (its length; -v2… when two match)
 //
 // A document can hold several films (one per Territories route), each its own video, storyboard, takes and renders.
 // The first made keeps the names above; each later one, numbered in the order they were made, starts its names with
@@ -20,9 +21,11 @@
 import type { CustomData, Id, Key, ProductionDocument, Render, Sha256, Shot, Size, View } from '../contracts/types'
 import { extFor } from '../lib/hash'
 import { nameOf } from '../lib/names'
-import { assetsList, framesOf, mainStoryboard, refsList, rendersOf, shotsOf, storyboardOfVideo, takesOf, takeVersion } from '../model/selectors'
+import { mixOf } from '../radio/radio'
+import { fileSafe } from './fileSafe'
+import { assetsList, framesOf, mainStoryboard, radiosList, refsList, rendersOf, shotsOf, storyboardOfVideo, takesOf, takeVersion } from '../model/selectors'
 
-export type MediaKind = 'picture' | 'view' | 'frame' | 'clip' | 'ad' | 'cutdown'
+export type MediaKind = 'picture' | 'view' | 'frame' | 'clip' | 'ad' | 'cutdown' | 'radio'
 export type MediaFolder = 'pictures' | 'storyboard' | 'clips' | 'ad'
 
 export interface MediaItem {
@@ -39,15 +42,8 @@ export interface MediaItem {
 /** A turnaround view on the canvas: its picture, and the key and view it was made for. */
 export interface ViewOf { key: Key; view: View }
 
-const UNSAFE = /[/\\:*?"<>|.]/g
-const MAX_PROJECT = 40
-
-/** A project's name as the start of a file name: no / \ : * ? " < > | . or control characters (dots: the owner, 2026-10-09), spaces as one hyphen, at most 40 characters. */
-export function fileSafe(project: string | undefined): string {
-  const printable = [...(project ?? '')].map((ch) => (ch.charCodeAt(0) > 0x1f && ch.charCodeAt(0) !== 0x7f ? ch : ' ')).join('')
-  const s = printable.replace(UNSAFE, '').trim().replace(/\s+/g, '-').replace(/-{2,}/g, '-')
-  return s.slice(0, MAX_PROJECT).replace(/^[-.\s]+|[-.\s]+$/g, '') || 'napkin'
-}
+// A project's name in a file name, and the zip's name: in fileSafe.ts, which imports nothing (the shell's cross-tool test reads it).
+export { fileSafe, zipName } from './fileSafe'
 
 /** The views on a canvas, by picture: a finished view result whose source is named. */
 export function viewsOnCanvas(doc: ProductionDocument, elements: readonly { customData?: unknown; isDeleted?: boolean }[]): Map<Sha256, ViewOf> {
@@ -156,6 +152,18 @@ export function mediaItems(doc: ProductionDocument, project: string | undefined,
     const mime = doc.assets[z.asset!]?.mime ?? 'video/mp4'
     out.push({ kind: 'cutdown', sha256: z.asset!, mime, name: `${p}-${k > 1 ? `${base}-v${k}` : base}.${extFor(mime)}`, folder: 'ad', which: z.id })
   }
+  // Each radio ad as it was last mixed, its WAV and its MP3 under one name (features/audio-studio.clan).
+  const radios = new Map<string, number>()
+  for (const r of radiosList(doc)) {
+    const mix = mixOf(doc, r.id)
+    if (!mix) continue
+    const base = `radio-${Math.round(r.length_s)}s`
+    const k = (radios.get(base) ?? 0) + 1
+    radios.set(base, k)
+    for (const [sha, mime] of [[mix.wav, 'audio/wav'], [mix.mp3, 'audio/mpeg']] as const) {
+      if (sha) out.push({ kind: 'radio', sha256: sha, mime, name: `${p}-${k > 1 ? `${base}-v${k}` : base}.${extFor(mime)}`, folder: 'ad', which: r.id })
+    }
+  }
   return out
 }
 
@@ -207,7 +215,3 @@ export function mediaItem(doc: ProductionDocument, project: string | undefined, 
   return all.find((m) => m.sha256 === sha && (!kind || m.kind === kind)) ?? all.find((m) => m.sha256 === sha)
 }
 
-/** The zip's name: `<project>-media.zip`. */
-export function zipName(project: string | undefined): string {
-  return `${fileSafe(project)}-media.zip`
-}

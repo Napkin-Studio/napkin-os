@@ -116,6 +116,8 @@ parts (`patch.schema.json`).
   `pick/alternates`, a video's `timeline/<item>`, `timeline/<item>/<field>`,
   `timeline/<item>/source/<generation_id|asset|in_s|out_s>` and
   `timeline/<item>/follows/<box_id|shot_id>` (an item's `transition_in` is set whole; features/make-and-edit.clan).
+  A video's `mix/<target|music_under_db|effects_under_db>` and `mix/buses/<native|voice|effects|music>/<gain_db|muted>`
+  (features/audio-studio.clan). An audio cue's `pick` is one take id, set whole.
   A video's `end_card` and each top-level field of a generation are set whole. Any other object is set whole
   (`region`, `window`, `font`, `rule`, `format`, `ignored`, …). `id`, `v`,
   `field_v` and the entity itself are never paths: `not_leaf`.

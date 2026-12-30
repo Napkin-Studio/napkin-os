@@ -1,6 +1,12 @@
 {
   "about": "What contracts/pricing.py must say for each model and settings, on capabilities/<sheet>.json. check.py and the relay's pytest assert every case (features/runway-sheet-sync.clan). refused: the price function must raise PriceError.",
   "cases": [
+    {"sheet": "elevenlabs", "model": "eleven_v4", "settings": {"characters": 120}, "credits": 120},
+    {"sheet": "elevenlabs", "model": "eleven_v4", "settings": {}, "refused": true},
+    {"sheet": "elevenlabs", "model": "eleven_text_to_sound_v3", "settings": {"durationS": 4}, "credits": 100},
+    {"sheet": "elevenlabs", "model": "music_v2_5", "settings": {"durationS": 30}, "credits": 937.5},
+    {"sheet": "elevenlabs", "model": "scribe_v3", "settings": {"durationS": 100}, "credits": 69.4445},
+    {"sheet": "elevenlabs", "model": "scribe_v3", "settings": {"durationS": 100, "names": true}, "credits": 86.8057},
     {"sheet": "runway", "model": "veo3.1", "settings": {"durationS": 6, "audio": false}, "credits": 120},
     {"sheet": "runway", "model": "veo3.1", "settings": {"durationS": 8, "audio": true}, "credits": 320},
     {"sheet": "runway", "model": "veo3.1", "settings": {"durationS": 8, "audio": false}, "credits": 160},

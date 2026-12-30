@@ -185,6 +185,11 @@ def prepare(doc: dict) -> dict:
             d["board"].setdefault(k, copy.deepcopy(v))
     d["run"].setdefault("approvals", {})
     d["run"].setdefault("decisions", [])
+    # Named for what it was made from, not the seed's "Ideation" (features/campaign-name-exports.clan): the board's files and the deck made from
+    # it read this title. A title a person or an earlier run gave it stays.
+    named = carried.board_title(d)
+    if named:
+        d["title"] = named
     return d
 
 

@@ -463,6 +463,13 @@
             "anchor": "centre"
           },
           "bleed_mm": 3,
+          "print": {
+            "spec": "Global UK/IE 48-sheet: 1/10-scale artwork 609.6 x 304.8 mm, 3 mm bleed, 300 dpi, CMYK PDF FOGRA39",
+            "scale": 10,
+            "dpi": 300,
+            "colour": "cmyk-fogra39",
+            "source": "https://global.com/wp-content/uploads/2020/10/48-Sheets-1.pdf"
+          },
           "source": [
             "https://global.com/wp-content/uploads/2020/10/48-Sheets-1.pdf",
             "https://www.bauermediaoutdoor.co.uk/resources/specifications/station-billboard-specification"

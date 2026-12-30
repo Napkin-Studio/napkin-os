@@ -19,6 +19,9 @@ Routes are served both bare (/jobs) and under /api (/api/jobs), as CloudFront do
 
 Config: LOCAL_CONFIG=<file> (re-read every 30 s), otherwise
 contracts/examples/config.testing.json with every step routed to mock.
+Sound (features/audio-elevenlabs.clan): on, and on the mock, which makes tones. ELEVENLABS_API_KEY set: the sound worker
+(worker.py) runs here in a thread and ElevenLabs is registered; route vo, sfx, music, listen, revoice and voices to it in
+LOCAL_CONFIG to use it, and it costs credits.
 If providers/mock.py (harness lane) is missing, a stub stands in for it: it
 returns an input asset after 2 s, labelled kind "mock".
 """
@@ -37,13 +40,15 @@ import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+import audio
 import cards
 import identity
+import worker
 from blobs import LocalBlobs
 from contracts import Contracts
 from contracts_dir import contracts_dir
 from director import load_director
-from providers import load_registry
+from providers import elevenlabs, load_registry
 from providers.base import Status, asset_url
 from runtime import DEFAULT_ROUTING, CachedConfig
 from service import Raw, Relay
@@ -61,7 +66,8 @@ log = logging.getLogger("relay.local")
 def default_config() -> dict:
     cfg = json.loads((contracts_dir() / "examples" / "config.testing.json").read_text())
     # Every op the default routing names, on the mock (features/config-defaults.clan).
-    cfg["routing"] = {op: ([] if op in ("shot_list", "stitch") else ["mock"]) for op in DEFAULT_ROUTING}
+    ours = ("shot_list", "stitch", "audio_mix", *audio.CLAUDE_OPS)
+    cfg["routing"] = {op: ([] if op in ours else ["mock"]) for op in DEFAULT_ROUTING}
     # Fix this moment runs here end to end on the mock (an MP4 back as it went) and the real stitch:
     # on, and on the mock's own model (features/clip-moment-edit.clan).
     cfg.setdefault("flags", {})["clipPatch"] = True
@@ -69,6 +75,7 @@ def default_config() -> dict:
     # Connected video runs here too (features/connected-video.clan): the mock makes takes with visible cuts
     # and lands on a last frame, and the real stitch finds the cuts and cuts a window's stills.
     cfg["flags"]["connectedVideo"] = True
+    cfg["flags"]["sound"] = True  # features/audio-studio.clan
     return cfg
 
 
@@ -133,6 +140,17 @@ def local_stitch(blobs: LocalBlobs):
     return run
 
 
+def local_worker(blobs: LocalBlobs) -> None:
+    """The sound worker in a thread, when this laptop has a key; the key is read again at each run."""
+    def key() -> str | None:
+        return worker.usable(os.environ.get("ELEVENLABS_API_KEY"))
+
+    def invoke(event: dict) -> None:
+        threading.Thread(target=worker.run, args=(event,), kwargs={"blobs": blobs, "key": key, "fetch": blobs.fetch}, daemon=True).start()
+
+    elevenlabs.use_worker(invoke if key() else None, blobs)
+
+
 def local_tenants(store: MemoryStore, agencies: list[str], limits: dict | None = None) -> None:
     """Turn these agencies on in the in-memory tenants table, each with `limits` (NAPKIN_LOCAL_LIMITS: a
     JSON object of tenant-item fields, e.g. {"capUsdMonthly": 1, "allow": {"claude": true, "makers": ["runway"]}},
@@ -154,6 +172,7 @@ def build(port: int, data_dir: Path) -> tuple[Relay, LocalBlobs]:
     cfg_file = os.environ.get("LOCAL_CONFIG")
     load = (lambda: json.loads(Path(cfg_file).read_text())) if cfg_file else default_config
     blobs = LocalBlobs(data_dir, f"http://localhost:{port}")
+    local_worker(blobs)
     registry = load_registry()
     from providers import _seam
     _seam.LOCAL_READER = lambda url: blobs.path(blobs.key_for_url(url)).read_bytes()

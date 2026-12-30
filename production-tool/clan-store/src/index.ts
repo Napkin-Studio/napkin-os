@@ -18,7 +18,7 @@ export type { ApplyOptions, EntityName, Patch, PatchBatch, PatchBus, PatchConfli
 export { LocalPatchBus, LEAF_TARGETS_MAX, expectHolds, type Expect } from './bus/local'
 export { LocalTextBus, type TextBus, type TextWindow } from './bus/text'
 export { LocalUndo, skippedNotice, MAX_STEPS, type SerializedUndo, type TextChange, type UndoStep } from './bus/undo'
-export { entityAddress, leafAddress, leafProblem, readPath, TEXT_OWNED } from './bus/leaf'
+export { entityAddress, isComposite, leafAddress, leafProblem, readPath, TEXT_OWNED } from './bus/leaf'
 export { checkpoint, hydrate, proseOf, proseHash, proseFromLines, fragmentName, shapeProblem, flatText, unknownNames, MAX_PROSE_BYTES, EMPTY_PROSE, LIMITS, type CheckpointResult, type Prose, type PMNode, type RefNames } from './text/checkpoint'
 export { TEXT_EXTENSIONS, FRAGMENT_BLOCKS, textSchema, type FragmentKind } from './text/extensions'
 export { landPlan, keepSuggestion, keepMine, markStale, moveShot, StaleSuggestion, type PlanLanding, type PlannedEntity, type ShotPlace } from './text/moves'
@@ -37,3 +37,10 @@ export {
   type TrackSource, type PlanTrack, type SourceMoment, type TimelineItem, type TimelineVideo, type EndCard, type PlanClip, type PlanText, type PlanEndCard, type CompiledTimeline,
 } from './timeline'
 export { sha256Digest, sha256Sync, hexOfBytes } from './sha256'
+// Sound (features/audio-studio.clan): radio ads, the mix, and what is left to make
+export {
+  arrangeRadio, cuesOf, filmLayers, outstanding, radioLayers, sameWords, soundOf, spokenSeconds, spokenWords, staleCue,
+  EFFECTS_UNDER_DB, MIX_TARGETS, MUSIC_UNDER_DB, SPEED_MAX,
+  type CueLike, type MixLayer, type Outstanding, type OutstandingWhy, type PlacedCue, type RadioArrangement, type SoundDoc, type SoundMix, type SoundOwner, type TakeLike,
+} from './sound'
+export { radioFromScript, soundsOfScript, type ScriptDoc, type ScriptSound } from './radio-script'

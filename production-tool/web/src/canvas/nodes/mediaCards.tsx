@@ -1,11 +1,13 @@
 // The Video file and Audio file cards on the canvas (features/pt-media-inputs.clan part 1; mock pt-media-inputs-v1 02-05).
 // A video: its poster with play, its length, size and file size, how its read stands, its 6 stills and the start of its
-// card. An audio file: play, its waveform and time, whether it has words (Claude can't hear it), the words typed. Both end
+// card. An audio file: play, its waveform and time, whether it has words (Claude can't hear it; ElevenLabs can write
+// them down), the words typed or how they start. Both end
 // with what linking does. Play works on the card itself; everything else is the Booth's (MediaBooth).
 
 import type { ReactNode } from 'react'
 import { usePlayer, type Player } from './usePlayer'
-import { useDoc, useJobsTick } from '../../app/context'
+import { useConfig, useDoc, useJobsTick } from '../../app/context'
+import { turnsOf } from '../../doc/heard'
 import { useAssetUrl } from '../../rooms/media'
 import { useBlobUrl } from '../../ui/hooks'
 import { clock, mediaHint, mediaLine } from '../../doc/media'
@@ -124,12 +126,14 @@ function Still({ sha }: { sha: string }) {
 /** An Audio file's card. */
 export function AudioFileCard({ id }: { id: string }) {
   useJobsTick()
+  const { config } = useConfig()
   const doc = useDoc()
   const m = doc.media?.[id]
   const url = useAssetUrl(m?.asset)
   const player = usePlayer(url)
   if (!m) return null
   const words = m.words?.text?.trim()
+  const said = m.heard ? turnsOf(m.heard)[0]?.said : undefined
   return (
     <article className="bl-card mf-card mf-audio" data-media={id}>
       <Head m={m} />
@@ -141,8 +145,8 @@ export function AudioFileCard({ id }: { id: string }) {
           <span className="t">{clock(player.at)} / {clock(m.duration_s)}</span>
         </div>
         <Line m={m} />
-        {words && <p className="bl-excerpt mf-words">“{short(words, 120)}”</p>}
-        <span className="doc-hint">{mediaHint(m)}</span>
+        {(words || said) && <p className="bl-excerpt mf-words">“{short(words || said!, 120)}”</p>}
+        <span className="doc-hint">{mediaHint(m, config.flags.sound === true)}</span>
       </div>
     </article>
   )

@@ -1,0 +1,23 @@
+{
+ "about": "The sound director's cases (features/audio-studio.clan): made-up brands and scripts only. Scored offline by eval/sound_eval.py. The recordings are hand-written until a live test records them on the owner's say.",
+ "cases": [
+  {"id": "plan_radio", "op": "sound_plan", "about": "A radio ad with room for one place and one silence.",
+   "input": {"soundPlan": {"kind": "radio", "lengthS": 20, "brand": "Harbour Tea is blended in Cork.",
+    "lines": [{"who": "Ash", "text": "The kettle's on. Take your time."}, {"who": "Ash", "text": "Harbour Tea. Blended in Cork."}]}}},
+  {"id": "plan_film", "op": "sound_plan", "about": "A film whose action sound belongs to a shot.",
+   "input": {"soundPlan": {"kind": "film", "lengthS": 15, "lines": [{"text": "Some mornings need a minute."}],
+    "shots": [{"id": "shot_a", "atS": 0, "durationS": 6, "action": "A hand sets a mug on a wooden table."}, {"id": "shot_b", "atS": 6, "durationS": 9, "action": "Rain on a window."}]}}},
+  {"id": "read_line", "op": "readings", "about": "A contraction and a number that must stay as they are.",
+   "input": {"reading": {"who": "Ash", "text": "It's 7 o'clock. We're open.", "scene": "A small shop, first light.", "voice": "Warm, fifties"}}},
+  {"id": "review_loud_music", "op": "sound_review", "about": "Music over the voice and a missing word.", "want": {"cues": ["cue_01K7A0000000000000000000A1", "cue_01K7A0000000000000000000B2"]},
+   "input": {"soundReview": {"ad": {"kind": "radio", "lengthS": 20, "lines": [{"text": "Harbour Tea. Blended in Cork."}]},
+    "cues": [{"id": "cue_01K7A0000000000000000000A1", "kind": "music", "text": "Soft piano", "atS": 0, "lengthS": 20, "gainDb": 0},
+             {"id": "cue_01K7A0000000000000000000B2", "kind": "line", "text": "Harbour Tea. Blended in Cork.", "atS": 2, "lengthS": 3, "gainDb": 0}],
+    "report": {"seconds": 20, "lufs": -16.2, "truePeak": -1.4, "voiceOverMusicDb": 3.1, "checks": {"length": true, "loudness": true, "peak": true, "clear": false}, "speech": [{"fromS": 2, "toS": 5}]},
+    "takes": [{"cueId": "cue_01K7A0000000000000000000B2", "check": {"ok": false, "missed": ["blended"], "added": []}}]}}},
+  {"id": "review_clean", "op": "sound_review", "about": "Every check passed: no fixes is the right answer.", "want": {"cues": []},
+   "input": {"soundReview": {"ad": {"kind": "radio", "lengthS": 20, "lines": [{"text": "Harbour Tea."}]},
+    "cues": [{"id": "cue_01K7A0000000000000000000B2", "kind": "line", "text": "Harbour Tea.", "atS": 2, "lengthS": 1, "gainDb": 0}],
+    "report": {"seconds": 20, "lufs": -16.0, "truePeak": -1.4, "voiceOverMusicDb": null, "checks": {"length": true, "loudness": true, "peak": true, "clear": true}, "speech": [{"fromS": 2, "toS": 3}]}}}}
+ ]
+}

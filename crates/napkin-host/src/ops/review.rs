@@ -305,7 +305,7 @@ fn locked(d: &Decision) -> HostError {
     ))
 }
 
-fn not_locked(doc: &Document) -> HostResult<()> {
+pub(super) fn not_locked(doc: &Document) -> HostResult<()> {
     match lock_of(&chain_of(doc)?, doc.clan().document_id()) {
         Some(d) => Err(locked(d)),
         None => Ok(()),

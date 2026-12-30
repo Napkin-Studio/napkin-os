@@ -5,7 +5,8 @@ whole review; brief/planned.py), which falls back to the field-by-field drafters
 (brief/job.py) when it cannot plan. With input.intake the planned job may stop once, after
 the capture, to ask the planner a few questions (brief/intake.py); the others never do. input.redraft
 says the brief is drafted again in place; the planned job reads the parts as they stand from the data
-either way (planned._current)."""
+either way (planned._current). input.tender is the tender switch (brief/tender.py): true keeps every bid fact
+in data.tender, false never does, absent leaves it to a person's stored choice, else to the material."""
 
 from ..brief.capture import build_materials
 from ..brief.planned import PlannedBriefJob
@@ -27,6 +28,9 @@ def start(req, caps, settings, jid):
     redraft = req.inp.get("redraft", False)  # Draft it again, in place (features/brief-redraft-in-place)
     if not isinstance(redraft, bool):
         raise bad("input.redraft must be true or false")
+    tender = req.inp.get("tender")  # the tender switch (features/brief-tender-switch): absent, the material decides
+    if tender is not None and not isinstance(tender, bool):
+        raise bad("input.tender must be true or false")
     desk_client = req.inp.get("client", "")  # the desk's client name (the manifest's): intake does not ask for it
     if not isinstance(desk_client, str):
         raise bad("input.client must be text")
@@ -34,4 +38,4 @@ def start(req, caps, settings, jid):
     return PlannedBriefJob(jid, TASK, req.handler, req, caps, mats=mats, desk_client=desk_client.strip()[:200],
                            research_max=getattr(settings, "brief_research_max", 3), judge=judge,
                            intake_wait=getattr(settings, "brief_intake_wait", 600) if intake else 0,
-                           intake_max=getattr(settings, "brief_intake_max", 3), redraft=redraft)
+                           intake_max=getattr(settings, "brief_intake_max", 3), redraft=redraft, tender=tender)

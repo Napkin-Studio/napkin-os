@@ -288,7 +288,7 @@ export class CanvasController {
     // What the person picked: not the strokes, arrows and links that went along with it.
     const shown = alive(els).filter((e) => gone.includes(e.id) && (ids.includes(e.id) || cd(e)?.kind !== 'link') && cd(e)?.kind !== 'provenance' && !(e.frameId && gone.includes(e.frameId)))
     const node = shown.length === 1 ? cd(shown[0])?.kind : undefined
-    const NODE_WORD: Record<string, string> = { script: 'Script deleted', storyboard: 'Storyboard deleted', video: 'Video deleted', gen: 'Image deleted', link: 'Link deleted' }
+    const NODE_WORD: Record<string, string> = { script: 'Script deleted', storyboard: 'Storyboard deleted', video: 'Video deleted', radio: 'Radio ad deleted', gen: 'Image deleted', link: 'Link deleted' }
     // A link is drawn between its ends, wherever its own box says: the chip goes between them.
     const byId = new Map(alive(els).map((e) => [e.id, e]))
     const placed = shown.flatMap((e) => {

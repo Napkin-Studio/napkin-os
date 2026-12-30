@@ -6681,12 +6681,16 @@ body.fresh .booth-edge{display:none}
   // gave it is left alone.
   function brandName(){ var b=camp().brand&&camp().brand.value; b=isObj(b)?b.name:b; return typeof b==='string'?b.trim():''; }
   function workName(){ var n=camp().name&&camp().name.value; return typeof n==='string'?n.trim():''; }
+  function nameFromBrief(){ var c=camp().name; return isObj(c)&&c.origin==='proposed'&&Array.isArray(c.upstream_refs)&&c.upstream_refs.length>0; }
   function researchTitle(){
     // From a brief, its short name leads ("Copperell Refill · Great Britain"), not the client company (UAT round 4, F12).
     // The working name a person gave it wins (acceptance A4: "Copperell Refill · GB refill sprays" was typed and the
     // title still said "Copperell · Great Britain"); without one, the brief's short name or the brand, and the markets.
+    // A name proposed from the brief it started from (extract.py UPSTREAM_ASK) is the brief's own short name, so the
+    // title stays "<short name> · <markets>"; only a name a person gave it leads alone.
     var b=briefShortName()||brandName(), ms=marketNames(), n=workName();
-    if(n) return n;
+    if(n&&!nameFromBrief()) return n;
+    if(n&&!b) b=n;
     if(b&&ms.length) return b+' · '+listJoin(ms);
     return b;
   }
@@ -6812,9 +6816,26 @@ body.fresh .booth-edge{display:none}
       +'<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">'
       +'<style>@page{size:A4}\n'+css+'<\/style><\/head><body><main id="doc">'+clone.innerHTML+'<\/main><\/body><\/html>';
   }
+  // What a download is called (features/campaign-name-exports.clan): the campaign's working name, else the document's
+  // own title without the shell's " · Research", else the title this tool gives it, else the brand; "campaign-research"
+  // only when nothing names it.
+  function researchFileName(){
+    return nameForFiles([workName(), ((window.__CLAN__||{}).manifest||{}).title, researchTitle(), brandName()], 'campaign-research');
+  }
+  // The first of `names` that names something: not empty, not a tool's word for a document nobody has named, and
+  // without the kind the shell adds to a spin-off's title ("Glenmore 12 relaunch · Research"). The same rule in
+  // each tool (Brief Maker, Research, Ideation, Deck Maker) until one resolver serves them all.
+  function nameForFiles(names, fallback){
+    for(var i=0;i<names.length;i++){
+      var v=names[i]; if(v&&typeof v==='object') v=v.value;
+      var n=(typeof v==='string'?v:'').replace(/\s+/g,' ').trim().replace(/^to confirm:\s*/i,'').replace(/\s+·\s+(Research|Brief|Ideation|Deck|Production)$/,'').trim();
+      if(n&&!/^(untitled\b.*|new (brief|question|board|deck|document)|brief( maker)?|research( tool)?|campaign research|ideation|territories|deck( maker)?|production)$/i.test(n)) return n;
+    }
+    return fallback;
+  }
   function doExport(kind){
     if(!(window.clan&&window.clan.exportDoc)){ window.print(); return; }
-    var base=((camp().name&&camp().name.value)||'campaign-research').replace(/[^\w.-]+/g,'-');
+    var base=researchFileName().replace(/[^\w.-]+/g,'-');
     window.clan.exportDoc(kind, base, buildExportHTML()).then(function(res){ if(res&&res.ok===false) toast('Could not start export.'); }).catch(function(e){ toast('Export failed: '+e); });
   }
   window.addEventListener('clan:export', function(e){ e.preventDefault(); doExport((e.detail&&e.detail.kind)==='html'?'html':'pdf'); });

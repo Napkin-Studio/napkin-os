@@ -93,7 +93,7 @@ def inline_bytes(data: bytes, mime: str) -> tuple[bytes, str]:
 def _guess_mime(url: str) -> str:
     path = url.split("?", 1)[0].lower()
     for ext, mime in ((".mp4", "video/mp4"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"),
-                      (".webp", "image/webp"), (".png", "image/png")):
+                      (".webp", "image/webp"), (".png", "image/png"), (".mp3", "audio/mpeg"), (".wav", "audio/wav")):
         if path.endswith(ext):
             return mime
     return "image/png"
@@ -123,13 +123,16 @@ def _output(o: types.ProviderOutput) -> dict:
         out["durationS"] = o.duration_s
     if o.layer is not None:  # a split's layer, as the decomposer described it (features/delayering.clan)
         out["layer"] = o.layer
+    if o.size is not None:
+        out["bytes"] = o.size
     return out
 
 
 def to_status(st: types.Status) -> base.Status:
     if st.state == "done":
         return base.Status("succeeded", queue_position=st.queue_position,
-                           outputs=[_output(o) for o in st.outputs], cost_usd=st.cost_usd)
+                           outputs=[_output(o) for o in st.outputs], cost_usd=st.cost_usd,
+                           facts=st.facts, credits=st.credits)
     if st.state == "failed":
         err = st.error or types.ProviderError("provider_failed", "the provider failed the job", False)
         moderated = err.code == "moderated"

@@ -25,8 +25,14 @@ each clip's own, as the cut-downs keep it (owner 2026-11-18, until the Sound fea
 crossfaded with its picture; a gap, a still, a clip with no sound and the end card are silent. Each track (an audio file the person
 linked into the Film as a track, features/pt-media-inputs.clan part 3) plays inS..outS of its file from startS in
 ad time at its one level gainDb, mixed with the clips' sound at full level (amix with normalize off, so neither is
-turned down; no ducking: audio-mix adds it with the same names). With no tracks the filter graph is exactly as
-before. The result is written like stitch's: {"ok", "sha256", "bytes", "w", "h", "durationS", "lengthS"}.
+turned down; no ducking). With no tracks the filter graph is exactly as before.
+
+With `mix` (features/audio-mix.clan; its shape is in mix.py) the picture is made as above and the mix replaces the
+sound, laid on with the frames copied: the clips' own sound is its native bus (each clip's gainDb and mute from
+mix.native, by the clip's place in `clips`), a track is a music layer at its own level unless a layer already plays
+the same file, and the result gains "report" and "detail". With no mix the command is byte for byte what it was.
+
+The result is written like stitch's: {"ok", "sha256", "bytes", "w", "h", "durationS", "lengthS"}.
 """
 
 from __future__ import annotations
@@ -140,10 +146,11 @@ def _track_chain(index: int, t: dict, length: float, label: str) -> str:
 
 
 def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: dict | None, size: tuple[int, int],
-                  out: str, fps: int = st.FPS, tracks: list[dict] | None = None) -> list[str]:
+                  out: str, fps: int = st.FPS, tracks: list[dict] | None = None, native_out: str | None = None) -> list[str]:
     """clips: the event's clips with "path" (and "still" for a picture, "audio" when it has sound); texts:
     [{"path", "fromS", "toS", "fadeInS"?, "fadeOutS"?}]; end_card: {"path", "s", "transitionIn"?} or None;
-    tracks: [{"path", "startS", "inS", "outS", "gainDb"}] under the film, or None."""
+    tracks: [{"path", "startS", "inS", "outS", "gainDb"}] under the film, or None. native_out: for a mix, the clips'
+    sound goes to this file (raw 48 kHz stereo float) and `out` is the picture alone."""
     w, h = size
     plan = pieces(clips, end_card, fps)
     length = film_length(clips, end_card)
@@ -260,6 +267,10 @@ def build_command(ffmpeg: str, clips: list[dict], texts: list[dict], end_card: d
                      f"atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[aout]")
     else:
         parts.append(f"[abody]atrim=duration={st._secs(length)},asetpts=PTS-STARTPTS[aout]")
+    if native_out:
+        return [*cmd, "-filter_complex", ";".join(parts), "-map", "[out]", "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+                "-pix_fmt", "yuv420p", "-r", str(fps), out,
+                "-map", "[aout]", "-f", "f32le", "-ar", str(AUDIO_RATE), "-ac", "2", native_out]
     cmd += ["-filter_complex", ";".join(parts), "-map", "[out]", "-map", "[aout]",
             "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p", "-r", str(fps),
             "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", out]
@@ -275,6 +286,20 @@ def film_size(event: dict, first: dict) -> tuple[int, int]:
         if w > 0 and h > 0:
             return st.target_size(w, h)
     return st.target_size(first["w"], first["h"])
+
+
+def native_levels(clips: list[dict], card: dict | None, native: list[dict]) -> list[tuple[float, float]]:
+    """The clips' own levels (mix.native's gainDb) over the film, as points in dB. A level changes over the
+    transition into the next clip, or over 10 ms at a cut."""
+    gains = {int(n["clip"]): float(n.get("gainDb") or 0) for n in native}
+    if not any(gains.values()):
+        return []
+    out: list[tuple[float, float]] = []
+    for p in pieces(clips, card):
+        if p["kind"] == "clip":
+            db = gains.get(p["index"], 0.0)
+            out += [(p["at"], out[-1][1] if out else db), (p["at"] + max(0.01, p["join"][1]), db)]
+    return out
 
 
 def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left=None) -> dict:
@@ -318,6 +343,13 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
             if abs(want - float(event["lengthS"])) > 0.05:
                 raise BadPlan(f"the plan says {event['lengthS']} s, its clips and card make {want:g} s")
             tracks = []
+            mix = event.get("mix")
+            if mix:
+                import mix as mx  # beside this file, in the Lambda zip too
+
+                mix = mx.fetch_layers(mix, get, tmp)
+                muted = {int(n["clip"]) for n in mix.get("native") or [] if n.get("mute")}
+                clips = [{k: v for k, v in c.items() if not (k == "audio" and i in muted)} for i, c in enumerate(clips)]
             for j, t in enumerate(event.get("tracks") or []):
                 if float(t["outS"]) <= float(t.get("inS") or 0) or float(t.get("startS") or 0) >= want:
                     raise BadPlan(f"track {j + 1} plays nothing inside the film")
@@ -328,7 +360,14 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
                 tracks.append({"path": dest, **{k: t[k] for k in ("startS", "inS", "outS", "gainDb") if t.get(k) is not None}})
             size = film_size(event, first)
             out = os.path.join(tmp, "ad.mp4")
-            cmd = build_command(ffmpeg, clips, texts, card, size, out, tracks=tracks)
+            native = None
+            if mix:
+                native = os.path.join(tmp, "native.f32")
+                playing = {x.get("key") for x in mix["layers"]}
+                for j, t in enumerate(tracks):
+                    if event["tracks"][j]["key"] not in playing:
+                        mix["layers"].append({**t, "id": f"track{j + 1}", "bus": "music", "asIs": True, "atS": float(t.get("startS") or 0)})
+            cmd = build_command(ffmpeg, clips, texts, card, size, out, tracks=None if mix else tracks, native_out=native)
             try:
                 r = subprocess.run(cmd, capture_output=True, text=True, timeout=st.ffmpeg_timeout(time_left))
             except subprocess.TimeoutExpired as e:
@@ -336,19 +375,25 @@ def run(event: dict, *, get, put, put_json, ffmpeg: str, ffprobe: str, time_left
             if r.returncode != 0:
                 print(json.dumps({"kind": "timeline_ffmpeg", "jobId": event.get("jobId"), "stderr": r.stderr.strip()[-2000:]}))
                 raise RuntimeError("The ad could not be rendered. Try again.")
+            if mix:
+                picture, out = out, os.path.join(tmp, "film.mp4")
+                sound = any(c.get("audio") and not c.get("still") for c in clips)
+                mixed = mx.mix_film(mx.Tools(ffmpeg, ffprobe, time_left, event.get("jobId")), mix, picture, native if sound else None,
+                                    st.probe(ffprobe, picture)["durationS"], tmp, out,
+                                    native_db=native_levels(clips, card, mix.get("native") or []))
             data = Path(out).read_bytes()
             meta = st.probe(ffprobe, out)
             put(event["outKey"], out, "video/mp4")
             result = {"ok": True, "sha256": "sha256:" + hashlib.sha256(data).hexdigest(), "bytes": len(data),
                       "w": meta["w"], "h": meta["h"], "durationS": round(meta["durationS"], 2),
-                      "lengthS": round(want, 3)}
+                      "lengthS": round(want, 3), **(mixed if mix else {})}
     except st.BadClip as e:
         result = {"ok": False, "code": "bad_clip", "clip": e.index, "error": str(e)}
     except BadPlan as e:
         result = {"ok": False, "code": "bad_clip", "error": f"This cut cannot be rendered: {e}."}
     except Exception as e:
         message = str(e) if isinstance(e, RuntimeError) else f"{type(e).__name__}: {e}"
-        result = {"ok": False, "error": message[:500]}
+        result = {"ok": False, "error": message[:500], **getattr(e, "facts", {})}
     put_json(event["resultKey"], result)
     print(json.dumps({"kind": "timeline", "jobId": event.get("jobId"), **result}))
     return result

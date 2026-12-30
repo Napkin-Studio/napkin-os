@@ -1,8 +1,8 @@
 {
   "contractVersion": "3",
-  "decided": "2026-10-15",
+  "decided": "2026-12-23",
   "capUsdMonthly": null,
   "dailyQuotas": false,
-  "allow": { "claude": true, "makers": ["runway", "google", "ideogram", "magnific", "kuaishou", "minimax", "alibaba", "bytedance"] },
+  "allow": { "claude": true, "makers": ["runway", "elevenlabs", "google", "ideogram", "magnific", "kuaishou", "minimax", "alibaba", "bytedance"] },
   "alwaysAllowed": ["napkin"]
 }

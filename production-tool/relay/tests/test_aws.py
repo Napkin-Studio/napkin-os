@@ -278,3 +278,40 @@ def test_s3_blobs_get_list_and_delete(aws):
     assert b.get("clan/p_x/a.clan") == b"data"
     b.delete(["clan/p_x/a.clan", "clan/p_x/b.clan"])
     assert [r["key"] for r in b.list_keys("clan/")] == ["clan/p_y/c.clan"]
+
+
+def test_the_relay_hands_a_sound_to_the_worker_and_the_worker_answers_in_the_bucket(aws, monkeypatch):
+    """handler._build with AUDIO_WORKER_FUNCTION, then worker.handler with its own secret (features/audio-elevenlabs.clan):
+    no key yet, so nothing is sent and the answer says so."""
+    import handler
+    import worker
+    from providers import base, elevenlabs
+    _, s3 = aws
+    s3.put_object(Bucket="napkin-test", Key="config.json", Body=b"{}")
+    arn = boto3.client("secretsmanager", region_name="eu-west-1").create_secret(Name="sound", SecretString="PLACEHOLDER")["ARN"]
+    for k, v in {"BUCKET": "napkin-test", "PUBLIC_BASE_URL": "https://cdn.test", "JOBS_TABLE": "jobs", "QUOTAS_TABLE": "quotas", "BLOCKED_TABLE": "blocked",
+                 "SECRET_ARNS": "{}", "AUDIO_WORKER_FUNCTION": "sound-worker:live", "SECRET_ARN": arn, "NAPKIN_MODEL_API": "bedrock"}.items():
+        monkeypatch.setenv(k, v)
+    sent, real = [], boto3.client
+
+    class Lam:
+        def invoke(self, **kw):
+            sent.append(kw)
+    monkeypatch.setattr(boto3, "client", lambda name, *a, **kw: Lam() if name == "lambda" else real(name, *a, **{"region_name": "eu-west-1", **kw}))
+    try:
+        p = handler._build().registry.get("elevenlabs")
+        base.set_job_context("vo", [])
+        rid = p.submit({"provider": "elevenlabs", "model": "eleven_v4", "prompt": "Hi", "sound": {"voice": "v1"}})
+        assert p.status(rid).state == "queued"
+        assert sent[0]["FunctionName"] == "sound-worker:live" and sent[0]["InvocationType"] == "Event"
+
+        class Context:
+            def get_remaining_time_in_millis(self):
+                return 900_000
+        event = json.loads(sent[0]["Payload"])
+        assert worker.handler(event, Context()) == {"ok": False, "ran": True}
+        assert worker.handler(event, Context()) == {"ok": False, "ran": False}   # delivered twice, run once
+        st = p.status(rid)
+        assert st.state == "failed" and st.error_message == "Sound is not set up yet." and st.cost_usd == 0
+    finally:
+        elevenlabs.use_worker(None)

@@ -26,6 +26,8 @@ import threading
 import time
 import traceback
 
+from .in_words import why_in_words
+from .model import ModelError
 from .util import TaskError, iso, rid
 
 log = logging.getLogger("napkin.jobs")
@@ -156,6 +158,13 @@ class LongJob:
                 return
             log.warning("%s %s failed: %s: %s", self.handler, self.id, e.etype, e.message)
             self.error, self.finished_at, self.state = {"type": e.etype, "message": e.message}, iso(), "failed"
+        except ModelError as e:  # the model did not answer: said in words a person can act on, never its class name
+            if self.state == "cancelled":
+                return
+            log.warning("%s %s failed: the model call failed (%s): %s", self.handler, self.id, e.kind, e)
+            self.error = {"type": "internal", "message": f"We could not finish this: {why_in_words(e)}. Nothing "
+                                                         f"was changed; try again in a little while."}
+            self.finished_at, self.state = iso(), "failed"
         except Exception as e:
             if self.state == "cancelled":
                 return

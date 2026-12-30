@@ -78,6 +78,17 @@ function describeSubmit(before: ProductionDocument, after: ProductionDocument): 
       return { action: `start an edit of the clip${where}`, rationale: words(clip(job.text), ids) }
     case 'stitch':
       return { action: 'start the ad render', rationale: words(ids) }
+    // Sound (features/audio-studio.clan): the line or the words of the cue it is for.
+    case 'vo': case 'revoice':
+      return { action: `start the voice line “${clip(job.text, 60) ?? ''}”`, rationale: words(ids) }
+    case 'sfx':
+      return { action: 'start an effect', rationale: words(clip(job.text), ids) }
+    case 'music':
+      return { action: 'start the music', rationale: words(clip(job.text), ids) }
+    case 'listen':
+      return { action: 'start a check of the words in a voice line', rationale: words(clip(job.text), ids) }
+    case 'audio_mix':
+      return { action: 'start the sound mix', rationale: words(ids) }
     default:
       return { action: `start ${job.op}`, rationale: words(ids) }
   }

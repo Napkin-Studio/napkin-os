@@ -126,7 +126,7 @@ unchanged; what changes is that three wires can carry it.
 | `NAPKIN_MODEL_API_KEY` | secret | `anthropic`: unset = the SDK's own resolution (`ANTHROPIC_API_KEY`, …). `bedrock`: a Bedrock bearer token; unset = SigV4 with the AWS credential chain (the normal case: an instance or task role). `openai`: required unless the endpoint is keyless |
 | `NAPKIN_MODEL_REGION` | AWS region | `bedrock` only: unset = `AWS_REGION` / `AWS_DEFAULT_REGION` / the profile's region |
 | `NAPKIN_MODEL_BEDROCK_ENDPOINT` | `runtime` (default) \| `mantle` | `bedrock` only: which Bedrock endpoint (§1.3a) |
-| `NAPKIN_MODEL` | model id | sent verbatim as `model`. Unset = `claude-opus-5`, or `global.anthropic.claude-opus-5-5` on `bedrock` |
+| `NAPKIN_MODEL` | model id | sent verbatim as `model`. Unset = `claude-opus-5`, or `eu.anthropic.claude-opus-5-5` on `bedrock` |
 | `NAPKIN_VISION_MODEL` | model id | used for image transcription (§1.6); unset = `NAPKIN_MODEL` |
 | `NAPKIN_MODEL_ROUTES` | path to a JSON file, or the JSON | model, effort and schema mode **per call purpose** (§1.9); re-read when the file changes. Unset = `NAPKIN_MODEL` for every call |
 | `NAPKIN_MODEL_EXTRA_BODY` | JSON object | `openai` only: merged into every request body (e.g. `{"chat_template_kwargs": {"enable_thinking": false}}` for a NIM reasoning model). Never keys the port itself sets |
@@ -202,7 +202,7 @@ that both serve it; `NAPKIN_MODEL_BEDROCK_ENDPOINT` picks one:
 | Endpoint | `bedrock-runtime.<region>.amazonaws.com` `POST /model/<id>/invoke` (InvokeModel) | `bedrock-mantle.<region>.api.aws/anthropic/v1/messages` |
 | SDK client | `AnthropicBedrock` | `AnthropicBedrockMantle` |
 | Body | the Messages body, `model` moved into the URL, plus `anthropic_version: bedrock-2023-05-31` (the SDK does both) | the Messages body unchanged |
-| Model ids | inference profiles: `global.anthropic.claude-opus-5-5`, `eu.anthropic.claude-opus-5-5`, `eu.anthropic.claude-opus-4-6-v1` | `anthropic.claude-opus-5-5` |
+| Model ids | inference profiles: `eu.anthropic.claude-opus-5-5`, `eu.anthropic.claude-opus-4-6-v1`; every alias is on the EU route except Fable (`global.anthropic.claude-fable-5-2`) | `anthropic.claude-opus-5-5` |
 | IAM | `bedrock:InvokeModel` on the profile and the models it routes to | `bedrock-mantle:CreateInference` |
 | SigV4 service | `bedrock` | `bedrock-mantle` |
 
@@ -394,7 +394,7 @@ at the lowest cost per kept fact (2026-10-13, `features/sonnet-default-caching.c
 
 | Field | Values | |
 |---|---|---|
-| `model` | an alias (`opus-5.5`, `opus-5`, `opus-4.6`, `sonnet-5.5`, `haiku-4.5`) or a provider id | an alias resolves for the configured wire (`opus-5.5` is `global.anthropic.claude-opus-5-5` on `bedrock`, `claude-opus-5-5` on `anthropic`); anything else is sent verbatim |
+| `model` | an alias (`opus-5.5`, `opus-5`, `opus-4.6`, `sonnet-5.5`, `haiku-4.5`) or a provider id | an alias resolves for the configured wire (`opus-5.5` is `eu.anthropic.claude-opus-5-5` on `bedrock`, `claude-opus-5-5` on `anthropic`); anything else is sent verbatim |
 | `effort` | `low` \| `medium` \| `high` \| `xhigh` \| `max` \| null | null = the model's default. Dropped, with a warning, for a model that refuses it (Haiku 4.5) |
 | `schema` | `auto` (default) \| `enforced` \| `prompt` | `auto`: enforced where the endpoint enforces it; after the first `unsupported` for a model, that model gets the schema in the system prompt for the rest of the process. `enforced`: the endpoint must enforce it or the call fails `unsupported`. `prompt`: always in the prompt |
 | `max_tokens` | 1–128000 | replaces the caller's cap. Thinking counts against it, so a thinking model may need a higher one |
@@ -1174,7 +1174,7 @@ Environment only (`server/napkin/config.py`); handlers never see any of it.
 | `NAPKIN_MODEL_BASE_URL` | unset (SDK default) | `http://127.0.0.1:8797` (anthropic) · `http://127.0.0.1:8797/v1` (openai) | unset / `https://api.anthropic.com` · `https://<nim host>/v1` |
 | `NAPKIN_MODEL_API_KEY` | unset (SDK resolution) | any non-empty, e.g. `dummy` | bedrock: unset (IAM role) · the API or NIM key |
 | `NAPKIN_MODEL_REGION` | unset (`AWS_REGION`) | unset | `eu-west-1` |
-| `NAPKIN_MODEL` | `claude-opus-5` (`global.anthropic.claude-opus-5-5` on bedrock) | `claude-opus-5` (or a NIM id in `MOCK_MODEL_ALIASES`) | `global.anthropic.claude-opus-5-5` · `claude-opus-5` · the NIM model (O1) |
+| `NAPKIN_MODEL` | `claude-opus-5` (`eu.anthropic.claude-opus-5-5` on bedrock) | `claude-opus-5` (or a NIM id in `MOCK_MODEL_ALIASES`) | `eu.anthropic.claude-opus-5-5` · `claude-opus-5` · the NIM model (O1) |
 | `NAPKIN_VISION_MODEL` | = `NAPKIN_MODEL` | same | `claude-opus-5` · `nvidia/llama-3.1-nemotron-nano-vl-8b-v1` |
 | `NAPKIN_MODEL_ROUTES` | unset | unset | a JSON file per environment (§1.9) |
 | `NAPKIN_MODEL_EXTRA_BODY` | unset | unset | e.g. `{"chat_template_kwargs":{"enable_thinking":false}}` for a NIM reasoning model |

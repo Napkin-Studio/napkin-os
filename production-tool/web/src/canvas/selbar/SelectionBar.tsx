@@ -31,6 +31,11 @@ export interface SelectionBarActions {
   generate?(): void
   /** A storyboard: its film's Make room, where its clips are made (UAT 2026-11-21, S3: it was greyed). */
   makeClips?(): void
+  /** A script: a radio ad from it (features/audio-studio.clan). */
+  makeRadio?(): void
+  /** A radio ad: type its name on the card, or copy it with its sounds. */
+  rename?(): void
+  duplicate?(): void
 }
 
 const TRASH = (
@@ -57,6 +62,7 @@ export function SelectionBar({ info, anchor, actions }: { info: SelInfo; anchor:
     else if (id === 'stack' || id === 'spread') actions.stack?.(id === 'stack')
     else if (id === 'generate') actions.generate?.()
     else if (id === 'make-sizes') actions.makeSizes?.()
+    else if (id === 'make-radio') actions.makeRadio?.()
     else if (id === 'resize') actions.resize?.()
   }
   const label = info.group?.key ? `${info.group.key.label} actions` : info.group?.ink ? 'Ink group actions' : info.cards.length ? 'Node actions' : 'Selection actions'
@@ -80,6 +86,8 @@ export function SelectionBar({ info, anchor, actions }: { info: SelInfo; anchor:
                 onClick={() => {
                   setMore(false)
                   if (m.id === 'delete') actions.remove()
+                  else if (m.id === 'rename') actions.rename?.()
+                  else if (m.id === 'duplicate') actions.duplicate?.()
                   else if (m.id === 'lock' || m.id === 'unlock') actions.lock(m.id === 'lock')
                 }}>
                 {m.label}{m.off && <span className="hint">later</span>}

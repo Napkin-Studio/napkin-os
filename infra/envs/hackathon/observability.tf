@@ -12,6 +12,11 @@ resource "aws_cloudwatch_log_group" "stitch" {
   retention_in_days = 14
 }
 
+resource "aws_cloudwatch_log_group" "worker" {
+  name              = "/aws/lambda/${local.name}-worker"
+  retention_in_days = 14
+}
+
 resource "aws_cloudwatch_query_definition" "errors_by_provider" {
   name            = "${local.name}/errors by provider"
   log_group_names = [aws_cloudwatch_log_group.relay.name]

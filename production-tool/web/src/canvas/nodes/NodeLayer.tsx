@@ -33,6 +33,7 @@ import { elementBounds } from '../core/geometry'
 import { isInkTool } from '../core/tools'
 import { UndoChip } from '../../ui/Undo'
 import { imageFiles, pickPictureFiles, placePictures } from './pictures'
+import { copyRadio, makeRadio } from './radio'
 import { madeFromNote, makeVideo, newScriptFor, storyboardFor, storyboardFromShots } from './make'
 import { castRowLabels, groupLabel, keyGroupFields, keyGroupsOn, labelAnchor, type KeyGroup } from './keyGroups'
 import { setStacked } from './stack'
@@ -45,10 +46,10 @@ import { BrandClanCard, BrandClanTip } from '../../brandClan/BrandClanCard'
 import { brandClanOfElement } from '../../brandClan/canvas'
 import { addDocuments, documentFiles, documentOfElement } from '../../doc/documents'
 import { DocumentCard } from './cards'
-import { addMediaFiles, mediaFiles, mediaOfElement, type MediaRefusal } from '../../doc/media'
+import { addMediaFiles, hearMedia, isHeardFor, mediaFiles, mediaOfElement, type MediaRefusal } from '../../doc/media'
 import { MediaCard } from './mediaCards'
 import { RolePick, RefusedSheet } from './mediaLink'
-import { ROLE_WORDS } from './mediaWords'
+import { ROLE_WORDS, usesOf } from './mediaWords'
 import { linkedLabel } from '../../brandClan/model'
 import { briefOpenUrl } from '../../brief/feedWords'
 import { useUpstreamPaths } from '../../brief/openPath'
@@ -58,7 +59,7 @@ import { chipUnlinks, labelScale, nodeBoost } from './boost'
 import { measureCard, shownCards, type Drawn } from './shown'
 
 type Local = { x: number; y: number }
-const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video' }
+const WORD: Record<CardKind, string> = { script: 'script', storyboard: 'storyboard', video: 'video', radio: 'radio ad' }
 /** How long a new node keeps its "New" pill and halo (ui-behaviour 3.3). */
 const NEW_MS = 4000
 /** Screen pixels between a text's right edge and its link port. */
@@ -108,6 +109,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   // "+ Link input" (3.16): the Link tool with a fixed target; the person clicks what feeds it. `at`: the pointer.
   const [into, setInto] = useState<{ el: CanvasElement; at: Pt | null } | null>(null)
   const intoNext = useRef<CanvasElement | null>(null)
+  // The radio ad whose name is being typed on its card (More, Rename).
+  const [renaming, setRenaming] = useState<string | null>(null)
   const [refusal, setRefusal] = useState<{ at: Local; text: string } | null>(null)
   // Dropped on empty canvas: the kinds that can take this link (ui-behaviour 3.4 Dropping a link).
   const [picker, setPicker] = useState<{ from: CanvasElement; at: Local; scene: Pt; kinds: CardKind[] } | null>(null)
@@ -120,6 +123,8 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   const mediaOn = config.flags.mediaInputs === true
   const mediaOnRef = useRef(mediaOn)
   mediaOnRef.current = mediaOn
+  // Radio ads are offered only with sound on (features/audio-studio.clan); one already in the document still shows.
+  const soundOn = config.flags.sound === true
   const seen = useRef(linkMemory())
   void tick
 
@@ -186,6 +191,21 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         canvasActions.made({ label: 'Storyboard made from the video\'s shots', el: r.el })
         return { storyboardId: r.storyboardId }
       },
+      makeRadio: async (scriptId) => {
+        const r = await makeRadio({ canvas, doc: services.doc }, scriptId)
+        markNew(r.el.id)
+        show(r.el, { kind: 'script', id: scriptId })
+        canvasActions.made({ label: r.label, el: r.el })
+        return { radioId: r.radioId }
+      },
+      copyRadio: async (radioId) => {
+        const r = await copyRadio({ canvas, doc: services.doc }, radioId)
+        markNew(r.el.id)
+        show(r.el, { kind: 'radio', id: radioId })
+        canvasActions.made({ label: r.label, el: r.el })
+        return { radioId: r.radioId }
+      },
+      rename: (id) => setRenaming(id),
     })
   }, [canvas, services, markNew])
 
@@ -526,10 +546,12 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
     return () => window.removeEventListener('keydown', onKey)
   }, [drag, into, picker, rolePick, cancel])
 
-  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false, role?: LinkRole) =>
-    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = link }, before && link.from.kind === 'ref' ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}${role ? ` as ${role}` : ''}`).then(() => {}), { single, ...(role ? { role } : {}) })
+  const writeLink = (from: CanvasElement, to: CanvasElement, at: Local, single = false, role?: LinkRole, about?: string) =>
+    linkNodes(canvas, services.doc.get(), from, to, (link, before) => updateDoc(services.doc, (d) => { before?.(d); d.links[link.id] = about ? { ...link, about } : link }, before && link.from.kind === 'ref' ? `name refs[${link.from.id}] and link ${link.from.kind} to ${link.to.kind}` : `link ${link.from.kind} to ${link.to.kind}${role ? ` as ${role}` : ''}`).then(() => {}), { single, ...(role ? { role } : {}) })
       .then((r) => {
         if (!r.ok) setRefusal({ at, text: r.reason })
+        // A recording to read or copy goes to be written down: the choice said so (features/audio-inputs.clan).
+        else if (soundOn && r.link.from.kind === 'media' && isHeardFor(services.doc.get().media?.[r.link.from.id], r.link.role)) void hearMedia(services, r.link.from.id).catch((err) => setRefusal({ at, text: err instanceof Error ? err.message : 'It was linked, but not written down.' }))
         return r.ok
       })
       .catch((err) => {
@@ -540,7 +562,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
   /** The kinds a new node could be to take a link from `from` (the picker on empty canvas). */
   function takers(from: CanvasElement): CardKind[] {
     const a = endOf(from, services.doc.get())
-    return a && !('refuse' in a) ? CARD_KINDS.filter((k) => canLink(a.core, k as LinkKind).ok) : []
+    return a && !('refuse' in a) ? CARD_KINDS.filter((k) => (k !== 'radio' || soundOn) && canLink(a.core, k as LinkKind).ok) : []
   }
 
   /** A link released or clicked at a point: on a node, made or refused; on empty canvas, the picker. */
@@ -552,12 +574,13 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       if (to.id === from.id) return
       // A media file with two uses here asks which (features/pt-media-inputs.clan; mock 05).
       const check = mediaOfElement(from) ? linkCheck(canvas.elements(), services.doc.get(), from, to) : null
-      if (check?.ok && check.roles.length > 1) {
+      const uses = check?.ok ? usesOf(services.doc.get().media?.[mediaOfElement(from)!], check.roles, soundOn) : []
+      if (check?.ok && uses.length > 1) {
         setDrag(null)
-        setRolePick({ from, to, at, roles: check.roles, single })
+        setRolePick({ from, to, at, roles: uses, single })
         return
       }
-      void writeLink(from, to, at, single).then((ok) => { if (ok) cancel() })
+      void writeLink(from, to, at, single, uses[0]).then((ok) => { if (ok) cancel() })
       return
     }
     const kinds = takers(from)
@@ -593,11 +616,12 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       // Linking into a fixed node: the click picks what feeds it.
       if (!el || el.id === into.el.id) return
       const check = mediaOfElement(el) ? linkCheck(canvas.elements(), services.doc.get(), el, into.el) : null
-      if (check?.ok && check.roles.length > 1) {
-        setRolePick({ from: el, to: into.el, at: hostLocal(e.clientX, e.clientY), roles: check.roles, single: e.altKey })
+      const uses = check?.ok ? usesOf(services.doc.get().media?.[mediaOfElement(el)!], check.roles, soundOn) : []
+      if (check?.ok && uses.length > 1) {
+        setRolePick({ from: el, to: into.el, at: hostLocal(e.clientX, e.clientY), roles: uses, single: e.altKey })
         return
       }
-      void writeLink(el, into.el, hostLocal(e.clientX, e.clientY), e.altKey).then((ok) => { if (ok) cancel() })
+      void writeLink(el, into.el, hostLocal(e.clientX, e.clientY), e.altKey, uses[0]).then((ok) => { if (ok) cancel() })
       return
     }
     if (!drag) {
@@ -630,6 +654,13 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         .then(({ script, made }) => { markNew(script.id); markNew(made.id) })
         .then(() => cancel())
         .catch((e) => console.warn('the node was not made', e))
+      return
+    }
+    // A radio ad made from a script starts with the script's lines, as the script's Make radio ad does.
+    const src = cardOf(from)
+    if (kind === 'radio' && src?.kind === 'script') {
+      void makeRadio({ canvas, doc: services.doc }, src.id, scene).then((r) => markNew(r.el.id)).then(() => cancel())
+        .catch((e) => console.warn('the radio ad was not made', e))
       return
     }
     // A script made from a note starts with the note's words on its page (UAT round 2 R2-7: it was empty).
@@ -689,9 +720,10 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         return (
           <div key={e.id} className={`bl-cardbox ${on ? 'selected' : ''} ${state} ${!lit(c) ? 'ctxdim' : ''} ${fresh.has(e.id) ? 'new' : ''}`} data-node={c.kind} data-id={c.id} data-el={e.id}
             style={{ left: p.x, top: p.y, width: e.width, height: e.height, transform: `scale(${view.zoom})` }}>
-            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} />
+            <NodeCard kind={c.kind} id={c.id} onOpen={() => open(c.kind, c.id)} width={e.width} renaming={renaming === c.id} onRenamed={() => setRenaming(null)} />
             {fresh.has(e.id) && <span className="nl-new">New</span>}
-            {on && !linking && <span className="nl-port" role="button" aria-label={`Link from this ${c.kind}`} title="Drag to link (L)"
+            {/* Nothing is made from a radio ad yet, so it has nothing to drag from. */}
+            {on && !linking && c.kind !== 'radio' && <span className="nl-port" role="button" aria-label={`Link from this ${c.kind}`} title="Drag to link (L)"
               style={{ left: e.width - 16, top: e.height / 2 }}
               onPointerDown={(ev) => startLink(e, ev)} onPointerMove={follow} onPointerUp={endLink} />}
           </div>
@@ -830,7 +862,7 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
         const p = toLocal(pointerAt.x, pointerAt.y)
         return (
           <span className={`nl-tip ${hoverCheck.ok ? 'ok' : ''}`} role="status" style={{ left: p.x, top: p.y }}>
-            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.roles.length > 1 && source && mediaOfElement(source) ? hoverCheck.roles.map((r) => ROLE_WORDS[r] ?? r).join(' or ') : hoverCheck.docRole}` : hoverCheck.reason}
+            {hoverCheck.ok ? `${drag?.by === 'port' ? 'Drop' : 'Click'} to link · ${hoverCheck.roles.length > 1 && source && mediaOfElement(source) ? usesOf(doc.media?.[mediaOfElement(source)!], hoverCheck.roles, soundOn).map((r) => ROLE_WORDS[r] ?? r).join(' or ') : hoverCheck.docRole}` : hoverCheck.reason}
           </span>
         )
       })()}
@@ -855,10 +887,10 @@ export function NodeLayer({ canvas, tick }: { canvas: CanvasAdapter; tick: numbe
       {refusal && <span className="nl-refusal" role="status" style={{ left: refusal.at.x, top: refusal.at.y }}>{refusal.text}</span>}
       {rolePick && (
         <RolePick at={rolePick.at} from={rolePick.from} to={rolePick.to} roles={rolePick.roles} onCancel={cancel}
-          onPick={(role) => {
+          onPick={(role, about) => {
             const { from, to, at, single } = rolePick
             setRolePick(null)
-            return writeLink(from, to, at, single, role).then((ok) => { if (ok) cancel(); return ok })
+            return writeLink(from, to, at, single, role, about).then((ok) => { if (ok) cancel(); return ok })
           }} />
       )}
       {refused && <RefusedSheet at={refused.at} items={refused.items} added={refused.added} onClose={() => setRefused(null)} />}
