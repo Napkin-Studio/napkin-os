@@ -13,6 +13,7 @@
     "colourNames": "case-insensitive, trimmed",
     "css": "#rrggbb",
     "dropUndefined": true,
+    "outlineWithoutAt": "site coordinates",
     "pathClosedIsLoop": true,
     "siteUseDefault": "by size",
     "sortKeys": true,
@@ -209,6 +210,9 @@
       }
     },
     "place": {
+      "afloat": {
+        "t": "bool"
+      },
       "at": {
         "t": "tuple",
         "ts": [
@@ -316,10 +320,85 @@
       }
     }
   },
+  "container": {
+    "d": 2.44,
+    "longW": 12.2,
+    "storeyH": 2.6,
+    "w": 6.1
+  },
   "forms": {
     "kit": 1,
     "plan_form": 1
   },
+  "furniture": {
+    "armchair": {
+      "d": 0.9,
+      "h": 0.85,
+      "label": "Armchair",
+      "seats": 1,
+      "w": 0.9
+    },
+    "coffee_table": {
+      "d": 0.6,
+      "h": 0.45,
+      "label": "Coffee table",
+      "seats": 0,
+      "w": 1.2
+    },
+    "counter": {
+      "d": 0.8,
+      "h": 1.1,
+      "label": "Reception counter",
+      "seats": 0,
+      "w": 3
+    },
+    "lounge_set": {
+      "d": 3,
+      "h": 0.85,
+      "label": "Lounge set",
+      "seats": 6,
+      "w": 3.6
+    },
+    "planter": {
+      "d": 0.5,
+      "h": 0.95,
+      "label": "Planter",
+      "seats": 0,
+      "w": 1.2
+    },
+    "pod": {
+      "d": 2.4,
+      "h": 2.4,
+      "label": "Meeting pod",
+      "seats": 0,
+      "w": 2.4
+    },
+    "poseur": {
+      "d": 0.7,
+      "h": 1.1,
+      "label": "Poseur table",
+      "seats": 0,
+      "w": 0.7
+    },
+    "screen": {
+      "d": 0.12,
+      "h": 2,
+      "label": "Partition screen",
+      "seats": 0,
+      "w": 2
+    },
+    "sofa": {
+      "d": 0.9,
+      "h": 0.85,
+      "label": "Lounge sofa",
+      "seats": 3,
+      "w": 2
+    }
+  },
+  "generator_forms": [
+    "generator",
+    "ac"
+  ],
   "ids": {
     "aspect_text": "^\\s*[0-9]+(\\.[0-9]+)?\\s*[:/x×]\\s*[0-9]+(\\.[0-9]+)?\\s*$",
     "camera_attach": "^[A-Za-z0-9_]{1,64}\\.gondola\\[[0-9]{1,3}\\]$",
@@ -359,6 +438,7 @@
     "fire_lane": "warn",
     "font_fallback": "warn",
     "font_missing": "warn",
+    "in_water": "warn",
     "invalid_camera": "error",
     "invalid_field": "error",
     "invalid_number": "error",
@@ -386,7 +466,8 @@
     "too_many": "error",
     "unknown_kind": "error",
     "unknown_phase": "warn",
-    "unknown_ref": "error"
+    "unknown_ref": "error",
+    "water_crossing": "warn"
   },
   "item_rules": {
     "maxCells": {
@@ -667,6 +748,57 @@
         "meta"
       ]
     },
+    "container": {
+      "fields": {
+        "art": {
+          "fields": {
+            "side": {
+              "use": "artSlot"
+            }
+          },
+          "t": "obj"
+        },
+        "color": {
+          "t": "color"
+        },
+        "d": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "glazed": {
+          "t": "bool"
+        },
+        "h": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "storeys": {
+          "count": true,
+          "hi": 3,
+          "int": true,
+          "lo": 1,
+          "t": "num"
+        },
+        "w": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "slots": [
+        "side"
+      ],
+      "takes": [
+        "meta",
+        "place"
+      ]
+    },
     "crowd_zone": {
       "fields": {
         "density_max": {
@@ -789,6 +921,30 @@
           "t": "num",
           "unit": "m"
         },
+        "outline": {
+          "max": 500,
+          "min": 3,
+          "of": {
+            "t": "tuple",
+            "ts": [
+              {
+                "coord": true,
+                "hi": 100000,
+                "lo": -100000,
+                "t": "num",
+                "unit": "m"
+              },
+              {
+                "coord": true,
+                "hi": 100000,
+                "lo": -100000,
+                "t": "num",
+                "unit": "m"
+              }
+            ]
+          },
+          "t": "list"
+        },
         "w": {
           "hi": 100000,
           "size": true,
@@ -888,6 +1044,71 @@
         "meta"
       ]
     },
+    "furniture": {
+      "fields": {
+        "art": {
+          "fields": {
+            "face": {
+              "use": "artSlot"
+            }
+          },
+          "t": "obj"
+        },
+        "color": {
+          "t": "color"
+        },
+        "d": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "form": {
+          "t": "enum",
+          "vals": [
+            "sofa",
+            "armchair",
+            "lounge_set",
+            "coffee_table",
+            "poseur",
+            "counter",
+            "planter",
+            "screen",
+            "pod"
+          ]
+        },
+        "h": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "seats": {
+          "count": true,
+          "hi": 12,
+          "int": true,
+          "lo": 0,
+          "t": "num"
+        },
+        "slats": {
+          "t": "bool"
+        },
+        "w": {
+          "hi": 100000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        }
+      },
+      "group": "structure",
+      "slots": [
+        "face"
+      ],
+      "takes": [
+        "meta",
+        "place"
+      ]
+    },
     "generator": {
       "fields": {
         "d": {
@@ -895,6 +1116,13 @@
           "size": true,
           "t": "num",
           "unit": "m"
+        },
+        "form": {
+          "t": "enum",
+          "vals": [
+            "generator",
+            "ac"
+          ]
         },
         "h": {
           "hi": 100000,
@@ -1505,6 +1733,26 @@
           "t": "any",
           "what": "south, north, east, west, \"path\", { toward: [x, z] or an id } or { path: id }"
         },
+        "form": {
+          "t": "enum",
+          "vals": [
+            "marquee",
+            "sail",
+            "stretch",
+            "pagoda",
+            "sofa",
+            "armchair",
+            "lounge_set",
+            "coffee_table",
+            "poseur",
+            "counter",
+            "planter",
+            "screen",
+            "pod",
+            "generator",
+            "ac"
+          ]
+        },
         "from": {
           "t": "tuple",
           "ts": [
@@ -1560,7 +1808,9 @@
             "truss",
             "portal",
             "generator",
-            "water_point"
+            "water_point",
+            "furniture",
+            "container"
           ]
         },
         "size": {
@@ -2569,6 +2819,69 @@
         "meta"
       ]
     },
+    "water": {
+      "fields": {
+        "color": {
+          "t": "color"
+        },
+        "curve": {
+          "t": "bool"
+        },
+        "loop": {
+          "t": "bool"
+        },
+        "points": {
+          "max": 5000,
+          "min": 2,
+          "of": {
+            "t": "tuple",
+            "ts": [
+              {
+                "coord": true,
+                "hi": 100000,
+                "lo": -100000,
+                "t": "num",
+                "unit": "m"
+              },
+              {
+                "coord": true,
+                "hi": 100000,
+                "lo": -100000,
+                "t": "num",
+                "unit": "m"
+              }
+            ]
+          },
+          "t": "list"
+        },
+        "width": {
+          "hi": 1000,
+          "size": true,
+          "t": "num",
+          "unit": "m"
+        },
+        "zone": {
+          "use": "zone"
+        }
+      },
+      "group": "rule",
+      "needs": [
+        {
+          "any": [
+            [
+              "zone"
+            ],
+            [
+              "points"
+            ]
+          ],
+          "msg": "needs zone (a pond or a lake) or points and a width (a channel)"
+        }
+      ],
+      "takes": [
+        "meta"
+      ]
+    },
     "water_point": {
       "fields": {
         "d": {
@@ -2811,7 +3124,8 @@
         "hull",
         "arm",
         "pivot_h",
-        "thick"
+        "thick",
+        "outline"
       ],
       "yaw": [
         "yaw",
@@ -3054,6 +3368,154 @@
       "id": "pagoda",
       "kind": "tent",
       "label": "Pagoda kiosk"
+    },
+    {
+      "catalog": "Site",
+      "fields": {},
+      "id": "water",
+      "kind": "water",
+      "label": "Water"
+    },
+    {
+      "catalog": "Site",
+      "fields": {
+        "width": 8
+      },
+      "id": "moat",
+      "kind": "water",
+      "label": "Moat or channel"
+    },
+    {
+      "catalog": "Structures & power",
+      "fields": {
+        "d": 1.2,
+        "form": "ac",
+        "h": 1.8,
+        "w": 2
+      },
+      "id": "ac_plant",
+      "kind": "generator",
+      "label": "AC plant"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 0.9,
+        "form": "sofa",
+        "h": 0.85,
+        "w": 2
+      },
+      "id": "sofa",
+      "kind": "furniture",
+      "label": "Lounge sofa"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 0.9,
+        "form": "armchair",
+        "h": 0.85,
+        "w": 0.9
+      },
+      "id": "armchair",
+      "kind": "furniture",
+      "label": "Armchair"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 3,
+        "form": "lounge_set",
+        "h": 0.85,
+        "w": 3.6
+      },
+      "id": "lounge_set",
+      "kind": "furniture",
+      "label": "Lounge set"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 0.6,
+        "form": "coffee_table",
+        "h": 0.45,
+        "w": 1.2
+      },
+      "id": "coffee_table",
+      "kind": "furniture",
+      "label": "Coffee table"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 0.7,
+        "form": "poseur",
+        "h": 1.1,
+        "w": 0.7
+      },
+      "id": "poseur",
+      "kind": "furniture",
+      "label": "Poseur table"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 0.8,
+        "form": "counter",
+        "h": 1.1,
+        "w": 3
+      },
+      "id": "counter",
+      "kind": "furniture",
+      "label": "Reception counter"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 0.5,
+        "form": "planter",
+        "h": 0.95,
+        "w": 1.2
+      },
+      "id": "planter",
+      "kind": "furniture",
+      "label": "Planter"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 0.12,
+        "form": "screen",
+        "h": 2,
+        "w": 2
+      },
+      "id": "screen",
+      "kind": "furniture",
+      "label": "Partition screen"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 2.4,
+        "form": "pod",
+        "h": 2.4,
+        "w": 2.4
+      },
+      "id": "pod",
+      "kind": "furniture",
+      "label": "Meeting pod"
+    },
+    {
+      "catalog": "Hospitality",
+      "fields": {
+        "d": 2.44,
+        "h": 2.6,
+        "storeys": 1,
+        "w": 6.1
+      },
+      "id": "container",
+      "kind": "container",
+      "label": "Container unit"
     }
   ],
   "proposal": {

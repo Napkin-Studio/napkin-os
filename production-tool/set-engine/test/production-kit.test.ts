@@ -110,7 +110,7 @@ describe('the production kit (#553, #531, #555)', () => {
     for (const e of PRODUCTION_KIT) {
       expect(KINDS, e.id).toContain(e.kind)
       for (const f of Object.keys(e.fields)) expect(Object.keys(SCHEMAS[e.kind]), `${e.id}.${f}`).toContain(f)
-      const place = e.kind === 'path' || e.kind === 'fence' ? { points: [[-20, 0], [20, 0]] } : e.kind === 'area' || e.kind === 'keep_out' ? { zone: { at: [0, 0], w: 20, d: 10 } } : { at: [0, 0] }
+      const place = e.kind === 'path' || e.kind === 'fence' || (e.kind === 'water' && 'width' in e.fields) ? { points: [[-20, 0], [20, 0]] } : e.kind === 'area' || e.kind === 'keep_out' || e.kind === 'water' ? { zone: { at: [0, 0], w: 20, d: 10 } } : { at: [0, 0] }
       const C = built(plan({ it: { kind: e.kind, ...place, ...e.fields } }))
       expect(C.issues, e.id).toEqual([])
       expect(C.items.has('it') || C.paths.has('it'), e.id).toBe(true)
