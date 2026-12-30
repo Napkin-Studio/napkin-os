@@ -6,7 +6,7 @@
 // left to a default), and how it was worked out, so nobody prices a guess as a measurement. Lines are totalled by the
 // item's own `group` label, then by what the thing is.
 import type { Json } from '../types'
-import { KINDS, UNITS, type KitUnit } from './schema'
+import { CONTAINER, FURNITURE, KINDS, UNITS, type KitUnit } from './schema'
 
 export type QuantityUnit = 'm²' | 'm' | 'each'
 export type QuantityBasis = 'measured' | 'assumed'
@@ -33,6 +33,7 @@ const LABEL: Record<string, string> = {
   banner: 'Banner', sign: 'Sign', deck: 'Deck', prop: 'Prop', ride: 'Ride', line_array: 'Line array', giant_can: 'Giant can',
   existing: 'Existing building', bridge: 'Bridge', truss: 'Truss', portal: 'Signage portal', generator: 'Generator', water_point: 'Water point',
   path: 'Path', fence: 'Fence', area: 'Area', keep_out: 'Keep-out', pole_row: 'Pole', table_rule: 'Table', tree_scatter: 'Tree',
+  furniture: 'Furniture', container: 'Container unit', water: 'Water',
 }
 const MADE: Record<string, string> = { trackway: 'Trackway', ground_mat: 'Ground mats', fence_panel: 'Temporary fence', crowd_barrier: 'Crowd barrier', stage_deck: 'Stage deck' }
 const FORM: Record<string, string> = { sail: 'Shade sail', stretch: 'Stretch tent', pagoda: 'Pagoda kiosk' }
@@ -42,8 +43,13 @@ export function quantityLabel(it: Json): string {
   if (it.made_of && MADE[it.made_of]) return MADE[it.made_of]
   if (it.kind === 'tent' && FORM[it.form]) return FORM[it.form]
   if (it.kind === 'bridge' && it.use) return it.use === 'vehicle' ? 'Vehicle bridge' : 'Pedestrian bridge'
+  // features/set-kit-more.clan: each piece of furniture by its form, a container by its length and storeys, an AC plant
+  if (it.kind === 'furniture') return FURNITURE[it.form]?.label ?? FURNITURE.sofa.label
+  if (it.kind === 'container') { const st = it.storeys ?? 1; return `Container unit ${(it.w ?? CONTAINER.w) >= 9 ? 40 : 20} ft${st > 1 ? `, ${st} storeys` : ''}` }
+  if (it.kind === 'generator' && it.form === 'ac') return 'AC plant'
   return LABEL[it.kind] ?? String(it.kind).replace(/_/g, ' ')
 }
+const polyArea = (P: [number, number][]): number => Math.abs(P.reduce((a, [x, z], i) => { const [x2, z2] = P[(i + 1) % P.length]; return a + x * z2 - x2 * z }, 0)) / 2
 /** A count: single pieces and the pieces a row or a grid placed are one line. */
 const COUNTED = 'Counted from the plan, the pieces of rows and grids included'
 const n2 = (v: number): string => String(Math.round(v * 100) / 100)
@@ -91,18 +97,25 @@ export function quantities(C: QuantitySource): QuantityLine[] {
       const own = it.kind === 'area' && !it.made_of ? String(it.label ?? it.name ?? id) : null
       add(it, it.kind, own ? `Area: ${own}` : name, 'm²', 'measured', 'Area of the drawn outline', r.area)
       units(it, r.area, 'Area')
+    } else if (it.kind === 'water') {
+      // water as it is: ground, never priced as built water (a channel by its length and the ground it covers)
+      if (!r?.area) continue
+      const own = String(it.label ?? it.name ?? id)
+      if (r.line) add(it, 'water', `Water: ${own}`, 'm', 'measured', 'Length of the drawn line, along its middle; the ground as it is', r.length)
+      add(it, 'water', `Water: ${own}`, 'm²', 'measured', r.line ? 'Length × its width; the ground as it is' : 'Area of the drawn outline; the ground as it is', r.area)
     } else if (it.kind === 'table_rule') add(it, 'table_rule', 'Table', 'each', 'measured', 'Tables the plan placed in the area', r?.placed ?? 0)
     else if (it.kind === 'tree_scatter') add(it, 'tree_scatter', 'Tree', 'each', 'measured', 'Trees the plan placed', trees.get(id) ?? 0)
     else if (it.kind === 'pole_row') add(it, 'pole_row', 'Pole', 'each', 'measured', 'Poles the row placed', r?.poles?.length ?? 0)
     else if (pieces.has(id)) {
       // a row or a grid: its pieces, each as the kind it is
-      const by = new Map<string, number>(); for (const k of pieces.get(id)!) by.set(k.kind, (by.get(k.kind) ?? 0) + 1)
-      for (const [kind, q] of by) add(it, kind, LABEL[kind] ?? kind, 'each', 'measured', COUNTED, q)
+      // (by what each piece is: a row of sofas counts Lounge sofas; a piece with no form is its kind, as before)
+      const what = new Map<string, [string, string, number]>(); for (const k of pieces.get(id)!) { const label = k.it?.form != null ? quantityLabel(k.it) : LABEL[k.kind] ?? k.kind, key = `${k.kind}\u0001${label}`; const e = what.get(key); if (e) e[2]++; else what.set(key, [k.kind, label, 1]) }
+      for (const [kind, label, q] of what.values()) add(it, kind, label, 'each', 'measured', COUNTED, q)
     } else if (r?.foots) {
       add(it, it.kind, name, 'each', 'measured', COUNTED, 1)
       const f = r.foots[0], foot = f ? 4 * f.hw * f.hd : 0
       if (it.kind === 'tent') add(it, 'tent', `${name}, covered`, 'm²', 'measured', 'Its footprint: width × depth', foot)
-      if (it.kind === 'existing') add(it, 'existing', `${name}, footprint`, 'm²', 'measured', 'Its footprint: width × depth', foot)
+      if (it.kind === 'existing') add(it, 'existing', `${name}, footprint`, 'm²', 'measured', Array.isArray(it.outline) ? 'Its footprint: the area of its outline' : 'Its footprint: width × depth', Array.isArray(it.outline) ? polyArea(it.outline) : foot)
       if (it.kind === 'deck') { add(it, 'deck', `${name}, area`, 'm²', it.w != null && it.d != null ? 'measured' : 'assumed', it.w != null && it.d != null ? 'Width × depth' : 'Width × depth, at the size a deck takes when the plan gives none', foot); units(it, foot, 'Area') }
       if (it.kind === 'bridge') add(it, 'bridge', `${name}, span`, 'm', it.span != null ? 'measured' : 'assumed', it.span != null ? 'Its span, ramps not counted' : 'The span a bridge takes when the plan gives none', it.span ?? 10)
       if (it.kind === 'truss') { const lift = it.lift ?? 0, span = it.span ?? 12; add(it, 'truss', 'Truss, run', 'm', it.span != null ? 'measured' : 'assumed', lift > 0.3 ? 'Its span and its two legs' : 'Its span', span + (lift > 0.3 ? 2 * lift : 0)) }

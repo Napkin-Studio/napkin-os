@@ -264,6 +264,7 @@
       "propertyNames": {
         "enum": [
           "a",
+          "afloat",
           "aisle",
           "along",
           "arm",
@@ -301,6 +302,7 @@
           "from_row",
           "gap",
           "gaps",
+          "glazed",
           "gondolas",
           "group",
           "h",
@@ -327,6 +329,7 @@
           "on",
           "on_path_ok",
           "openings",
+          "outline",
           "overlap_ok",
           "owner",
           "panel",
@@ -353,6 +356,7 @@
           "side",
           "sign",
           "size",
+          "slats",
           "span",
           "spin",
           "square",
@@ -656,6 +660,8 @@
             "sign_empty",
             "keep_out",
             "opening_blocked",
+            "in_water",
+            "water_crossing",
             "artwork_small",
             "slot_skipped",
             "text_hyphenated",
@@ -1036,6 +1042,36 @@
           "if": {
             "properties": {
               "kind": {
+                "const": "furniture"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.furniture"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.container"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
                 "const": "stall_grid"
               }
             },
@@ -1286,6 +1322,21 @@
           "then": {
             "$ref": "#/$defs/kind.keep_out"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "water"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.water"
+          }
         }
       ],
       "description": "An item as the set keeps it: its key is its id, and rank orders it. A field its kind doesn't have is refused.",
@@ -1332,6 +1383,8 @@
         "portal",
         "generator",
         "water_point",
+        "furniture",
+        "container",
         "stall_grid",
         "shop_row",
         "stall_row",
@@ -1348,7 +1401,8 @@
         "table_rule",
         "tree_scatter",
         "area",
-        "keep_out"
+        "keep_out",
+        "water"
       ]
     },
     "kind.arch": {
@@ -1627,6 +1681,58 @@
       },
       "type": "object"
     },
+    "kind.container": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A container (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "side": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "glazed": {
+          "type": "boolean"
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "storeys": {
+          "maximum": 3,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "kind.crowd_zone": {
       "allOf": [
         {
@@ -1760,6 +1866,30 @@
           "maximum": 100000,
           "type": "number"
         },
+        "outline": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 500,
+          "minItems": 3,
+          "type": "array"
+        },
         "w": {
           "description": "metres",
           "exclusiveMinimum": 0,
@@ -1852,6 +1982,71 @@
       },
       "type": "object"
     },
+    "kind.furniture": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "$ref": "#/$defs/place"
+        }
+      ],
+      "description": "A furniture (structure).",
+      "properties": {
+        "art": {
+          "additionalProperties": false,
+          "properties": {
+            "face": {
+              "$ref": "#/$defs/artSlot"
+            }
+          },
+          "type": "object"
+        },
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "d": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "form": {
+          "enum": [
+            "sofa",
+            "armchair",
+            "lounge_set",
+            "coffee_table",
+            "poseur",
+            "counter",
+            "planter",
+            "screen",
+            "pod"
+          ]
+        },
+        "h": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        },
+        "seats": {
+          "maximum": 12,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "slats": {
+          "type": "boolean"
+        },
+        "w": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 100000,
+          "type": "number"
+        }
+      },
+      "type": "object"
+    },
     "kind.generator": {
       "allOf": [
         {
@@ -1868,6 +2063,12 @@
           "exclusiveMinimum": 0,
           "maximum": 100000,
           "type": "number"
+        },
+        "form": {
+          "enum": [
+            "generator",
+            "ac"
+          ]
         },
         "h": {
           "description": "metres",
@@ -2544,6 +2745,25 @@
           ],
           "description": "south, north, east, west, \"path\", { toward: [x, z] or an id } or { path: id }"
         },
+        "form": {
+          "enum": [
+            "marquee",
+            "sail",
+            "stretch",
+            "pagoda",
+            "sofa",
+            "armchair",
+            "lounge_set",
+            "coffee_table",
+            "poseur",
+            "counter",
+            "planter",
+            "screen",
+            "pod",
+            "generator",
+            "ac"
+          ]
+        },
         "from": {
           "maxItems": 2,
           "minItems": 2,
@@ -2596,7 +2816,9 @@
             "truss",
             "portal",
             "generator",
-            "water_point"
+            "water_point",
+            "furniture",
+            "container"
           ]
         },
         "size": {
@@ -3433,6 +3655,74 @@
       },
       "type": "object"
     },
+    "kind.water": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/meta"
+        },
+        {
+          "anyOf": [
+            {
+              "required": [
+                "zone"
+              ]
+            },
+            {
+              "required": [
+                "points"
+              ]
+            }
+          ],
+          "description": "needs zone (a pond or a lake) or points and a width (a channel)"
+        }
+      ],
+      "description": "A water (rule).",
+      "properties": {
+        "color": {
+          "$ref": "#/$defs/color"
+        },
+        "curve": {
+          "type": "boolean"
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "points": {
+          "items": {
+            "maxItems": 2,
+            "minItems": 2,
+            "prefixItems": [
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              },
+              {
+                "description": "metres",
+                "maximum": 100000,
+                "minimum": -100000,
+                "type": "number"
+              }
+            ],
+            "type": "array"
+          },
+          "maxItems": 5000,
+          "minItems": 2,
+          "type": "array"
+        },
+        "width": {
+          "description": "metres",
+          "exclusiveMinimum": 0,
+          "maximum": 1000,
+          "type": "number"
+        },
+        "zone": {
+          "$ref": "#/$defs/zone"
+        }
+      },
+      "type": "object"
+    },
     "kind.water_point": {
       "allOf": [
         {
@@ -4167,6 +4457,36 @@
           "if": {
             "properties": {
               "kind": {
+                "const": "furniture"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.furniture"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "container"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.container"
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
                 "const": "stall_grid"
               }
             },
@@ -4417,6 +4737,21 @@
           "then": {
             "$ref": "#/$defs/kind.keep_out"
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "water"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "$ref": "#/$defs/kind.water"
+          }
         }
       ],
       "description": "An item a proposal adds: its id is the key it will have; the web gives it a rank after the last item. It can't be pinned.",
@@ -4656,6 +4991,9 @@
     },
     "place": {
       "properties": {
+        "afloat": {
+          "type": "boolean"
+        },
         "at": {
           "maxItems": 2,
           "minItems": 2,

@@ -77,14 +77,14 @@ LAYOUT_STEPS = ("site", "units", "people")
 # What each layout step may add (a change may add any kind). Every kind of the kit is in exactly one layout step
 # (tests/test_set_plan.py checks it against set-kit.json).
 STEP_KINDS = {
-    "site": ("path", "fence", "area", "existing", "keep_out"),
+    "site": ("path", "fence", "area", "existing", "keep_out", "water"),
     "units": ("stage", "arch", "wheel", "stall", "shop", "toilet_block", "tent", "led_wall", "deck", "prop", "ride",
               "line_array", "giant_can", "stall_grid", "shop_row", "stall_row", "row", "bridge", "truss", "portal",
-              "generator", "water_point"),
+              "generator", "water_point", "furniture", "container"),
     "people": ("crowd_zone", "queue", "walk", "seated", "table_rule", "tree_scatter", "bunting", "banner_row",
                "pole_row", "banner", "sign"),
 }
-STEP_WORDS = {"site": "the paths and the fences, and the ground as it is (areas, existing buildings, keep-outs)", "units": "the structures and the rows that place them",
+STEP_WORDS = {"site": "the paths and the fences, and the ground as it is (areas, existing buildings, keep-outs, water)", "units": "the structures and the rows that place them",
               "people": "the crowds, queues, seating, trees and dressing", "change": "the change asked for"}
 
 # The model and effort (owner O12, 2026-12-19): Opus 5.5 at medium for a layout, low for a fix round, unless config.json's
@@ -298,8 +298,11 @@ def is_pinned(item: dict) -> bool:
 
 # An existing building (kind `existing`, features/set-production-kit.clan) is not the Producer's to move: a change to
 # where it is or how big, or its removal, is kept only when the person's ask names it (its id, as the focus line
-# `About: "id"` gives it, or the name they gave it). Its look (label, note, colour) is free, as under a pin.
+# `About: "id"` gives it, or the name they gave it). Its look (label, note, colour) is free, as under a pin. Water
+# (features/set-kit-more.clan) is the ground as it is too, and stays the same way.
 EXISTING = "existing"
+WATER = "water"
+STAYS = {EXISTING: "an existing building", WATER: "water as it is"}
 
 
 def asked_for(item_id: str, item: dict, inp: dict) -> bool:
@@ -315,8 +318,8 @@ def asked_for(item_id: str, item: dict, inp: dict) -> bool:
 
 
 def stays(item_id: str, item: dict, inp: dict) -> bool:
-    """An existing building the ask does not name: it stays where it is, the size it is."""
-    return item.get("kind") == EXISTING and not asked_for(item_id, item, inp)
+    """An existing building or water the ask does not name: it stays where it is, the size it is."""
+    return item.get("kind") in STAYS and not asked_for(item_id, item, inp)
 
 
 # ── phases, the site, a scale and cameras (features/set-phases.clan) ──────────
@@ -564,6 +567,12 @@ def kit_text() -> str:
         for e in k["production_kit"]:
             fs = ", ".join(f"{n}: {json.dumps(v)}" for n, v in sorted((e.get("fields") or {}).items()))
             lines.append(f"- {e['label']}: {e['kind']}" + (f" {{{fs}}}" if fs else ""))
+    furn = k.get("furniture") or {}
+    if furn:
+        lines.append("Furniture forms (a furniture item's form; its default size w x d x h, and seats where people sit):")
+        for name, f in furn.items():
+            lines.append(f"- {name}: {f.get('label', name)}, {_n(f['w'])} x {_n(f['d'])} x {_n(f['h'])} m"
+                         + (f", seats {f['seats']}" if f.get("seats") else ""))
     pins = k["pins"]
     lines.append(f"Pins: pinned true locks everything but the look ({', '.join(pins['look_fields'])}); a list locks its "
                  f"parts ({', '.join(pins['parts'])}) and every field that places them.")
@@ -689,7 +698,7 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
         elif is_pinned(items[rid]):
             dropped.append(f"the removal of {_q(rid)}: it is pinned")
         elif stays(rid, items[rid], inp):
-            dropped.append(f"the removal of {_q(rid)}: it is an existing building, and the ask does not name it")
+            dropped.append(f"the removal of {_q(rid)}: it is {STAYS[items[rid]['kind']]}, and the ask does not name it")
         elif rid not in removing:
             removing.append(rid)
 
@@ -749,7 +758,7 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
         if pinned_off:
             dropped.append(f"{_q(sid)} is pinned: the change to {', '.join(pinned_off[:6])}")
         if existing_off:
-            dropped.append(f"{_q(sid)} is an existing building the ask does not name: the change to "
+            dropped.append(f"{_q(sid)} is {STAYS.get(it.get('kind'), 'an existing building')} the ask does not name: the change to "
                            f"{', '.join(existing_off[:6])}")
         if not_field:
             dropped.append(f"{_q(sid)}: {', '.join(str(b)[:40] for b in not_field[:6])} (not a field a {what} takes)")

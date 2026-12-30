@@ -192,6 +192,8 @@ export const META: Record<string, Field> = {
 export const PLACE: Record<string, Field> = {
   at: pair(), yaw: angle(), face: FACE, on: ref(), attach: ref(), hang: ref(), rel: REL, x_off: coord(), inside: ref(), overlap_ok: bool(), on_path_ok: bool(),
   tint: color(), closed: bool(), boarding: pair(), entrance: bool(), inward: num({ lo: -1, hi: 1 }),
+  // it floats (a stage on a pontoon): it may stand in water (checks/water.ts)
+  afloat: bool(),
 }
 const truss = (): NumField => num({ lo: 0.2, hi: 2, unit: 'm' }) // a truss section: a real one is 0.3–0.6 m
 const opening = obj({ face: en(...SIDES), side: en(...SIDES), from: num({ lo: -1000, hi: 1000 }), to: num({ lo: -1000, hi: 1000 }), w: size(), at: coord() }, {
@@ -220,6 +222,28 @@ const madeOf = (kind: string): EnumField => en(...MADE_OF[kind])
 /** How a tent is made: a marquee (the default), a shade sail or a stretch tent (both open on every side unless
  *  `openings` says otherwise, so people and tables go under them: plan/shelter.ts), or a pagoda. */
 export const TENT_FORMS = ['marquee', 'sail', 'stretch', 'pagoda'] as const
+/** Hospitality furniture (features/set-kit-more.clan; issue #531): one `furniture` kind whose `form` says the piece.
+ *  label: what Quantities and the Kit call it; w, d, h: its size when the plan gives none (metres); seats: how many
+ *  people a seated crowd zone puts on it. The Kit, the relay's kit text and Quantities read this one table. */
+export interface FurnitureForm { readonly label: string; readonly w: number; readonly d: number; readonly h: number; readonly seats: number }
+export const FURNITURE: Record<string, FurnitureForm> = {
+  sofa: { label: 'Lounge sofa', w: 2, d: 0.9, h: 0.85, seats: 3 },
+  armchair: { label: 'Armchair', w: 0.9, d: 0.9, h: 0.85, seats: 1 },
+  lounge_set: { label: 'Lounge set', w: 3.6, d: 3, h: 0.85, seats: 6 },
+  coffee_table: { label: 'Coffee table', w: 1.2, d: 0.6, h: 0.45, seats: 0 },
+  poseur: { label: 'Poseur table', w: 0.7, d: 0.7, h: 1.1, seats: 0 },
+  counter: { label: 'Reception counter', w: 3, d: 0.8, h: 1.1, seats: 0 },
+  planter: { label: 'Planter', w: 1.2, d: 0.5, h: 0.95, seats: 0 },
+  screen: { label: 'Partition screen', w: 2, d: 0.12, h: 2, seats: 0 },
+  pod: { label: 'Meeting pod', w: 2.4, d: 2.4, h: 2.4, seats: 0 },
+}
+export const FURNITURE_FORMS = Object.keys(FURNITURE)
+/** A generator set's forms: a generator (the default) or an AC plant. */
+export const GENERATOR_FORMS = ['generator', 'ac'] as const
+/** A modular container unit: one storey's size (a 20 ft unit; a 40 ft unit is 12.2 m long). */
+export const CONTAINER = { w: 6.1, d: 2.44, storeyH: 2.6, longW: 12.2 } as const
+/** An existing building's outline: at most this many corners. */
+export const OUTLINE_MAX = 500
 
 /** The structures: one kit piece each (kit/prefabs.ts STRUCTURES). Each also takes META and PLACE. */
 export const STRUCTURES: Record<string, Record<string, Field>> = {
@@ -240,13 +264,17 @@ export const STRUCTURES: Record<string, Record<string, Field>> = {
   sign: banner,
   // An existing building: a footprint and a height that are already there. No fix moves it and the Producer leaves
   // it where it is unless the person asks (checks/index.ts, relay/setplan.py).
-  existing: { w: size(), d: size(), h: size(), color: color() },
+  // outline (features/set-kit-more.clan): its own shape, corners in metres from `at`, turned by `yaw`.
+  existing: { w: size(), d: size(), h: size(), color: color(), outline: list(pair(), OUTLINE_MAX, 3) },
   // Production kit. A bridge: span long, w wide, its deck h above the ground, a ramp at each end.
   bridge: { span: size(), w: size(), h: size(20), use: en('vehicle', 'pedestrian') },
   truss: { span: size(), lift: num({ lo: 0, hi: 200, unit: 'm' }), s: truss() },
   portal: { span: size(), h: size(), s: truss(), art: artOf('banner') },
-  generator: { w: size(), d: size(), h: size(), kva: num({ lo: 1, hi: 5000 }) },
+  generator: { w: size(), d: size(), h: size(), kva: num({ lo: 1, hi: 5000 }), form: en(...GENERATOR_FORMS) },
   water_point: { w: size(), d: size(), h: size(), taps: count(50, 1) },
+  // Hospitality (features/set-kit-more.clan): a piece of furniture (FURNITURE), and a modular container unit.
+  furniture: { form: en(...FURNITURE_FORMS), w: size(), d: size(), h: size(), color: color(), seats: count(12), slats: bool(), art: artOf('face') },
+  container: { w: size(), d: size(), h: size(), storeys: count(3, 1), glazed: bool(), color: color(), art: artOf('side') },
 }
 const STRUCT_KINDS = Object.keys(STRUCTURES)
 
@@ -264,7 +292,9 @@ export const GENERATORS: Record<string, Record<string, Field>> = {
   stall_grid: { ...ROWS, at: pair(), yaw: angle(), face: FACE, stall: tuple(size(), size()), cols: count(500, 1), rows: count(500, 1), pitch: spacing(), aisle: size(), back: num({ lo: 0, hi: 1000, unit: 'm' }), color: color() },
   shop_row: shopRow,
   stall_row: shopRow,
-  row: { at: pair(), from: pair(), to: pair(), n: count(LIMITS.maxPieces, 1), size: tuple(size(), size()), piece: en(...STRUCT_KINDS), h: size(), storeys: count(8, 1), yaw: angle(), face: FACE, square: bool() },
+  row: { at: pair(), from: pair(), to: pair(), n: count(LIMITS.maxPieces, 1), size: tuple(size(), size()), piece: en(...STRUCT_KINDS), h: size(), storeys: count(8, 1), yaw: angle(), face: FACE, square: bool(),
+    // each piece's form (a row of sofas, of pagodas): passed as a tent's, a furniture's or a generator's form
+    form: en(...new Set<string>([...TENT_FORMS, ...FURNITURE_FORMS, ...GENERATOR_FORMS])) },
   pole_row: {
     along: ref(), points: points(), n: count(LIMITS.maxPieces, 1), every: spacing(), side: en('left', 'right', 'both', 'outer'), offset: num({ lo: -1000, hi: 1000, unit: 'm' }), h: size(200), yaw: angle(), face: FACE,
     banner: obj({ w: size(), h: size(), fit: en(...FIT) }, { def: 'poleBanner', needs: [{ all: ['w', 'h'], msg: 'needs both w and h' }] }),
@@ -289,12 +319,15 @@ export const GENERATORS: Record<string, Record<string, Field>> = {
   // Ground that is not a crowd: a labelled area (a car park, a garden, a truck bay), and ground nothing may stand on.
   area: { zone: ZONE, color: color(), made_of: madeOf('area') },
   keep_out: { zone: ZONE },
+  // Ground covered by water, as it is (features/set-kit-more.clan): a zone (a pond, a lake) or a channel along points
+  // with a width (a river; loop: a ring, a moat). People are never placed in it; only a bridge or an afloat structure stands in it.
+  water: { zone: ZONE, points: points(), width: size(1000), loop: bool(), curve: bool(), color: color() },
 }
 
 /** What each kind is: a structure (one kit piece), a generator (many pieces) or a rule (paths, people, tables,
  *  trees). plan.js RULE_KINDS and GEN_KINDS. */
 export type KindGroup = 'structure' | 'generator' | 'rule'
-export const RULE_KINDS = ['path', 'crowd_zone', 'queue', 'walk', 'seated', 'table_rule', 'tree_scatter', 'area', 'keep_out'] as const
+export const RULE_KINDS = ['path', 'crowd_zone', 'queue', 'walk', 'seated', 'table_rule', 'tree_scatter', 'area', 'keep_out', 'water'] as const
 export const GEN_KINDS = ['stall_grid', 'shop_row', 'stall_row', 'row', 'pole_row', 'fence', 'banner_row', 'bunting'] as const
 export const KIND_GROUP: Record<string, KindGroup> = Object.fromEntries([
   ...STRUCT_KINDS.map((k) => [k, 'structure'] as const),
@@ -332,6 +365,12 @@ export const PRODUCTION_KIT: readonly KitEntry[] = [
   { id: 'shade_sail', label: 'Shade sail', catalog: 'Tents & cover', kind: 'tent', fields: { form: 'sail', w: 8, d: 8, h: 4 } },
   { id: 'stretch_tent', label: 'Stretch tent', catalog: 'Tents & cover', kind: 'tent', fields: { form: 'stretch', w: 15, d: 10, h: 5 } },
   { id: 'pagoda', label: 'Pagoda kiosk', catalog: 'Tents & cover', kind: 'tent', fields: { form: 'pagoda', w: 5, d: 5, h: 5, openings: ['front'] } },
+  // features/set-kit-more.clan: water (a pond by its zone, a moat or a river by its points and width), AC plant, hospitality
+  { id: 'water', label: 'Water', catalog: 'Site', kind: 'water', fields: {} },
+  { id: 'moat', label: 'Moat or channel', catalog: 'Site', kind: 'water', fields: { width: 8 } },
+  { id: 'ac_plant', label: 'AC plant', catalog: 'Structures & power', kind: 'generator', fields: { form: 'ac', w: 2, d: 1.2, h: 1.8 } },
+  ...Object.entries(FURNITURE).map(([form, f]) => ({ id: form, label: f.label, catalog: 'Hospitality', kind: 'furniture', fields: { form, w: f.w, d: f.d, h: f.h } })),
+  { id: 'container', label: 'Container unit', catalog: 'Hospitality', kind: 'container', fields: { w: CONTAINER.w, d: CONTAINER.d, h: CONTAINER.storeyH, storeys: 1 } },
 ]
 
 /** What each kind needs beyond its fields' types (validate.js NEEDS). */
@@ -348,6 +387,7 @@ export const NEEDS: Record<string, readonly Need[]> = {
   table_rule: [{ all: ['zone'], msg: 'needs zone' }],
   area: [{ all: ['zone'], msg: 'needs zone' }],
   keep_out: [{ all: ['zone'], msg: 'needs zone' }],
+  water: [{ any: [['zone'], ['points']], msg: 'needs zone (a pond or a lake) or points and a width (a channel)' }],
   pole_row: [{ any: [['along'], ['points']], msg: 'needs along (a path id) or points' }],
   path: [
     { any: [['points'], ['shape']], msg: 'needs points (or a shape)' },
@@ -373,7 +413,7 @@ export const PLACE_FIELDS = ['at', 'on', 'attach', 'hang', 'rel', 'along', 'from
 /** What each pin part locks. */
 export const PIN_FIELDS: Record<(typeof PIN_PARTS)[number], readonly string[]> = {
   pos: PLACE_FIELDS, at: PLACE_FIELDS, rot: ['yaw', 'face'], rot_deg: ['yaw', 'face'], yaw: ['yaw', 'face'],
-  size: ['w', 'd', 'h', 'span', 'r', 'size', 'stall', 'n', 'rows', 'cols', 'pitch', 'aisle', 'back', 'storeys', 'width', 'panel', 'every', 'deck', 'hull', 'arm', 'pivot_h', 'thick'],
+  size: ['w', 'd', 'h', 'span', 'r', 'size', 'stall', 'n', 'rows', 'cols', 'pitch', 'aisle', 'back', 'storeys', 'width', 'panel', 'every', 'deck', 'hull', 'arm', 'pivot_h', 'thick', 'outline'],
 }
 /** What a pin leaves free: how a thing looks, never where it is or how big (CONTRACT-c9 cycle 7). */
 export const LOOK_FIELDS = ['art', 'sign', 'names', 'color', 'colors', 'tint', 'flags', 'awning', 'awnings', 'wrap', 'banner', 'flag', 'label', 'note', 'title', 'mood', 'group', 'phase_in', 'phase_out'] as const
@@ -480,7 +520,7 @@ export const ISSUE_LEVEL: Record<string, 'error' | 'warn' | 'info'> = {
   camera_inside: 'warn', camera_occluded: 'warn', near_clip: 'warn', camera_path_collides: 'warn', rule_unsatisfiable: 'warn',
   unknown_phase: 'warn', phase_order: 'warn',
   artwork_cut: 'warn', text_overflow: 'warn', font_missing: 'warn', artwork_distorted: 'warn', artwork_lowres: 'warn', artwork_empty: 'warn', artwork_unreadable: 'error', sign_empty: 'warn',
-  keep_out: 'warn', opening_blocked: 'warn',
+  keep_out: 'warn', opening_blocked: 'warn', in_water: 'warn', water_crossing: 'warn',
   artwork_small: 'info', slot_skipped: 'info', text_hyphenated: 'info', budget_calls: 'warn', budget_texture: 'warn', budget_tris: 'warn', artwork_soft: 'warn', font_fallback: 'warn', crowd_hidden: 'warn',
 }
 /** An issue: { check, id, msg, level } and, when the check has them, ids, field, count, fix (words) and fix_patch (a
@@ -512,6 +552,9 @@ export const CANON = {
   aspectAsNumber: true,
   /** A field whose value is undefined is dropped. */
   dropUndefined: true,
+  /** An existing building's outline with no `at` is in site coordinates: `at` becomes the middle of its bounds and the
+   *  corners metres from it, turned back by its yaw (features/set-kit-more.clan). */
+  outlineWithoutAt: 'site coordinates',
 } as const
 
 /** The CSS colour names (a sign's "white" / "black" / "gold" is how people write it). */

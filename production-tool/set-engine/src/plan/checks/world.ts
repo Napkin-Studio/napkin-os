@@ -50,6 +50,8 @@ export function* world(ctx: Ctx): Generator<void, void, void> {
     for (const p of P.list) {
       if ((++k & 4095) === 0) yield
       if (p.move != null) continue
+      // ground laid flat (an area, a keep-out, water: plan/ground.ts) is never in a camera's way
+      if (p.tag === 'ground' || p.tag === 'mark') continue
       const sid = String(p.sid ?? '')
       let oi = ownerIx.get(sid)
       if (oi === undefined) {

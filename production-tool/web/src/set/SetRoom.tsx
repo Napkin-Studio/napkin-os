@@ -48,6 +48,7 @@ import { calibrate, changeUnderlay, fitUnderlay, putUnderlay, removeUnderlay, un
 import { getBlob } from '../lib/blobs'
 import { useShots } from './views/useShots'
 import { overlayOutside, useWalk } from './walk'
+import { click, DRAW_KINDS, finish, type DrawKind, type Drawing } from './corners'
 import './set.css'
 
 const TOOLS: readonly { id: Tool; label: string; key: string; icon: string }[] = [
@@ -56,6 +57,8 @@ const TOOLS: readonly { id: Tool; label: string; key: string; icon: string }[] =
   { id: 'rotate', label: 'Turn', key: 'E', icon: 'M20 12a8 8 0 1 1-2.3-5.6M20 4v4h-4' },
   { id: 'size', label: 'Size', key: 'R', icon: 'M4 20l16-16M4 20v-6M4 20h6M20 4v6M20 4h-6' },
 ]
+
+const DRAW_ICON = 'M4 18l5-12 6 8 5-6M4 18h16'
 
 const noStats = () => () => {}
 
@@ -91,6 +94,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const phase = phaseChoice && phases.some((p) => p.id === phaseChoice) ? phaseChoice : null
   // Roofs off in the 3D view (issue #558): the room's own, never saved, never in a sent view.
   const [roofOff, setRoofOff] = useState(false)
+  // Site marks off in the 3D view (features/set-kit-more.clan): the room's own, like roofs; a still never shows them.
+  const [marksOff, setMarksOff] = useState(false)
+  // Draw corners (K): the menu open, and the corners being drawn on the plan.
+  const [drawMenu, setDrawMenu] = useState(false)
+  const [draw, setDraw] = useState<Drawing | null>(null)
   const [view, setView] = useState<SetView | null>(null)
   const [frameReq, setFrameReq] = useState<{ n: number; ids: string[] | null }>({ n: 0, ids: null })
   const [mode, setMode] = useState<ViewMode>('plan')
@@ -221,6 +229,25 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     return true
   }
 
+  // ── draw corners (features/set-kit-more.clan): an outline, an area, a keep-out or water, one step when it closes ──
+  const startDraw = (kind: DrawKind) => {
+    setDrawMenu(false)
+    setCal(null)
+    setMode('plan')
+    const target = kind === 'outline' && selected.length === 1 && set.items[selected[0]!]?.kind === 'existing' ? selected[0]! : null
+    setDraw({ kind, pts: [], target })
+  }
+  const closeDraw = async (d: Drawing) => {
+    const r = finish(d, set.items)
+    if ('error' in r) { say(r.error); return }
+    setDraw(null)
+    if ('set' in r) { await setFields(store, set.id, [r.set.id], r.set.fields, opts, r.words); setSelected([r.set.id]); return }
+    const id = await addItem(store, set.id, r.add, { words: r.words })
+    if (id) { setSelected([id]); setLeft('items') }
+  }
+  const drawClick = (g: Vec2, near: boolean) => { if (!draw) return; const r = click(draw, g, near); if (r.close) void closeDraw(r.d); else setDraw(r.d) }
+  const drawOn = workspace === 'layout' && mode === 'plan' ? draw : null
+
   // The scale is set in Layout's Plan view only (the drawing is drawn nowhere else).
   const calOn = workspace === 'layout' && mode === 'plan' && saved ? cal : null
 
@@ -249,6 +276,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setPhase: (fields) => void setFields(store, set.id, selected, fields, { autoPin: false }, `set when ${selected.length === 1 ? `"${itemName(selected[0]!, set.items[selected[0]!])}"` : `${selected.length} items`} ${'phase_in' in fields ? 'go in' : 'come out'}`),
     showIssue,
     deselect: () => setSelected([]),
+    drawCorners: (kind) => startDraw(kind),
   }
 
   const pick = (w: Workspace) => {
@@ -268,6 +296,8 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       const inField = !!t?.closest?.('input, textarea, select, [contenteditable="true"]')
       if (shotsUi.onKey(e, inField)) return
       if (e.key === 'Escape') {
+        if (draw) { setDraw(null); return }
+        if (drawMenu) { setDrawMenu(false); return }
         if (cal) { setCal(null); return }
         if (issue) { setIssue(null); return }
         // A menu or popover open over the room takes it (Floats are portalled outside the room); the room's own
@@ -286,11 +316,15 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
       if (mod || e.altKey && k !== 'h' && k !== 'H') return
       const inView = !!t?.closest?.('[data-set-viewport]')
       const step = e.shiftKey ? 5 : 0.5
+      // while drawing corners: Backspace takes the last one back, Enter closes the shape
+      if (draw && (k === 'Backspace' || k === 'Delete')) { e.preventDefault(); setDraw({ ...draw, pts: draw.pts.slice(0, -1) }); return }
+      if (draw && k === 'Enter') { e.preventDefault(); void closeDraw(draw); return }
       switch (k) {
         case 'q': case 'Q': setTool('select'); break
         case 'g': case 'G': setTool('move'); break
         case 'e': case 'E': setTool('rotate'); break
         case 'r': case 'R': setTool('size'); break
+        case 'k': case 'K': if (workspace === 'layout') setDrawMenu((o) => !o); break
         case 'o': case 'O': if (view?.modes.includes('orbit')) setMode('orbit'); break
         case 't': case 'T': setMode('plan'); break
         case 'p': case 'P': if (selected.length) togglePin(selected); break
@@ -326,7 +360,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const refs = linkedRefs(doc, set.id)
   // (an item that does not stand in the phase shown is not in the view: it stays selected for the panels only)
   const inView = useMemo(() => (away.size ? selected.filter((id) => !away.has(id)) : selected), [selected, away])
-  const state = useMemo(() => ({ mode, selected: inView, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: mode !== 'orbit', roofOff }), [mode, inView, hidden, issue, set.site, dark, roofOff])
+  const state = useMemo(() => ({ mode, selected: inView, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: mode !== 'orbit', roofOff, marksOff }), [mode, inView, hidden, issue, set.site, dark, roofOff, marksOff])
   const phaseName = phase ? phases.find((p) => p.id === phase)?.name : undefined
   // Orbit's chip reads the renderer's own numbers after each frame (the plan view has none)
   const stats = useSyncExternalStore(view?.subscribeStats ?? noStats, () => (view?.subscribeStats ? view.stats() : null))
@@ -353,6 +387,20 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={t.icon} /></svg>
             </button>
           ))}
+          {workspace === 'layout' && (
+            <span className="sr-drawwrap">
+              <button type="button" className={`sr-tool ${draw || drawMenu ? 'on' : ''}`} aria-haspopup="menu" aria-expanded={drawMenu} aria-label="Draw corners (K)" data-tip="Draw corners (K)" data-set-draw=""
+                onClick={() => setDrawMenu((o) => !o)}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={DRAW_ICON} /></svg>
+              </button>
+              {drawMenu && (
+                <div className="pt-panel pt-menu sr-drawmenu" role="menu" aria-label="Click the corners of…">
+                  <div className="vw-mhead">Click the corners of…</div>
+                  {DRAW_KINDS.map((d) => <button key={d.kind} type="button" role="menuitem" className="pt-menurow" onClick={() => startDraw(d.kind)}>{d.label}<span className="faint">{d.hint}</span></button>)}
+                </div>
+              )}
+            </span>
+          )}
         </div>
         <span className="pt-grow" />
         <button type="button" className={`sr-checks ${line.level}`} aria-label={`${counts.errors} errors, ${counts.warnings} warnings: open the checks`} onClick={() => setDockChoice(true)}>
@@ -401,11 +449,12 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
               <ViewBoundary key={mode} what={`The Set's ${mode} view`} report={(e) => services.relay.log(e)}
                 back={mode === 'orbit' ? { label: 'Go to Plan', go: () => setMode('plan') } : undefined}>
                 <SetViewport engine={engine} set={shown} built={built} state={state} tool={tool} frameReq={frameReq} onView={setView}
-                  underlay={workspace === 'layout' ? under : null} cal={calOn}
+                  underlay={workspace === 'layout' ? under : null} cal={calOn} draw={drawOn}
                   actions={{
                     select: (ids, how) => select(ids, how), place, turn, resize, drop: (kind, at) => void placeKind(kind, at),
                     underlayMove: (at) => { if (saved) changeUnder({ ...saved.u, at }, 'move the drawing') },
                     calPoint: (g) => setCal((c) => (c && c.length < 2 ? [...c, g] : c)),
+                    drawClick, drawClose: () => { if (draw) void closeDraw(draw) },
                   }} />
               </ViewBoundary>
             ) : <div className="sv sv-loading" role="status">Loading the set…</div>}
@@ -422,6 +471,11 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 <button type="button" className={`sv-roof ${roofOff ? 'on' : ''}`} aria-pressed={roofOff} data-set-roof={roofOff ? 'off' : 'on'}
                   title="See inside tents: hides their roofs in this view only. Sent views keep their roofs unless a shot says otherwise."
                   onClick={() => setRoofOff((r) => !r)}>{roofOff ? 'Roofs off' : 'Roofs on'}</button>
+              )}
+              {mode === 'orbit' && (
+                <button type="button" className={`sv-roof ${marksOff ? '' : 'on'}`} aria-pressed={!marksOff} data-set-marks={marksOff ? 'off' : 'on'}
+                  title="Plain areas and keep-outs: shown in the room, never in a still"
+                  onClick={() => setMarksOff((m) => !m)}>Site marks</button>
               )}
               <div className="sv-modes" role="radiogroup" aria-label="View">
                 {([['plan', 'Plan', 'T'], ['orbit', 'Orbit', 'O']] as const).map(([m, label, key]) => {
@@ -454,6 +508,13 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {needs.toRead.length > 0 && <details className="sn-toread"><summary>What is read ({needs.toRead.filter((s) => !s.not).length} of {needs.toRead.length})</summary><ul className="sn-list">{needs.toRead.map((s, i) => <li key={i}>{s.name}{s.not && <span className="faint"> Not read. {s.not}</span>}</li>)}</ul></details>}
               </div>
             )}
+            {drawOn && (
+              <div className="sv-hint" role="status" data-set-drawhint="">
+                <b>{DRAW_KINDS.find((d) => d.kind === drawOn.kind)?.name}</b>
+                <span>{drawOn.pts.length ? `${drawOn.pts.length} corners · double-click, or click the first corner, to close · Backspace takes the last one back` : 'Click each corner on the plan'}</span>
+                <button type="button" className="btn sm ghost" onClick={() => setDraw(null)}>Cancel <kbd>Esc</kbd></button>
+              </div>
+            )}
             {calOn && <ScaleSteps points={calOn.length} onSet={setScale} onCancel={() => setCal(null)} />}
             {keysOpen && (
               <div className="sv-hints pt-panel" role="note">
@@ -461,7 +522,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                   ? <><span>Drag to turn the view · Click an item, then drag it to move it</span><span>Wheel zoom · Right-drag pan</span></>
                   : <span>Drag to move · Wheel zoom · Right-drag pan</span>}
                 <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> {mode === 'orbit' ? 'to move around' : 'to slide the view'} · <kbd>Shift</kbd> faster</span>
-                <span><kbd>F</kbd> frame · <kbd>G</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>P</kbd> pin · <kbd>/</kbd> ask · <kbd>Esc</kbd> deselect</span>
+                <span><kbd>F</kbd> frame · <kbd>G</kbd> move · <kbd>E</kbd> turn · <kbd>R</kbd> size · <kbd>K</kbd> draw corners · <kbd>P</kbd> pin · <kbd>/</kbd> ask · <kbd>Esc</kbd> deselect</span>
               </div>
             )}
             {shotsUi.overlay}

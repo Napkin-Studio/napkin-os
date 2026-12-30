@@ -40,8 +40,8 @@ export function quantityRows(lines: readonly QuantityLine[]): QuantityRow[] {
   return [...rows.values()]
 }
 
-/** The ground as it is, not something to hire or build: an existing building, a keep-out, trees, and a path or an area
+/** The ground as it is, not something to hire or build: an existing building, a keep-out, water, trees, and a path or an area
  *  that does not say what it is made of. */
 export function isGround(r: Pick<QuantityRow, 'kind' | 'item'>): boolean {
-  return r.kind === 'existing' || r.kind === 'keep_out' || r.kind === 'tree_scatter' || (r.kind === 'path' && r.item === 'Path') || (r.kind === 'area' && r.item.startsWith('Area'))
+  return r.kind === 'existing' || r.kind === 'keep_out' || r.kind === 'water' || r.kind === 'tree_scatter' || (r.kind === 'path' && r.item === 'Path') || (r.kind === 'area' && r.item.startsWith('Area'))
 }

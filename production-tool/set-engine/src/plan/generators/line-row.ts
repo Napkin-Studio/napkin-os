@@ -18,6 +18,6 @@ export function* lineRow(ctx: Ctx, it: Json): Generator<void, void, void> {
     yaw = said && Math.cos(faced - left) < 0 ? left + Math.PI : left
   }
   if (tooMany(it, n, 'pieces')) return
-  for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; placeStructure({ kind: it.piece || 'stall', id: `${it.id}/${k}`, w, d, h: it.h, storeys: it.storeys }, ax + (bx - ax) * t, az + (bz - az) * t, yaw, { group: it.id }) }
+  for (let k = 0; k < n; k++) { const t = (k + 0.5) / n; placeStructure({ kind: it.piece || 'stall', id: `${it.id}/${k}`, w, d, h: it.h, storeys: it.storeys, ...(it.form != null ? { form: it.form } : {}) }, ax + (bx - ax) * t, az + (bz - az) * t, yaw, { group: it.id }) }
   items.set(it.id, { id: it.id, kind: 'row', group: true, it })
 }

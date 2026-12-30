@@ -12,6 +12,8 @@ import {
 import { DENSITY_MARKS, PIN_CONTROL, SAFETY_WORDS, fmt, itemName, pinOf, pinParts, siteWords, type SetEntity, type SetItem, type Vec2 } from './model'
 import { corners, inPoly } from './planView'
 import { phaseColour, phasesOf, type Phase } from './phases'
+import { ringChoices, ringedBy, ringRound, toWaterKind, waterKind, type DrawKind, type WaterKind } from './corners'
+import { CONTAINER, FURNITURE } from '../../../set-engine/src/plan/schema'
 
 /** Which groups are open, per kind, while the page is open (ui-spec §4.1: "remembered per kind"). */
 const openGroups = new Map<string, Set<FieldGroup>>()
@@ -29,6 +31,8 @@ export interface InspectorActions {
   showIssue(issue: SetIssue): void
   /** Clear the selection (the crumb's Set). */
   deselect(): void
+  /** Start the Draw tool for the selection (features/set-kit-more.clan): its outline, on the plan. */
+  drawCorners?(kind: DrawKind): void
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -365,7 +369,9 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
   const schemas = kinds.map((k) => schemaOf(k) ?? {})
   const common = Object.fromEntries(Object.entries(schemas[0] ?? {}).filter(([k]) => schemas.every((s) => k in s)))
   // (when it stands has its own two controls, PhaseFields)
-  const rows = searchRows(inspectorRows(kind, common), q).filter((r) => r.name !== 'phase_in' && r.name !== 'phase_out')
+  // (and what the kind's own group below says: an outline, water's ring, furniture's form)
+  const own = OWN_ROWS[kind]
+  const rows = searchRows(inspectorRows(kind, common), q).filter((r) => r.name !== 'phase_in' && r.name !== 'phase_out' && !(one0(items) && own?.includes(r.name)))
   const one = items.length === 1 ? ids[0]! : null
   const b = one ? built?.items.get(one) : undefined
   const issues = (built?.issues ?? []).filter((i) => ids.includes(i.id) || i.ids?.some((x) => ids.includes(x)))
@@ -399,6 +405,7 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
       {b && (b.facts || b.placed !== undefined) && (
         <div className="si-facts pt-mono">{b.facts}{b.placed !== undefined && b.wanted !== undefined && b.placed < b.wanted ? ` · placed ${b.placed} of ${b.wanted}` : ''}{b.h ? ` · ${fmt(b.h)} m high` : ''}</div>
       )}
+      {one && items[0] && OWN_ROWS[kind] && <KindFields id={one} it={items[0]} built={built} actions={actions} nameOf={(x) => itemName(x, set.items[x])} />}
       <PhaseFields phases={phasesOf(set)} goesIn={valueOf(items, 'phase_in')} comesOut={valueOf(items, 'phase_out')} n={items.length} onSet={actions.setPhase} />
       <input className="si-search" type="search" placeholder="Search properties" aria-label="Search properties" value={q} onChange={(e) => setQ(e.target.value)} />
       {FIELD_GROUPS.map((g) => {
@@ -437,6 +444,97 @@ export function Inspector({ set, ids, built, schemaOf, actions }: {
       )}
     </div>
   )
+}
+
+/** The fields a kind's own group (KindFields) shows in place of the generated rows, for one item. */
+const OWN_ROWS: Record<string, string[]> = { existing: ['outline'], water: ['loop'], furniture: ['form'], container: [] }
+const one0 = (items: readonly SetItem[]) => items.length === 1
+
+/** One item's own group (features/set-kit-more.clan): an existing building's outline, water's kind and ring, a piece
+ *  of furniture's form, a container's length. The rest of its fields are the generated rows below. */
+function KindFields({ id, it, built, actions, nameOf }: { id: string; it: SetItem; built: Built | null; actions: InspectorActions; nameOf(id: string): string }) {
+  const set = (fields: Record<string, unknown>) => actions.setFields(fields)
+  if (it.kind === 'existing') {
+    const n = Array.isArray(it.outline) ? it.outline.length : 0
+    return (
+      <section className="si-group" data-si-own="outline">
+        <div className="si-ghead static">Outline<span className="pt-mono faint">{n ? `${n} corners` : 'a rectangle'}</span></div>
+        <div className="si-gbody">
+          <div className="si-ctl si-wrap">
+            <button type="button" className={`btn sm ${n ? '' : 'primary'}`} onClick={() => actions.drawCorners?.('outline')}>{n ? 'Draw its corners again' : 'Draw its corners'}</button>
+            {n > 0 && <button type="button" className="btn sm ghost" onClick={() => set({ outline: undefined })}>Back to a rectangle</button>}
+          </div>
+          <p className="si-facts">{n ? 'Walls and a flat roof on exactly this outline. Drag a corner on the plan to change it. The checks read the outline, so a stall in the notch is clear.'
+            : 'Click each corner on the plan, over the site drawing if there is one. Double-click, or click the first corner, to close.'}</p>
+        </div>
+      </section>
+    )
+  }
+  if (it.kind === 'water') {
+    const k = waterKind(it), ringed = ringedBy(built, it, id), choices = k === 'channel' ? ringChoices(built, it, id) : []
+    const width = typeof it.width === 'number' ? it.width : 6
+    const ringRoundId = (bid: string) => { const b = built?.items.get(bid); if (b) set({ loop: true, points: ringRound(b, width) }) }
+    return (
+      <section className="si-group" data-si-own="water">
+        <div className="si-gbody">
+          <div className="si-row"><span className="si-label">Kind</span>
+            <div className="si-seg" role="radiogroup" aria-label="Kind">
+              {(['pond', 'lake', 'channel'] as WaterKind[]).map((w) => <button key={w} type="button" role="radio" aria-checked={k === w} className={k === w ? 'on' : ''} onClick={() => k !== w && set(toWaterKind(it, w))}>{w[0]!.toUpperCase() + w.slice(1)}</button>)}
+            </div>
+          </div>
+          {k === 'channel' && (
+            <div className="si-row"><span className="si-label">Ring (a moat)</span>
+              <div className="si-ctl si-wrap">
+                <button type="button" role="switch" aria-checked={!!it.loop} aria-label="Ring (a moat)" className={`si-switch ${it.loop ? 'on' : ''}`}
+                  onClick={() => { if (it.loop) set({ loop: undefined, points: (it.points as Vec2[]).slice(0, 2) }); else if (choices[0]) ringRoundId(choices[0].id); else set({ loop: true }) }}><i /></button>
+                <span className="faint si-small">{it.loop ? (ringed ? `A ring channel round the ${nameOf(ringed.id)}` : 'A ring channel') : 'Off: a channel with two ends'}</span>
+              </div>
+            </div>
+          )}
+          {k === 'channel' && !!it.loop && choices.length > 0 && (
+            <div className="si-row"><span className="si-label">Round</span>
+              <select className="si-select" aria-label="Round" value={ringed?.id ?? ''} onChange={(e) => e.target.value && ringRoundId(e.target.value)}>
+                {!ringed && <option value="">Its own line</option>}
+                {choices.map((b) => <option key={b.id} value={b.id}>{nameOf(b.id)}</option>)}
+              </select>
+            </div>
+          )}
+          <p className="si-facts">Ground covered by water, as it is. People, tables, walkers and trees are never placed in it. Bridges may stand in it, and so may a structure that says it floats. No fix moves water.</p>
+        </div>
+      </section>
+    )
+  }
+  if (it.kind === 'furniture') {
+    const form = typeof it.form === 'string' && FURNITURE[it.form] ? it.form : 'sofa'
+    return (
+      <section className="si-group" data-si-own="furniture">
+        <div className="si-gbody">
+          <div className="si-row"><span className="si-label">Form</span>
+            <select className="si-select" aria-label="Form" value={form} onChange={(e) => { const f = FURNITURE[e.target.value]!; set({ form: e.target.value, w: f.w, d: f.d, h: f.h }) }}>
+              {Object.entries(FURNITURE).map(([k, f]) => <option key={k} value={k}>{f.label}</option>)}
+            </select>
+            {form === 'counter' && <span className="si-hint faint">A counter is where a queue starts.</span>}
+          </div>
+          {FURNITURE[form]!.seats ? <p className="si-facts">A crowd zone that says seated puts people on it, as at tables.</p> : null}
+        </div>
+      </section>
+    )
+  }
+  if (it.kind === 'container') {
+    const ft = (typeof it.w === 'number' ? it.w : CONTAINER.w) >= 9 ? 40 : 20
+    return (
+      <section className="si-group" data-si-own="container">
+        <div className="si-gbody">
+          <div className="si-row"><span className="si-label">Length</span>
+            <div className="si-seg" role="radiogroup" aria-label="Length">
+              {([20, 40] as const).map((f) => <button key={f} type="button" role="radio" aria-checked={ft === f} className={ft === f ? 'on' : ''} onClick={() => ft !== f && set({ w: f === 40 ? CONTAINER.longW : CONTAINER.w })}>{f} ft</button>)}
+            </div>
+          </div>
+        </div>
+      </section>
+    )
+  }
+  return null
 }
 
 /** When the selection stands (features/set-phases.clan): the phase it goes in and the phase it comes out, for one

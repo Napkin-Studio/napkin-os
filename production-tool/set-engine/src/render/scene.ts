@@ -5,6 +5,7 @@ import * as THREE from 'three'
 import { buildSteps, makeMaterials, poseBatches } from './batch'
 import type { Built } from './batch'
 import { zonePoly } from '../plan/geom'
+import { waterAt, type WaterRec } from '../plan/ground'
 import { quote } from '../text/clean'
 import type { Atlas } from '../art/atlas'
 import type { Compiled } from '../plan/compile'
@@ -57,7 +58,7 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
     const g = new THREE.Mesh(new THREE.PlaneGeometry(Math.max(site1.w, site1.d) * 6, Math.max(site1.w, site1.d) * 6), new THREE.MeshStandardMaterial({ color: mode === 'full' ? 0x5f7f45 : 0xc9cdb8, roughness: 1 }))
     g.rotation.x = -Math.PI / 2; g.receiveShadow = true; w.add(g)
     yield
-    w.add(yield* pathMeshSteps(compiled.paths, mode))
+    w.add(yield* pathMeshSteps(compiled.paths, mode, compiled.waters))
     yield
     const S = yield* buildSteps(compiled.parts, M, { override: mode === 'full' ? null : (p) => (p.prim === 'plane' ? null : p.mat === 'flat' ? 'flat' : 'matte') })
     w.add(S.group)
@@ -309,7 +310,9 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
   /** The path ribbon, a step at a time (a GPS track has thousands of points). Each segment is its own quad (so a
    *  tight bend can't fold the ribbon inside out); each joint that turns gets a wedge on both sides, as many slices as
    *  the turn needs (a 1° turn is one sliver, not a 20-slice disc); the ends are round. Every face looks up. */
-  function* pathMeshSteps(paths: Json, mode: Json) {
+  function* pathMeshSteps(paths: Json, mode: Json, waters?: WaterRec[]) {
+    // (a path is not drawn over water: a bridge carries it there, or the water_crossing check says it is missing)
+    const dry = waters?.length ? (x: number, z: number) => !waterAt(waters, x, z) : null
     const pos: Json[] = [], col: Json[] = [], idx: Json[] = []; const c = new THREE.Color()
     let layer = 0, work = 0
     for (const p of paths.values()) {
@@ -319,6 +322,7 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
       const tri = (a: Json, b: Json, d: Json) => { const ux = pos[b * 3] - pos[a * 3], uz = pos[b * 3 + 2] - pos[a * 3 + 2], vx = pos[d * 3] - pos[a * 3], vz = pos[d * 3 + 2] - pos[a * 3 + 2]; if (uz * vx - ux * vz < 0) idx.push(a, d, b); else idx.push(a, b, d) }
       for (let i = 0; i < S.length - 1; i++) {
         const a = S[i], b = S[i + 1], dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz); if (L < 1e-6) continue
+        if (dry && !dry((a.x + b.x) / 2, (a.z + b.z) / 2)) continue
         const nx = -dz / L * hw, nz = dx / L * hw
         const v0 = vert(a.x + nx, a.z + nz), v1 = vert(a.x - nx, a.z - nz), v2 = vert(b.x + nx, b.z + nz), v3 = vert(b.x - nx, b.z - nz)
         tri(v0, v2, v1); tri(v1, v2, v3)
@@ -328,7 +332,7 @@ export function createScene(canvas: HTMLCanvasElement | OffscreenCanvas, W: numb
       const fan = (s: Json, a0: Json, a1: Json) => { let d = a1 - a0; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; const n = Math.max(1, Math.ceil(Math.abs(d) / 0.3)), o = vert(s.x, s.z); let prev = vert(s.x + Math.cos(a0) * hw, s.z + Math.sin(a0) * hw); for (let k = 1; k <= n; k++) { const t = a0 + d * k / n, v = vert(s.x + Math.cos(t) * hw, s.z + Math.sin(t) * hw); tri(o, prev, v); prev = v } }
       for (let i = 1; i < S.length - 1; i++) {
         const a = S[i - 1], b = S[i], d = S[i + 1]; const t1 = Math.atan2(b.z - a.z, b.x - a.x), t2 = Math.atan2(d.z - b.z, d.x - b.x); let dt = Math.abs(t2 - t1); if (dt > Math.PI) dt = 2 * Math.PI - dt
-        if (dt > 0.01) { fan(b, t1 + Math.PI / 2, t2 + Math.PI / 2); fan(b, t1 - Math.PI / 2, t2 - Math.PI / 2) }
+        if (dt > 0.01 && (!dry || dry(b.x, b.z))) { fan(b, t1 + Math.PI / 2, t2 + Math.PI / 2); fan(b, t1 - Math.PI / 2, t2 - Math.PI / 2) }
         if ((++work & 1023) === 0) yield
       }
       if (S.length > 1) { const a = S[0], b = S[1], t = Math.atan2(b.z - a.z, b.x - a.x); fan(a, t + Math.PI / 2, t + Math.PI); fan(a, t + Math.PI, t + 1.5 * Math.PI); const e = S[S.length - 1], f = S[S.length - 2], u = Math.atan2(e.z - f.z, e.x - f.x); fan(e, u - Math.PI / 2, u); fan(e, u, u + Math.PI / 2) }

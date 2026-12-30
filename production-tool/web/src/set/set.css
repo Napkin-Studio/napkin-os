@@ -322,3 +322,17 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .si-phases .si-hint { grid-column: 1 / -1; }
 /* the bar gives way first when the view is narrow (it scrolls sideways); the other controls keep their width */
 .sv-chrome > .sv-budget, .sv-chrome > .sv-roof, .sv-chrome > .sv-modes { flex: none; white-space: nowrap; }
+
+/* features/set-kit-more.clan: a kind's own group (an outline's buttons, water's ring), the Draw tool's hint and corners */
+.si-wrap { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.si-small { font-size: 12px; }
+.sv-hint { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; gap: 10px; align-items: center; padding: 6px 8px 6px 12px; border-radius: 10px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.12); font-size: 13px; z-index: 3; }
+.sv-hint b { font-weight: 600; }
+.sv-drawline { fill: none; stroke: var(--ag-act); stroke-width: 2; stroke-dasharray: 6 4; }
+.sv-drawfill { fill: color-mix(in srgb, var(--ag-act) 12%, transparent); stroke: none; }
+.sv-drawpt { fill: var(--card); stroke: var(--ag-act); stroke-width: 2; }
+.sv-drawpt.first { fill: var(--ag-act); }
+.sv-cknob { fill: var(--card); stroke: var(--ag-act); stroke-width: 2; pointer-events: none; }
+.sr-drawwrap { position: relative; display: inline-flex; }
+.sr-drawmenu { position: absolute; top: 38px; left: 0; z-index: 30; min-width: 260px; }
+.sr-drawmenu .pt-menurow { display: flex; justify-content: space-between; gap: 12px; width: 100%; }

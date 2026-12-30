@@ -14,6 +14,7 @@ import { keepOuts } from './keep-out'
 import { openings } from './opening'
 import { overlaps } from './overlap'
 import { siteChecks } from './site'
+import { waterChecks } from './water'
 import { world } from './world'
 
 /** How many times the ground of a pinned item the other must cover before no one-click fix moves it. */
@@ -46,7 +47,7 @@ export function* runChecks(ctx: Ctx): Generator<void, void, void> {
   yield* blockedPaths(ctx)
   yield* fireLanes(ctx)
   yield* entrances(ctx)
-  if (!prototype) { yield* openings(ctx); yield* keepOuts(ctx) }
+  if (!prototype) { yield* openings(ctx); yield* keepOuts(ctx); yield* waterChecks(ctx) }
   yield* world(ctx)
   yield* cameraShots(ctx)
   yield* cameraPaths(ctx)

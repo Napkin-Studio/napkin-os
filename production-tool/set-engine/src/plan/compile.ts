@@ -21,6 +21,7 @@ import { runChecks } from './checks'
 import { DIR, DOOR_CLEAR, GEN_KINDS, GEN_PARTS, ITEM_PARTS, MAX_PARTS, MAX_PARTS_PINNED, MAX_PIECES, REL_DIRS, RULE_KINDS, SIZE_KEYS, SWEEP_MARGIN, CAM_CLEAR } from './constants'
 import type { Ctx } from './context'
 import * as G from './geom'
+import { groundParts, waterRecord, type WaterRec } from './ground'
 import { alongRow } from './generators/along-row'
 import { bannerRow } from './generators/banner-row'
 import { bunting } from './generators/bunting'
@@ -79,6 +80,8 @@ export interface Compiled {
   ms: number
   /** The art requests, in the order they were made (empty when art is off). */
   art: ArtRequest[]
+  /** The water items (plan/ground.ts WaterRec), also in items: where the ground is wet (features/set-kit-more.clan). */
+  waters: WaterRec[]
   form: 'list' | 'document'
 }
 
@@ -158,7 +161,14 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
   }
 
   // ── 1b. ground that is not a crowd: a labelled area and a keep-out (nothing is built; the checks and the quantities read them) ──
-  for (const it of all.filter((x) => x.kind === 'area' || x.kind === 'keep_out')) if (it.id && it.zone) { const poly = G.zonePoly(it.zone); items.set(it.id, { id: it.id, kind: it.kind, it, poly, area: G.polyArea(poly) }) }
+  for (const it of all.filter((x) => x.kind === 'area' || x.kind === 'keep_out')) if (it.id && it.zone) { const poly = G.zonePoly(it.zone); items.set(it.id, { id: it.id, kind: it.kind, it, poly, area: G.polyArea(poly) }); P.sid = it.id; groundParts(P, it, poly, null); P.sid = null }
+  // ground covered by water (features/set-kit-more.clan): a zone or a channel, drawn on the ground; the checks and the rules keep off it
+  const waters: WaterRec[] = []
+  for (const it of all.filter((x) => x.kind === 'water')) {
+    if (!it.id) continue
+    const w = waterRecord(it); if (!w) { issue('invalid_size', it.id, `Water ${Q(it.id)} has no area and no length (its points are all the same)`, { fix: 'Draw it again' }); continue }
+    waters.push(w); items.set(it.id, w); P.sid = it.id; groundParts(P, it, null, w); P.sid = null
+  }
 
   // ── placement helpers ──
   const pathOf = (ref: Json, who: Json) => { const p = paths.get(ref); if (!p) { const t = byId.get(ref); issue('unknown_ref', who, t ? `${Q(who)} refers to ${Q(ref)} as a path, but it is a ${t.kind.replace(/_/g, ' ')}` : `${Q(who)} refers to path ${Q(ref)}, which is not in the plan`, { ids: [who, ref] }) } return p }
@@ -213,6 +223,7 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
     if (info.doors && !prototype) rec.doors = info.doors.map((o: Json) => { const [ox, oz] = G.rot(o.x, o.z, yaw); return { name: o.name, width: o.width, cx: x + ox, cz: z + oz, hw: o.width / 2, hd: DOOR_CLEAR, yaw: yaw + (o.along ? 0 : Math.PI / 2) } })
     if (info.opening) { const [ox, oz] = G.rot(info.opening.x, info.opening.z, yaw); rec.opening = { x: x + ox, z: z + oz, width: info.opening.width, yaw } }
     if (info.counters) rec.counters = info.counters.map((c: Json) => { const [ox, oz] = G.rot(c.x, c.z, yaw); return { x: x + ox, z: z + oz, yaw: yaw + (c.face || 0) } })
+    if (info.seats) rec.seats = info.seats.map((c: Json) => { const [ox, oz] = G.rot(c.x, c.z, yaw); return { x: x + ox, z: z + oz, face: yaw + c.face } })
     if (it.boarding) rec.counters = [{ x: it.boarding[0], z: it.boarding[1], yaw: G.yawToward(it.boarding[0] - x, it.boarding[1] - z) }]
     items.set(id, rec); for (const f of rec.foots) grid.add(f, id)
     return rec
@@ -260,7 +271,7 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
   const pinKeep = new Set(), byIdAll = new Map(all.filter((x) => typeof x.id === 'string').map((x) => [x.id, x]))
   { const st = all.filter((x) => pinOf(x) && typeof x.id === 'string').map((x) => x.id); while (st.length) { const id = st.pop(); if (pinKeep.has(id)) continue; pinKeep.add(id); const x = byIdAll.get(id); if (x) for (const r of REFS(x)) if (!pinKeep.has(r)) st.push(r) } }
   // what the generators read (the checks and the rules add theirs as they start)
-  const ctx: Ctx = { P, issues, issue, items, paths, spots, spotsOf, plan, site, siteBox, siteMax, grid, fenceGrid, boxes, allowed, allow, byId, all, tooMany, pathOf, nearestPath, resolveYaw, centreOf, worldFoot, fitOf, imageArt, art, placeStructure, anchorOf, arts, images, seed, stage, prototype }
+  const ctx: Ctx = { P, issues, issue, items, paths, waters, spots, spotsOf, plan, site, siteBox, siteMax, grid, fenceGrid, boxes, allowed, allow, byId, all, tooMany, pathOf, nearestPath, resolveYaw, centreOf, worldFoot, fitOf, imageArt, art, placeStructure, anchorOf, arts, images, seed, stage, prototype }
   for (const it of [...explicit, ...gens, ...deferred]) {
     yield
     stage('item ' + it.id)
@@ -380,5 +391,5 @@ export function* compileSteps(plan0: Json, { atlas = null, art: wantArt = false,
     for (const a of yield* resolveArtSteps(arts.list, atlas, images, issues)) issues.push(a)
   }
   for (let k = 0; k < issues.length; k++) { if ((k & 1023) === 1023) yield; const i = issues[k]; i.msg = cleanText(i.msg); if (i.fix) i.fix = cleanText(i.fix); i.id = String(i.id); if (i.ids) i.ids = i.ids.map((x) => String(x)) }   // ids are data: exactly as written
-  return { parts: P, items, paths, spots, spotsOf, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0, art: arts?.list ?? [], form: V.form }
+  return { parts: P, items, paths, spots, spotsOf, issues, cams, site, trees: treeList, solids: solids0, plan, ms: performance.now() - T0, art: arts?.list ?? [], form: V.form, waters }
 }

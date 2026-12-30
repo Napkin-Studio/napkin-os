@@ -12,6 +12,7 @@
 import { quote } from '../text/clean'
 import type { Issue, Json } from '../types'
 import { isDocForm, toBuildList } from './form'
+import { polyArea, polyBounds, rot, simplePoly, type Pt } from './geom'
 import { phaseIssues, readPhases } from './phases'
 import {
   ASPECT_RANGE, CAMERA, CSS_NAMES, GENERATORS, ITEM_RULES, KEY, LIMITS, META, MOVE, MOVE_RULES, NEEDS, PIN_PARTS, PLACE,
@@ -276,7 +277,25 @@ function checkItem0(it: Json, sch: Record<string, Field>, refs: [string, string]
     if (need) return { problem: { check: 'invalid_number', msg: need } }
   }
   if (it.kind === 'path' && out.closed != null) { if (out.loop == null) out.loop = out.closed; delete out.closed }
+  if (it.kind === 'existing' && out.outline) {
+    const o = outlineForm(out.outline, out.at, out.yaw); if ('msg' in o) return { problem: { check: 'invalid_size', field: 'outline', msg: o.msg } }
+    put(out, 'outline', o.outline); if (!out.at) put(out, 'at', o.at)
+  }
   return { item: out, warn, refs: refs.filter(([f]) => f !== 'id' && f !== 'kind') }
+}
+
+/** An existing building's outline in its stored form (schema.ts CANON outlineWithoutAt): its own frame, metres from
+ *  `at`, turned by `yaw`. With no `at` the corners are site coordinates: `at` becomes the middle of their bounds and
+ *  each corner is taken back by the yaw. Refused when it is not a simple polygon with some area. */
+export function outlineForm(pts: Pt[], at: Pt | undefined, yawDeg: number | undefined): { outline: Pt[]; at: Pt } | { msg: string } {
+  const P = pts.filter((p, i) => Math.hypot(p[0] - pts[(i + pts.length - 1) % pts.length][0], p[1] - pts[(i + pts.length - 1) % pts.length][1]) > 1e-6)
+  if (P.length < 3) return { msg: 'outline needs at least 3 different corners' }
+  if (!simplePoly(P)) return { msg: "outline's edges cross each other: give its corners in order round the building" }
+  if (polyArea(P) < 0.01) return { msg: 'outline has no area: its corners are in a line' }
+  if (at) return { outline: P, at }
+  const b = polyBounds(P), mid: Pt = [(b[0] + b[2]) / 2, (b[1] + b[3]) / 2], yaw = ((yawDeg ?? 0) * Math.PI) / 180
+  const r6 = (v: number): number => Math.round(v * 1e6) / 1e6 || 0
+  return { at: [r6(mid[0]), r6(mid[1])], outline: P.map(([x, z]) => { const [lx, lz] = rot(x - mid[0], z - mid[1], -yaw); return [r6(lx), r6(lz)] as Pt }) }
 }
 
 function aspectOf(a: Json): number | undefined {
