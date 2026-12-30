@@ -14,7 +14,8 @@ node acceptance/run.mjs --target prototype                # the prototype engine
 node --test acceptance/frozen.test.mjs                    # no browser: hashes, glue, rows, the judge
 ```
 
-Reports: `acceptance/out/summary.md`, `report.json` (every row with its outcome) and each suite's logs and
+Reports: `acceptance/out/summary.md`, `report.json` (every row with its outcome; a timing row also with
+`longestTaskMs`, its longest main-thread task as the round observed it, so a trend shows though timing does not gate) and each suite's logs and
 screenshots under `acceptance/out/<suite>/`. Exit 0 when every hard row holds, 1 when one does not, 2 when the
 suite could not run.
 

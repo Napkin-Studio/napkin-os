@@ -64,6 +64,8 @@ export class Atlas {
   limitPages: number; virtual: number; scale: number; boost: Record<string, number>; font: string; mono: string
   pages: Texture[]; canvases: Json[]; rows: { y: number; h: number; x: number }[][]; cells: number; issues: Json[]; cache: Map<string, Json>
   glyphCache: Map<string, boolean>; byId: Map<string, Json>; uploadPx: number; _probe: Json; swaps: ArtSwaps
+  /** Each source's transparency, read once per atlas (one build): a picture on 400 surfaces is read once, not 400 times. */
+  _empty = new WeakMap<object, boolean>()
   _batch?: Json; _tofu?: Json; disposed?: boolean; tickets?: Map<string, number>; onLive?: (p: number, cell: Cell) => void
   static _void: Json
   /** scale: pixels-per-metre multiplier for every surface (the texture budget lowers it); boost: id → extra
@@ -83,7 +85,9 @@ export class Atlas {
       Atlas._void ||= newCanvas(1, 1); this.virtual++
       this.canvases.push(Atlas._void); this.pages.push(new Texture()); this.rows.push([]); return this.pages.length - 1
     }
-    const c = newCanvas(PAGE, PAGE)
+    // CPU-backed (willReadFrequently, set at the first getContext): the scene reads each page back in bands to upload
+    // it (render/bands.ts), and reading a GPU-backed canvas flushes and copies the whole page back first (~133 ms)
+    const c = newCanvas(PAGE, PAGE); c.getContext('2d', { willReadFrequently: true })
     const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; t.anisotropy = 4
     this.canvases.push(c); this.pages.push(t); this.rows.push([]); return this.pages.length - 1
   }
@@ -263,7 +267,13 @@ export class Atlas {
   _checks(who: Json, src: Json, w: Json, h: Json, fit: Json, want: Json) {
     const up = this._upscale(src, want[0], want[1], fit)
     if (up > 1.5) this.issues.push({ check: 'artwork_lowres', id: who, msg: `The art is ${dims(src).join(' × ')} px; this ${w.toFixed(1)} × ${h.toFixed(1)} m surface needs about ${Math.round(want[0])} × ${Math.round(want[1])} (${up.toFixed(1)}× short)`, fix: 'Link a bigger file', extra: { short: +up.toFixed(2) } })
-    if (isEmpty(src)) this.issues.push({ check: 'artwork_empty', id: who, msg: 'The art is fully transparent: nothing would show', fix: 'Link the right file' })
+    if (this._isEmpty(src)) this.issues.push({ check: 'artwork_empty', id: who, msg: 'The art is fully transparent: nothing would show', fix: 'Link the right file' })
+  }
+  /** isEmpty, once per source for this atlas (a canvas redrawn later is read again by the next build's atlas, and by
+   *  replace, which forgets the source it is given). */
+  _isEmpty(src: Json): boolean {
+    if (!src || typeof src !== 'object') return isEmpty(src)
+    let v = this._empty.get(src); if (v === undefined) this._empty.set(src, v = isEmpty(src)); return v
   }
   /** Draw art into its cell. Whatever happens (a file that fails to draw), the page's clip and state are put back,
    *  so one bad file can never blank the art drawn after it. */
@@ -300,7 +310,7 @@ export class Atlas {
     }
   }
   /** Swap one surface's art in place (a dressing change): redraw its cell and re-upload that page only. */
-  //  A file too big to draw in one go (over 4096 px on a side) is shrunk first, a band at a time with the page free
+  //  A file too big to draw in one go (over MAX_SRC, 2048 px, on a side) is shrunk first, a band at a time with the page free
   //  between bands: then the answer is { ok, pending: true, done } and `done` resolves with the issues once the
   //  new art is on the surface. The newest replace of a picture wins: an older one still shrinking is dropped.
   //  What is replaced is the picture: every surface of the item showing it (every cell it is in) gets the new art,
@@ -314,6 +324,7 @@ export class Atlas {
     const tickets = (this.tickets ||= new Map()), ticket = (tickets.get(sk) || 0) + 1; tickets.set(sk, ticket)
     const cells = new Set([e]); for (const x of this.byId.values()) if (x.w && x.sk === sk) cells.add(x)
     const put = (img: Json) => {
+      if (img && typeof img === 'object') this._empty.delete(img)   // the new art is read afresh (a canvas can be redrawn between replaces)
       // the same checks as a first link: a new file can be smaller, empty, or a different shape. The art goes into
       // the cells the plan's file got (a rebuild draws it into the same cells: see image())
       const before = this.issues.length

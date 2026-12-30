@@ -2,7 +2,7 @@
 // and is tested in the browser) and fills the handles the parts carry; the art's issues are said as plan.js said them.
 import { describe, expect, test } from 'vitest'
 import { compile } from '../src/plan/compile'
-import { resolveArt } from '../src/art/resolve'
+import { resolveArt, resolveArtSteps } from '../src/art/resolve'
 import type { Atlas } from '../src/art/atlas'
 import type { Json } from '../src/types'
 import festival from './golden/festival.json'
@@ -79,5 +79,22 @@ describe('the art issues, said as the prototype said them', () => {
     const extra = C.issues.slice(plain.issues.length)
     expect(extra.length).toBe(plain.art.filter((r) => r.kind === 'image').length)
     expect(extra.every((i) => i.check === 'artwork_lowres' && i.short === 2)).toBe(true)
+  })
+})
+
+describe('the art steps leave the page free (features/set-engine-speed.clan, F4)', () => {
+  test('a task per picture and per 8 signs, as the prototype yielded', () => {
+    const p = structuredClone(v1)
+    for (let i = 0; i < 8; i++) p.items.push({ ...structuredClone(p.items.find((x: Json) => x.id === 'shop0')), id: `extra${i}`, at: [-60 + i * 8, -70] })
+    const C = compile(p, { art: true }), log: string[] = []
+    const A: Json = fakeAtlas(0); const text = A.text, image = A.image
+    A.text = (...a: Json[]) => { log.push('t'); return text(...a) }
+    A.image = (...a: Json[]) => { log.push('i'); return image(...a) }
+    const g = resolveArtSteps(C.art, A as Atlas, {}, C.issues)
+    for (;;) { const r = g.next(); if (r.done) break; log.push('|') }
+    const tasks = log.join('').split('|')
+    expect(log.filter((x) => x === 'i').length).toBe(C.art.filter((r) => r.kind === 'image').length)
+    expect(log.filter((x) => x === 't').length).toBeGreaterThan(16)
+    for (const t of tasks) { expect((t.match(/i/g) || []).length).toBeLessThanOrEqual(1); expect((t.match(/t/g) || []).length).toBeLessThanOrEqual(8) }
   })
 })
