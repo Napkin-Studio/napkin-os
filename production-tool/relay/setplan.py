@@ -1058,6 +1058,12 @@ def site_plan_for(sp) -> dict | None:
             "calibrated": bool(sp.get("calibrated")), **({"part": True} if sp.get("part") else {})}
 
 
+# A picture from the linked brief (relay-api setPlan.refs[].from; features/producer-whole-brief.clan): labelled as such,
+# and never read as a picture to put on a surface or as the brand's mark (the web never sends one so; this holds if it did).
+FROM_BRIEF = "the brief"
+BRIEF_NEVER = ("artwork", "logo", "product")
+
+
 def refs_for(refs) -> list[dict]:
     """The pictures linked into the set as pictures.labelled reads them: each one's name (relay-api setPlan.refs name:
     the ref's label, and its id when an art slot's image may name it) goes as its label, and its role as the Set agent
@@ -1070,8 +1076,12 @@ def refs_for(refs) -> list[dict]:
             if plan and not plan.get("part"):
                 plan, drawn = (None if drawn else plan), True
             role = "site_map" if plan else picture_role(r.get("role"))
+            # a picture of the brief (features/producer-whole-brief.clan): a client's reference, never artwork or a logo
+            if r.get("from") == "brief" and role in BRIEF_NEVER:
+                role = "style"
             out.append({"asset": r["asset"], "role": role,
                         **({"label": r["name"]} if r.get("name") else {}),
+                        **({"from": FROM_BRIEF} if r.get("from") == "brief" else {}),
                         **({"sitePlan": plan, "_px": SITE_PLAN_PX} if plan else {"_px": DETAIL_PX} if role in ("site_map", "layout") else {})})
     return out
 
@@ -1186,7 +1196,7 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
                                       {"asset": v, "role": "view"} for v in (sp.get("views") or [])],
                                      fetch, VIEWS_MAX, VIEW_PX, images, budget_s=PICTURES_BUDGET_S)
     refs = linked_pictures.labelled(refs_for(sp.get("refs")), fetch, PICTURES_MAX, PICTURE_PX, images,
-                                    budget_s=PICTURES_BUDGET_S, carry=("sitePlan",), px_key="_px")
+                                    budget_s=PICTURES_BUDGET_S, carry=("sitePlan", "from"), px_key="_px")
     step = sp["step"]
     cameras = cameras_for(plan.get("cameras"))
     out: dict = {
@@ -1217,12 +1227,14 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
         out["requirements"] = lines
     if sp.get("stage") in STAGE_WORDS:
         out["stage"] = STAGE_WORDS[sp["stage"]]
-    briefed = briefs.for_op(PURPOSE, {"brief": inp.get("brief")} if inp.get("brief") else {})
-    if briefed.get("brief"):
-        out["brief"] = briefed["brief"]
     ctx = job_context.for_op(PURPOSE, {"context": inp.get("context")} if inp.get("context") else {})
     if ctx.get("context"):
         out["context"] = ctx["context"]
+    # The brief goes first (features/producer-whole-brief.clan): the same for every round and step of an ask, so the
+    # planner sends it ahead of the rest with a cache point after it (SetPlanner.plan, the port's `lead`).
+    briefed = briefs.for_op(PURPOSE, {"brief": inp.get("brief")} if inp.get("brief") else {})
+    if briefed.get("brief"):
+        out = {"brief": briefed["brief"], **out}
     return out, images
 
 
@@ -1232,6 +1244,12 @@ def _kinds(items) -> dict:
         if isinstance(c, dict):
             counts[str(c.get("kind"))] = counts.get(str(c.get("kind")), 0) + 1
     return counts
+
+
+def _whole_counts(brief) -> dict:
+    """The whole brief's characters and parts (features/producer-whole-brief.clan): counts, never a word."""
+    chars, parts = briefs.whole_size((brief or {}).get("whole") if isinstance(brief, dict) else None)
+    return {"wholeChars": chars, "wholeParts": parts} if parts else {}
 
 
 def received(req: dict, body: dict | None = None) -> dict:
@@ -1254,6 +1272,8 @@ def received(req: dict, body: dict | None = None) -> dict:
         **({"stage": sp["stage"]} if sp.get("stage") else {}),
         "briefParts": sorted(k for k, v in spine.items() if v),
         "briefRoute": bool(isinstance(inp.get("brief"), dict) and (inp["brief"].get("route") or {}).get("name")),
+        **_whole_counts(inp.get("brief")),
+        **({"refsFromBrief": n} if (n := sum(1 for r in sp.get("refs") or [] if isinstance(r, dict) and r.get("from") == "brief")) else {}),
         "context": _kinds(inp.get("context")),
     }
     if body is not None:
@@ -1262,6 +1282,7 @@ def received(req: dict, body: dict | None = None) -> dict:
             "views": len(body.get("views") or []),
             "cameras": len((body.get("set") or {}).get("cameras") or {}),
             "briefParts": sorted(((body.get("brief") or {}).get("spine") or {}).keys()),
+            **_whole_counts(body.get("brief")),
             "context": _kinds(body.get("context")),
         }
     return out
@@ -1360,11 +1381,14 @@ class SetPlanner:
         got = received(req, body)
         usage = Usage()
         port = call_port(self.port, min(deadline - SETTLE_S, t0 + cap.hard_s), self.clock, cap.hard_tokens)
+        # The brief first, in its own block with a cache point after it (features/producer-whole-brief.clan): the second
+        # and later rounds and steps of an ask read the system prompt and the brief from the prompt cache.
+        lead = {"brief": body.pop("brief")} if "brief" in body else None
         try:
             answer = port.call(PURPOSE, self.system, body, self.schema, usage=usage,
                                attribution=req.get("jobId", PURPOSE), images=images or None, vision=bool(images),
                                model=used["model"], max_tokens=min(self.max_tokens, CAPS[cap_name(sp)].hard_tokens),
-                               effort=used["effort"])
+                               effort=used["effort"], **({"lead": lead} if lead else {}))
         except Exception as e:
             e.usage = spent(usage, port)
             e.model = used["model"]
@@ -1398,7 +1422,8 @@ class _PromptSchema:
 
 def _input_tokens(kw: dict) -> int:
     """About what a send's input comes to, on the high side."""
-    chars = len(kw.get("system") or "") + len(json.dumps(kw.get("schema") or {})) + sum(len(t.get("text") or "") for t in kw.get("turns") or [])
+    chars = len(kw.get("system") or "") + len(json.dumps(kw.get("schema") or {})) + sum(
+        len(t.get("text") or "") + len(t.get("lead") or "") for t in kw.get("turns") or [])
     return chars // CHARS_A_TOKEN + sum(_picture_tokens(im) for t in kw.get("turns") or [] for im in t.get("images") or [])
 
 
