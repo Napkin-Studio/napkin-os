@@ -92,7 +92,7 @@ jobs:
           uv pip install --target "$build/pkg" --python-platform x86_64-manylinux_2_28 --python-version 3.12 \
             --only-binary :all: -r "$build/requirements.txt"
           rsync -a --exclude tests --exclude .venv --exclude .local-data --exclude '__pycache__' \
-            --exclude results --exclude scripts \
+            --exclude results --exclude scripts --exclude producer/set/worker \
             --exclude '*.zip' --exclude uv.lock --exclude pyproject.toml --exclude README.md \
             production-tool/relay/ "$build/pkg/"
           mkdir -p "$build/pkg/contracts"

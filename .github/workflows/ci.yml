@@ -499,6 +499,14 @@ jobs:
           npx playwright install --with-deps chromium
           node --test acceptance/frozen.test.mjs
           node acceptance/run.mjs --jobs 2 --out acceptance/out
+      # The Producer's Set tools over the bundled Set engine (features/producer-run-host.clan). The relay tests above ran
+      # before the engine's packages were installed, so these skipped there; here they must run.
+      - name: Producer — the Set tools over the bundled engine
+        if: hashFiles('production-tool/set-engine/package.json') != ''
+        working-directory: production-tool/relay
+        env:
+          PRODUCER_WORKER_REQUIRED: "1"
+        run: uv run --python 3.12 pytest -q tests/test_producer_set.py
       - name: Set engine — keep the acceptance report
         if: failure() && hashFiles('production-tool/set-engine/acceptance/out/report.json') != ''
         uses: actions/upload-artifact@v4

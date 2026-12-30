@@ -3,3 +3,4 @@ build/
 *.zip
 .venv/
 prune-report-*.json
+producer/set/worker/dist/

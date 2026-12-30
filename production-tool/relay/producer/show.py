@@ -76,6 +76,9 @@ def lines(folder: str | Path) -> list[str]:
     thinking = ", ".join(f"{role.capitalize()} ${usd:.4f}" for role, usd in replies.items())
     out += ["", f"Cost: ${r.usd():.4f} of which the models ${r.usd(paid='model'):.4f}" + (f" ({thinking})" if thinking else "")
             + f" and paid tools ${r.usd(paid='tool'):.4f}. Worked {r.active / 60:.1f} minutes."]
+    steps = list(dict.fromkeys(a["step"] for a in r.amounts.values()))
+    if steps:
+        out.append("By step: " + ", ".join(f"{s} ${r.usd(s):.4f} ({r.count('turns', s)} answers, {r.count('calls', s)} calls)" for s in steps) + ".")
     if lost:
         out.append(f"{len(lost)} call{'s' * (len(lost) != 1)} never answered: the most each could cost is counted.")
     return out

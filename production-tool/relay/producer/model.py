@@ -7,6 +7,7 @@ Only our tools are sent, never one the provider runs itself (web search, code ex
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 import agent_cost
@@ -17,6 +18,22 @@ IMAGE_TOKENS = 5_000        # the most one picture counts for (4,784 on the curr
 EXTRA_TOKENS = 2_000        # what the provider adds around tools
 NOT_BILLED = ("auth", "not_found", "invalid_request", "rate_limited", "overloaded")
 TRY_AGAIN = ("rate_limited", "overloaded", "server", "timeout")
+# Claude stays in the EU (owner rule 2026-12-25): every role on Opus 5.5 through the eu. inference profile. The alias
+# opus-5.5 resolves to global.anthropic.* on Bedrock, so the id is named here, not the alias.
+EU_OPUS = "eu.anthropic.claude-opus-5-5"
+PRODUCER_ROUTES = {"purposes": {"producer_reader": {"model": EU_OPUS, "effort": "medium"},
+                                "producer_builder": {"model": EU_OPUS, "effort": "medium"},
+                                "producer_critic": {"model": EU_OPUS, "effort": "medium"},
+                                "producer_checker": {"model": EU_OPUS, "effort": "low"}}}
+_REGION = re.compile(r"^([a-z0-9-]+)\.anthropic\.")
+
+
+def outside_eu(model: str, api: str) -> bool:
+    """A route outside the EU: a region prefix other than eu., or on Bedrock any id without it."""
+    m = _REGION.match(model)
+    if m:
+        return m.group(1) != "eu"
+    return api == "bedrock"
 
 
 @dataclass(frozen=True)
@@ -51,10 +68,13 @@ class ClaudeTurns:
             raise ValueError("the harness needs Claude, direct or on Bedrock")
         # No silent second try by the SDK: it could be billed twice and we would hold for one.
         self.client = wire.client.with_options(max_retries=0)
+        self.api = wire.api
         self.routes, self.prices, self.timeout, self.least, self.max_tokens = routes, prices, timeout, min(least, timeout), max_tokens
 
     def route(self, role: str):
         r = self.routes.resolve(f"producer_{role}")
+        if outside_eu(r.model, self.api):
+            raise ModelError(f"{r.model} is not an EU route; the Producer uses eu.anthropic.* only", "invalid_request")
         if agent_cost.price(r.model, self.prices) is None:
             raise ModelError(f"{r.model} has no price in agent_cost.py, so no limit could hold", "invalid_request")
         if "haiku-5-5" in r.model:
