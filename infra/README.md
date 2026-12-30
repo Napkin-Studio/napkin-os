@@ -264,8 +264,12 @@ UAT signs in with a password (`web_auth = "cognito"`,
 user pool. The People list stays the gate (`web_people_list = true`, so the
 task also gets `NAPKIN_AUTH_ROSTER`): only active people on the list get in,
 and the People page and agency looks stay. `accounts.uat.tsv` only seeds the
-list the first time; after that the People page is the list. Staging still
-signs in from the roster.
+list the first time; after that the People page is the list. Staging signs in
+the same way once its Terraform is applied (`infra/envs/staging`, owner
+2026-12-07): its pool is `napkin-staging-studio`, its claim secret
+`napkin-staging/web/claim-secret`, and its People list was seeded from
+`accounts.napkin.tsv`. Apply it before the release that carries the password
+code reaches staging, then make its accounts with `--claim` as below.
 
 **Apply before deploy.** These are task-definition and Secrets Manager changes,
 so they reach AWS only by `terraform apply`. In `infra/envs/uat`, plan and read
