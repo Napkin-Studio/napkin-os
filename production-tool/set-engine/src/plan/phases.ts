@@ -98,15 +98,64 @@ export function standing(plan: Json, phaseId: string | null): { stands: Set<stri
   return { stands, carried }
 }
 
-/** The plan of one phase: the same plan with only the items that stand in it (and those they are placed from). Either
- *  form (items as a map or a list). null, or a phase the set does not have, gives the plan itself. */
+/** The plan of one phase: the same plan with only the items that stand in it (and those they are placed from), and
+ *  only the shots of that phase or of none, with their moves (features/set-phases-more.clan). Either form (items,
+ *  cameras and moves as maps or lists). null (All) keeps every item but leaves out the shots that show a phase the set
+ *  has (they are checked in their phase; the owner's answer, 2026-12-30). A phase the set does not have gives the plan
+ *  itself. Nothing to leave out gives the same object. */
 export function planAtPhase<P extends object>(plan0: P, phaseId: string | null): P {
   const plan: Json = plan0
-  if (phaseId == null || !phasesOf(plan).some((p) => p.id === phaseId)) return plan0
+  const ids = new Set(phasesOf(plan).map((p) => p.id))
+  if (phaseId != null && !ids.has(phaseId)) return plan0
+  // the shots kept: those of this phase or of none (a phase the set does not have reads as none, as an item's does)
+  const keepCam = (c: Json): boolean => !isObj(c) || typeof c.phase !== 'string' || !ids.has(c.phase) || c.phase === phaseId
+  const camRows = rowsOf(plan.cameras, 'name')
+  const goneCams = new Set(camRows.filter(([, c]) => !keepCam(c)).map(([id]) => id))
+  const moveRows = rowsOf(plan.camera_paths, 'name')
+  const goneMoves = new Set(moveRows.filter(([, m]) => isObj(m) && typeof m.camera === 'string' && goneCams.has(m.camera)).map(([id]) => id))
+  let out: Json = plan
+  if (goneCams.size) out = { ...out, cameras: drop(plan.cameras, 'name', goneCams) }
+  if (goneMoves.size) out = { ...out, camera_paths: drop(plan.camera_paths, 'name', goneMoves) }
+  if (phaseId == null) return out
   const { stands, carried } = standing(plan, phaseId), keep = (id: string): boolean => stands.has(id) || carried.has(id)
   const items = Array.isArray(plan.items) ? plan.items.filter((x: Json) => !isObj(x) || typeof x.id !== 'string' || keep(x.id))
     : Object.fromEntries(Object.entries<Json>(plan.items ?? {}).filter(([id]) => keep(id)))
-  return { ...plan, items }
+  return { ...out, items }
+}
+
+/** A list's or a map's entries as [key, value]: a list entry is keyed by its own `field` (a camera's and a move's is its
+ *  name in the build list). */
+function rowsOf(v: Json, field: string): [string, Json][] {
+  if (Array.isArray(v)) return v.map((x: Json) => [isObj(x) ? String(x[field] ?? x.id ?? '') : '', x] as [string, Json])
+  return isObj(v) ? Object.entries<Json>(v) : []
+}
+function drop(v: Json, field: string, gone: ReadonlySet<string>): Json {
+  if (Array.isArray(v)) return v.filter((x: Json) => !(isObj(x) && gone.has(String(x[field] ?? x.id ?? ''))))
+  return Object.fromEntries(Object.entries<Json>(v).filter(([k]) => !gone.has(k)))
+}
+
+/** The phase standing on a day (YYYY-MM-DD), by the phases' dates (features/set-phases-more.clan; the date scrubber):
+ *  the phase whose start to end holds the day (where two do, the later in the list wins); on a day between phases, the
+ *  phase that ended last before it, `after: true` (the site as that phase left it); before every phase, null. A phase
+ *  with no dates is skipped; one with a start or an end only is that one day. */
+export function phaseOnDay(phases: readonly Phase[], day: string): { id: string; after: boolean } | null {
+  let on: string | null = null, before: { id: string; end: string } | null = null
+  for (const p of phases) {
+    const a = p.start ?? p.end, b = p.end ?? p.start
+    if (!a || !b) continue
+    if (a <= day && day <= b) on = p.id
+    else if (b < day && (!before || b >= before.end)) before = { id: p.id, end: b }
+  }
+  if (on) return { id: on, after: false }
+  return before ? { id: before.id, after: true } : null
+}
+
+/** The first and last days the phases' dates cover, or null when fewer than two phases have dates. */
+export function datedSpan(phases: readonly Phase[]): { from: string; to: string } | null {
+  const dated = phases.filter((p) => p.start || p.end)
+  if (dated.length < 2) return null
+  const days = dated.flatMap((p) => [p.start, p.end].filter((d): d is string => !!d)).sort()
+  return { from: days[0]!, to: days[days.length - 1]! }
 }
 
 /** How many items go in at each phase and how many stand in it, for the legend. */

@@ -135,11 +135,12 @@ export function makeClipsRows(frames: number, endCards: number, named: number): 
  *  pins included: what is pinned never moves), its checks, the scope, the pictures linked into it (refsToSend: at most 8,
  *  with each step's first round), and how many rounds may go; then the brief linked to the set and its Brand Clan, as for
  *  any job (the parts and kinds opReads.set_plan reads); then that nothing goes until Ask. */
-export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean; picks?: RefPicks }): SendRow[] {
+export function setPlanRows(d: ProductionDocument, setId: Id, o: { items: number; checks: number; scope: readonly string[]; layout: boolean; picks?: RefPicks; phase?: string }): SendRow[] {
   const n = (k: number, one: string, many: string) => `${k.toLocaleString('en')} ${k === 1 ? one : many}`
   const what: SendRow[] = [
-    o.items ? { key: 'set', label: `The set: ${n(o.items, 'item', 'items')}`, detail: 'its site, items and cameras, and what is pinned (the Producer never moves it)' }
+    o.items ? { key: 'set', label: `The set: ${n(o.items, 'item', 'items')}`, detail: 'its site, items, cameras and their moves, and what is pinned (the Producer never moves it)' }
       : { key: 'set', label: 'The empty site', detail: 'its size; the Producer lays it out in three steps: paths, then units, then people' },
+    ...(o.phase ? [{ key: 'phase', label: `The phase shown · ${o.phase}`, detail: `the rounds check only what stands in ${o.phase}, and its shots; the whole set still goes` }] : []),
     ...(o.checks ? [{ key: 'checks', label: n(o.checks, 'check', 'checks'), detail: 'errors first, at most 40 a round' }] : []),
     ...(o.scope.length ? [{ key: 'scope', label: `About ${o.scope.slice(0, 3).map((x) => `"${x}"`).join(', ')}${o.scope.length > 3 ? ` and ${o.scope.length - 3} more` : ''}`, detail: 'the focus to start from, not a limit: the Producer may change other items when the ask needs it' }] : []),
     ...(Object.keys(d.sets?.[setId]?.requirements ?? {}).length ? [{ key: 'needs', label: 'What the job needs', detail: 'the lines of the list your words are about, and its rules' }] : []),

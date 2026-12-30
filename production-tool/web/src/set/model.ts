@@ -7,7 +7,7 @@
 // pins `yaw`, a resize pins `size`, on by default, with a per-person setting to turn it off. Only a person pins.
 
 import { rankBetween } from '../../../clan-store/src/rank'
-import type { ProductionDocument, SetCamera, SetCameraOps, SetMove, SetPhase, SetPhaseRow, SetReading, SetRequirement, SetSite } from '../contracts/types'
+import type { ProductionDocument, SetCamera, SetCameraOps, SetMove, SetMoveOps, SetPhase, SetPhaseRow, SetReading, SetRequirement, SetSite } from '../contracts/types'
 import { systemUpdate, updateDoc } from '../doc/store'
 import type { DocumentStore } from '../doc/types'
 import { newId } from '../lib/ulid'
@@ -144,11 +144,18 @@ export function namedInView(group: string, it: Pick<SetItem, 'kind' | 'label' | 
 }
 
 /** The plan the engine compiles (the prototype's form: items as a list with their ids, in rank order). */
-export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { id: string; name: string })[]; phases?: Record<string, SetPhase> } {
+export function toPlan(set: SetEntity): { name: string; site: SetSite; items: (SetItem & { id: string })[]; cameras: (Record<string, unknown> & { id: string; name: string })[]; phases?: Record<string, SetPhase>; camera_paths?: Record<string, SetMove> } {
   const cameras = Object.entries(set.cameras ?? {})
     .sort((a, b) => ((a[1].rank ?? a[0]) < (b[1].rank ?? b[0]) ? -1 : 1))
     .map(([id, c]) => ({ ...c, id, name: (c.name as string | undefined) ?? id }))
-  return { name: set.name, site: planSite(set.site), items: itemsInOrder(set), cameras, ...(set.phases ? { phases: set.phases } : {}) }
+  const moves = movesOf(set)
+  return { name: set.name, site: planSite(set.site), items: itemsInOrder(set), cameras, ...(set.phases ? { phases: set.phases } : {}), ...(moves ? { camera_paths: moves } : {}) }
+}
+
+/** The set's camera moves (features/set-phases-more.clan), or undefined when it has none: what goes to the engine's
+ *  checks (camera_path_collides), the Producer and a send. */
+export function movesOf(set: Pick<SetEntity, 'camera_paths'>): Record<string, SetMove> | undefined {
+  return set.camera_paths && Object.keys(set.camera_paths).length ? set.camera_paths : undefined
 }
 
 /** The site as a plan carries it out of the room (to the engine, a still, the Producer): never the drawing under the
@@ -420,6 +427,8 @@ export interface Proposal {
   scale?: { by: number; about?: [number, number] }
   phases?: SetPhaseRow[]
   cameras?: SetCameraOps
+  /** Camera move changes (features/set-phases-more.clan): a removed camera's moves are among the removes. */
+  moves?: SetMoveOps
   /** In what the engine accepted of a scale: the scale it applied, for the drawing under the plan (which the engine
    *  never sees: planSite). */
   scaled?: { by: number; about: [number, number] }
@@ -439,7 +448,13 @@ export async function writeAccepted(store: DocumentStore, setId: string, accepte
   const camSets = Object.entries(cams?.set ?? {}).filter(([id]) => set.cameras?.[id])
   const camRemoves = (cams?.remove ?? []).filter((id) => set.cameras?.[id])
   const camAdds = (cams?.add ?? []).filter((a) => !set.cameras?.[a.id])
-  if (!sets.length && !removes.length && !adds.length && !site && !phases && !camSets.length && !camRemoves.length && !camAdds.length) return false
+  const mv = accepted.moves
+  const moveSets = Object.entries(mv?.set ?? {}).filter(([id]) => set.camera_paths?.[id])
+  const moveRemoves = (mv?.remove ?? []).filter((id) => set.camera_paths?.[id])
+  const moveAdds = (mv?.add ?? []).filter((a) => !set.camera_paths?.[a.id])
+  if (!sets.length && !removes.length && !adds.length && !site && !phases && !camSets.length && !camRemoves.length && !camAdds.length && !moveSets.length && !moveRemoves.length && !moveAdds.length) return false
+  let lastMove = Object.values(set.camera_paths ?? {}).map((m) => m.rank).filter((r): r is string => typeof r === 'string').sort().at(-1) ?? null
+  const moveRanks = moveAdds.map(() => { try { lastMove = rankBetween(lastMove, null) } catch { lastMove = `${lastMove}V`.slice(0, 64) } return lastMove! })
   let lastCam = Object.values(set.cameras ?? {}).map((c) => c.rank).filter((r): r is string => typeof r === 'string').sort().at(-1) ?? null
   const camRanks = camAdds.map(() => { try { lastCam = rankBetween(lastCam, null) } catch { lastCam = `${lastCam}V`.slice(0, 64) } return lastCam! })
   let last = itemsInOrder(set).at(-1)?.rank ?? null
@@ -488,6 +503,23 @@ export async function writeAccepted(store: DocumentStore, setId: string, accepte
       s.cameras ??= {}
       s.cameras[id] = { ...structuredClone(rest), rank: camRanks[i]! } as SetCamera
     })
+    // the camera moves, after the cameras they are for
+    for (const [id, fields] of moveSets) {
+      const m = s.camera_paths?.[id] as Record<string, unknown> | undefined
+      if (!m) continue
+      for (const [k, v] of Object.entries(fields)) {
+        if (k === 'rank') continue
+        if (v === null || v === undefined) delete m[k]
+        else m[k] = structuredClone(v)
+      }
+    }
+    for (const id of moveRemoves) delete s.camera_paths?.[id]
+    moveAdds.forEach((a, i) => {
+      const { id, ...rest } = a
+      s.camera_paths ??= {}
+      s.camera_paths[id] = { ...structuredClone(rest), rank: moveRanks[i]! } as SetMove
+    })
+    if (s.camera_paths && !Object.keys(s.camera_paths).length) delete s.camera_paths
   }, words)
   return true
 }
@@ -513,6 +545,8 @@ export async function setPhases(store: DocumentStore, setId: string, list: reado
     if (!s) return
     s.phases = phaseMap(list.map((p) => { const o: SetPhaseRow = { id: p.id, name: p.name.trim().slice(0, 80) || 'Phase' }; if (p.start) o.start = p.start; if (p.end) o.end = p.end; if (p.note) o.note = p.note; return o }))
     for (const it of Object.values(s.items)) for (const f of ['phase_in', 'phase_out'] as const) if (typeof it[f] === 'string' && !ids.has(it[f] as string)) delete it[f]
+    // a shot that showed a phase now gone shows All (features/set-phases-more.clan)
+    for (const c of Object.values(s.cameras ?? {})) if (typeof c.phase === 'string' && !ids.has(c.phase)) delete c.phase
   }, words)
   return true
 }

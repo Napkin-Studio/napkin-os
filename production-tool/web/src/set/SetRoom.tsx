@@ -101,16 +101,15 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const autoPin = autoPinOn(ui.setAutoPin, ui.me?.participantId)
   const opts = useMemo(() => ({ autoPin }), [autoPin])
   const store = services.doc
-  // The Set agent (features/set-agent.clan): its rounds, its proposal card, its ghosts.
-  const agent = useSetAgent(set, engine, builtAll)
   // What the job needs, read from everything linked, and the staged build from it (features/producer-reads-all.clan).
   const needs = useNeeds(set, engine, builtAll)
 
   // The top bar reads "› Canvas › Set" while this is open; Canvas closes it.
   useCanvasPage('Set', onClose)
 
-  // Compile on every change of the plan (the engine yields; the room never holds meshes).
-  const plan = useMemo(() => toPlan(set), [set])
+  // Compile on every change of the plan (the engine yields; the room never holds meshes). All checks the whole set
+  // less the shots that show a phase: those are checked in their phase (features/set-phases-more.clan).
+  const plan = useMemo(() => toPlan(setAtPhase(set, null)), [set])
   useEffect(() => {
     if (!engine) return
     let alive = true
@@ -128,6 +127,9 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   // (while a phase just picked is being built, the view keeps the last one it showed: no empty frame between two)
   const built = phase ? builtPhase?.built ?? builtAll : builtAll
   const away = useMemo(() => new Set(phase ? Object.keys(set.items).filter((id) => !shown.items[id]) : []), [phase, set.items, shown])
+  // The Set agent (features/set-agent.clan): its rounds, its proposal card, its ghosts. Asked in a phase, its checks
+  // are that phase's (features/set-phases-more.clan).
+  const agent = useSetAgent(set, engine, built, phase)
 
   // Selection follows the plan: an item taken out (undo, someone else) leaves it.
   const selected = useMemo(() => picked.filter((id) => set.items[id]), [picked, set.items])
@@ -137,7 +139,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setTimeout(() => setToast((t) => (t?.text === text ? null : t)), 5000)
   }, [])
   // The Shots workspace (features/set-views.clan): its list, inspector, look-through, band menu and keys.
-  const shotsUi = useShots({ set, built: builtAll, view, workspace, viewSize: () => ({ w: view_w(), h: view_h() }), toShots: () => pick('shots'), say })
+  const shotsUi = useShots({ set, built, view, workspace, viewSize: () => ({ w: view_w(), h: view_h() }), toShots: () => pick('shots'), say, phase, onPhase: setPhase, orbit: mode === 'orbit' })
   const pinnedNow = useCallback((ids: readonly string[], part: 'at' | 'yaw' | 'size') => {
     if (!autoPin || pinToastSaid) return
     if (ids.every((id) => pinParts(set.items[id]?.pinned).has(part))) return
@@ -431,6 +433,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 })}
               </div>
             </div>
+            {shotsUi.marks}
             {agent.run?.phase === 'review' && <Ghosts view={view} rows={agent.run.rows ?? []} ticked={agent.run.ticked ?? new Set()} preview={agent.preview?.built ?? null} built={built} hover={agent.hover} />}
             <div className="sv-corner">
               <span className="sv-snap pt-mono" title="Snap: grid 0.5 m, turns 15°. Hold Ctrl to place freely">Snap 0.5 m</span>
@@ -474,7 +477,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
         </main>
 
         <Booth state={booth} earned count={agent.run?.phase === 'review' ? 1 : 0}
-          footer={<AskBox agent={agent} set={set} selected={selected} issues={built?.issues ?? []} onDeselect={(id) => setSelected((s) => s.filter((x) => x !== id))} />}>
+          footer={<AskBox agent={agent} set={set} selected={selected} issues={built?.issues ?? []} onDeselect={(id) => setSelected((s) => s.filter((x) => x !== id))} {...(phaseName ? { phase: phaseName } : {})} />}>
           {/* One pane at a time (the owner's cleaner room, 2026-12-20): the Producer's round while it runs or waits for
               review, else the shot, else the clicked item, else the set. */}
           <NeedsCard set={set} needs={needs} onList={() => { setLeft('needs'); setLeftOpen(true) }} />

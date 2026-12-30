@@ -45,3 +45,40 @@
 .vw-lookwait { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 24px; background: #000; color: #cfcfcf; font-size: 13px; text-align: center; }
 .vw-hints { position: absolute; bottom: 12px; font-size: 11.5px; color: #b8b8b8; }
 .vw-hints kbd { color: inherit; }
+
+/* the shots over the view, a shot's move and Play on the plan (features/set-phases-more.clan) */
+.vw-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 2; }
+.vw-cammark .vw-camwedge { fill: rgba(20, 20, 19, 0.08); stroke: #3a3631; stroke-width: 1; }
+.vw-cammark .vw-camdot { fill: #fff; stroke: #3a3631; stroke-width: 1.5; }
+.vw-cammark .vw-camn { font: 700 10px var(--font-ui, sans-serif); text-anchor: middle; fill: #141413; }
+.vw-cammark.on .vw-camwedge { fill: color-mix(in srgb, var(--ag-act, #515bff) 22%, transparent); stroke: var(--ag-act, #515bff); stroke-width: 1.6; }
+.vw-cammark.on .vw-camdot { fill: var(--ag-act, #515bff); stroke: #fff; }
+.vw-cammark.on .vw-camn { fill: #fff; }
+.vw-cammark.dim { opacity: 0.4; }
+.vw-moveline { fill: none; stroke: var(--ag-act, #515bff); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.vw-movearrow { fill: var(--ag-act, #515bff); }
+.vw-movekey circle { fill: #fff; stroke: var(--ag-act, #515bff); stroke-width: 2; }
+.vw-movekey text, .vw-playmark text { font: 600 10.5px var(--font-mono, monospace); fill: var(--ink, #141413); paint-order: stroke; stroke: rgba(255, 255, 255, 0.85); stroke-width: 3px; }
+.vw-playmark polygon { fill: rgba(214, 51, 108, 0.18); stroke: #d6336c; stroke-width: 1.5; }
+.vw-playmark circle { fill: #d6336c; stroke: #fff; stroke-width: 2; }
+.vw-playmark text { text-anchor: middle; }
+.vw-pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.vw-pill { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-radius: 999px; font-size: 11px; line-height: 18px; background: color-mix(in srgb, var(--ink) 7%, transparent); color: var(--ink); white-space: nowrap; }
+.vw-pill.mv { background: color-mix(in srgb, var(--ag-act, #515bff) 12%, transparent); color: var(--ag-act, #515bff); }
+.vw-pill .sv-phasedot, .vw-insp .sv-phasedot, .vw-lookphase .sv-phasedot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.vw-foot { font-size: 12px; line-height: 1.45; margin: 4px 0 0; }
+.vw-move { display: flex; flex-direction: column; gap: 6px; }
+.vw-move .row { display: flex; align-items: center; gap: 8px; }
+.vw-ghead { display: flex; align-items: center; justify-content: space-between; font-weight: 600; font-size: 12.5px; margin-top: 4px; }
+.vw-ghead .pt-mono { font-weight: 400; color: var(--muted); font-size: 11.5px; }
+.vw-lookplay { display: flex; align-items: center; gap: 8px; }
+.vw-lookplay input[type='range'] { width: 180px; }
+.vw-lookphase { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.vw-lookhead > b { white-space: nowrap; }
+.vw-lookhead > .pt-mono.faint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-lookplay { flex: none; white-space: nowrap; }
+.vw-lookplay .pt-mono { min-width: 64px; text-align: right; }
+.vw-lookhead .vw-lookplay .btn { min-width: 84px; }
+.vw-lookhead .vw-lookplay .btn.primary, .vw-lookhead .vw-lookplay .btn[aria-pressed='true'] { background: var(--ag-act, #515bff); color: #fff; border-color: transparent; }
+.vw-lookhead .vw-lookplay .btn:disabled { opacity: 0.45; }
+@media (max-width: 1360px) { .vw-lookplay input[type='range'] { width: 120px; } }

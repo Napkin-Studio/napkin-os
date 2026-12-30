@@ -96,6 +96,7 @@
           "mode",
           "name",
           "note",
+          "phase",
           "plan",
           "pos",
           "roof_off"
@@ -215,6 +216,11 @@
         },
         "note": {
           "maxLength": 2000,
+          "type": "string"
+        },
+        "phase": {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
           "type": "string"
         },
         "plan": {
@@ -3566,6 +3572,21 @@
       },
       "type": "object"
     },
+    "moveChange": {
+      "additionalProperties": true,
+      "description": "One move's field changes: { field: value }; null takes a field out. The engine checks the move they leave.",
+      "minProperties": 1,
+      "propertyNames": {
+        "enum": [
+          "camera",
+          "keys",
+          "loop",
+          "name",
+          "note"
+        ]
+      },
+      "type": "object"
+    },
     "moveEntry": {
       "additionalProperties": false,
       "allOf": [
@@ -3807,6 +3828,11 @@
         },
         "note": {
           "maxLength": 2000,
+          "type": "string"
+        },
+        "phase": {
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
           "type": "string"
         },
         "plan": {
@@ -4435,6 +4461,53 @@
       "type": "object",
       "unevaluatedProperties": false
     },
+    "newMove": {
+      "additionalProperties": false,
+      "allOf": [
+        {
+          "description": "needs at least two keys",
+          "required": [
+            "keys"
+          ]
+        }
+      ],
+      "description": "A camera move a proposal adds: its id is the key it will have, camera the id of the camera (shot) it is for. At most 24 keys and 60 s; straight lines between keys; the engine keeps every key at least 0.3 m up.",
+      "properties": {
+        "camera": {
+          "$ref": "#/$defs/itemId",
+          "description": "The id of the camera (shot) the move is for."
+        },
+        "id": {
+          "$ref": "#/$defs/itemId"
+        },
+        "keys": {
+          "description": "Times in seconds, going up; a proposed move lasts at most 60 s (the engine and the relay check both).",
+          "items": {
+            "$ref": "#/$defs/moveKey"
+          },
+          "maxItems": 24,
+          "minItems": 2,
+          "type": "array"
+        },
+        "loop": {
+          "type": "boolean"
+        },
+        "name": {
+          "maxLength": 80,
+          "type": "string"
+        },
+        "note": {
+          "maxLength": 2000,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "camera",
+        "keys"
+      ],
+      "type": "object"
+    },
     "newPhase": {
       "additionalProperties": false,
       "allOf": [
@@ -4476,7 +4549,7 @@
       "type": "object"
     },
     "patch": {
-      "description": "What a proposal or a fix changes. Open: proposal and fixPatch close it. site, scale, phases and cameras were added 2026-12-22 (features/set-phases.clan; additive).",
+      "description": "What a proposal or a fix changes. Open: proposal and fixPatch close it. site, scale, phases and cameras were added 2026-12-22 (features/set-phases.clan; additive); moves 2026-12-30 (features/set-phases-more.clan; additive).",
       "properties": {
         "add": {
           "items": {
@@ -4508,6 +4581,48 @@
                 "$ref": "#/$defs/cameraChange"
               },
               "maxProperties": 100,
+              "propertyNames": {
+                "$ref": "#/$defs/itemId"
+              },
+              "type": "object"
+            },
+            "why": {
+              "additionalProperties": {
+                "maxLength": 280,
+                "minLength": 1,
+                "type": "string"
+              },
+              "propertyNames": {
+                "$ref": "#/$defs/itemId"
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "moves": {
+          "additionalProperties": false,
+          "description": "Camera move changes: fields set on moves the set has, moves added (each naming its camera), moves removed, and a why per move. A move whose camera the proposal removes goes with it.",
+          "properties": {
+            "add": {
+              "items": {
+                "$ref": "#/$defs/newMove"
+              },
+              "maxItems": 6,
+              "type": "array"
+            },
+            "remove": {
+              "items": {
+                "$ref": "#/$defs/itemId"
+              },
+              "maxItems": 100,
+              "type": "array"
+            },
+            "set": {
+              "additionalProperties": {
+                "$ref": "#/$defs/moveChange"
+              },
+              "maxProperties": 6,
               "propertyNames": {
                 "$ref": "#/$defs/itemId"
               },

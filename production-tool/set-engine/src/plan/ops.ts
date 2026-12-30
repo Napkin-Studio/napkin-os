@@ -11,7 +11,7 @@ import type { Issue, Json } from '../types'
 import { readPhase, spanOf } from './phases'
 import type { Phase } from './phases'
 import { rankAfter } from './rank'
-import { ASPECT_RANGE, CAMERA, CAMERA_ATTACH, ITEM_ID, LIMITS, MAP_LIMITS, PHASE_LIMITS, PROPOSAL, SCALE, SCHEMAS, SITE } from './schema'
+import { ASPECT_RANGE, CAMERA, CAMERA_ATTACH, ITEM_ID, KEY, LIMITS, MAP_LIMITS, MOVE, PHASE_LIMITS, PROPOSAL, SCALE, SCHEMAS, SITE } from './schema'
 import type { Field } from './schema'
 import { check, unmet } from './validate'
 
@@ -96,13 +96,23 @@ export function scaleCamera(c: Json, s: Scale): Record<string, Json> {
   return out
 }
 
-/** Everything a scale changes on a document-form plan: each item's fields, each camera's, and the site's sides. */
-export function scaleChanges(plan: Json, s: Scale): { set: Record<string, Record<string, Json>>; cameras: Record<string, Record<string, Json>>; site: { w: number; d: number } } {
-  const set: Record<string, Record<string, Json>> = {}, cameras: Record<string, Record<string, Json>> = {}
+/** The keys of one camera move after a scale (features/set-phases-more.clan): each key's pos and look as a free
+ *  camera's (moved about the point, heights scaled, never under the ground). Null when nothing changes. */
+export function scaleMove(m: Json, s: Scale): Json[] | null {
+  if (!Array.isArray(m?.keys)) return null
+  const keys = m.keys.map((k: Json) => (isMap(k) ? { ...k, ...scaleCamera({ pos: k.pos, look: k.look }, s) } : k))
+  return same(keys, m.keys) ? null : keys
+}
+
+/** Everything a scale changes on a document-form plan: each item's fields, each camera's, each camera move's keys, and
+ *  the site's sides. */
+export function scaleChanges(plan: Json, s: Scale): { set: Record<string, Record<string, Json>>; cameras: Record<string, Record<string, Json>>; moves: Record<string, Record<string, Json>>; site: { w: number; d: number } } {
+  const set: Record<string, Record<string, Json>> = {}, cameras: Record<string, Record<string, Json>> = {}, moves: Record<string, Record<string, Json>> = {}
   for (const [id, it] of Object.entries<Json>(isMap(plan?.items) ? plan.items : {})) { if (!isMap(it)) continue; const ch = scaleItem(it, s); if (Object.keys(ch).length) set[id] = ch }
   for (const [id, c] of Object.entries<Json>(isMap(plan?.cameras) ? plan.cameras : {})) { if (!isMap(c)) continue; const ch = scaleCamera(c, s); if (Object.keys(ch).length) cameras[id] = ch }
+  for (const [id, m] of Object.entries<Json>(isMap(plan?.camera_paths) ? plan.camera_paths : {})) { if (!isMap(m)) continue; const keys = scaleMove(m, s); if (keys) moves[id] = { keys } }
   const side = (v: Json): number => r2(Math.min(LIMITS.siteMax, Math.max(1, (typeof v === 'number' && v > 0 ? v : 200) * s.by)))
-  return { set, cameras, site: { w: side(plan?.site?.w), d: side(plan?.site?.d) } }
+  return { set, cameras, moves, site: { w: side(plan?.site?.w), d: side(plan?.site?.d) } }
 }
 
 /** The drawing under the plan after a scale: the same picture over the same ground, so a pixel is `by` times the
@@ -134,7 +144,7 @@ export function readSite(v: Json): { site: { w?: number; d?: number } } | { why:
 
 /** A proposal's phases as written (the whole list, in order), or why it can't be used. `items`: the plan's items after
  *  the proposal's other changes; a phase one of them still names can't go. */
-export function readPhaseList(v: Json, items: Json): { phases: Phase[] } | { why: string } {
+export function readPhaseList(v: Json, items: Json, cameras: Json = null): { phases: Phase[] } | { why: string } {
   if (!Array.isArray(v) || !v.length) return { why: 'phases must be the whole list of phases, in order, each { id, name }' }
   if (v.length > PHASE_LIMITS.max) return { why: `a set has at most ${PHASE_LIMITS.max} phases; the proposal names ${v.length}` }
   const list: Phase[] = [], seen = new Set<string>()
@@ -146,6 +156,8 @@ export function readPhaseList(v: Json, items: Json): { phases: Phase[] } | { why
   const used = new Map<string, number>()
   for (const it of Object.values<Json>(isMap(items) ? items : {})) for (const f of ['phase_in', 'phase_out']) if (typeof it?.[f] === 'string' && !seen.has(it[f])) used.set(it[f], (used.get(it[f]) ?? 0) + 1)
   if (used.size) { const [id, n] = [...used][0]; return { why: `phase ${quote(id)} is still named by ${n} ${n === 1 ? 'item' : 'items'}: move them to another phase in the same proposal first` } }
+  // a phase a shot shows can't go either (features/set-phases-more.clan)
+  for (const [cid, c] of Object.entries<Json>(isMap(cameras) ? cameras : {})) if (typeof c?.phase === 'string' && !seen.has(c.phase)) return { why: `phase ${quote(c.phase)} is the phase the shot ${quote(cid)} shows: set that shot to another phase in the same proposal first` }
   return { phases: list }
 }
 
@@ -171,9 +183,11 @@ export interface CameraOps { set: Record<string, Record<string, Json>>; add: Jso
  *  gondola, pos and look given unless it is the plan view (plan/validate.ts says the same of a stored camera). A camera
  *  that stands free is kept on the site as the web's own are (set/views/shots.ts): never under cameraMinY, and what it
  *  looks at never under the ground. */
-export function readCamera(c: Json): { cam: Json } | { why: string } {
+export function readCamera(c: Json, phases?: readonly Phase[]): { cam: Json } | { why: string } {
   const r = check(c, CAMERA, ''); if (r.e) return { why: r.e.msg }
   const cc = r.v
+  // the phase a shot shows must be one of the set's (features/set-phases-more.clan)
+  if (phases && cc.phase != null && !phases.some((p) => p.id === cc.phase)) return { why: `the set has no phase ${quote(String(cc.phase), 40)} (its phases are ${phases.map((p) => p.id).join(', ')})` }
   if (cc.aspect != null) {
     const m = typeof cc.aspect === 'string' ? /^\s*(\d+(?:\.\d+)?)\s*[:/x×]\s*(\d+(?:\.\d+)?)\s*$/.exec(cc.aspect) : null
     const a = typeof cc.aspect === 'number' ? cc.aspect : m ? +m[1] / +m[2] : NaN
@@ -191,7 +205,7 @@ export function readCamera(c: Json): { cam: Json } | { why: string } {
 
 /** A proposal's camera changes applied to the document's cameras: each kept change, the cameras after them, and every
  *  refusal. A change is checked on the camera it leaves (readCamera); an added camera gets a rank after the last. */
-export function applyCameraOps(cameras0: Json, ops: Json): { cameras: Record<string, Json>; kept: CameraOps; issues: Issue[] } {
+export function applyCameraOps(cameras0: Json, ops: Json, phases?: readonly Phase[]): { cameras: Record<string, Json>; kept: CameraOps; issues: Issue[] } {
   const cameras: Record<string, Json> = structuredClone(isMap(cameras0) ? cameras0 : {}), issues: Issue[] = []
   const kept: CameraOps = { set: {}, add: [], remove: [], why: {} }
   const none = { cameras, kept, issues }
@@ -213,7 +227,7 @@ export function applyCameraOps(cameras0: Json, ops: Json): { cameras: Record<str
     const { rank, ...rest } = was
     const next: Record<string, Json> = { ...rest }
     for (const [k, v] of Object.entries(ch)) { if (v === null) delete next[k]; else next[k] = structuredClone(v) }
-    const r = readCamera(next)
+    const r = readCamera(next, phases)
     if ('why' in r) { issues.push(refused(id, `Camera ${Q(id)}: the change to ${Object.keys(ch).join(', ')} was refused (${r.why})`, 'invalid_camera')); continue }
     // what was kept is what the camera now says (a look-at brought up to the ground is the value kept)
     const made: Record<string, Json> = {}
@@ -231,7 +245,7 @@ export function applyCameraOps(cameras0: Json, ops: Json): { cameras: Record<str
     if (typeof id !== 'string' || !ID_RE.test(id)) { issues.push(refused(typeof id === 'string' ? id.slice(0, 80) : 'cameras', 'An added camera needs an id of letters, digits and _ (at most 64)')); continue }
     if (cameras[id]) { issues.push(refused(id, `A camera called ${Q(id)} already exists: the new one was refused`, 'dup_id')); continue }
     if (Object.keys(cameras).length >= MAP_LIMITS.cameras) { issues.push(refused(id, `A set has at most ${MAP_LIMITS.cameras} cameras: ${Q(id)} was refused`, 'too_many')); continue }
-    const r = readCamera(rest)
+    const r = readCamera(rest, phases)
     if ('why' in r) { issues.push(refused(id, `Camera ${Q(id)} was refused: ${r.why}`, 'invalid_camera')); continue }
     cameras[id] = { rank: rankAfter(last, k++), ...r.cam }
     kept.add.push({ id, ...r.cam })
@@ -243,3 +257,95 @@ export function applyCameraOps(cameras0: Json, ops: Json): { cameras: Record<str
 
 /** How many camera changes were kept. */
 export const cameraCount = (c: CameraOps | undefined): number => (c ? Object.keys(c.set).length + c.add.length + c.remove.length : 0)
+
+// ── camera moves (features/set-phases-more.clan) ──
+
+export interface MoveOps { set: Record<string, Record<string, Json>>; add: Json[]; remove: string[]; why: Record<string, string> }
+
+/** A camera move as the plan would keep it, or why not: its fields by the schema, the camera it is for one of
+ *  `cameras`, at least two keys, at most `maxKeys`, times going up, at most `maxSeconds` long. A key under the ground
+ *  is brought up (pos to cameraMinY, look to lookMinY), as a camera is: what the checks sweep is then the move kept. */
+export function readMove(m: Json, cameras: ReadonlySet<string>, lim: { maxKeys: number; maxSeconds: number } = { maxKeys: PROPOSAL.moveKeys, maxSeconds: PROPOSAL.moveSeconds }): { move: Json } | { why: string } {
+  const r = check(m, MOVE, ''); if (r.e) return { why: r.e.msg }
+  const mm = r.v
+  if (typeof mm.camera !== 'string' || !ID_RE.test(mm.camera)) return { why: 'it must name the camera (shot) it is for' }
+  if (!cameras.has(mm.camera)) return { why: `the set has no camera ${quote(mm.camera, 40)}` }
+  const keys = Array.isArray(mm.keys) ? mm.keys : null
+  if (!keys || keys.length < 2) return { why: 'it needs at least two keys' }
+  if (keys.length > lim.maxKeys) return { why: `it has ${keys.length} keys; a proposed move has at most ${lim.maxKeys}` }
+  const out: Json[] = []
+  for (let i = 0; i < keys.length; i++) {
+    const k = check(keys[i], KEY, `keys[${i}]`); if (k.e) return { why: k.e.msg }
+    if (unmet(KEY.needs, k.v)) return { why: `key ${i + 1} needs a time t and a pos [x, y, z]` }
+    if (i && !(k.v.t > out[i - 1].t)) return { why: 'its key times must go up' }
+    const key = { ...k.v }
+    if (v3(key.pos) && key.pos[1] < PROPOSAL.cameraMinY) key.pos = [key.pos[0], PROPOSAL.cameraMinY, key.pos[2]]
+    if (v3(key.look) && key.look[1] < PROPOSAL.lookMinY) key.look = [key.look[0], PROPOSAL.lookMinY, key.look[2]]
+    out.push(key)
+  }
+  const len = out[out.length - 1].t - out[0].t
+  if (len > lim.maxSeconds) return { why: `it lasts ${r2(len)} s; a proposed move lasts at most ${lim.maxSeconds} s` }
+  return { move: { ...mm, keys: out } }
+}
+
+/** A proposal's camera move changes applied to the document's moves: each kept change, the moves after them, and every
+ *  refusal. `cameras`: the ids of the cameras the plan has once the proposal's camera changes are made; `gone`: the
+ *  cameras the proposal removed, whose moves go too (removed with a why), so a shot taken out never leaves its move
+ *  behind. A stored move that names no camera of the set is left as it is. */
+export function applyMoveOps(moves0: Json, cameras: ReadonlySet<string>, ops: Json, gone: ReadonlySet<string> = new Set()): { moves: Record<string, Json>; kept: MoveOps; issues: Issue[] } {
+  const moves: Record<string, Json> = structuredClone(isMap(moves0) ? moves0 : {}), issues: Issue[] = []
+  const kept: MoveOps = { set: {}, add: [], remove: [], why: {} }
+  const Q = (id: Json): string => quote(String(id), 40)
+  // the moves of a camera that is gone
+  for (const [id, m] of Object.entries<Json>(moves)) if (typeof m?.camera === 'string' && gone.has(m.camera)) { delete moves[id]; kept.remove.push(id); kept.why[id] = 'Its shot was taken out, so its move goes with it.' }
+  if (ops == null) return { moves, kept, issues }
+  if (!isMap(ops)) { issues.push(refused('moves', 'moves must be { set, add, remove }: no camera move was changed')); return { moves, kept, issues } }
+  const bad = ops.set != null && !isMap(ops.set) ? 'set must be { id: { field: value } }' : ops.add != null && !Array.isArray(ops.add) ? 'add must be a list of moves' : ops.remove != null && !Array.isArray(ops.remove) ? 'remove must be a list of ids' : null
+  if (bad) { issues.push(refused('moves', `The camera move changes can't be read: ${bad}. No move was changed`)); return { moves, kept, issues } }
+  for (const id of ops.remove || []) {
+    if (kept.remove.includes(id)) continue
+    if (typeof id !== 'string' || !moves[id]) { issues.push(refused(String(id).slice(0, 80), `No camera move ${Q(id)}`, 'unknown_ref')); continue }
+    delete moves[id]; kept.remove.push(id)
+  }
+  let changed = 0
+  for (const [id, ch0] of Object.entries<Json>(ops.set || {})) {
+    if (kept.remove.includes(id)) continue
+    const was = moves[id]
+    if (!was) { issues.push(refused(id, `No camera move ${Q(id)}`, 'unknown_ref')); continue }
+    if (!isMap(ch0)) { issues.push(refused(id, `Camera move ${Q(id)}: a change must be { field: value }`)); continue }
+    if (changed >= PROPOSAL.moveAdd) { issues.push(refused(id, `A proposal changes at most ${PROPOSAL.moveAdd} camera moves: ${Q(id)} was refused`, 'too_many')); continue }
+    const ch: Record<string, Json> = { ...ch0 }
+    for (const k of PROPOSAL.moveNotSettable) if (k in ch) { issues.push(refused(id, `Camera move ${Q(id)}: its order is the person's; the change to ${k} was refused`)); delete ch[k] }
+    const { rank, ...rest } = was
+    const next: Record<string, Json> = { ...rest }
+    for (const [k, v] of Object.entries(ch)) { if (v === null) delete next[k]; else next[k] = structuredClone(v) }
+    const r = readMove(next, cameras)
+    if ('why' in r) { issues.push(refused(id, `Camera move ${Q(id)}: the change to ${Object.keys(ch).join(', ')} was refused (${r.why})`, 'invalid_camera')); continue }
+    const made: Record<string, Json> = {}
+    for (const k of Object.keys(ch)) made[k] = k in r.move ? r.move[k] : null
+    for (const k of Object.keys(made)) if (same(made[k], was[k] ?? null)) delete made[k]
+    if (!Object.keys(made).length) continue
+    moves[id] = { ...(rank !== undefined ? { rank } : {}), ...r.move }
+    kept.set[id] = made; changed++
+  }
+  const ranks = Object.values<Json>(moves).map((m) => (typeof m?.rank === 'string' ? m.rank : null)).filter((x): x is string => !!x).sort()
+  const last = ranks.length ? ranks[ranks.length - 1] : null; let k = 0
+  for (const a0 of ops.add || []) {
+    if (!isMap(a0)) { issues.push(refused('moves', 'An added camera move must be an object')); continue }
+    const { id, rank: _rank, ...rest } = a0
+    if (typeof id !== 'string' || !ID_RE.test(id)) { issues.push(refused(typeof id === 'string' ? id.slice(0, 80) : 'moves', 'An added camera move needs an id of letters, digits and _ (at most 64)')); continue }
+    if (moves[id]) { issues.push(refused(id, `A camera move called ${Q(id)} already exists: the new one was refused`, 'dup_id')); continue }
+    if (kept.add.length >= PROPOSAL.moveAdd) { issues.push(refused(id, `A proposal adds at most ${PROPOSAL.moveAdd} camera moves: ${Q(id)} was refused`, 'too_many')); continue }
+    if (Object.keys(moves).length >= MAP_LIMITS.camera_paths) { issues.push(refused(id, `A set has at most ${MAP_LIMITS.camera_paths} camera moves: ${Q(id)} was refused`, 'too_many')); continue }
+    const r = readMove(rest, cameras)
+    if ('why' in r) { issues.push(refused(id, `Camera move ${Q(id)} was refused: ${r.why}`, 'invalid_camera')); continue }
+    moves[id] = { rank: rankAfter(last, k++), ...r.move }
+    kept.add.push({ id, ...r.move })
+  }
+  const named = new Set([...Object.keys(kept.set), ...kept.add.map((a) => a.id), ...kept.remove])
+  for (const [id, text] of Object.entries<Json>(isMap(ops.why) ? ops.why : {})) if (named.has(id) && typeof text === 'string' && text.trim()) kept.why[id] = text.slice(0, PROPOSAL.whyChars)
+  return { moves, kept, issues }
+}
+
+/** How many move changes were kept. */
+export const moveCount = (m: MoveOps | undefined): number => (m ? Object.keys(m.set).length + m.add.length + m.remove.length : 0)

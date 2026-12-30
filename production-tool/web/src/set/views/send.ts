@@ -8,7 +8,8 @@ import type { Relay } from '../../relay/types'
 import type { DocumentStore } from '../../doc/types'
 import { putBlobAs } from '../../lib/blobs'
 import { setOf } from '../model'
-import { artImages, planKey, studioPlan } from './plan'
+import { phasesOf } from '../phases'
+import { artImages, planKey, shotPhase, studioPlan } from './plan'
 import { shotsOf } from './shots'
 import { sendProblem, storyboardTargets, writeViews, type SendTarget, type Still } from './views'
 
@@ -52,22 +53,32 @@ export async function sendViews(deps: SendDeps, setId: string, target: SendTarge
   const { holdStudio, releaseStudio } = await loadStudio()
   const studio = holdStudio()
   try {
-    const plan = studioPlan(set)
-    const { images, shas } = await artImages(d, plan)
-    const built = await studio.prepare(plan, images, planKey(plan, shas))
-    if (!built.ok) return { ok: false, why: built.why ?? 'The set could not be built.' }
-    const stills: Still[] = []
+    // one build for each phase the shots show (features/set-phases-more.clan), in the order they first come; the views
+    // are written in shot order
+    const groups = new Map<string | null, typeof shots>()
+    for (const s of shots) { const k = shotPhase(set, s.cam); groups.set(k, [...(groups.get(k) ?? []), s]) }
+    const made = new Map<string, Still>()
     const missed: string[] = []
-    for (const s of shots) {
-      say(setId, { done: stills.length, of, words: `Shooting ${s.name}…` })
-      // roofs are on in a sent view unless the person turned them off for this shot (its camera's roof_off)
-      const png = await studio.png(s.id, s.aspect, s.cam.roof_off === true)
-      if (!png) { missed.push(s.name); continue }
-      say(setId, { done: stills.length, of, words: `Sending ${s.name}…` })
-      const up = await deps.relay.upload(png.blob, 'image/png')
-      await putBlobAs(up.sha256, png.blob)
-      stills.push({ camId: s.id, sha: up.sha256, bytes: png.blob.size, w: png.w, h: png.h })
+    let done = 0
+    for (const [phase, group] of groups) {
+      const plan = studioPlan(set, phase)
+      const { images, shas } = await artImages(d, plan)
+      if (groups.size > 1) say(setId, { done, of, words: `Building the set${phase ? ` in ${phasesOf(set).find((p) => p.id === phase)?.name ?? phase}` : ''}…` })
+      const built = await studio.prepare(plan, images, planKey(plan, shas))
+      if (!built.ok) return { ok: false, why: built.why ?? 'The set could not be built.' }
+      for (const s of group) {
+        say(setId, { done, of, words: `Shooting ${s.name}…` })
+        // roofs are on in a sent view unless the person turned them off for this shot (its camera's roof_off)
+        const png = await studio.png(s.id, s.aspect, s.cam.roof_off === true)
+        if (!png) { missed.push(s.name); continue }
+        say(setId, { done, of, words: `Sending ${s.name}…` })
+        const up = await deps.relay.upload(png.blob, 'image/png')
+        await putBlobAs(up.sha256, png.blob)
+        made.set(s.id, { camId: s.id, sha: up.sha256, bytes: png.blob.size, w: png.w, h: png.h })
+        done++
+      }
     }
+    const stills = shots.map((s) => made.get(s.id)).filter((x): x is Still => !!x)
     if (!stills.length) return { ok: false, why: `No view could be made (${missed.join(', ')}): check those cameras.` }
     const note = await writeViews(deps.doc, setId, stills, target)
     const skipped = missed.length ? `Not made: ${missed.join(', ')} (check those cameras).` : ''

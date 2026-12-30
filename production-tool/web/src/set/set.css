@@ -322,3 +322,19 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .si-phases .si-hint { grid-column: 1 / -1; }
 /* the bar gives way first when the view is narrow (it scrolls sideways); the other controls keep their width */
 .sv-chrome > .sv-budget, .sv-chrome > .sv-roof, .sv-chrome > .sv-modes { flex: none; white-space: nowrap; }
+
+/* the date scrubber under the phase bar (features/set-phases-more.clan) */
+.sv-scrub { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 6px 12px 8px; margin-top: 6px; border-radius: 8px; background: var(--card, #fff); box-shadow: var(--shadow-pill, 0 1px 3px rgba(0, 0, 0, 0.12)); min-width: 440px; pointer-events: auto; }
+.sv-scrubtrack { position: relative; height: 30px; }
+.sv-scrubsegs { position: absolute; left: 8px; right: 8px; top: 6px; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ink) 10%, transparent); overflow: hidden; }
+.sv-scrubsegs i { position: absolute; top: 0; bottom: 0; opacity: 0.75; }
+.sv-scrubticks { position: absolute; left: 8px; right: 8px; top: 15px; height: 14px; font: 9.5px var(--font-mono, monospace); color: var(--muted); }
+.sv-scrubticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
+.sv-scrub input { position: absolute; left: 0; right: 0; top: 0; width: 100%; margin: 0; height: 18px; background: transparent; appearance: none; -webkit-appearance: none; cursor: pointer; }
+.sv-scrub input::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--ag-act, #515bff); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); }
+.sv-scrub input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--ag-act, #515bff); border: 2px solid #fff; }
+.sv-scrubday { font: 600 12px var(--font-ui, sans-serif); white-space: nowrap; min-width: 150px; text-align: right; }
+.sv-scrubday i { font-style: normal; font-weight: 400; color: var(--muted); }
+.sv-scrub input:focus { outline: none; }
+.sv-scrub input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ag-act, #515bff) 35%, transparent); }
+.sv-scrub input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ag-act, #515bff) 35%, transparent); }

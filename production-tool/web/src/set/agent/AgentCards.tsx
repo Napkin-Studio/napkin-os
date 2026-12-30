@@ -12,6 +12,7 @@ import { causesOf, changeCount, deltaWords, missingNeed, type ChangeRow, type Ro
 import { roundWords, type RoundLog } from './loop'
 import type { SetAgent } from './useSetAgent'
 import './agent.css'
+import { phaseColour, phasesOf } from '../phases'
 
 function Rounds({ rounds }: { rounds: readonly RoundLog[] }) {
   if (!rounds.length) return null
@@ -19,6 +20,18 @@ function Rounds({ rounds }: { rounds: readonly RoundLog[] }) {
 }
 
 const GROUP: Record<RowKind, string> = { added: 'Added', changed: 'Changed', removed: 'Removed' }
+
+/** The phase the rounds check (features/set-phases-more.clan): "Checking in Build" while they run, "Checked in Build"
+ *  on the proposal. */
+function PhaseScope({ set, inPhase, done }: { set: SetEntity; inPhase?: { id: string; name: string }; done: boolean }) {
+  if (!inPhase) return null
+  const k = phasesOf(set).findIndex((p) => p.id === inPhase.id)
+  return (
+    <p className="sa-scope" data-set-agent-phase={inPhase.id} title="Only what stands in this phase was checked, and its shots">
+      <i className="sv-phasedot" style={{ background: phaseColour(Math.max(0, k)) }} aria-hidden="true" />{done ? 'Checked' : 'Checking'} in {inPhase.name}
+    </p>
+  )
+}
 
 export function SetAgentCards({ agent, set, onFrame }: { agent: SetAgent; set: SetEntity; onFrame(ids: string[]): void }) {
   const r = agent.run
@@ -31,6 +44,7 @@ export function SetAgentCards({ agent, set, onFrame }: { agent: SetAgent; set: S
           <AgentFigure agent="set" size={26} state="working" decorative />
           <span className="sa-who">{laying ? 'The Set agent is laying out the site' : 'The Set agent is changing the set'}</span>
         </header>
+        <PhaseScope set={set} inPhase={r.inPhase} done={false} />
         <Rounds rounds={r.rounds} />
         <div className="sa-act"><button type="button" className="btn sm" onClick={agent.stop}>Stop</button><span className="faint sa-note">At most 3 rounds a step; a long note goes in parts.</span></div>
       </article>
@@ -77,6 +91,7 @@ function ProposalCard({ agent, set, onFrame }: { agent: SetAgent; set: SetEntity
         <span className="sa-who">Set agent · Proposal · <span className="pt-mono">v{r.baseV} → v{r.baseV + 1}</span></span>
         <span className="sa-t faint">{result.rounds.at(-1)?.by === 'rules' ? 'by the rules' : 'now'}</span>
       </header>
+      <PhaseScope set={set} inPhase={r.inPhase} done />
       {result.words && <p className="sa-quote">“{result.words}”</p>}
       {r.error && <p className="sa-heed" role="note">Stopped before it was done: {r.error} What is below was finished.</p>}
       {undone.length > 0 && (

@@ -32,6 +32,8 @@ export interface AgentRun {
   applied?: { n: number; of: number; label: string; refused: { id: string; why: string }[] }
   error?: string
   at: number
+  /** The phase the person was looking at when they asked (features/set-phases-more.clan): the rounds checked it. */
+  inPhase?: { id: string; name: string }
 }
 
 const runs = new Map<string, AgentRun>()
@@ -64,3 +66,6 @@ export function resetAgents(): void {
 export const ASK_FOCUS_EVENT = 'napkin:set-ask-focus'
 /** Put the cursor in the room's Ask box (the band's Ask Claude, the empty site's Describe it). */
 export const focusAsk = () => window.dispatchEvent(new Event(ASK_FOCUS_EVENT))
+/** Fill the ask box with words and focus it (a shot's Ask for a move; features/set-phases-more.clan). */
+export const ASK_FILL_EVENT = 'napkin:set-ask-fill'
+export const fillAsk = (words: string) => window.dispatchEvent(new CustomEvent(ASK_FILL_EVENT, { detail: words }))

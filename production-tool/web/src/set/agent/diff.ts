@@ -10,7 +10,8 @@ import type { SetIssue, PlanIn } from '../engine'
 import { fmt, itemName, itemsInOrder, phaseMap, planSite, siteWords, type Proposal, type SetEntity, type SetItem, type Vec2 } from '../model'
 import { dateWords, phasesOf, type Phase } from '../phases'
 import { aspectOf, heightWords, lensWords } from '../views/shots'
-import type { SetCamera } from '../../contracts/types'
+import type { SetCamera, SetMove } from '../../contracts/types'
+import { moveWords as cameraMoveWords } from '../views/moves'
 
 /** A set's plan as the rounds see it: its items keyed by id (with their ranks), and its version (the set's `v`). */
 export interface DocPlan {
@@ -20,11 +21,13 @@ export interface DocPlan {
   items: Record<string, SetItem>
   cameras?: SetEntity['cameras']
   phases?: SetEntity['phases']
+  /** The camera moves, keyed by id (features/set-phases-more.clan). */
+  camera_paths?: SetEntity['camera_paths']
 }
 
 /** The set as a plan copy (nothing shared with the document). */
 export function planOf(set: SetEntity): DocPlan {
-  return structuredClone({ name: set.name, version: set.v, site: planSite(set.site), items: set.items, ...(set.cameras ? { cameras: set.cameras } : {}), ...(set.phases ? { phases: set.phases } : {}) })
+  return structuredClone({ name: set.name, version: set.v, site: planSite(set.site), items: set.items, ...(set.cameras ? { cameras: set.cameras } : {}), ...(set.phases ? { phases: set.phases } : {}), ...(set.camera_paths && Object.keys(set.camera_paths).length ? { camera_paths: set.camera_paths } : {}) })
 }
 
 // The rows of a proposal that are not items: ids no item can have (an item id is letters, digits and _).
@@ -34,13 +37,14 @@ export const PHASES_ROW = '@phases'
 export const camRow = (id: string): string => `@cam:${id}`
 /** The camera a row is about, or null. */
 export const camOfRow = (row: string): string | null => (row.startsWith('@cam:') ? row.slice(5) : null)
+export const moveRow = (id: string): string => `@move:${id}`
 
 /** The plan in the engine's list form (model.toPlan's shape) for compile and accept. */
 export function planIn(p: DocPlan): PlanIn {
   const cameras = Object.entries(p.cameras ?? {})
     .sort((a, b) => ((a[1].rank ?? a[0]) < (b[1].rank ?? b[0]) ? -1 : 1))
     .map(([id, c]) => ({ ...c, id, name: (c.name as string | undefined) ?? id }))
-  return { name: p.name, site: p.site, items: itemsInOrder(p), cameras, ...(p.phases ? { phases: p.phases } : {}) }
+  return { name: p.name, site: p.site, items: itemsInOrder(p), cameras, ...(p.phases ? { phases: p.phases } : {}), ...(p.camera_paths && Object.keys(p.camera_paths).length ? { camera_paths: p.camera_paths } : {}) }
 }
 
 const NEVER = new Set(['pinned', 'rank', 'kind', 'id'])
@@ -89,6 +93,25 @@ export function applyPatch(plan: DocPlan, patch: Proposal): DocPlan {
     }
     next.cameras = cams
   }
+  if (patch.moves) {
+    const moves: Record<string, SetMove> = { ...(next.camera_paths ?? {}) }
+    for (const [id, fields] of Object.entries(patch.moves.set ?? {})) {
+      const m = moves[id]
+      if (!m) continue
+      const now: Record<string, unknown> = { ...m }
+      for (const [k, v] of Object.entries(fields)) { if (k === 'rank') continue; if (v === null || v === undefined) delete now[k]; else now[k] = structuredClone(v) }
+      moves[id] = now as SetMove
+    }
+    for (const id of patch.moves.remove ?? []) delete moves[id]
+    let lastMove = Object.values(moves).map((m) => m.rank).filter((r): r is string => typeof r === 'string').sort().at(-1) ?? null
+    for (const a of patch.moves.add ?? []) {
+      if (moves[a.id]) continue
+      const { id, ...rest } = structuredClone(a)
+      try { lastMove = rankBetween(lastMove, null) } catch { lastMove = `${lastMove}V`.slice(0, 64) }
+      moves[id] = { ...rest, rank: lastMove } as SetMove
+    }
+    if (Object.keys(moves).length) next.camera_paths = moves; else delete next.camera_paths
+  }
   next.version = plan.version + 1
   return next
 }
@@ -136,6 +159,22 @@ export function planDiff(before: DocPlan, after: DocPlan, why: Record<string, st
     if (Object.keys(ch).length) (cams.set ??= {})[id] = ch
   }
   for (const id of Object.keys(was)) if (!now[id]) (cams.remove ??= []).push(id)
+  // each camera move (features/set-phases-more.clan)
+  const moves: NonNullable<Proposal['moves']> = {}
+  const mWas = before.camera_paths ?? {}, mNow = after.camera_paths ?? {}
+  for (const [id, m] of Object.entries(mNow).sort((a, b) => ((a[1].rank ?? a[0]) < (b[1].rank ?? b[0]) ? -1 : 1))) {
+    const old = mWas[id] as Record<string, unknown> | undefined
+    if (!old) { const { rank: _rank, ...rest } = structuredClone(m); (moves.add ??= []).push({ id, ...rest } as NonNullable<NonNullable<Proposal['moves']>['add']>[number]); continue }
+    const ch: Record<string, unknown> = {}
+    for (const k of new Set([...Object.keys(old), ...Object.keys(m)])) {
+      if (k === 'rank') continue
+      if (!same(old[k], (m as Record<string, unknown>)[k])) ch[k] = k in m && (m as Record<string, unknown>)[k] !== undefined ? structuredClone((m as Record<string, unknown>)[k]) : null
+    }
+    if (Object.keys(ch).length) (moves.set ??= {})[id] = ch
+  }
+  for (const id of Object.keys(mWas)) if (!mNow[id]) (moves.remove ??= []).push(id)
+  const moveWhy = Object.fromEntries(Object.entries(why).filter(([id]) => moves.set?.[id] || moves.add?.some((a) => a.id === id) || moves.remove?.includes(id)))
+  if (moveCount(moves) && Object.keys(moveWhy).length) moves.why = moveWhy
   return {
     base_version: before.version,
     ...(Object.keys(set).length ? { set } : {}),
@@ -145,16 +184,20 @@ export function planDiff(before: DocPlan, after: DocPlan, why: Record<string, st
     ...(Object.keys(site).length ? { site } : {}),
     ...(phases ? { phases } : {}),
     ...(Object.keys(cams).length ? { cameras: cams } : {}),
+    ...(moveCount(moves) ? { moves } : {}),
   }
 }
 
 /** How many camera changes a patch holds. */
 const cameraCount = (c: Proposal['cameras']): number => Object.keys(c?.set ?? {}).length + (c?.add?.length ?? 0) + (c?.remove?.length ?? 0)
 
-/** How many changes a patch holds (an item or a camera added, changed or removed is one; so are a new site size, a
- *  scale and a new list of phases). */
+/** How many camera move changes a patch holds. */
+const moveCount = (m: Proposal['moves']): number => Object.keys(m?.set ?? {}).length + (m?.add?.length ?? 0) + (m?.remove?.length ?? 0)
+
+/** How many changes a patch holds (an item, a camera or a camera move added, changed or removed is one; so are a new
+ *  site size, a scale and a new list of phases). */
 export const changeCount = (p: Proposal): number => Object.keys(p.set ?? {}).length + (p.add?.length ?? 0) + (p.remove?.length ?? 0)
-  + (p.site && Object.keys(p.site).length ? 1 : 0) + (p.scale ? 1 : 0) + (p.phases?.length ? 1 : 0) + cameraCount(p.cameras)
+  + (p.site && Object.keys(p.site).length ? 1 : 0) + (p.scale ? 1 : 0) + (p.phases?.length ? 1 : 0) + cameraCount(p.cameras) + moveCount(p.moves)
 
 /** The part of a proposal whose items are ticked. */
 export function pick(p: Proposal, ticked: ReadonlySet<string>): Proposal {
@@ -172,7 +215,19 @@ export function pick(p: Proposal, ticked: ReadonlySet<string>): Proposal {
     ...(p.scale && ticked.has(SCALE_ROW) ? { scale: p.scale } : {}),
     ...(p.phases && ticked.has(PHASES_ROW) ? { phases: p.phases } : {}),
     ...pickCameras(p.cameras, ticked),
+    ...pickMoves(p.moves, ticked),
   }
+}
+
+function pickMoves(m: Proposal['moves'], ticked: ReadonlySet<string>): { moves?: NonNullable<Proposal['moves']> } {
+  if (!m) return {}
+  const on = (id: string) => ticked.has(moveRow(id))
+  const set = Object.fromEntries(Object.entries(m.set ?? {}).filter(([id]) => on(id)))
+  const add = (m.add ?? []).filter((a) => on(a.id))
+  const remove = (m.remove ?? []).filter(on)
+  const why = Object.fromEntries(Object.entries(m.why ?? {}).filter(([id]) => on(id)))
+  const out = { ...(Object.keys(set).length ? { set } : {}), ...(add.length ? { add } : {}), ...(remove.length ? { remove } : {}), ...(Object.keys(why).length ? { why } : {}) }
+  return moveCount(out) ? { moves: out } : {}
 }
 
 function pickCameras(c: Proposal['cameras'], ticked: ReadonlySet<string>): { cameras?: NonNullable<Proposal['cameras']> } {
@@ -382,7 +437,7 @@ function refsAmong(it: Record<string, unknown>, among: ReadonlySet<string>, self
 
 /** The card's rows for a proposal on a set: the scale, the site and the phases first (they change the whole set), then
  *  Added, Changed, Removed in the plan's order, items before cameras. */
-export function rowsOf(p: Proposal, plan: Pick<DocPlan, 'items'> & Partial<Pick<DocPlan, 'site' | 'cameras' | 'phases'>>): ChangeRow[] {
+export function rowsOf(p: Proposal, plan: Pick<DocPlan, 'items'> & Partial<Pick<DocPlan, 'site' | 'cameras' | 'phases' | 'camera_paths'>>): ChangeRow[] {
   const added = new Set((p.add ?? []).map((a) => a.id))
   const rows: ChangeRow[] = []
   // the phases as they will be: the proposal's own list, else the set's
@@ -429,7 +484,36 @@ export function rowsOf(p: Proposal, plan: Pick<DocPlan, 'items'> & Partial<Pick<
     rows.push({ id: camRow(id), kind: 'changed', name: camName(id, { ...was, ...(typeof ch.name === 'string' ? { name: ch.name } : {}) }), what: 'shot', look: false, ...camWhy(id), needs: [],
       words: [Object.keys(ch).map((k) => CAM_FIELD[k] ?? k).join(', '), cameraWords(now)].filter(Boolean).join(' → ') })
   }
-  for (const id of cams?.remove ?? []) rows.push({ id: camRow(id), kind: 'removed', name: camName(id, plan.cameras?.[id]), what: 'shot', words: 'taken out', look: false, ...camWhy(id), needs: [] })
+  // a camera taken out takes its moves: said on its row, not as rows of their own (they go with it, ticked or not)
+  const camOfMove = (id: string): string | undefined => (plan.camera_paths?.[id]?.camera as string | undefined)
+  const goneCams = new Set(cams?.remove ?? [])
+  for (const id of cams?.remove ?? []) {
+    const withMove = (p.moves?.remove ?? []).some((m) => camOfMove(m) === id)
+    rows.push({ id: camRow(id), kind: 'removed', name: camName(id, plan.cameras?.[id]), what: 'shot', words: withMove ? 'taken out, with its move' : 'taken out', look: false, ...camWhy(id), needs: [] })
+  }
+  // the camera moves (features/set-phases-more.clan): "Move for Gate · 8 s · 5 keys · rises 3 m to 40 m"
+  const mv = p.moves, moveWhy = (id: string) => (mv?.why?.[id] ? { why: mv.why[id] } : {})
+  const newCams = new Set((cams?.add ?? []).map((a) => a.id))
+  const shotName = (camId: string | undefined) => {
+    if (!camId) return 'a shot'
+    const c = (cams?.add ?? []).find((a) => a.id === camId) ?? plan.cameras?.[camId]
+    return camName(camId, c as Record<string, unknown> | undefined)
+  }
+  const moveName = (m: Record<string, unknown> | undefined) => `Move for ${shotName(m?.camera as string | undefined)}`
+  for (const a of mv?.add ?? []) {
+    rows.push({ id: moveRow(a.id), kind: 'added', name: moveName(a), what: 'move', words: cameraMoveWords(a as unknown as SetMove), look: false, ...moveWhy(a.id),
+      needs: newCams.has(a.camera) ? [camRow(a.camera)] : [] })
+  }
+  for (const [id, ch] of Object.entries(mv?.set ?? {})) {
+    const was = plan.camera_paths?.[id]
+    const now = { ...was, ...ch } as SetMove
+    rows.push({ id: moveRow(id), kind: 'changed', name: moveName(now), what: 'move', words: cameraMoveWords(now), look: false, ...moveWhy(id), needs: [] })
+  }
+  for (const id of mv?.remove ?? []) {
+    const cam = camOfMove(id)
+    if (cam && goneCams.has(cam)) continue
+    rows.push({ id: moveRow(id), kind: 'removed', name: moveName(plan.camera_paths?.[id]), what: 'move', words: 'taken out', look: false, ...moveWhy(id), needs: [] })
+  }
   return rows
 }
 

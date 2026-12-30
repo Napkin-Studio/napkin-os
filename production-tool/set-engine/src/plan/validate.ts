@@ -375,6 +375,11 @@ export function* prepareSteps(raw: Json, { internal = false }: { internal?: bool
     if (asp === undefined) { delete cc.aspect; cams.push(cc) } else cams.push({ ...cc, aspect: asp })
   }
   plan.cameras = cams
+  // the phase a shot shows (features/set-phases-more.clan): one the set does not have is read as All, with a warning
+  {
+    const list = readPhases(plan.phases).list
+    for (const c of cams) if (c.phase != null && !list.some((p) => p.id === c.phase)) issues.push({ check: 'unknown_phase', id: c.name, level: 'warn', field: 'phase', msg: `Camera ${quote(c.name)}: the set has no phase ${quote(String(c.phase), 40)}, so it shows All`, fix: 'Pick one of the set\'s phases' })
+  }
   // camera moves: { name, keys } and nothing else; keys with finite, increasing times (seconds), positions in range,
   // and a sane length
   const paths: Json[] = [], moveNames = new Set<string>()

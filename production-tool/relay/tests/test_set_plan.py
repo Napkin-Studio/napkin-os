@@ -1056,3 +1056,65 @@ def test_the_output_schema_and_the_prompt_say_the_new_parts():
     for word in ("`phases`", "`phase_in`", "`site`: {w, d}", "`scale`: {by, about}", "`cameras`", "never under it", "move both together"):
         assert word in text, word
     assert "no proposal changes its size" not in text
+
+
+# ── camera moves and the phase in view (features/set-phases-more.clan) ──────
+RISE = [{"t": 0, "pos": [0, 3, 30], "look": [0, 4, 0]}, {"t": 4, "pos": [0, 20, 20], "look": [0, 2, -10]},
+        {"t": 8, "pos": [0, 40, 10], "look": [0, -3, -20]}]
+MOVED = {**SMALL, "camera_paths": {"rise": {"rank": "m0", "name": "Rise", "camera": "wide", "keys": RISE}}}
+
+
+def test_moves_are_added_changed_and_removed_each_for_a_camera_and_kept_above_the_ground():
+    low = copy.deepcopy(RISE)
+    low[0]["pos"] = [0, -1, 30]
+    out, dropped = settle({"moves": {
+        "add": [{"id": "m1", "camera": "wide", "name": "Low rise", "keys": low, "rank": "zz"},
+                {"id": "m2", "camera": "nobody", "keys": RISE},
+                {"id": "m3", "camera": "wide", "keys": [RISE[0]]},
+                {"id": "m4", "camera": "wide", "keys": [RISE[1], RISE[0]]},
+                {"id": "m5", "camera": "wide", "keys": [{"t": 0, "pos": [0, 2, 0]}, {"t": 90, "pos": [0, 2, 1]}]},
+                {"id": "rise", "camera": "wide", "keys": RISE}],
+        "set": {"rise": {"name": "Gate rise", "rank": "b"}, "ghost": {"name": "x"}},
+        "remove": ["ghost"],
+        "why": {"m1": "A slow rise", "m2": "x"},
+    }}, plan=MOVED)
+    moves = out["moves"]
+    assert [m["id"] for m in moves["add"]] == ["m1"]
+    assert moves["add"][0]["keys"][0]["pos"] == [0, 0.3, 30] and moves["add"][0]["keys"][2]["look"] == [0, 0, -20]
+    assert "rank" not in moves["add"][0]
+    assert moves["set"] == {"rise": {"name": "Gate rise"}} and moves["why"] == {"m1": "A slow rise"}
+    words = " ".join(dropped)
+    assert len(dropped) == 8
+    for w in ("no camera", "go up", "60 s", "already exists", "no such move", "rank"):
+        assert w in words, w
+    assert setplan.changes_in(out) == 2 and not setplan.proposal_errors(out)
+
+
+def test_a_move_may_be_for_a_camera_the_same_answer_adds_and_not_one_it_removes():
+    out, dropped = settle({"cameras": {"add": [{"id": "drone", "pos": [0, 40, 0], "look": [0, 0, 1]}], "remove": ["wide"]},
+                           "moves": {"add": [{"id": "d1", "camera": "drone", "keys": RISE}, {"id": "w1", "camera": "wide", "keys": RISE}]}},
+                          plan=SMALL)
+    assert [m["id"] for m in out["moves"]["add"]] == ["d1"]
+    assert any("no camera" in d for d in dropped)
+
+
+def test_at_most_the_kits_moves_an_answer_and_the_output_schema_and_prompt_say_moves():
+    limit = setplan.kit()["proposal"]["moveAdd"]
+    out, dropped = settle({"moves": {"add": [{"id": f"m{i}", "camera": "wide", "keys": RISE} for i in range(limit + 1)]}}, plan=SMALL)
+    assert len(out["moves"]["add"]) == limit and any("most one answer" in d for d in dropped)
+    assert "moves" in setplan.output_schema()["properties"]["proposal"]["properties"]
+    text = setplan.system_prompt()
+    for word in ("`moves`", "straight", "keys", "`phase`", "phaseShown"):
+        assert word in text, word
+
+
+def test_the_set_s_moves_and_the_phase_in_view_go_to_the_producer():
+    body, _ = setplan.payload({"input": {"setPlan": inp("change", MOVED, words="A drone rise", phase="build")}})
+    assert body["set"]["moves"]["rise"]["camera"] == "wide" and len(body["set"]["moves"]["rise"]["keys"]) == 3
+    assert body["phaseShown"]["id"] == "build" and "Build" in body["phaseShown"]["words"]
+    assert body["limits"]["moves"] == 6 and body["limits"]["moveKeys"] == 24 and body["limits"]["moveSeconds"] == 60
+    plain, _ = setplan.payload({"input": {"setPlan": inp("change", SMALL, words="x", phase="nope")}})
+    assert "moves" not in plain["set"] and "phaseShown" not in plain
+    long = {**SMALL, "camera_paths": {"l": {"camera": "wide", "keys": [{"t": i, "pos": [i, 2, 0]} for i in range(40)]}}}
+    body, _ = setplan.payload({"input": {"setPlan": inp("change", long, words="x")}})
+    assert len(body["set"]["moves"]["l"]["keys"]) == setplan.MOVE_KEYS_READ and body["set"]["moves"]["l"]["keysInAll"] == 40

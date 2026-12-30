@@ -1316,8 +1316,12 @@ export type CustomData =
 
 /** An item of a set: its key is its id, rank orders it; its fields are its kind's (set-kit.json). */
 export interface SetItem { kind: string; rank: string; name?: string; pinned?: boolean | string[]; [field: string]: unknown }
-export interface SetCamera { rank: string; name?: string; pos?: [number, number, number]; look?: [number, number, number]; fov?: number; plan?: boolean; attach?: string; [field: string]: unknown }
-export interface SetMove { rank: string; name?: string; keys: { t: number; pos: [number, number, number]; look?: [number, number, number]; fov?: number }[]; [field: string]: unknown }
+/** A camera; `phase` is the build phase its shot shows (unsaid: All; features/set-phases-more.clan). */
+export interface SetCamera { rank: string; name?: string; pos?: [number, number, number]; look?: [number, number, number]; fov?: number; plan?: boolean; attach?: string; phase?: string; [field: string]: unknown }
+/** One key of a camera move: t in seconds from its start, pos and look [x, y, z] in metres. */
+export interface SetMoveKey { t: number; pos: [number, number, number]; look?: [number, number, number]; fov?: number }
+/** A camera move (camera_paths): the camera (shot) it is for, and its keys in time order, straight between them. */
+export interface SetMove { rank: string; name?: string; camera?: string; keys: SetMoveKey[]; [field: string]: unknown }
 /** A drawing under the plan (set-plan.schema.json $defs.site underlay; features/set-underlay.clan): a reference picture
  *  laid on the ground in the room's Plan view. px: its pixels when picked; m_per_px: metres of ground per pixel; at: its
  *  middle on the site; yaw: its turn, as an item's; cal: the two points clicked (its pixels) and the real length between. */
@@ -1379,6 +1383,13 @@ export interface SetCameraOps {
   remove?: string[]
   why?: Record<string, string>
 }
+/** A proposal's camera move changes (set-plan.schema.json $defs.patch moves; features/set-phases-more.clan). */
+export interface SetMoveOps {
+  set?: Record<string, Record<string, unknown>>
+  add?: (Record<string, unknown> & { id: string; camera: string; keys: SetMoveKey[] })[]
+  remove?: string[]
+  why?: Record<string, string>
+}
 /** The plan the engine reads and set_plan sends (set-plan.schema.json). */
 export interface SetPlan {
   name?: string; version?: number; title?: string; note?: string; style?: string
@@ -1417,6 +1428,8 @@ export interface SetPatch {
   scale?: { by: number; about?: [number, number] }
   phases?: SetPhaseRow[]
   cameras?: SetCameraOps
+  /** Camera move changes (added 2026-12-30, features/set-phases-more.clan; additive). */
+  moves?: SetMoveOps
 }
 export interface SetProposal extends SetPatch { base_version: number }
 export type SetIssueLevel = 'error' | 'warn' | 'info'
@@ -1436,6 +1449,8 @@ export interface SetPlanInput {
   requirements?: SetNeedLine[]
   reading?: { kind: SetSourceKind; name: string; part?: string; text?: string; file?: AssetRef }
   findings?: { id: string; source: string; what: string; says?: string; kind?: string; type?: SetFinding['type']; stage?: SetStage }[]
+  /** change: the build phase the person is looking at; the rounds' checks are of it (features/set-phases-more.clan). */
+  phase?: string
 }
 /** relay-api Job.setPlan: by rules when Claude was off or its answer failed a check (then maybe no proposal). */
 export interface SetPlanResult {

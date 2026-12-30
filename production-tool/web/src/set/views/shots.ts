@@ -309,7 +309,8 @@ export async function changeShot(store: DocumentStore, setId: string, camId: str
   return true
 }
 
-/** Take a shot out: its camera, and its entry in `views` (the still stays a picture in the project). One step. */
+/** Take a shot out: its camera, its entry in `views` (the still stays a picture in the project) and its camera moves
+ *  (features/set-phases-more.clan). One step. */
 export async function deleteShot(store: DocumentStore, setId: string, camId: string): Promise<boolean> {
   const set = setOf(store.get(), setId)
   const cam = set?.cameras?.[camId]
@@ -319,6 +320,8 @@ export async function deleteShot(store: DocumentStore, setId: string, camId: str
     if (!s) return
     delete s.cameras?.[camId]
     if (s.views) delete s.views[camId]
+    for (const [id, m] of Object.entries(s.camera_paths ?? {})) if (m.camera === camId) delete s.camera_paths![id]
+    if (s.camera_paths && !Object.keys(s.camera_paths).length) delete s.camera_paths
   }, `delete shot "${(cam.name as string | undefined) ?? camId}"`)
   return true
 }

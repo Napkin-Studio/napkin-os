@@ -7,10 +7,19 @@
 import type { ProductionDocument } from '../../contracts/types'
 import { getBlob } from '../../lib/blobs'
 import { itemsInOrder, planSite, type SetEntity } from '../model'
+import { phasesOf, setAtPhase } from '../phases'
 import { aspectOf, drawnCamera, shotsOf } from './shots'
 
-/** The set as the engine reads it for a still: full mode, every camera with an aspect. */
-export function studioPlan(set: SetEntity): Record<string, unknown> {
+/** The phase a shot shows, when the set has it (features/set-phases-more.clan); null: All (unsaid, or a phase the set
+ *  does not have, which the checks warn of). */
+export function shotPhase(set: Pick<SetEntity, 'phases'>, cam: { phase?: unknown }): string | null {
+  return typeof cam.phase === 'string' && phasesOf(set).some((p) => p.id === cam.phase) ? cam.phase : null
+}
+
+/** The set as the engine reads it for a still: full mode, every camera with an aspect. With a phase
+ *  (features/set-phases-more.clan): only what stands in it, and the shots that show it or no phase. */
+export function studioPlan(set0: SetEntity, phase: string | null = null): Record<string, unknown> {
+  const set = phase ? setAtPhase(set0, phase) : set0
   const items = Object.fromEntries(itemsInOrder(set).map(({ id, ...it }) => [id, structuredClone(it)]))
   const cameras = Object.fromEntries(shotsOf(set).map((s, i) => {
     const c: Record<string, unknown> = { ...structuredClone(drawnCamera(s.cam)), rank: s.cam.rank ?? `c${String(i).padStart(4, '0')}` }
