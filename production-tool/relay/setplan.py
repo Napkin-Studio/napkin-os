@@ -131,9 +131,11 @@ PICTURE_PX = 768
 VIEWS_MAX = 4         # marked views of the set (ids drawn on them), uploaded first
 VIEW_PX = 768
 CAMERAS_MAX = 24      # the set's cameras as read (the camera-clearance check keeps their view clear)
-CAMERA_FIELDS = ("name", "pos", "look", "fov", "aspect", "plan", "at", "half", "attach", "note")
+CAMERA_FIELDS = ("name", "pos", "look", "fov", "aspect", "plan", "at", "half", "attach", "note", "phase")
 CAMERA_NOTE = 300     # a shot's note as read
 CAMERAS_ADD_MAX = 24  # cameras one answer may add, and may change or remove
+MOVES_MAX = 12        # the set's camera moves as read (features/set-phases-more.clan), each at most MOVE_KEYS_READ keys
+MOVE_KEYS_READ = 24
 PICTURES_BUDGET_S = 6.0
 ASK_MAX = 2000        # the person's words as read
 PLAN_CHARS_MAX = 300_000  # the set as sent (1,000 items at most: set-plan.schema.json items maxProperties)
@@ -460,6 +462,100 @@ def settle_cameras(prop: dict, plan: dict, dropped: list[str]) -> dict:
     return {k: v for k, v in out.items() if v}
 
 
+def settle_moves(prop: dict, plan: dict, cameras: dict, dropped: list[str]) -> dict:
+    """The answer's camera move changes the set can take (features/set-phases-more.clan): {set, add, remove, why}, each
+    move checked against the generated schema ($defs.newMove is a whole move, a change is checked on the move it
+    leaves) and the kit's one-answer limits (moveAdd moves, moveKeys keys, moveSeconds long), its times going up and its
+    camera one the set has once this answer's camera changes are made. A key under the ground is brought up to the
+    kit's cameraMinY (its look-at to lookMinY), as the engine does. `cameras`: the answer's settled camera changes."""
+    ops = prop.get("moves") if isinstance(prop.get("moves"), dict) else {}
+    have = plan.get("camera_paths") if isinstance(plan.get("camera_paths"), dict) else {}
+    limits = kit()["proposal"]
+    cam_ids = set(plan.get("cameras") or {}) if isinstance(plan.get("cameras"), dict) else set()
+    cam_ids = (cam_ids - set(cameras.get("remove") or [])) | {a.get("id") for a in cameras.get("add") or [] if isinstance(a, dict)}
+    settable = set(defs()["moveChange"]["propertyNames"]["enum"])
+    whole = _def_validator("newMove")
+    out: dict = {"set": {}, "add": [], "remove": [], "why": {}}
+
+    def fit(move: dict) -> tuple[dict, str | None]:
+        keys = move.get("keys")
+        if isinstance(keys, list):
+            kept = []
+            for k in keys:
+                if isinstance(k, dict):
+                    k = dict(k)
+                    for field, low in (("pos", limits["cameraMinY"]), ("look", limits["lookMinY"])):
+                        v = k.get(field)
+                        if isinstance(v, list) and len(v) == 3 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in v) and v[1] < low:
+                            k[field] = [v[0], low, v[2]]
+                kept.append(k)
+            move = {**move, "keys": kept}
+        why = _first_error(whole, move)
+        if why:
+            return move, why
+        if move.get("camera") not in cam_ids:
+            return move, f"the set has no camera {_q(move.get('camera'))}"
+        ts = [k["t"] for k in move["keys"]]
+        if any(b <= a for a, b in zip(ts, ts[1:])):
+            return move, "its key times must go up"
+        if ts[-1] - ts[0] > limits["moveSeconds"]:
+            return move, f"it lasts {_n(round(ts[-1] - ts[0], 1))} s; a move is at most {limits['moveSeconds']} s"
+        return move, None
+
+    for rid in ops.get("remove") or []:
+        if rid not in have:
+            dropped.append(f"the removal of the camera move {_q(rid)}: the set has no such move")
+        elif rid not in out["remove"]:
+            out["remove"].append(rid)
+    for mid, ch in (ops.get("set") or {}).items():
+        if len(out["set"]) >= limits["moveAdd"]:
+            dropped.append("camera move changes past the most one answer may make")
+            break
+        if mid in out["remove"] or not isinstance(ch, dict):
+            continue
+        was = have.get(mid)
+        if not isinstance(was, dict):
+            dropped.append(f"the change to the camera move {_q(mid)}: the set has no such move")
+            continue
+        bad = [f for f in ch if f not in settable]
+        if bad:
+            dropped.append(f"the camera move {_q(mid)}: {', '.join(str(b)[:40] for b in bad[:6])} (not a field of a move a proposal changes)")
+        keep = {f: copy.deepcopy(v) for f, v in ch.items() if f in settable}
+        after = {k: v for k, v in {**{k: v for k, v in was.items() if k != "rank"}, **keep}.items() if v is not None}
+        after, why = fit({"id": mid, **after}) if good_id(mid) else (after, "not a move id")
+        if why:
+            dropped.append(f"the change to the camera move {_q(mid)}: {why}")
+            continue
+        keep = {f: after.get(f) for f in keep}
+        if keep:
+            out["set"][mid] = keep
+    seen: set[str] = set()
+    for a in ops.get("add") or []:
+        if len(out["add"]) >= limits["moveAdd"]:
+            dropped.append("camera moves past the most one answer may add")
+            break
+        if not isinstance(a, dict):
+            continue
+        mid = a.get("id")
+        if not good_id(mid):
+            dropped.append(f"the new camera move {_q(mid)}: not a move id (letters, digits and _, at most 64)")
+            continue
+        if mid in have or mid in seen:
+            dropped.append(f"the new camera move {_q(mid)}: a move with that id already exists")
+            continue
+        move, why = fit({k: copy.deepcopy(v) for k, v in a.items() if k != "rank" and v is not None})
+        if why:
+            dropped.append(f"the new camera move {_q(mid)}: {why}")
+            continue
+        seen.add(mid)
+        out["add"].append(move)
+    kept = set(out["set"]) | seen | set(out["remove"])
+    for wid, text in (ops.get("why") or {}).items():
+        if wid in kept and isinstance(text, str) and text.strip():
+            out["why"][wid] = _cut(" ".join(text.split()), limits["whyChars"])
+    return {k: v for k, v in out.items() if v}
+
+
 # ── what the model answers ───────────────────────────────────────────────────
 def output_schema() -> dict:
     """What Claude answers: {proposal: {set, add, remove, why}, words}. The kinds come from set-plan.schema.json; every
@@ -488,6 +584,13 @@ def output_schema() -> dict:
                         "set": {"type": "object", "additionalProperties": {"type": "object"}},
                         "add": {"type": "array", "maxItems": CAMERAS_ADD_MAX * 2, "items": {"type": "object"}},
                         "remove": {"type": "array", "maxItems": CAMERAS_ADD_MAX * 2, "items": {"type": "string", "maxLength": 200}},
+                        "why": {"type": "object", "additionalProperties": {"type": "string", "maxLength": whys * 2}},
+                    }, "additionalProperties": False},
+                    # camera moves (features/set-phases-more.clan): each checked in settle_moves()
+                    "moves": {"type": "object", "properties": {
+                        "set": {"type": "object", "additionalProperties": {"type": "object"}},
+                        "add": {"type": "array", "maxItems": kit()["proposal"]["moveAdd"] * 2, "items": {"type": "object"}},
+                        "remove": {"type": "array", "maxItems": MOVES_MAX * 2, "items": {"type": "string", "maxLength": 200}},
                         "why": {"type": "object", "additionalProperties": {"type": "string", "maxLength": whys * 2}},
                     }, "additionalProperties": False},
                 },
@@ -668,7 +771,8 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
     Since features/set-phases.clan: an item's phase_in and phase_out name a phase the set has (or the answer's own
     list); `site` ({w, d}) and `scale` ({by, about}) are kept when the schema takes them (the engine works a scale out,
     the relay never does); `phases` is kept whole or not at all (settle_phases); `cameras` change by change
-    (settle_cameras), each camera kept above the ground and its look-at on or above it."""
+    (settle_cameras), each camera kept above the ground and its look-at on or above it. Since
+    features/set-phases-more.clan: `moves` change by change (settle_moves), each for a camera the set will have."""
     step = inp.get("step")
     plan = inp.get("plan") if isinstance(inp.get("plan"), dict) else {}
     items = plan.get("items") if isinstance(plan.get("items"), dict) else {}
@@ -822,10 +926,13 @@ def settle(answer: dict | None, inp: dict) -> tuple[dict, list[str]]:
     phases = settle_phases(prop, plan, sets, adds, removing, dropped)
     if phases:
         proposal["phases"] = phases
-    if prop.get("cameras") is not None:
-        cameras = settle_cameras(prop, plan, dropped)
-        if cameras:
-            proposal["cameras"] = cameras
+    cameras = settle_cameras(prop, plan, dropped) if prop.get("cameras") is not None else {}
+    if cameras:
+        proposal["cameras"] = cameras
+    if prop.get("moves") is not None:
+        moves = settle_moves(prop, plan, cameras, dropped)
+        if moves:
+            proposal["moves"] = moves
     return proposal, dropped
 
 
@@ -855,9 +962,11 @@ NOTHING_KEPT = "Nothing changed: every change in this answer was left out, so no
 def changes_in(proposal: dict) -> int:
     """How many changes a settled proposal makes (items set, added and removed)."""
     cams = proposal.get("cameras") or {}
+    moves = proposal.get("moves") or {}
     return (len(proposal.get("set") or {}) + len(proposal.get("add") or []) + len(proposal.get("remove") or [])
             + sum(1 for part in ("site", "scale", "phases") if proposal.get(part))
-            + len(cams.get("set") or {}) + len(cams.get("add") or []) + len(cams.get("remove") or []))
+            + len(cams.get("set") or {}) + len(cams.get("add") or []) + len(cams.get("remove") or [])
+            + len(moves.get("set") or {}) + len(moves.get("add") or []) + len(moves.get("remove") or []))
 
 
 def words_with(words: str, dropped: list[str], changed: bool = True) -> str:
@@ -978,6 +1087,35 @@ def cameras_for(cameras) -> dict:
             continue
         out[cid] = {k: (str(cam[k])[:CAMERA_NOTE] if k == "note" else _round(cam[k])) for k in CAMERA_FIELDS if k in cam}
     return out
+
+
+def moves_for(moves) -> dict:
+    """The set's camera moves as Claude reads them (features/set-phases-more.clan): the camera each is for, its name and
+    its keys (t, pos, look, fov) to 0.1, at most MOVES_MAX moves of MOVE_KEYS_READ keys (a longer move says how many it
+    has), without ranks or notes."""
+    if not isinstance(moves, dict):
+        return {}
+    out: dict = {}
+    for mid, m in list(moves.items())[:MOVES_MAX]:
+        if not isinstance(m, dict) or not isinstance(m.get("keys"), list):
+            continue
+        keys = [{f: _round(k[f]) for f in ("t", "pos", "look", "fov") if f in k} for k in m["keys"][:MOVE_KEYS_READ] if isinstance(k, dict)]
+        out[mid] = {**{f: m[f] for f in ("camera", "name") if isinstance(m.get(f), str)}, "keys": keys,
+                    **({"keysInAll": len(m["keys"])} if len(m["keys"]) > MOVE_KEYS_READ else {})}
+    return out
+
+
+def phase_shown(sp: dict, plan: dict) -> dict | None:
+    """The phase the person is looking at, as Claude reads it (features/set-phases-more.clan), or None when it is All
+    or not one of the set's phases."""
+    pid = sp.get("phase")
+    phase = next((p for p in phases_of(plan) if p["id"] == pid), None) if isinstance(pid, str) else None
+    if not phase:
+        return None
+    return {"id": phase["id"], "name": phase["name"],
+            "words": f"The person is looking at the phase {phase['name']}: this round's checks are of what stands in "
+                     f"{phase['name']} only (its items, and the shots that show it or no phase). Fix what they find "
+                     f"there without breaking another phase."}
 
 
 def _round(v):
@@ -1189,15 +1327,22 @@ def payload(req: dict, fetch=None) -> tuple[dict, list[dict]]:
                                     budget_s=PICTURES_BUDGET_S, carry=("sitePlan",), px_key="_px")
     step = sp["step"]
     cameras = cameras_for(plan.get("cameras"))
+    moves = moves_for(plan.get("camera_paths"))
     out: dict = {
         "step": step,
         "stepAdds": list(STEP_KINDS.get(step) or kinds()),
         "set": {**{k: plan[k] for k in ("name", "title", "note", "style", "site", "items") if k in plan},
                 "phases": phases_of(plan),
-                **({"cameras": cameras} if cameras else {})},
+                **({"cameras": cameras} if cameras else {}),
+                **({"moves": moves} if moves else {})},
         "limits": {"add": ADD_MAX, "set": SET_MAX, "remove": REMOVE_MAX, "why": kit()["proposal"]["whyChars"],
-                   "words": WORDS_MAX, "cameras": CAMERAS_ADD_MAX, "phases": phase_max()},
+                   "words": WORDS_MAX, "cameras": CAMERAS_ADD_MAX, "phases": phase_max(),
+                   "moves": kit()["proposal"]["moveAdd"], "moveKeys": kit()["proposal"]["moveKeys"],
+                   "moveSeconds": kit()["proposal"]["moveSeconds"]},
     }
+    shown = phase_shown(sp, plan)
+    if shown:
+        out["phaseShown"] = shown
     names = names_of(plan.get("items"))
     if names:
         out["names"] = names
@@ -1245,6 +1390,8 @@ def received(req: dict, body: dict | None = None) -> dict:
     out: dict = {
         "items": len(plan.get("items") or {}),
         "cameras": len(plan.get("cameras") or {}) if isinstance(plan.get("cameras"), dict) else 0,
+        "moves": len(plan.get("camera_paths") or {}) if isinstance(plan.get("camera_paths"), dict) else 0,
+        "phase": bool(sp.get("phase")),
         "issues": len(sp.get("issues") or []),
         "ask": bool((sp.get("words") or "").strip()),
         "refs": len(sp.get("refs") or []),
@@ -1261,6 +1408,7 @@ def received(req: dict, body: dict | None = None) -> dict:
             "refs": len(body.get("pictures") or []),
             "views": len(body.get("views") or []),
             "cameras": len((body.get("set") or {}).get("cameras") or {}),
+            "moves": len((body.get("set") or {}).get("moves") or {}),
             "briefParts": sorted(((body.get("brief") or {}).get("spine") or {}).keys()),
             "context": _kinds(body.get("context")),
         }

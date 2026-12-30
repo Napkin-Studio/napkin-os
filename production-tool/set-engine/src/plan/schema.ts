@@ -412,6 +412,9 @@ export const CAMERA: ObjField = obj({
   plan: bool(), at: pair(), half: size(), attach: str(80, CAMERA_ATTACH), note: str(2000), mode: str(40),
   // this shot is sent with the tents' roofs off (features/set-phases.clan; #558): the person's choice, per shot
   roof_off: bool(),
+  // the build phase this shot shows (features/set-phases-more.clan): its view, its look-through and its checks are of
+  // what stands in that phase. Unsaid: All (everything, whichever phase it stands in)
+  phase: str(64, ITEM_ID),
 }, { def: 'camera', needs: [{ all: ['pos', 'look'], unless: { field: 'plan', is: true }, msg: 'needs pos and look ([x, y, z] in metres)' }] })
 /** The value a camera's aspect must come to, however it is written. */
 export const ASPECT_RANGE = { lo: 0.2, hi: 5 } as const
@@ -464,13 +467,20 @@ export const PROPOSAL = {
   /** The lowest a proposed camera stands and the lowest it looks at, metres (the web's shots.ts ground and aimed: a
    *  look-at is never under the ground; #570, #574). */
   cameraMinY: 0.3, lookMinY: 0,
+  /** What one proposal may say of camera moves (features/set-phases-more.clan; owner, 2026-12-30): at most moveAdd moves
+   *  added or changed, each at most moveKeys keys and moveSeconds long (a stored move may be longer: MOVE_RULES). */
+  moveAdd: 6, moveKeys: 24, moveSeconds: 60,
+  /** Fields of a move a proposal's moves.set may not name (its order is the person's). */
+  moveNotSettable: ['rank'],
 } as const
 /** The other things a proposal may change (features/set-phases.clan), each optional, in the document's form only:
  *  - site: the site's new sides { w, d } (either or both). Its use is the person's.
  *  - scale: everything (items, cameras, the site's sides) scaled by `by` about the point `about` ([x, z], the site's
  *    middle when unsaid), as one change. The engine works out each field (plan/ops.ts); a pinned item keeps its place.
  *  - phases: the whole ordered list of phases, each { id, name, start?, end?, note? }. A phase items still name can't go.
- *  - cameras: { set: { id: { field: value } }, add: [{ id, …camera }], remove: [ids], why: { id: reason } }. */
+ *  - cameras: { set: { id: { field: value } }, add: [{ id, …camera }], remove: [ids], why: { id: reason } }.
+ *  - moves (features/set-phases-more.clan): camera moves, the same way: { set, add: [{ id, camera, keys, … }], remove,
+ *    why }. Each names the camera it is for; removing a camera removes its moves. */
 export const SCALE: ObjField = obj({ by: num({ lo: 0.01, hi: 100 }), about: pair() }, { def: 'scale', needs: [{ all: ['by'], msg: 'needs by (the factor)' }] })
 
 /** Every check an issue can be, and its level (plan.js LEVEL). */

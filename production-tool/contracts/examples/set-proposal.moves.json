@@ -1,0 +1,96 @@
+{
+  "base_version": 7,
+  "cameras": {
+    "set": {
+      "build_aerial": {
+        "phase": "build"
+      }
+    },
+    "why": {
+      "build_aerial": "The build-week aerial shows only what stands in Build."
+    }
+  },
+  "moves": {
+    "add": [
+      {
+        "id": "gate_rise_2",
+        "camera": "gate",
+        "name": "Gate rise",
+        "keys": [
+          {
+            "t": 0,
+            "pos": [
+              100,
+              3,
+              138
+            ],
+            "look": [
+              100,
+              4,
+              100
+            ]
+          },
+          {
+            "t": 2,
+            "pos": [
+              100,
+              8,
+              128
+            ],
+            "look": [
+              95,
+              4,
+              88
+            ]
+          },
+          {
+            "t": 4,
+            "pos": [
+              97,
+              18,
+              118
+            ],
+            "look": [
+              80,
+              4,
+              62
+            ]
+          },
+          {
+            "t": 6,
+            "pos": [
+              92,
+              30,
+              108
+            ],
+            "look": [
+              66,
+              4,
+              42
+            ]
+          },
+          {
+            "t": 8,
+            "pos": [
+              88,
+              40,
+              100
+            ],
+            "look": [
+              60,
+              4,
+              30
+            ]
+          }
+        ]
+      }
+    ],
+    "remove": [
+      "gate_rise"
+    ],
+    "why": {
+      "gate_rise_2": "Starts at 3 m just inside the gate, rises over the path and ends looking down on the main stage.",
+      "gate_rise": "Replaced by the smoother rise."
+    }
+  }
+}

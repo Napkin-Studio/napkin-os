@@ -6,8 +6,8 @@ import { compileSteps, yieldToMain } from './compile'
 import { MAX_PARTS, RULE_KINDS } from './constants'
 import * as G from './geom'
 import { mapToList } from './form'
-import { applyCameraOps, cameraCount, phaseMap, phaseProblem, readPhaseList, readScale, readSite, scaleChanges, scaleUnderlay } from './ops'
-import type { CameraOps, Scale } from './ops'
+import { applyCameraOps, applyMoveOps, cameraCount, moveCount, phaseMap, phaseProblem, readPhaseList, readScale, readSite, scaleChanges, scaleUnderlay } from './ops'
+import type { CameraOps, MoveOps, Scale } from './ops'
 import { phasesOf, readPhases } from './phases'
 import type { Phase } from './phases'
 import { rankAfter } from './rank'
@@ -276,17 +276,27 @@ export interface Proposed {
   /** The changes kept, as a patch: { set, add, remove, why } and, when the proposal changed them and they were kept
    *  (features/set-phases.clan), the site's new sides, the new list of phases and the camera changes. A scale is said
    *  here as what it came to: the item fields in `set`, the cameras in `cameras.set`, the sides in `site`. */
-  changes: { set: Record<string, Json>; add: Json[]; remove: string[]; why: Record<string, string>; site?: { w?: number; d?: number }; phases?: Phase[]; cameras?: CameraOps; /** The scale that was applied, for what the plan the engine saw does not hold (the web's drawing under the plan). */ scaled?: Scale }
+  changes: { set: Record<string, Json>; add: Json[]; remove: string[]; why: Record<string, string>; site?: { w?: number; d?: number }; phases?: Phase[]; cameras?: CameraOps; /** Camera move changes (features/set-phases-more.clan), a removed camera's moves among the removes. */ moves?: MoveOps; /** The scale that was applied, for what the plan the engine saw does not hold (the web's drawing under the plan). */ scaled?: Scale }
 }
 const isMap = (v: Json): boolean => !!v && typeof v === 'object' && !Array.isArray(v)
 export { rankAfter }
+/** The cameras a plan will have once a proposal's camera changes are made, as far as their phase goes: for the phases
+ *  list's check that no phase a shot shows is dropped (features/set-phases-more.clan). */
+function camsAfter(cams: Json, ops: Json): Record<string, Json> {
+  const out: Record<string, Json> = { ...(isMap(cams) ? cams : {}) }
+  if (!isMap(ops)) return out
+  for (const id of Array.isArray(ops.remove) ? ops.remove : []) delete out[id]
+  for (const [id, ch] of Object.entries<Json>(isMap(ops.set) ? ops.set : {})) if (out[id] && isMap(ch) && 'phase' in ch) out[id] = { ...out[id], phase: ch.phase }
+  for (const a of Array.isArray(ops.add) ? ops.add : []) if (isMap(a) && typeof a.id === 'string') out[a.id] = a
+  return out
+}
 const PHASE_FIELDS = ['phase_in', 'phase_out'] as const
 function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void> {
   const doc = isMap(plan) && isMap(plan.items), errs: Json[] = []
   const refuse = (id: string, msg: string, check = 'proposal_refused'): void => { errs.push({ check, id, msg: cleanText(msg), level: 'error' }) }
   let patch = patch0
   // the other things a proposal may change (schema.ts PROPOSAL; plan/ops.ts), read before the items are checked
-  let site: { w?: number; d?: number } | undefined, scaleCams: Record<string, Record<string, Json>> = {}
+  let site: { w?: number; d?: number } | undefined, scaleCams: Record<string, Record<string, Json>> = {}, scaleMoves: Record<string, Record<string, Json>> = {}
   let scaled: Scale | undefined
   let wanted: Phase[] | null = null   // the proposal's own list of phases, when it reads
   if (doc && isMap(patch0)) {
@@ -306,7 +316,7 @@ function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void
         const sc = scaleChanges(plan, r.scale), set0 = isMap(patch.set) ? patch.set : {}
         patch.set = { ...set0 }
         for (const [id, ch] of Object.entries(sc.set)) patch.set[id] = { ...ch, ...(isMap(set0[id]) ? set0[id] : {}) }
-        site = sc.site; scaleCams = sc.cameras; scaled = r.scale
+        site = sc.site; scaleCams = sc.cameras; scaleMoves = sc.moves; scaled = r.scale
       }
     }
     if (patch0.site != null) {
@@ -368,7 +378,7 @@ function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void
   }
   // the list of phases: whole, or not at all (a phase the items still name can't go)
   if (patch0.phases != null) {
-    const p = readPhaseList(patch0.phases, next.items)
+    const p = readPhaseList(patch0.phases, next.items, camsAfter(next.cameras, patch0.cameras))
     if ('why' in p) {
       issues.push({ check: 'proposal_refused', id: 'phases', msg: cleanText(`The new list of phases was refused: ${p.why}`), level: 'error' })
       // an item this proposal moved to a phase only the refused list has goes back to where it was
@@ -389,7 +399,7 @@ function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void
       next.cameras = s.cameras; Object.assign(ops.set, s.kept.set)
     }
     if (patch0.cameras != null) {
-      const c = applyCameraOps(next.cameras, patch0.cameras)
+      const c = applyCameraOps(next.cameras, patch0.cameras, phasesOf(next))
       for (const i of c.issues) issues.push({ ...i, msg: cleanText(i.msg) })
       next.cameras = c.cameras
       for (const [id, ch] of Object.entries(c.kept.set)) ops.set[id] = { ...(ops.set[id] ?? {}), ...ch }
@@ -397,6 +407,20 @@ function* anyFormSteps(plan: Json, patch0: Json): Generator<void, Proposed, void
       ops.add = c.kept.add; ops.remove = c.kept.remove; ops.why = c.kept.why
     }
     if (cameraCount(ops)) { changes.cameras = ops; applied += cameraCount(ops) } else if (!Object.keys(next.cameras ?? {}).length && plan.cameras === undefined) delete next.cameras
+  }
+  // the camera moves (features/set-phases-more.clan): a scale's keys first, then the proposal's own changes, on the
+  // cameras as they now are (a move may be for a camera this proposal adds; one whose camera went goes with it)
+  const goneCams = new Set<string>(changes.cameras?.remove ?? [])
+  if (Object.keys(scaleMoves).length || patch0.moves != null || goneCams.size) {
+    const ops: MoveOps = { set: {}, add: [], remove: [], why: {} }
+    const paths: Record<string, Json> = structuredClone(isMap(next.camera_paths) ? next.camera_paths : {})
+    for (const [id, ch] of Object.entries(scaleMoves)) if (paths[id]) { paths[id] = { ...paths[id], ...ch }; ops.set[id] = { ...ch } }
+    const m = applyMoveOps(paths, new Set(Object.keys(isMap(next.cameras) ? next.cameras : {})), patch0.moves ?? null, goneCams)
+    for (const i of m.issues) issues.push({ ...i, msg: cleanText(i.msg) })
+    for (const [id, ch] of Object.entries(m.kept.set)) ops.set[id] = { ...(ops.set[id] ?? {}), ...ch }
+    for (const id of m.kept.remove) delete ops.set[id]
+    ops.add = m.kept.add; ops.remove = m.kept.remove; ops.why = m.kept.why
+    if (moveCount(ops)) { next.camera_paths = m.moves; changes.moves = ops; applied += moveCount(ops) }
   }
   next.version = (plan.version ?? 0) + 1
   return { plan: next, issues, applied, changes }

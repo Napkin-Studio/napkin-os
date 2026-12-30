@@ -2234,6 +2234,7 @@
               "items": { "$ref": "set.schema.json#/$defs/needLine" }
             },
             "base_version": { "type": "integer", "minimum": 0 },
+            "phase": { "type": "string", "pattern": "^[A-Za-z0-9_]{1,64}$", "description": "change: the build phase the person is looking at (an id of plan.phases, or of the defaults): the rounds' checks are of what stands in it, and the Producer is told so (features/set-phases-more.clan). Absent: All. Added 2026-12-30 (additive)." },
             "plan": { "$ref": "set-plan.schema.json" },
             "issues": { "type": "array", "maxItems": 40, "items": { "$ref": "set-plan.schema.json#/$defs/issue" } },
             "words": { "type": "string", "minLength": 1, "maxLength": 2000 },
