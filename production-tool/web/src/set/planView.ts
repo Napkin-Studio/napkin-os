@@ -388,6 +388,9 @@ export class PlanView implements SetView {
         if (x.line && x.line.length > 1) {
           ctx.beginPath()
           x.line.forEach(([px, pz], i) => { const p = this.screen(px, pz); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y) })
+          // (a ring channel is closed: no seam where it starts)
+          const L0 = x.line[0]!, L1 = x.line.at(-1)!
+          if (x.kind === 'water' && x.line.length > 3 && L0[0] === L1[0] && L0[1] === L1[1]) ctx.closePath()
           ctx.lineCap = 'round'
           ctx.lineJoin = 'round'
           if (x.kind === 'path' || x.kind === 'water') {
