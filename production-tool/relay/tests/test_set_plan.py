@@ -399,7 +399,7 @@ def test_a_layout_step_says_what_it_may_add():
     port = Port({"proposal": {}, "words": "Paths."})
     setplan.SetPlanner(port).plan({"jobId": "j", "input": {"setPlan": inp("site", {"site": {"w": 100, "d": 80}, "items": {}})}})
     body = port.calls[0]["payload"]
-    assert body["stepAdds"] == ["path", "fence", "area", "existing", "keep_out"] and body["set"] == {
+    assert body["stepAdds"] == ["path", "fence", "area", "existing", "keep_out", "water"] and body["set"] == {
         "site": {"w": 100, "d": 80}, "items": {}, "phases": [{"id": "build", "name": "Build"}, {"id": "show", "name": "Show"},
                                                              {"id": "dismantle", "name": "Dismantle"}]}
 
@@ -906,6 +906,73 @@ def test_the_prompt_tells_the_producer_what_the_new_kinds_are_for():
     prompt = setplan.system_prompt()
     for must in ("never a crowd_zone of 0 people", "An `existing` item stays where it is", "`keep_out`", "`made_of`",
                  "`square`: true", "`group`"):
+        assert must in prompt, must
+
+
+
+# ── water, outlines and hospitality (features/set-kit-more.clan; issue #531) ──
+SITE_WET = {"items": {
+    **SITE_AS_IS["items"],
+    "pond": {"kind": "water", "zone": {"at": [60, -30], "w": 18, "d": 12}, "label": "Lake", "rank": "a4"},
+    "moat": {"kind": "water", "points": [[-20, -20], [20, -20], [20, 20], [-20, 20]], "width": 8, "loop": True, "rank": "a5"},
+}}
+
+
+def test_water_is_a_site_kind_and_furniture_and_containers_units():
+    assert "water" in setplan.STEP_KINDS["site"]
+    assert {"furniture", "container"} <= set(setplan.STEP_KINDS["units"])
+    added, dropped = settle({"add": [
+        {"id": "pond", "kind": "water", "zone": {"at": [0, 0], "w": 18, "d": 12}},
+        {"id": "river", "kind": "water", "points": [[0, 0], [50, 10]], "width": 6, "curve": True},
+        {"id": "hall", "kind": "existing", "outline": [[0, 0], [22, 0], [22, 5], [10, 5], [10, 14], [0, 14]], "h": 7},
+    ]}, step="site", plan={"items": {}})
+    assert dropped == [] and [a["id"] for a in added["add"]] == ["pond", "river", "hall"]
+    added, dropped = settle({"add": [
+        {"id": "sofa1", "kind": "furniture", "form": "sofa", "at": [0, 0]},
+        {"id": "box", "kind": "container", "at": [10, 0], "storeys": 2, "glazed": True},
+        {"id": "ac", "kind": "generator", "form": "ac", "at": [20, 0]},
+        {"id": "lounge", "kind": "row", "from": [0, 10], "to": [10, 10], "n": 3, "piece": "furniture", "form": "sofa"},
+        {"id": "bad", "kind": "furniture", "form": "hammock", "at": [30, 0]},
+        {"id": "tall", "kind": "container", "at": [40, 0], "storeys": 4},
+    ]}, step="units", plan={"items": {}})
+    assert [a["id"] for a in added["add"]] == ["sofa1", "box", "ac", "lounge"]
+    assert len(dropped) == 2 and all(d.startswith("the new ") for d in dropped)
+
+
+def test_an_outline_and_afloat_are_fields_the_kit_takes():
+    added, dropped = settle({"add": [
+        {"id": "barge", "kind": "stage", "at": [0, 0], "w": 8, "d": 6, "afloat": True},
+        {"id": "two", "kind": "existing", "outline": [[0, 0], [5, 5]], "h": 6},
+    ]}, plan={"items": {}})
+    assert [a["id"] for a in added["add"]] == ["barge"] and len(dropped) == 1
+
+
+def test_water_stays_unless_the_ask_names_it():
+    def go(proposal, words="Tidy the site"):
+        return setplan.settle({"proposal": proposal, "words": "w"}, inp("change", SITE_WET, words=words))
+    kept, dropped = go({"set": {"pond": {"zone": {"at": [70, -30], "w": 18, "d": 12}, "label": "Duck pond"}}})
+    assert kept["set"] == {"pond": {"label": "Duck pond"}}
+    assert dropped == ['"pond" is water as it is the ask does not name: the change to zone']
+    kept, dropped = go({"remove": ["moat"]})
+    assert kept["remove"] == [] and dropped == ['the removal of "moat": it is water as it is, and the ask does not name it']
+    kept, dropped = go({"set": {"pond": {"zone": {"at": [70, -30], "w": 18, "d": 12}}}}, "Make the lake bigger")
+    assert set(kept["set"]) == {"pond"} and dropped == []
+    # a bridge across the moat is free to add
+    kept, dropped = go({"add": [{"id": "gate_bridge1", "kind": "bridge", "at": [0, 20], "span": 10, "w": 3.6, "on_path_ok": True}]})
+    assert [a["id"] for a in kept["add"]] == ["gate_bridge1"] and dropped == []
+
+
+def test_the_kit_text_and_prompt_name_water_outlines_and_hospitality():
+    text = setplan.kit_text()
+    for kind in ("water", "furniture", "container"):
+        assert f"\n- {kind} (" in text, kind
+    assert "- sofa: Lounge sofa, 2 x 0.9 x 0.85 m, seats 3" in text
+    assert "- pod: Meeting pod, 2.4 x 2.4 x 2.4 m" in text
+    assert "- Container unit: container" in text and "- AC plant: generator" in text
+    assert "outline list" in text and "afloat bool" in text
+    prompt = setplan.system_prompt()
+    for must in ("`outline`", "a `water` item", "`afloat`: true", "put a bridge across it", "Never price water",
+                 "`form` \"ac\"", "sits its people on them"):
         assert must in prompt, must
 
 
