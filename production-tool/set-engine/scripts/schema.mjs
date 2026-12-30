@@ -186,6 +186,16 @@ function planSchema(S) {
     const settable = Object.keys(S.CAMERA.shape).filter((k) => !S.PROPOSAL.cameraNotSettable.includes(k)).sort()
     defs.cameraChange = { type: 'object', minProperties: 1, propertyNames: { enum: settable }, additionalProperties: true, description: "One camera's field changes: { field: value }; null takes a field out. The engine checks the camera they leave." }
   }
+  // a camera move as a proposal adds it and as it changes one (features/set-phases-more.clan)
+  {
+    const add = open(S.MOVE.shape, S.MOVE.needs)
+    add.properties.id = ref('itemId')
+    add.properties.camera = { ...ref('itemId'), description: 'The id of the camera (shot) the move is for.' }
+    add.properties.keys = { ...add.properties.keys, maxItems: S.PROPOSAL.moveKeys, description: `Times in seconds, going up; a proposed move lasts at most ${S.PROPOSAL.moveSeconds} s (the engine and the relay check both).` }
+    defs.newMove = { ...add, required: ['id', 'camera', 'keys'], additionalProperties: false, description: `A camera move a proposal adds: its id is the key it will have, camera the id of the camera (shot) it is for. At most ${S.PROPOSAL.moveKeys} keys and ${S.PROPOSAL.moveSeconds} s; straight lines between keys; the engine keeps every key at least ${S.PROPOSAL.cameraMinY} m up.` }
+    const settable = Object.keys(S.MOVE.shape).filter((k) => !S.PROPOSAL.moveNotSettable.includes(k)).sort()
+    defs.moveChange = { type: 'object', minProperties: 1, propertyNames: { enum: settable }, additionalProperties: true, description: "One move's field changes: { field: value }; null takes a field out. The engine checks the move they leave." }
+  }
   const map = (entry, max, what) => ({ type: 'object', propertyNames: ref('itemId'), maxProperties: max, additionalProperties: ref(entry), description: what })
 
   // proposals and issues
@@ -221,8 +231,19 @@ function planSchema(S) {
         additionalProperties: false,
         description: 'Camera (shot) changes: fields set on cameras the set has, cameras added, cameras removed, and a why per camera.',
       },
+      moves: {
+        type: 'object',
+        properties: {
+          set: { type: 'object', propertyNames: ref('itemId'), maxProperties: S.PROPOSAL.moveAdd, additionalProperties: ref('moveChange') },
+          add: { type: 'array', maxItems: S.PROPOSAL.moveAdd, items: ref('newMove') },
+          remove: { type: 'array', maxItems: S.MAP_LIMITS.camera_paths, items: ref('itemId') },
+          why: { type: 'object', propertyNames: ref('itemId'), additionalProperties: { type: 'string', minLength: 1, maxLength: S.PROPOSAL.whyChars } },
+        },
+        additionalProperties: false,
+        description: "Camera move changes: fields set on moves the set has, moves added (each naming its camera), moves removed, and a why per move. A move whose camera the proposal removes goes with it.",
+      },
     },
-    description: 'What a proposal or a fix changes. Open: proposal and fixPatch close it. site, scale, phases and cameras were added 2026-12-22 (features/set-phases.clan; additive).',
+    description: 'What a proposal or a fix changes. Open: proposal and fixPatch close it. site, scale, phases and cameras were added 2026-12-22 (features/set-phases.clan; additive); moves 2026-12-30 (features/set-phases-more.clan; additive).',
   }
   defs.proposal = {
     $ref: '#/$defs/patch', properties: { base_version: { type: 'integer', minimum: 0, description: "The set's version the proposal was made against; any other is refused as stale." } },

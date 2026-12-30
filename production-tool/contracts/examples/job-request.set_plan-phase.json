@@ -1,0 +1,143 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7S00000000000000000SP02",
+  "op": "set_plan",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_setplan02",
+  "purpose": "set_plan",
+  "node": {
+    "kind": "set",
+    "id": "set_01K7S00000000000000000ST01"
+  },
+  "parentIds": [],
+  "input": {
+    "setPlan": {
+      "step": "change",
+      "base_version": 7,
+      "phase": "build",
+      "words": "A slow drone rise for the Gate shot, ending on the main stage.",
+      "plan": {
+        "name": "Riverside build",
+        "version": 7,
+        "site": {
+          "w": 200,
+          "d": 130
+        },
+        "phases": {
+          "build": {
+            "rank": "a0",
+            "name": "Build",
+            "start": "2027-06-07",
+            "end": "2027-06-10"
+          },
+          "show": {
+            "rank": "a1",
+            "name": "Show",
+            "start": "2027-06-12",
+            "end": "2027-06-14"
+          }
+        },
+        "items": {
+          "main_stage": {
+            "rank": "a0",
+            "kind": "stage",
+            "at": [
+              60,
+              30
+            ],
+            "w": 24,
+            "d": 14
+          },
+          "gate_path": {
+            "rank": "a1",
+            "kind": "path",
+            "points": [
+              [
+                100,
+                142
+              ],
+              [
+                100,
+                96
+              ],
+              [
+                60,
+                40
+              ]
+            ],
+            "width": 6
+          }
+        },
+        "cameras": {
+          "gate": {
+            "rank": "c0",
+            "name": "Gate",
+            "pos": [
+              100,
+              1.7,
+              142
+            ],
+            "look": [
+              100,
+              4,
+              96
+            ],
+            "fov": 38,
+            "aspect": "16:9",
+            "phase": "show"
+          },
+          "build_aerial": {
+            "rank": "c1",
+            "name": "Build week aerial",
+            "pos": [
+              168,
+              48,
+              130
+            ],
+            "look": [
+              92,
+              0,
+              52
+            ],
+            "phase": "build"
+          }
+        },
+        "camera_paths": {
+          "gate_rise": {
+            "rank": "m0",
+            "name": "Gate rise",
+            "camera": "gate",
+            "keys": [
+              {
+                "t": 0,
+                "pos": [
+                  100,
+                  3,
+                  138
+                ],
+                "look": [
+                  100,
+                  4,
+                  100
+                ]
+              },
+              {
+                "t": 8,
+                "pos": [
+                  88,
+                  40,
+                  100
+                ],
+                "look": [
+                  60,
+                  4,
+                  30
+                ]
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

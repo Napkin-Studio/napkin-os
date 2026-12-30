@@ -54,6 +54,20 @@ describe('what a set costs', () => {
       if (!RECORD && b) for (const k of ['calls', 'tris', 'texMB'] as const) expect(m[k], `${name} ${k} (baseline ${b[k]})`).toBeLessThanOrEqual(b[k] * 1.1 + 1)
     })
   }
+  // Camera moves (features/set-phases-more.clan): the room now passes a set's moves on, so camera_path_collides runs on
+  // every build that has them. Six moves of 24 keys (an answer's most) over the festival may add at most the 50 ms of a
+  // felt lag (B6) to its compile; the least of 7 runs each way, interleaved, so the shared machine's noise does not count.
+  test('festival v2 with six moves of 24 keys: the camera-path check stays under 50 ms', () => {
+    const base = (festival as Json).v2.plan
+    const keys = (k: number) => Array.from({ length: 24 }, (_, i) => ({ t: i * 2, pos: [-80 + i * 7 + k * 3, 3 + i * 1.5, -60 + k * 20], look: [0, 0, 0] }))
+    const moved = { ...base, camera_paths: Array.from({ length: 6 }, (_, k) => ({ name: `bench_move_${k}`, keys: keys(k) })) }
+    // interleaved, so the warm-up and the machine's load fall on both alike
+    let without = Infinity, withMoves = Infinity
+    const time = (plan: Json) => { const t = performance.now(); compile(structuredClone(plan), { art: false }); return performance.now() - t }
+    for (let i = 0; i < 7; i++) { without = Math.min(without, time(base)); withMoves = Math.min(withMoves, time(moved)) }
+    console.log(`festival v2 + 6 moves × 24 keys: ${Math.round(withMoves)} ms compile, ${Math.round(withMoves - without)} ms for the moves`)
+    expect(withMoves - without).toBeLessThan(50)
+  })
   test.runIf(RECORD)('record the baseline', () => {
     fs.writeFileSync(FILE, JSON.stringify({ budgets: BUDGET, recorded: new Date().toISOString().slice(0, 10), sets: got }, null, 1) + '\n')
   })

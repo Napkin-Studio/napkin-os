@@ -3065,6 +3065,12 @@
     "maxAdd": 1000,
     "maxRemove": 1000,
     "maxSet": 1000,
+    "moveAdd": 6,
+    "moveKeys": 24,
+    "moveNotSettable": [
+      "rank"
+    ],
+    "moveSeconds": 60,
     "notSettable": [
       "id",
       "kind",
@@ -3259,6 +3265,11 @@
         },
         "note": {
           "max": 2000,
+          "t": "str"
+        },
+        "phase": {
+          "max": 64,
+          "pattern": "^[A-Za-z0-9_]{1,64}$",
           "t": "str"
         },
         "plan": {
