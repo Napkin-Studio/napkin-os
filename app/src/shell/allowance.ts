@@ -9,7 +9,10 @@
 
 export type Standing = 'none' | 'ok' | 'near' | 'reached'
 
-export interface Allowance { allowance: Standing; ask?: string }
+import { readWallet, type Wallet } from './credits'
+
+/** `credits`: the person's own wallet, when their seat has one (features/nap-credits.clan). */
+export interface Allowance { allowance: Standing; ask?: string; credits?: Wallet }
 
 /** How often the studio asks again (ms). */
 export const ALLOWANCE_EVERY_MS = 5 * 60 * 1000
@@ -19,14 +22,23 @@ export const ALLOWANCE_EVENT = 'napkin:allowance-refresh'
 
 /** What a reply is worth: a known standing with who to ask, or null. */
 export function readAllowance(body: unknown): Allowance | null {
-  const b = body as { allowance?: unknown; ask?: unknown } | null
+  const b = body as { allowance?: unknown; ask?: unknown; credits?: unknown } | null
   if (!b || (b.allowance !== 'none' && b.allowance !== 'ok' && b.allowance !== 'near' && b.allowance !== 'reached')) return null
-  return { allowance: b.allowance, ...(typeof b.ask === 'string' && b.ask ? { ask: b.ask } : {}) }
+  const credits = readWallet(b.credits)
+  return { allowance: b.allowance, ...(typeof b.ask === 'string' && b.ask ? { ask: b.ask } : {}), ...(credits ? { credits } : {}) }
 }
 
 /** The notice's words, or null when there is nothing to say. */
 export function allowanceNotice(a: Allowance | null): { tone: 'near' | 'reached'; text: string } | null {
   if (!a) return null
+  // A seat with credits is held to them alone: the agency's cap says nothing to it. Low credits show
+  // on the credits button; only running out gets the notice.
+  if (a.credits) {
+    if (a.credits.out && !a.credits.exempt) {
+      return { tone: 'reached', text: 'You’re out of credits. Nothing new can start; work already running will finish. Recharge from the credits button at the top.' }
+    }
+    return null
+  }
   if (a.allowance === 'near') return { tone: 'near', text: 'Your agency has used most of this month’s AI allowance.' }
   if (a.allowance === 'reached') {
     return {

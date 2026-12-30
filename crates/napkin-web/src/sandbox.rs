@@ -87,7 +87,7 @@ async fn dispatch(
         // a poll of running work is not charged, so it never gets here.
         if let Some(u) = &ctx.usage {
             if !u.may_start(&grant.person) {
-                return crate::usage::reached_response();
+                return crate::usage::refused_response(u.refusal_message(&grant.person));
             }
         }
         if let Err(usage) = ctx.meter.try_spend(&grant.tenant) {

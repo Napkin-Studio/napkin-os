@@ -223,3 +223,15 @@ variable "deck_max_usd" {
   type        = string
   default     = "6.00"
 }
+
+variable "stripe_secret_key_arn" {
+  description = "Nap Credits card recharge: the Secrets Manager ARN of Stripe's secret key (napkin-uat/web/stripe-secret-key). Empty: card payments off. See docs/runbooks/stripe-card-payments.md."
+  type        = string
+  default     = ""
+}
+
+variable "stripe_webhook_secret_arn" {
+  description = "Nap Credits card recharge: the Secrets Manager ARN of the webhook signing secret (napkin-uat/web/stripe-webhook-secret). Empty: card payments off."
+  type        = string
+  default     = ""
+}

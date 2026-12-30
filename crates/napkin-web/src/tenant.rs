@@ -332,8 +332,10 @@ pub async fn layer(
                 }
                 // the agencies' looks are public: the sign-in card wears them before anyone signs in
                 // the middleware's spend report carries its own key (usage.rs)
+                // Stripe's payment webhook carries Stripe's signature (stripe.rs)
                 None if path.starts_with("/auth/")
                     || path == "/internal/usage"
+                    || path == "/stripe/webhook"
                     || path == "/healthz"
                     || path == "/agency-looks" => {}
                 None => {

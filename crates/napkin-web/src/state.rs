@@ -234,6 +234,10 @@ pub struct AppCtx {
     pub media_base: Option<String>,
     /// Each agency's AI spend and its cap (`NAPKIN_USAGE_KEY`; features/spend-caps.clan).
     pub usage: Option<Arc<crate::usage::Usage>>,
+    /// Card payments for Nap Credits (`NAPKIN_STRIPE_SECRET_KEY` and
+    /// `NAPKIN_STRIPE_WEBHOOK_SECRET`; features/nap-credits.clan). `None`: Recharge
+    /// says card payments are not set up yet.
+    pub stripe: Option<Arc<crate::stripe::Stripe>>,
     /// One cell per tenant: the global lock is held only to find the cell, and a tenant's first request
     /// seeds its workspace without holding up any other tenant (features/phase-0a.clan).
     workspaces: Mutex<HashMap<TenantId, Arc<std::sync::OnceLock<Arc<Workspace>>>>>,
@@ -283,6 +287,7 @@ impl AppCtx {
             dogfood: None,
             media_base: None,
             usage: None,
+            stripe: None,
             workspaces: Mutex::new(HashMap::new()),
             shutdown: tokio::sync::watch::channel(false).0,
             // Every catalog of the process is flushed, and its handoff left, on stop.
@@ -411,6 +416,12 @@ impl AppCtx {
     /// Tell the tool where pictures live (see [`crate::media`]).
     pub fn with_usage(mut self, usage: Option<Arc<crate::usage::Usage>>) -> Self {
         self.usage = usage;
+        self
+    }
+
+    /// Card payments for Nap Credits (see [`crate::stripe`]).
+    pub fn with_stripe(mut self, stripe: Option<Arc<crate::stripe::Stripe>>) -> Self {
+        self.stripe = stripe;
         self
     }
 

@@ -18,6 +18,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from 'react'
 import { NAPKIN_COLOURS, coloursOf, type AgencyColours } from '../agency/palette'
 import SpendSection from './SpendSection'
+import CreditsSection from './CreditsSection'
 import { AgenciesList } from './agencies/AgenciesList'
 import { AgencyEditor } from './agencies/AgencyEditor'
 import { openNew, openRow, type EditorState } from './agencies/editor'
@@ -41,7 +42,7 @@ interface Props {
   /** What the page shows before it has asked (tests, and the screenshot run). */
   initial?: PeopleList | null
   /** The tab it opens on. */
-  initialTab?: 'people' | 'agencies' | 'spend'
+  initialTab?: 'people' | 'agencies' | 'spend' | 'credits'
   /** What the AI spend tab shows before it has asked (tests). */
   initialSpend?: Pick<ComponentProps<typeof SpendSection>, 'initial' | 'initialOff' | 'initialOpen' | 'initialSheet'>
   /** An agency open in the editor from the start (tests, and the screenshot run). */
@@ -70,7 +71,7 @@ const FRESH: Draft = { name: '', agency: '', username: '', email: '', touched: f
 
 export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial = null, initialTab = 'people', initialSpend, initialEditor = null }: Props) {
   const [list, setList] = useState<PeopleList | null>(initial)
-  const [tab, setTab] = useState<'people' | 'agencies' | 'spend'>(initialEditor ? 'agencies' : initialTab)
+  const [tab, setTab] = useState<'people' | 'agencies' | 'spend' | 'credits'>(initialEditor ? 'agencies' : initialTab)
   const [editor, setEditor] = useState<EditorState | null>(initialEditor)
   // the editor remounts on each open (its state is its own)
   const [opened, setOpened] = useState(0)
@@ -231,8 +232,8 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
 
   const mails = !!list?.passwords && !!list?.mail && list.mail !== 'off'
   const people = list?.people.filter(p => !p.removed_at) ?? []
-  const crumb = tab === 'people' ? 'Account ▸ People' : tab === 'spend' ? 'Account ▸ People ▸ AI spend' : editor ? `Account ▸ People ▸ Agencies ▸ ${editor.look.name || 'New agency'}` : 'Account ▸ People ▸ Agencies'
-  const go = (t: 'people' | 'agencies' | 'spend') => { setTab(t); setEditor(null); setDraft(null); setFlash(null) }
+  const crumb = tab === 'people' ? 'Account ▸ People' : tab === 'spend' ? 'Account ▸ People ▸ AI spend' : tab === 'credits' ? 'Account ▸ People ▸ Credits' : editor ? `Account ▸ People ▸ Agencies ▸ ${editor.look.name || 'New agency'}` : 'Account ▸ People ▸ Agencies'
+  const go = (t: 'people' | 'agencies' | 'spend' | 'credits') => { setTab(t); setEditor(null); setDraft(null); setFlash(null) }
   const open = (st: EditorState) => { setFlash(null); setEditor(st); setOpened(n => n + 1) }
 
   return (
@@ -270,9 +271,12 @@ export default function PeoplePage({ user, onClose, api = httpPeopleApi, initial
               <button type="button" role="tab" aria-selected={tab === 'people'} className={tab === 'people' ? 'on' : ''} onClick={() => go('people')}>People <small>{list ? people.length : ''}</small></button>
               <button type="button" role="tab" aria-selected={tab === 'agencies'} className={tab === 'agencies' ? 'on' : ''} onClick={() => go('agencies')}>Agencies <small>{list ? agencies.length : ''}</small></button>
               <button type="button" role="tab" aria-selected={tab === 'spend'} className={tab === 'spend' ? 'on' : ''} data-testid="spend-tab" onClick={() => go('spend')}>AI spend</button>
+              <button type="button" role="tab" aria-selected={tab === 'credits'} className={tab === 'credits' ? 'on' : ''} data-testid="credits-tab" onClick={() => go('credits')}>Credits</button>
             </div>
             {flash && <div className={flash.kind === 'ok' ? 'pa-ok' : 'pa-err'} role="status">{flash.text}</div>}
-            {tab === 'spend' ? (
+            {tab === 'credits' ? (
+              <CreditsSection onDenied={() => setDenied(true)} personName={id => list?.people.find(p => p.id === id)?.name ?? id} />
+            ) : tab === 'spend' ? (
               <SpendSection api={api} onDenied={() => setDenied(true)} {...initialSpend}
                 nameOf={id => agencies.find(a => a.id === id)?.name ?? coloursOf(id)?.name ?? id}
                 personName={id => list?.people.find(p => p.id === id)?.name ?? id} />

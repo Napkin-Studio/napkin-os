@@ -43,6 +43,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::Sha256;
 
+mod credits;
+pub use credits::{
+    out_message, Addition, Pack, Rate, Settings as CreditSettings, Wallet, LOW_CREDITS,
+};
+
 use crate::auth::Account;
 use crate::people::is_admin;
 use crate::state::AppCtx;
@@ -180,6 +185,14 @@ pub struct JobLine {
     pub task: String,
     pub usd: f64,
     pub at: u64,
+    /// When the job started (unix seconds): the rate its credits are worked
+    /// out at. Older lines have none and use `at`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started: Option<u64>,
+    /// `production` for a Production job the web's proxy saw; absent: a
+    /// middleware report.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
 }
 
 /// One agency's month: each job at its highest figure.
@@ -246,6 +259,8 @@ struct St {
     caps: CapsFile,
     /// (month, agency) → its jobs, read from disk at first touch.
     months: HashMap<(String, String), Month>,
+    /// Nap Credits: rates, packs and every addition (credits.rs).
+    book: credits::Book,
 }
 
 fn round(usd: f64) -> f64 {
@@ -266,12 +281,14 @@ impl Usage {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => CapsFile::default(),
             Err(e) => return Err(format!("cannot read {}/caps.json: {e}", dir.display())),
         };
+        let book = credits::Book::load(&dir)?;
         Ok(Arc::new(Self {
             dir,
             key,
             state: Mutex::new(St {
                 caps,
                 months: HashMap::new(),
+                book,
             }),
         }))
     }
@@ -373,9 +390,23 @@ impl Usage {
         Self::standing(spent, limit)
     }
 
-    /// Whether this person may start new AI work now.
+    /// Whether this person may start new AI work now. A person with a credit
+    /// wallet is held to it alone (features/nap-credits.clan); anyone else to
+    /// their agency's cap, as before.
     pub fn may_start(&self, username: &str) -> bool {
+        if let Some(w) = self.wallet(username) {
+            return w.exempt || !w.out;
+        }
         self.allowance(username) != Allowance::Reached
+    }
+
+    /// The refusal for a person who may not start: credits or the cap.
+    pub fn refusal_message(&self, username: &str) -> String {
+        if self.wallet(username).is_some() {
+            out_message()
+        } else {
+            reached_message()
+        }
     }
 
     /// Every agency with spend or a cap in `month`.
@@ -589,13 +620,18 @@ pub fn reached_message() -> String {
 
 /// The 429 a start at the cap gets: the app shows `error`; `cap` says why.
 pub fn reached_response() -> Response {
+    refused_response(reached_message())
+}
+
+/// The 429 a refused start gets, with its words (the cap's or the credits').
+pub fn refused_response(message: String) -> Response {
     (
         StatusCode::TOO_MANY_REQUESTS,
         [
             (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*".to_string()),
             (header::CONTENT_TYPE, "application/json".to_string()),
         ],
-        json!({ "ok": false, "error": reached_message(), "cap": true }).to_string(),
+        json!({ "ok": false, "error": message, "cap": true }).to_string(),
     )
         .into_response()
 }
@@ -613,6 +649,7 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/admin/usage/{agency}/cap", put(put_cap))
         .route("/admin/usage/{agency}/top-up", post(top_up))
         .route("/internal/usage", post(report_usage))
+        .merge(credits::routes())
 }
 
 fn answer(status: StatusCode, msg: &str) -> Response {
@@ -631,9 +668,11 @@ async fn allowance(u: U, who: Who) -> Response {
     let Some(Extension(a)) = who else {
         return Json(json!({ "allowance": Allowance::None })).into_response();
     };
-    let state =
-        crate::timing::blocking(crate::timing::Lane::Free, move || u.allowance(&a.username)).await;
-    Json(json!({ "allowance": state, "ask": ASK })).into_response()
+    let (state, wallet) = crate::timing::blocking(crate::timing::Lane::Free, move || {
+        (u.allowance(&a.username), u.wallet(&a.username))
+    })
+    .await;
+    Json(json!({ "allowance": state, "ask": ASK, "credits": wallet })).into_response()
 }
 
 fn admin_of(who: &Who) -> Result<String, Response> {
@@ -815,6 +854,8 @@ async fn report_usage(u: U, headers: HeaderMap, Json(r): Json<Report>) -> Respon
                 task: j.task,
                 usd: j.usd,
                 at: t,
+                started: Some(j.started.min(t)),
+                source: None,
             };
             if u.record(&agency, line, j.started.min(t)) {
                 counted += 1;
@@ -847,6 +888,8 @@ mod tests {
             task: "build_deck".into(),
             usd,
             at: 0,
+            started: None,
+            source: None,
         }
     }
 
