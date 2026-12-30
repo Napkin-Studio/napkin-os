@@ -17,6 +17,7 @@ import { corners } from './planView'
 import { fmt, isPinned, itemName, namedInView, toPlan, type SetEntity, type SetItem, type Vec2 } from './model'
 import { useBlobUrl } from '../ui/hooks'
 import { onUnderlay, type SetUnderlay } from './underlay'
+import { cornersOf, moveCorner, snapPt, type Drawing } from './corners'
 
 export type Tool = 'select' | 'move' | 'rotate' | 'size'
 
@@ -32,10 +33,16 @@ export interface ViewportActions {
   underlayMove?(at: Vec2): void
   /** A point clicked on the ground while the scale is being set. */
   calPoint?(g: Vec2): void
+  /** Draw corners (features/set-kit-more.clan): a corner clicked (snapped), `near` when it is on the first corner. */
+  drawClick?(g: Vec2, near: boolean): void
+  /** A double-click while drawing: close the shape. */
+  drawClose?(): void
 }
 
 interface Drag {
-  kind: 'move' | 'rotate' | 'size' | 'pan' | 'orbit' | 'box' | 'underlay'
+  kind: 'move' | 'rotate' | 'size' | 'pan' | 'orbit' | 'box' | 'underlay' | 'corner'
+  /** A corner knob's drag: which corner of the selected outline or zone. */
+  corner?: number
   x0: number
   y0: number
   g0: Vec2 | null
@@ -67,7 +74,7 @@ function usePicture(sha: string | undefined): HTMLImageElement | null {
   return got && got.url === url ? got.img : null
 }
 
-export function SetViewport({ engine, set, built, state, tool, frameReq, onView, actions, onReady, underlay, cal }: {
+export function SetViewport({ engine, set, built, state, tool, frameReq, onView, actions, onReady, underlay, cal, draw }: {
   engine: SetEngine
   set: SetEntity
   built: Built | null
@@ -82,6 +89,8 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   underlay?: { u: SetUnderlay; asset: string } | null
   /** The scale is being set: a click on the plan gives a point (the points so far are marked). */
   cal?: readonly Vec2[] | null
+  /** Corners being drawn on the plan (the Draw tool): the corners so far, and the rubber band to the pointer. */
+  draw?: Drawing | null
 }) {
   const wrap = useRef<HTMLDivElement>(null)
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null)
@@ -92,6 +101,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   const [band, setBand] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
   const [lost, setLost] = useState(false)
   const [ghostU, setGhostU] = useState<SetUnderlay | null>(null)
+  const [hoverG, setHoverG] = useState<Vec2 | null>(null)
   const picture = usePicture(underlay?.asset)
   const drag = useRef<Drag | null>(null)
   const plan = useMemo(() => toPlan(set), [set])
@@ -170,6 +180,19 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     if (e.button === 1 || e.button === 2) { drag.current = { kind: e.button === 1 && mode === 'orbit' ? 'orbit' : 'pan', x0: p.x, y0: p.y, g0: g, ids: [], started: false, button: e.button }; return }
     // Setting the drawing's scale: a click is a point of the known length, on an item or not.
     if (cal && mode === 'plan') { if (g) actions.calPoint?.(g); return }
+    // Drawing corners: a click is a corner (on the first corner, with three or more, it closes the shape).
+    if (draw && mode === 'plan') {
+      if (!g) return
+      const first = draw.pts[0], fs = first ? v.screen(first[0], first[1]) : null
+      actions.drawClick?.(snapPt(g, e.ctrlKey || e.metaKey), !!fs && Math.hypot(fs.x - p.x, fs.y - p.y) <= 9)
+      return
+    }
+    // A corner knob of the one selected outline or drawn area (Plan): its drag moves that corner.
+    if (mode === 'plan' && state.selected.length === 1 && tool !== 'rotate') {
+      const id = state.selected[0]!, P = cornersOf(set.items[id])
+      const k = P ? P.findIndex(([x, z]) => { const q = v.screen(x, z); return !!q && Math.hypot(q.x - p.x, q.y - p.y) <= 7 }) : -1
+      if (k >= 0) { drag.current = { kind: 'corner', x0: p.x, y0: p.y, g0: g, ids: [id], started: false, button: 0, corner: k }; return }
+    }
     const hit = v.pick(p.x, p.y)
     const multi = e.shiftKey || e.metaKey || e.ctrlKey
     // The drawing under the plan, not locked: a drag that starts on it and on no item moves it (a click still clears).
@@ -195,6 +218,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     const d = drag.current
     if (!v || !built) return
     const p = local(e)
+    if (draw && mode === 'plan' && !d) { const g = v.ground(p.x, p.y); setHoverG(g ? snapPt(g, e.ctrlKey || e.metaKey) : null); return }
     if (!d) return
     if (!d.started && Math.hypot(p.x - d.x0, p.y - d.y0) < 4) return
     d.started = true
@@ -211,11 +235,18 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
       return
     }
     const items = d.ids.map((id) => ({ id, it: set.items[id] })).filter((x): x is { id: string; it: SetItem } => !!x.it)
+    if (d.kind === 'corner') {
+      const { id, it } = items[0] ?? {}
+      const q = snapPt(g, e.ctrlKey || e.metaKey), m = id && it ? moveCorner(it, d.corner ?? -1, q) : null
+      if (id && m) { setGhost(new Map([[id, m]])); setTag({ x: p.x + 14, y: p.y + 14, text: `Corner ${fmt(q[0])}, ${fmt(q[1])} m` }) }
+      return
+    }
     if (d.kind === 'move') {
       const [dx, dz] = dragOffset(g[0] - d.g0[0], g[1] - d.g0[1], { snap: !(e.ctrlKey || e.metaKey), lock: e.shiftKey })
       const m = new Map<string, Partial<SetItem>>()
       for (const { id, it } of items) {
         if (it.at) m.set(id, { at: [it.at[0] + dx, it.at[1] + dz] })
+        else if (Array.isArray(it.outline)) m.set(id, { outline: (it.outline as Vec2[]).map(([x, z]) => [x + dx, z + dz] as Vec2) })
         else if (it.points) m.set(id, { points: it.points.map(([x, z]) => [x + dx, z + dz] as Vec2) })
         else if ((it.zone as { at?: Vec2 } | undefined)?.at) { const z = it.zone as { at: Vec2 }; m.set(id, { zone: { ...z, at: [z.at[0] + dx, z.at[1] + dz] } }) }
       }
@@ -275,8 +306,9 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
       return
     }
     if (!d?.started || !g?.size) return
-    if (d.kind === 'move') {
-      // Items with a place move by `at`; a path, fence or zone by its points or area: all in one step.
+    if (d.kind === 'move' || d.kind === 'corner') {
+      // Items with a place move by `at`; a path, fence or zone by its points or area: all in one step. (A corner's
+      // drag writes the outline or the zone's corners the same way.)
       actions.place(Object.fromEntries(g))
     } else if (d.kind === 'rotate') {
       const [id, x] = [...g][0]!
@@ -319,6 +351,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
 
   const onDoubleClick = (e: React.MouseEvent) => {
     const v = view
+    if (draw && mode === 'plan') { actions.drawClose?.(); return }
     if (!v || !built) return
     const p = local(e)
     const hit = v.pick(p.x, p.y)
@@ -389,6 +422,26 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cal, v, mode, camera, size])
 
+  // Drawing corners: the corners so far, the rubber band to the pointer, the shape it would close to. And the corner
+  // knobs of the one selected outline or drawn area (Plan).
+  const drawMarks = useMemo(() => {
+    if (!v || mode !== 'plan') return null
+    const S = (p: Vec2) => v.screen(p[0], p[1])
+    if (draw) {
+      const pts = draw.pts.map(S).filter((q): q is { x: number; y: number } => !!q)
+      const band = hoverG ? S(hoverG) : null
+      const line = [...pts, ...(band ? [band] : [])]
+      const d = line.map((q, i) => `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join('')
+      return { pts, d, fill: line.length >= 3 ? d + 'Z' : '', knobs: [] as { x: number; y: number }[] }
+    }
+    if (state.selected.length !== 1 || tool === 'rotate') return null
+    const id = state.selected[0]!, it = set.items[id], g = ghost?.get(id)
+    const P = cornersOf(it && g ? ({ ...it, ...g } as SetItem) : it)
+    return P ? { pts: [], d: '', fill: '', knobs: P.map(S).filter((q): q is { x: number; y: number } => !!q) } : null
+    // camera: the view moved
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [v, mode, draw, hoverG, state.selected, set, ghost, tool, camera, size])
+
   // Orbit: the selection outlined (where a drag would put it), and the one selected item's handle for the tool.
   const marks = useMemo(() => {
     if (mode !== 'orbit' || !v || !built) return null
@@ -421,7 +474,7 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
   }, [mode, v, built, set, state.selected, state.hidden, ghost, tool, engine, camera, size])
 
   return (
-    <div ref={wrap} className="sv" data-tool={tool} data-set-cal={cal && mode === 'plan' ? '' : undefined} data-set-underlay={under ? under.u.ref : undefined} onDragOver={onDragOver} onDragLeave={() => setDropping(null)} onDrop={onDrop}>
+    <div ref={wrap} className="sv" data-tool={draw && mode === 'plan' ? 'draw' : tool} data-set-cal={cal && mode === 'plan' ? '' : undefined} data-set-underlay={under ? under.u.ref : undefined} onDragOver={onDragOver} onDragLeave={() => setDropping(null)} onDrop={onDrop}>
       <canvas key={mode} ref={setCanvasEl} className="sv-canvas" role="application" tabIndex={0} data-mode={mode}
         aria-label={`The set "${set.name}", ${mode === 'orbit' ? 'in 3D: drag to turn around it' : 'seen from above'}. Select items in the Items panel; move them with the arrow keys. W, A, S and D move the view.`}
         style={{ width: size.w, height: size.h }}
@@ -436,6 +489,10 @@ export function SetViewport({ engine, set, built, state, tool, frameReq, onView,
         {issueMark && <circle cx={issueMark.x} cy={issueMark.y} r={issueMark.r} className={`sv-mark ${state.issue!.level}`} />}
         {calMarks.length === 2 && <line x1={calMarks[0]!.x} y1={calMarks[0]!.y} x2={calMarks[1]!.x} y2={calMarks[1]!.y} className="sv-calline" />}
         {calMarks.map((q, i) => <circle key={i} cx={q.x} cy={q.y} r={5} className="sv-calpoint" data-set-calpoint="" />)}
+        {drawMarks?.fill && <path d={drawMarks.fill} className="sv-drawfill" />}
+        {drawMarks?.d && <path d={drawMarks.d} className="sv-drawline" data-set-drawline="" />}
+        {drawMarks?.pts.map((q, i) => <circle key={i} cx={q.x} cy={q.y} r={i ? 4 : 6} className={`sv-drawpt ${i ? '' : 'first'}`} data-set-drawpt="" />)}
+        {drawMarks?.knobs.map((q, i) => <circle key={i} cx={q.x} cy={q.y} r={5} className="sv-cknob" data-set-corner={i} />)}
         {gaps.map((g) => (
           <g key={g.to} className={`sv-gap ${g.short && g.m > 0 ? 'short' : ''}`}>
             <line x1={g.sa.x} y1={g.sa.y} x2={g.sb.x} y2={g.sb.y} />

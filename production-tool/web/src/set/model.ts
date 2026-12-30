@@ -75,7 +75,7 @@ export const PIN_CONTROL: readonly { part: 'at' | 'yaw' | 'size'; label: string 
 export function pinPartOf(field: string): 'at' | 'yaw' | 'size' | null {
   if (field === 'at' || field === 'points' || field === 'zone' || field === 'from' || field === 'to') return 'at'
   if (field === 'yaw' || field === 'face') return 'yaw'
-  if (['w', 'd', 'h', 'r', 'span', 'width', 'size', 'cols', 'rows', 'pitch', 'aisle'].includes(field)) return 'size'
+  if (['w', 'd', 'h', 'r', 'span', 'width', 'size', 'cols', 'rows', 'pitch', 'aisle', 'outline'].includes(field)) return 'size'
   return null
 }
 
@@ -243,6 +243,7 @@ export function placeItems(store: DocumentStore, setId: string, per: Record<stri
     const x = per[id]!
     if (x.at) it.at = r2v(x.at)
     if (x.points) it.points = x.points.map(r2v)
+    if (Array.isArray(x.outline)) it.outline = (x.outline as Vec2[]).map(r2v)
     if (x.zone && typeof x.zone === 'object') {
       const z = structuredClone(x.zone) as { at?: Vec2 }
       if (z.at) z.at = r2v(z.at)

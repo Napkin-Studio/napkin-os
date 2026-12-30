@@ -100,6 +100,7 @@ export class Studio {
     return this.serial(() => {
       if (this.disposed || this.lost || !this.view.last) return null
       this.view.roofs(roofOff)
+      this.view.marks(true)   // site marks are the room's: never in a still or a film (features/set-kit-more.clan)
       const r = this.view.shoot(camId, T, HYPE)
       if (!r) return null
       return this.cut(aspect)
@@ -128,6 +129,7 @@ export class Studio {
       if (this.disposed || this.lost || !last) return false
       last.L.update(T)
       this.view.roofs(cam.roof_off === true)
+      this.view.marks(true)
       this.view.S.render({ ...cam, aspect: cam.plan ? undefined : aspect }, T, HYPE)
       const f = this.frameOf(cam.plan ? 1 : aspect)
       const g = target.getContext('2d')

@@ -56,10 +56,11 @@ function builtOf(it: SetItem & { id: string }, C: Compiled, kids: Map<string, Re
   return b
 }
 
-/** The Fix button's words: what the patch does, in the engine's own why. */
+/** The Fix button's words: the engine's own short words when it gives them ("add a bridge"), else what the patch does,
+ *  in its why. */
 function fixWords(i: SetIssue): string | undefined {
   if (!i.fix_patch) return undefined
-  return Object.values(i.fix_patch.why ?? {})[0] ?? i.fix ?? 'Apply the fix'
+  return i.fix_words ?? Object.values(i.fix_patch.why ?? {})[0] ?? i.fix ?? 'Apply the fix'
 }
 
 /** The plan in the engine's document form (engine.plan_form 1): items and cameras as maps keyed by id, each with

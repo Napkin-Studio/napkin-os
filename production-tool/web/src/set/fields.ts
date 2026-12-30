@@ -88,6 +88,7 @@ export const LABELS: Record<string, Label> = {
   setback: { label: 'Setback', group: 'place', hint: 'from the path’s edge' },
   offset: { label: 'Offset', group: 'place' },
   points: { label: 'Points', group: 'place', hint: 'drag them in the view' },
+  outline: { label: 'Outline', group: 'place', hint: 'its corners, drawn on the plan' },
   zone: { label: 'Area', group: 'place' },
   center: { label: 'Centre', group: 'place' },
   shape: { label: 'Shape', group: 'place' },
@@ -112,6 +113,10 @@ export const LABELS: Record<string, Label> = {
   s: { label: 'Truss', group: 'own', hint: 'a real one is 0.3–0.6 m' },
   gondolas: { label: 'Gondolas', group: 'own' },
   storeys: { label: 'Storeys', group: 'own' },
+  afloat: { label: 'Floats', group: 'own', hint: 'may stand on water' },
+  seats: { label: 'Seats', group: 'own', hint: 'people a seated crowd puts on it' },
+  slats: { label: 'Slatted', group: 'own' },
+  glazed: { label: 'Glazed side', group: 'own' },
   openings: { label: 'Openings', group: 'own' },
   lift: { label: 'Lift', group: 'own' },
   panel: { label: 'Panel', group: 'own' },
@@ -152,6 +157,12 @@ export const LABELS: Record<string, Label> = {
   owner: { label: 'Made by', group: 'advanced' },
 }
 
+/** A hint for one kind's field, where the field's own hint is another kind's ('' says none). */
+const KIND_HINTS: Record<string, string> = {
+  'furniture.form': '', 'generator.form': 'an AC plant is a generator of form ac', 'row.form': 'the form of every piece',
+  'container.w': '6.1 m is 20 ft, 12.2 m is 40 ft',
+}
+
 /** The names of the parts of a nested field that LABELS does not have. */
 const PART_LABELS: Record<string, string> = { east_of: 'East of', west_of: 'West of', north_of: 'North of', south_of: 'South of', gap_m: 'Gap', poly: 'Outline', at: 'Middle' }
 /** What a part of a nested field is called ("Beside" › "East of"). */
@@ -174,7 +185,8 @@ export function inspectorRows(kind: string, schema: Record<string, Field>): Fiel
     let group: FieldGroup = l?.group ?? 'advanced'
     if (group === 'people' && !PEOPLE_KINDS.has(kind)) group = 'own'
     if (PEOPLE_KINDS.has(kind) && name === 'n') group = 'people'
-    out.push({ name, field, control: controlOf(field), label: l?.label ?? name, group, ...(l?.hint ? { hint: l.hint } : {}) })
+    const hint = KIND_HINTS[`${kind}.${name}`] ?? l?.hint
+    out.push({ name, field, control: controlOf(field), label: l?.label ?? name, group, ...(hint ? { hint } : {}) })
   }
   const order = FIELD_GROUPS.map((g) => g.group)
   return out.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group))

@@ -53,7 +53,9 @@ export function defaultItem(key: string, at: Vec2): NewItem {
   const entry = PRODUCTION_KIT.find((e) => e.id === key)
   if (entry) {
     const k = entry.kind, line = { points: [[at[0] - 20, at[1]], [at[0] + 20, at[1]]] }
-    const place = k === 'path' || k === 'fence' ? line : k === 'area' || k === 'keep_out' ? { zone: { at, w: 30, d: 20 } } : { at }
+    // (water: a pond 18 × 12 m, or a channel along a line when the entry gives it a width; features/set-kit-more.clan)
+    const channel = k === 'water' && 'width' in entry.fields
+    const place = k === 'path' || k === 'fence' || channel ? line : k === 'water' ? { zone: { at, w: 18, d: 12 } } : k === 'area' || k === 'keep_out' ? { zone: { at, w: 30, d: 20 } } : { at }
     return { kind: k, ...place, ...structuredClone(entry.fields) } as NewItem
   }
   const kind = key
@@ -70,7 +72,7 @@ export function defaultItem(key: string, at: Vec2): NewItem {
 
 export const GROUP_OF = (kind: string): ItemGroup =>
   kind === 'stall_grid' || kind.endsWith('_row') || kind === 'row' ? 'rows'
-    : kind === 'path' || kind === 'fence' || kind === 'area' || kind === 'keep_out' ? 'paths'
+    : kind === 'path' || kind === 'fence' || kind === 'area' || kind === 'keep_out' || kind === 'water' ? 'paths'
       : kind === 'crowd_zone' || kind === 'queue' || kind === 'walk' || kind === 'seated' ? 'people'
         : kind === 'tree_scatter' || kind === 'table_rule' || kind === 'bunting' || kind === 'deck' || kind === 'prop' || kind === 'giant_can' ? 'dressing'
           : 'structures'
@@ -103,6 +105,21 @@ function zonePoly(z: unknown): Vec2[] | undefined {
   return corners({ cx: zone.at[0], cz: zone.at[1], hw: n(zone.w, 10) / 2, hd: n(zone.d, 10) / 2, yaw: rad(n(zone.yaw, 0)) })
 }
 
+/** An existing building's outline on the site: its corners from `at`, turned by its yaw; with no `at`, as given. */
+export function outlineOnSite(it: SetItem): Vec2[] {
+  const pts = (it.outline ?? []) as Vec2[]
+  if (!it.at) return pts
+  const yaw = rad(n(it.yaw, 0)), at = it.at
+  return pts.map(([x, z]) => { const [ox, oz] = rot(x, z, yaw); return [at[0] + ox, at[1] + oz] as Vec2 })
+}
+/** The stored form of an outline drawn on the site (set-engine validate.ts outlineForm): `at` the middle of its bounds,
+ *  each corner in metres from it, turned back by the yaw. */
+export function outlineStored(pts: readonly Vec2[], yawDeg = 0): { at: Vec2; outline: Vec2[] } {
+  const B = bounds(pts), at: Vec2 = [(B[0]! + B[2]!) / 2, (B[1]! + B[3]!) / 2], yaw = rad(yawDeg)
+  const r6 = (v: number) => Math.round(v * 1e6) / 1e6 || 0
+  return { at: [r6(at[0]), r6(at[1])], outline: pts.map(([x, z]) => { const [lx, lz] = rot(x - at[0], z - at[1], -yaw); return [r6(lx), r6(lz)] as Vec2 }) }
+}
+
 /** What one item builds to (footprints, line, zone, facts). */
 export function buildItem(it: SetItem & { id: string }): BuiltItem {
   const group = GROUP_OF(it.kind)
@@ -118,9 +135,19 @@ export function buildItem(it: SetItem & { id: string }): BuiltItem {
     const area = poly ? polyArea(poly) : 0
     return { ...base, ...(poly ? { poly } : {}), people, area, density: area > 0 ? people / area : 0, h: 1.7, facts: people.toLocaleString('en') }
   }
-  if (it.kind === 'area' || it.kind === 'keep_out') {
+  if (it.kind === 'area' || it.kind === 'keep_out' || (it.kind === 'water' && it.zone)) {
     const poly = zonePoly(it.zone), area = poly ? polyArea(poly) : 0
     return { ...base, ...(poly ? { poly } : {}), area, facts: `${fmt(area, 0)} m²` }
+  }
+  if (it.kind === 'water') {
+    // a channel: its middle line (closed when it rings) and its width
+    const pts = (it.points ?? []) as Vec2[], line = it.loop && pts.length > 2 ? [...pts, pts[0]!] : pts
+    return { ...base, line, width: n(it.width, 6), facts: `${fmt(lineLength(line), 0)} m` }
+  }
+  if (it.kind === 'existing' && Array.isArray(it.outline) && it.outline.length >= 3) {
+    // an outline: its corners on the site (stored in its own frame, from `at`, turned by yaw; or site corners with no `at`)
+    const poly = outlineOnSite(it)
+    return { ...base, poly, area: polyArea(poly), h: n(it.h, 8), facts: `${it.outline.length} corners` }
   }
   if (it.kind === 'stall_grid' && it.at) {
     const [sw, sd] = Array.isArray(it.stall) ? [n(it.stall[0], 3), n(it.stall[1], 3)] : [3, 3]
@@ -155,6 +182,7 @@ export function buildItem(it: SetItem & { id: string }): BuiltItem {
 
 // ── the plan view on a 2D canvas ────────────────────────────────────────────────────────────────────────────
 
+const WATER = '#6f9fc0', WATER_EDGE = '#3f6f8f'
 const GROUP_FILL: Record<ItemGroup, string> = { structures: '#8a7a66', rows: '#b39b7a', paths: '#c79a5b', people: '#9a8f86', dressing: '#7f8f6a' }
 
 function cssVar(el: Element, name: string, fallback: string): string {
@@ -331,19 +359,21 @@ export class PlanView implements SetView {
           ctx.beginPath()
           x.poly.forEach(([px, pz], i) => { const p = this.screen(px, pz); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y) })
           ctx.closePath()
-          // a crowd is grey; a labelled area takes its own colour (else a ground green) and its name; a keep-out is red
-          const it = x.kind === 'area' || x.kind === 'keep_out' ? plan.items.find((i) => i.id === x.id) : undefined
+          // a crowd is grey; a labelled area takes its own colour (else a ground green) and its name; a keep-out is red;
+          // water is blue; an existing building on its outline is stone
+          const named = x.kind === 'area' || x.kind === 'keep_out' || x.kind === 'water' || x.kind === 'existing'
+          const it = named ? plan.items.find((i) => i.id === x.id) : undefined
           const tint = typeof it?.color === 'number' ? `#${(it.color & 0xffffff).toString(16).padStart(6, '0')}` : typeof it?.color === 'string' ? it.color : '#5f7f45'
-          ctx.fillStyle = x.kind === 'keep_out' ? alert : x.kind === 'area' ? tint : state.dark ? 'rgba(200,190,180,0.22)' : 'rgba(120,108,96,0.22)'
-          if (x.kind === 'keep_out' || x.kind === 'area') ctx.globalAlpha = x.kind === 'keep_out' ? 0.14 : 0.25
+          ctx.fillStyle = x.kind === 'keep_out' ? alert : x.kind === 'area' ? tint : x.kind === 'water' ? WATER : x.kind === 'existing' ? (state.dark ? '#8d8b86' : '#6f6d68') : state.dark ? 'rgba(200,190,180,0.22)' : 'rgba(120,108,96,0.22)'
+          if (x.kind === 'keep_out' || x.kind === 'area' || x.kind === 'water') ctx.globalAlpha = x.kind === 'keep_out' ? 0.14 : x.kind === 'water' ? 0.7 : 0.25
           ctx.fill()
           ctx.globalAlpha = 1
-          ctx.strokeStyle = edge ?? (x.kind === 'keep_out' ? alert : muted)
+          ctx.strokeStyle = edge ?? (x.kind === 'keep_out' ? alert : x.kind === 'water' ? WATER_EDGE : x.kind === 'existing' ? (state.dark ? 'rgba(0,0,0,0.5)' : 'rgba(20,20,19,0.35)') : muted)
           ctx.lineWidth = edge ? 2 : 1
-          ctx.setLineDash(edge || x.kind === 'area' ? [] : x.kind === 'keep_out' ? [8, 4] : [4, 3])
+          ctx.setLineDash(edge || x.kind === 'area' || x.kind === 'water' || x.kind === 'existing' ? [] : x.kind === 'keep_out' ? [8, 4] : [4, 3])
           ctx.stroke()
           ctx.setLineDash([])
-          if (it) {
+          if (it && x.kind !== 'existing') {
             const B = bounds(x.poly), a0 = this.screen(B[0]!, B[1]!), b0 = this.screen(B[2]!, B[3]!)
             if (b0.x - a0.x > 56 && b0.y - a0.y > 16) {
               ctx.fillStyle = x.kind === 'keep_out' ? alert : ink
@@ -360,21 +390,23 @@ export class PlanView implements SetView {
           x.line.forEach(([px, pz], i) => { const p = this.screen(px, pz); if (i) ctx.lineTo(p.x, p.y); else ctx.moveTo(p.x, p.y) })
           ctx.lineCap = 'round'
           ctx.lineJoin = 'round'
-          if (x.kind === 'path') {
-            ctx.strokeStyle = GROUP_FILL.paths
+          if (x.kind === 'path' || x.kind === 'water') {
+            ctx.strokeStyle = x.kind === 'water' ? WATER : GROUP_FILL.paths
             ctx.lineWidth = Math.max(2, (x.width ?? 6) * this.scale)
+            ctx.lineCap = x.kind === 'water' ? 'butt' : 'round'
             ctx.stroke()
           }
           if (x.kind === 'fence' || edge) {
             ctx.strokeStyle = edge ?? alert
             ctx.lineWidth = edge && x.kind === 'path' ? 2 : 2
-            if (edge && x.kind === 'path') ctx.setLineDash([6, 4])
+            if (edge && (x.kind === 'path' || x.kind === 'water')) ctx.setLineDash([6, 4])
             ctx.stroke()
             ctx.setLineDash([])
           }
           calls++
         }
-        for (const f of x.foots) {
+        // (an outlined building is drawn as its outline above, not as the strips the checks read)
+        for (const f of x.kind === 'existing' && x.poly ? [] : x.foots) {
           const cs = corners(f).map(([px, pz]) => this.screen(px, pz))
           ctx.beginPath()
           cs.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)))

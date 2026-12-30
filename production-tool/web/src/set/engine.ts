@@ -111,6 +111,9 @@ export interface ViewState {
   underlay?: { image: CanvasImageSource; u: SetUnderlay } | null
   /** Roofs off (issue #558): a 3D view draws tents without their roofs, so what stands inside is seen. Never saved. */
   roofOff?: boolean
+  /** Site marks off (features/set-kit-more.clan): a 3D view leaves out plain areas and keep-outs (marks for the room;
+   *  ground that says what it is, and water, stay). Never saved; a still never shows marks. */
+  marksOff?: boolean
 }
 
 export interface ViewStats { fps: number; calls: number; tris: number; mb: number }
