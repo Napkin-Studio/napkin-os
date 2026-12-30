@@ -36,7 +36,17 @@ function measure(plan: Json): Json {
   return { calls: B.batches.length + shadow + (C.spots.length ? 4 : 0), tris: Math.round(tris), texMB: +(pages * PAGE * PAGE * 4 * 1.33 / 1048576).toFixed(1), parts: C.parts.list.length, people: C.spots.length, ms: Math.round(ms[1]) }
 }
 
-const plans: [string, Json][] = [['festival v1', (festival as Json).v1.plan], ['festival v2', (festival as Json).v2.plan], ...[7, 77, 177].map((s) => [`fuzz big ${s}`, GEN.make(s, { big: true })] as [string, Json])]
+/** Water, an outline and hospitality (features/set-kit-more.clan): a moat ring, a 300-corner outlined building and 300
+ *  pieces of furniture, on the festival's site. */
+function kitMore(): Json {
+  const items: Json[] = [{ id: 'moat', kind: 'water', points: [[-40, -30], [40, -30], [40, 30], [-40, 30]], width: 8, loop: true }, { id: 'pond', kind: 'water', zone: { at: [90, -60], w: 40, d: 25 } }]
+  items.push({ id: 'hall', kind: 'existing', at: [-100, 60], h: 9, outline: Array.from({ length: 300 }, (_, j) => { const a = (j / 300) * Math.PI * 2, r = j % 2 ? 22 : 30; return [+(Math.cos(a) * r).toFixed(2), +(Math.sin(a) * r * 0.7).toFixed(2)] }) })
+  const forms = ['sofa', 'armchair', 'lounge_set', 'coffee_table', 'poseur', 'counter', 'planter', 'screen', 'pod']
+  for (let i = 0; i < 300; i++) items.push({ id: `f${i}`, kind: 'furniture', form: forms[i % forms.length], at: [-30 + (i % 20) * 3.2, -22 + Math.floor(i / 20) * 3] })
+  items.push({ id: 'gate', kind: 'path', points: [[0, -80], [0, 80]], width: 4 }, { id: 'guests', kind: 'crowd_zone', zone: { at: [0, 0], w: 60, d: 44 }, n: 400, seated: true })
+  return { name: 'kit more', version: 0, site: { w: 300, d: 200, use: 'outdoor' }, items }
+}
+const plans: [string, Json][] = [['festival v1', (festival as Json).v1.plan], ['festival v2', (festival as Json).v2.plan], ...[7, 77, 177].map((s) => [`fuzz big ${s}`, GEN.make(s, { big: true })] as [string, Json]), ['kit more', kitMore()]]
 const baseline: Json = fs.existsSync(FILE) ? JSON.parse(fs.readFileSync(FILE, 'utf8')) : { sets: {} }
 const got: Json = {}
 
@@ -45,7 +55,7 @@ describe('what a set costs', () => {
     test(name, () => {
       const m = got[name] = measure(plan)
       console.log(`${name}: ${m.calls} calls, ${(m.tris / 1e6).toFixed(2)} M tris, ${m.texMB} MB art, ${m.parts} parts, ${m.people} people, ${m.ms} ms compile`)
-      if (name.startsWith('festival')) {
+      if (name.startsWith('festival') || name === 'kit more') {
         expect(m.calls).toBeLessThanOrEqual(BUDGET.calls)
         expect(m.tris).toBeLessThanOrEqual(BUDGET.tris)
         expect(m.texMB).toBeLessThanOrEqual(BUDGET.texMB)

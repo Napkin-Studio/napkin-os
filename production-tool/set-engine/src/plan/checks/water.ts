@@ -65,6 +65,8 @@ export function* waterChecks(ctx: Ctx): Generator<void, void, void> {
   const decks: G.Foot[] = structs.filter((r: Json) => r.kind === 'bridge').map((r: Json) => { const it = r.it ?? {}, w = it.w ?? (it.use === 'vehicle' ? 4 : 2), span = it.span ?? 10; return { cx: r.pos.x, cz: r.pos.z, hw: w / 2 + 0.01, hd: span / 2 + 0.01, yaw: r.pos.yaw } })
   const used = new Set<string>(byId.keys())
   for (const p of paths.values()) {
+    // (a plan's own paths: a grid's aisles and other paths the engine lays for itself are not walked)
+    if (byId.get(p.id)?.kind !== 'path') continue
     yield
     const runs: { a: G.Pt; b: G.Pt; w: WaterRec }[] = []
     let run: { a: G.Pt; b: G.Pt; w: WaterRec } | null = null

@@ -46,6 +46,14 @@
    "parts": 423,
    "people": 0,
    "ms": 15
+  },
+  "kit more": {
+   "calls": 21,
+   "tris": 25936,
+   "texMB": 21.3,
+   "parts": 2150,
+   "people": 400,
+   "ms": 204
   }
  }
 }
