@@ -335,3 +335,6 @@ textarea.si-text { height: auto; padding: 6px 8px; resize: vertical; }
 .sv-scrub input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--ag-act, #515bff); border: 2px solid #fff; }
 .sv-scrubday { font: 600 12px var(--font-ui, sans-serif); white-space: nowrap; min-width: 150px; text-align: right; }
 .sv-scrubday i { font-style: normal; font-weight: 400; color: var(--muted); }
+.sv-scrub input:focus { outline: none; }
+.sv-scrub input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ag-act, #515bff) 35%, transparent); }
+.sv-scrub input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 3px color-mix(in srgb, var(--ag-act, #515bff) 35%, transparent); }

@@ -74,3 +74,11 @@
 .vw-lookplay { display: flex; align-items: center; gap: 8px; }
 .vw-lookplay input[type='range'] { width: 180px; }
 .vw-lookphase { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.vw-lookhead > b { white-space: nowrap; }
+.vw-lookhead > .pt-mono.faint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vw-lookplay { flex: none; white-space: nowrap; }
+.vw-lookplay .pt-mono { min-width: 64px; text-align: right; }
+.vw-lookhead .vw-lookplay .btn { min-width: 84px; }
+.vw-lookhead .vw-lookplay .btn.primary, .vw-lookhead .vw-lookplay .btn[aria-pressed='true'] { background: var(--ag-act, #515bff); color: #fff; border-color: transparent; }
+.vw-lookhead .vw-lookplay .btn:disabled { opacity: 0.45; }
+@media (max-width: 1360px) { .vw-lookplay input[type='range'] { width: 120px; } }

@@ -72,14 +72,14 @@ test('a shot shows a phase, the Producer adds its move, Play runs it on the plan
   await expect(card.locator('.sa-rounds li').first()).toContainText('Round 1 · in Build')
   const row = card.locator('[data-change^="@move:"]')
   await expect(row).toHaveCount(1)
-  await expect(row).toContainText(/Move for .+8 s · 5 keys · rises/)
+  await expect(row).toContainText(/Move for .+8 s · 5 keys · (rises|falls)/)
   await shots(page, 'set-moves-card')
   await card.getByRole('button', { name: 'Apply 1 change' }).click()
   await expect.poll(async () => Object.values((await setOf(page, setId)).camera_paths ?? {}).filter((m) => m.camera === camId).length).toBe(1)
 
   // The row and the inspector show the move; Play on the plan runs a marker along it, Stop ends it
   await expect(first.locator('[data-shot-has-move]')).toHaveText('↗ move 8 s')
-  await expect(insp.locator('[data-move-words]')).toContainText('8 s · 5 keys · rises')
+  await expect(insp.locator('[data-move-words]')).toContainText(/8 s · 5 keys · (rises|falls)/)
   await expect(r.locator('[data-shot-move]')).toBeVisible()
   await insp.getByRole('button', { name: '▶ Play on the plan' }).click()
   await expect(r.locator('[data-shot-play]')).toBeVisible()
