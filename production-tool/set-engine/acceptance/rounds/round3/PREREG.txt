@@ -1,0 +1,4 @@
+6461283edef7e35178412e1c8eb3b3348c6b1929949d8eb2a9418f57b46dec44  spec.md
+32dc31150b162e19f0661ca119cc919bdd6f00ad73a9db24f663e099f567198b  scenarios.cjs
+frozen_at_utc: 2026-12-17T16:20:37Z
+note: spec.md and scenarios.cjs are frozen from this moment; nothing has been run against the engine yet.

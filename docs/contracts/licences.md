@@ -88,6 +88,10 @@ archive and checks the hash, so a version bump forces a fresh read.
   13, 14 and 0) and fails when it disagrees with the family's entry, so a font is
   confirmed only when the upstream source and the exact shipped file agree. A file
   that states nothing needs `embedded_licence = "none"` and the evidence in a comment.
+  A file whose own text names an older licence than the one upstream now gives (KenPixel
+  in three: CC BY-SA 3.0 inside, CC0 from Kenney) names that text's id in
+  `embedded_licence`, with the evidence in a comment. A Creative Commons text is read by
+  its URL (name ID 14), since the name alone carries no version.
   Reading WOFF2 needs Brotli, so the gate runs with `uv run --with brotli`.
 - Binaries: each entry's licence for its tier, the last `FROM` of every
   Dockerfile is listed, and a pinned download's script uses exactly the listed

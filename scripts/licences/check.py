@@ -990,6 +990,8 @@ def embedded_licence(names: dict[int, str]) -> str:
             return "Apache-2.0"
         if "general public license" in low:
             return "LicenseRef-GPL-font"
+        if "creative commons" in low and (cc := _cc_from_url(url)):
+            return cc                                  # the name alone has no version: the URL says which
         return "unknown: " + " ".join(desc.split())[:120]
     if any(h in url.lower() for h in OFL_HINTS):
         return "OFL-1.1"
@@ -998,6 +1000,15 @@ def embedded_licence(names: dict[int, str]) -> str:
     if "mit license" in cr.lower():
         return "MIT"
     return "none"
+
+
+def _cc_from_url(url: str) -> str | None:
+    """A Creative Commons deed or licence URL as an SPDX id: .../licenses/by-sa/3.0/ is
+    CC-BY-SA-3.0, .../publicdomain/zero/1.0/ is CC0-1.0. Anything else is None."""
+    m = re.search(r"creativecommons\.org/(?:licenses/([a-z-]+)|publicdomain/(zero))/(\d\.\d)", url.lower())
+    if not m:
+        return None
+    return f"CC0-{m[3]}" if m[2] else f"CC-{m[1].upper()}-{m[3]}"
 
 
 def _family_for(fonts: dict, shipped_by: str, filename: str) -> dict | None:

@@ -1,0 +1,8 @@
+{
+ "three": "0.181.2",
+ "probes": {
+  "uvRect": "108f1dc5",
+  "crowd": "1438945c",
+  "crowdDepth": "cb40adfc"
+ }
+}

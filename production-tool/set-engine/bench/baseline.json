@@ -1,0 +1,51 @@
+{
+ "budgets": {
+  "calls": 300,
+  "tris": 2000000,
+  "texMB": 256,
+  "refH": 1080
+ },
+ "recorded": "2026-12-19",
+ "sets": {
+  "festival v1": {
+   "calls": 27,
+   "tris": 73726,
+   "texMB": 42.6,
+   "parts": 6053,
+   "people": 10659,
+   "ms": 212
+  },
+  "festival v2": {
+   "calls": 36,
+   "tris": 85810,
+   "texMB": 63.8,
+   "parts": 7323,
+   "people": 10863,
+   "ms": 133
+  },
+  "fuzz big 7": {
+   "calls": 30,
+   "tris": 26340,
+   "texMB": 21.3,
+   "parts": 2349,
+   "people": 545,
+   "ms": 72
+  },
+  "fuzz big 77": {
+   "calls": 30,
+   "tris": 139604,
+   "texMB": 21.3,
+   "parts": 11752,
+   "people": 539,
+   "ms": 224
+  },
+  "fuzz big 177": {
+   "calls": 16,
+   "tris": 5236,
+   "texMB": 21.3,
+   "parts": 423,
+   "people": 0,
+   "ms": 15
+  }
+ }
+}

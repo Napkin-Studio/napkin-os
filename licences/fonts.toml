@@ -173,3 +173,18 @@ files = ["Newsreader-Italic[[]opsz,wght].ttf"]
 licence = "OFL-1.1"
 sha256 = "796668611f80b64d5adf182fde3b6f29ed83b4e7cbec7b96937e84ac01364792"
 source_url = "https://github.com/google/fonts/tree/1179807583d55291a13604e30b6affd988d08bb4/ofl/newsreader"
+
+# ---- inside npm packages ------------------------------------------------------------
+# three ships Kenney's KenPixel in examples/fonts/ttf (production-tool/set-engine pulls
+# three; the engine never loads this file). Upstream, Kenney lists the "Kenney Fonts" pack
+# as "CC0 License" (source_url, read 2026-12-19), and three's examples/fonts/ttf/README.md
+# says CC0 1.0. The 2011 file's own name table still says "Creative Commons Attribution
+# Share Alike" (ID 13) and http://creativecommons.org/licenses/by-sa/3.0/ (ID 14): the
+# later CC0 release is the licence we rely on.
+[[family]]
+name = "KenPixel"
+shipped_by = "three@0.181.2"
+files = ["kenpixel*"]
+licence = "CC0-1.0"
+embedded_licence = "CC-BY-SA-3.0"
+source_url = "https://www.kenney.nl/assets/kenney-fonts"
