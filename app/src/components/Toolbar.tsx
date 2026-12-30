@@ -49,6 +49,7 @@ import { dogfoodState, subscribe as subscribeDogfood } from '../dogfood/recorder
 import { betaNoticeOpener } from '../dogfood/notice'
 import { feedbackOpener } from '../dogfood/pointer'
 import { Pop } from '../shell/nui/Pop'
+import CreditsButton from './CreditsButton'
 import { usePop } from '../shell/nui/popKit'
 import { ToolIcon } from '../shell/nui/icons'
 import './chrome.css'
@@ -453,6 +454,8 @@ export default function Toolbar({
   // With no avatar (a host with no accounts) the theme keeps its round button, so it is never out of reach.
   const right = (
     <>
+      {/* Your seat's Nap Credits, once it has a wallet (features/nap-credits.clan). */}
+      {account && <CreditsButton user={user} />}
       <DogfoodBadge variant="nui" />
       {!account && <ThemeToggle variant="nui" />}
     </>

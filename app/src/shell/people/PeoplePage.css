@@ -136,3 +136,19 @@
 .sp-detail { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; white-space: normal; }
 .sp-detail ul { margin: 4px 0 0; padding-left: 18px; }
 @media (max-width: 640px) { .sp-detail { grid-template-columns: 1fr; } }
+
+/* People ▸ Credits (features/nap-credits.clan). cr-*, never ad-*. */
+.cr-admin { display: flex; flex-direction: column; gap: 16px; }
+.cr-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 10px 0; }
+.cr-admin-grid label { display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; color: var(--ink2); }
+.cr-admin-grid input:not([type="checkbox"]) { min-height: 40px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; font: 15px var(--f-mono); color: var(--ink); background: var(--paper); }
+.cr-admin-check { flex-direction: row !important; align-items: center; align-self: end; min-height: 40px; }
+.cr-admin-facts { display: flex; flex-wrap: wrap; gap: 10px 22px; font-size: 13px; color: var(--ink2); margin-bottom: 10px; }
+.cr-admin-facts b { color: var(--ink); font-family: var(--f-mono); }
+.cr-admin-packs input { width: 100%; min-height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; font: 13px var(--font-ui); background: var(--paper); color: var(--ink); box-sizing: border-box; }
+.cr-admin-head { align-items: center; }
+.cr-admin-spacer { flex: 1; }
+.cr-admin-scroll { overflow-x: auto; }
+.cr-admin-people { min-width: 820px; }
+.cr-admin .cr-num { font-family: var(--f-mono); font-variant-numeric: tabular-nums; }
+.cr-admin-changes { margin: 0; padding-left: 18px; font-size: 13px; display: flex; flex-direction: column; gap: 4px; }
