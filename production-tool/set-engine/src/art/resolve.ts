@@ -27,9 +27,11 @@ export function* resolveArtSteps(list: readonly ArtRequest[], atlas: Atlas, imag
   const texts: string[] = []
   for (const r of list) if (r.kind === 'text') { if (typeof r.spec.text === 'string') texts.push(r.spec.text); if (typeof r.spec.sub === 'string') texts.push(r.spec.sub) }
   yield* atlas.warmGlyphs(texts)
+  // a task per picture (the first draw of a big picture is milliseconds on its own) and per 8 signs, as the
+  // prototype yielded (plan.js: after every panel that draws a picture)
   let k = 0
   for (const r of list) {
-    if ((++k & 63) === 0) yield
+    if (r.kind !== 'text' || (++k & 7) === 0) yield
     const cell: Json = r.kind === 'text' ? atlas.text(r.id, r.w, r.h, r.spec) : atlas.image(r.id, images[r.key], r.w, r.h, r.opts)
     if (!r.ref) continue
     // a handle filled by an earlier pass is emptied first: this atlas's cell is the whole truth
