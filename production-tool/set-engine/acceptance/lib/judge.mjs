@@ -36,6 +36,24 @@ export function classifyTiming(suite, r) {
   return (TIMING_IDS[suite] || []).includes(r.id)
 }
 
+/** A timing row's longest main-thread task in ms, read from what the round observed (each round says it its own way:
+ *  "longest task 334 ms", "max long task per run [133,171,337] ms", {"max":610,…}, {"lt":[136,132]}, [746,704,731]);
+ *  undefined when the row says none. Written into report.json as longestTaskMs, so the nightly shows the trend
+ *  though timing does not gate (features/set-engine-speed.clan). */
+export function longestTask(obs) {
+  if (obs == null || obs === '') return undefined
+  const s = typeof obs === 'string' ? obs : JSON.stringify(obs)
+  const nums = (t) => (t.match(/\d+(?:\.\d+)?/g) || []).map(Number)
+  let m
+  if ((m = s.match(/longest task (\d+(?:\.\d+)?) ms/))) return +m[1]
+  if ((m = s.match(/max long task per run \[([^\]]*)\]/)) && nums(m[1]).length) return Math.max(...nums(m[1]))
+  if ((m = s.match(/max long task (\d+(?:\.\d+)?)/))) return +m[1]
+  if ((m = s.match(/"max":(\d+(?:\.\d+)?)/))) return +m[1]
+  const lists = [...s.matchAll(/"(?:lt|just|far)":\[([^\]]*)\]/g)].flatMap((x) => nums(x[1])); if (lists.length) return Math.max(...lists)
+  if ((m = s.match(/^\s*\[([\d.,\s]*)\]\s*$/)) && nums(m[1]).length) return Math.max(...nums(m[1]))
+  return undefined
+}
+
 const loadJSON = (f, d) => (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : d)
 const short = (o) => { const s = typeof o === 'string' ? o : JSON.stringify(o); return s && s.length > 300 ? s.slice(0, 300) + '…' : s }
 
@@ -43,20 +61,22 @@ export function judge(suite, result, { timing, tier }) {
   const man = loadJSON(path.join(ACCEPTANCE, 'rows', `${suite}.json`), { rows: {} }).rows
   const adj = loadJSON(path.join(ACCEPTANCE, 'adjudications', `${suite}.json`), {})
   const seen = new Set(), rows = []
-  const add = (id, bar, status, outcome, why, obs) => rows.push({ id, bar, status, outcome, ...(why ? { why } : {}), ...(obs !== undefined ? { obs: short(obs) } : {}) })
+  const add = (id, bar, status, outcome, why, obs, lt) => rows.push({ id, bar, status, outcome, ...(why ? { why } : {}), ...(obs !== undefined ? { obs: short(obs) } : {}), ...(lt !== undefined ? { longestTaskMs: lt } : {}) })
   for (const r of result.rows) {
-    if (seen.has(r.id)) { add(r.id, r.bar, r.status, 'FAIL', 'the same row id twice in one run'); continue }
+    // a timing row carries its longest task, whatever its outcome
+    const lt = man[r.id]?.timing ? longestTask(r.obs) : undefined, add2 = (id, bar, status, outcome, why, obs) => add(id, bar, status, outcome, why, obs, lt)
+    if (seen.has(r.id)) { add2(r.id, r.bar, r.status, 'FAIL', 'the same row id twice in one run'); continue }
     seen.add(r.id)
     const m = man[r.id]
     let status = r.status, note = r.note
     if (adj[r.id]) { status = adj[r.id].status; note = adj[r.id].why }
-    if (!m) { add(r.id, r.bar, status, 'FAIL', `not in rows/${suite}.json: the frozen row set changed`, r.obs); continue }
-    if (m.exp && r.exp && m.exp !== r.exp) { add(r.id, m.bar, status, 'FAIL', `row ${r.id} now reads "${r.exp}", the manifest "${m.exp}": the rows shifted`); continue }
-    if (SKIP.has(status)) { add(r.id, m.bar, status, 'skipped', note || m.why || '(no reason in the adjudication file)'); continue }
-    if (m.timing && !timing) { add(r.id, m.bar, status, 'quarantined', status === 'pass' ? undefined : status === 'not run' ? 'timing job not run on shared runners (SET_BENCH_TIMING=1 runs it)' : 'over its timing budget on this machine (not gating)', r.obs); continue }
-    if (status === 'pass') { add(r.id, m.bar, status, 'pass'); continue }
-    if (status === 'not run' && m.baseline === 'not run') { add(r.id, m.bar, status, 'not run', m.why || short(r.obs) || 'not run on the final prototype either'); continue }
-    add(r.id, m.bar, status, 'FAIL', note || (status === 'not run' ? 'not run, but the final prototype ran it' : undefined), r.obs)
+    if (!m) { add2(r.id, r.bar, status, 'FAIL', `not in rows/${suite}.json: the frozen row set changed`, r.obs); continue }
+    if (m.exp && r.exp && m.exp !== r.exp) { add2(r.id, m.bar, status, 'FAIL', `row ${r.id} now reads "${r.exp}", the manifest "${m.exp}": the rows shifted`); continue }
+    if (SKIP.has(status)) { add2(r.id, m.bar, status, 'skipped', note || m.why || '(no reason in the adjudication file)'); continue }
+    if (m.timing && !timing) { add2(r.id, m.bar, status, 'quarantined', status === 'pass' ? undefined : status === 'not run' ? 'timing job not run on shared runners (SET_BENCH_TIMING=1 runs it)' : 'over its timing budget on this machine (not gating)', r.obs); continue }
+    if (status === 'pass') { add2(r.id, m.bar, status, 'pass'); continue }
+    if (status === 'not run' && m.baseline === 'not run') { add2(r.id, m.bar, status, 'not run', m.why || short(r.obs) || 'not run on the final prototype either'); continue }
+    add2(r.id, m.bar, status, 'FAIL', note || (status === 'not run' ? 'not run, but the final prototype ran it' : undefined), r.obs)
   }
   for (const [id, m] of Object.entries(man)) {
     if (seen.has(id)) continue

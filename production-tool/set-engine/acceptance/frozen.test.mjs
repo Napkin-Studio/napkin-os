@@ -7,7 +7,7 @@ import path from 'node:path'
 import crypto from 'node:crypto'
 import { ACCEPTANCE } from './lib/serve.mjs'
 import { ROUNDS, FUZZ, OLD_ORIGIN } from './lib/rounds.mjs'
-import { judge } from './lib/judge.mjs'
+import { judge, longestTask } from './lib/judge.mjs'
 
 const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex')
 const dirOf = (s) => (s === 'fuzz' ? path.join(ACCEPTANCE, 'fuzz') : path.join(ACCEPTANCE, 'rounds', s))
@@ -62,4 +62,22 @@ test('the judge: hard fail gates, timing quarantined unless SET_BENCH_TIMING, sk
   assert.equal(judge('round8', missing, { timing: false, tier: 'pr' }).counts.FAIL, 1)
   const extra = run({}); extra.rows.push({ id: 'S99.1', bar: 'B2', status: 'pass' })
   assert.equal(judge('round8', extra, { timing: false, tier: 'pr' }).counts.FAIL, 1)
+})
+
+test('a timing row carries its longest task into the report, read from each round\'s own words', () => {
+  assert.equal(longestTask('longest task 334 ms (long-task observer); wall 1116 ms in slices'), 334)
+  assert.equal(longestTask('build 1140 ms, longest task 380 ms (4 long tasks: 380, 134); slow steps []'), 380)
+  assert.equal(longestTask('max long task per run [133,171,337] ms, median 171; worst run tasks [{"at":148.2,"ms":337}]'), 337)
+  assert.equal(longestTask('wall 4273 ms, max long task 562 ms, tasks [{"at":1189.1,"ms":562}]'), 562)
+  assert.equal(longestTask({ max: 610, perBuild: [[610, 118]] }), 610)
+  assert.equal(longestTask('{"lt":[136,132],"lanes":1,"ms":872}'), 136)
+  assert.equal(longestTask('{"just":[294,73],"far":[252,72]}'), 294)
+  assert.equal(longestTask('[746,704,731]'), 746)
+  assert.equal(longestTask('3 long tasks'), undefined)
+  assert.equal(longestTask(undefined), undefined)
+  const rows = JSON.parse(fs.readFileSync(path.join(ACCEPTANCE, 'rows', 'round7.json'), 'utf8')).rows
+  const timed = Object.keys(rows).find((k) => rows[k].timing), hard = Object.keys(rows).find((k) => !rows[k].timing)
+  const v = judge('round7', { secs: 0, rows: [{ id: timed, bar: rows[timed].bar, status: 'fail', obs: '[61,58,70]' }, { id: hard, bar: rows[hard].bar, status: 'pass', obs: '[900]' }] }, { timing: false, tier: 'pr' })
+  assert.equal(v.rows.find((r) => r.id === timed).longestTaskMs, 70)
+  assert.equal(v.rows.find((r) => r.id === hard).longestTaskMs, undefined)
 })
