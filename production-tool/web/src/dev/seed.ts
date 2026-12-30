@@ -154,6 +154,15 @@ export function installSeed(shell: Shell) {
       if (script) await linkBrief(env, b.id, { kind: 'script', id: script.id }).catch(() => undefined)
       return { briefId: b.id, elementId: el.id }
     },
+    /** Small made-up pictures put in this browser's store, for a brief's Your pictures (features/producer-whole-brief.clan):
+     *  their hashes, bare hex as Brief Maker stores them. */
+    pictures: async (colours: string[]) => Promise.all(colours.map(async (c) => {
+      const cv = new OffscreenCanvas(64, 48)
+      const g = cv.getContext('2d')!
+      g.fillStyle = c
+      g.fillRect(0, 0, 64, 48)
+      return (await putBlob(await cv.convertToBlob({ type: 'image/png' }))).replace(/^sha256:/, '')
+    })),
     /** An Ideation campaign node (a route node), placed on the canvas, for the open-link spec (features/pt-upstream-node-open.clan). */
     route: async (name = 'Already Started') => {
       const env = (window as unknown as { __canvasEnv?: NodeEnv }).__canvasEnv

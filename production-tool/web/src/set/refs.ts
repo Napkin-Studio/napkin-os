@@ -1,6 +1,7 @@
 // The pictures linked into a set on the canvas (ui-spec §3.3): refs by their role, and a Brand Clan.
 
-import type { ProductionDocument, RefRole, SetSitePlan } from '../contracts/types'
+import type { BriefNode, BriefPicture, ProductionDocument, RefRole, SetSitePlan } from '../contracts/types'
+import { briefOf } from '../brief/model'
 import { sitePlanOf, underlayOf } from './underlay'
 
 type LinkLike = { from: { kind: string; id: string }; to: { kind: string; id: string }; role: string }
@@ -19,6 +20,38 @@ export function linkedRefs(doc: ProductionDocument, setId: string): { id: string
     }
   }
   return out
+}
+
+// ── the brief's own pictures (features/producer-whole-brief.clan, owner 2026-12-30) ─────────────────────────────────
+/** A brief picture's id in the send list and its ticks: never a ref id, so a ref and a brief picture cannot clash. */
+export const briefPictureId = (briefId: string, sha: string) => `brief:${briefId}:${sha}`
+
+/** The Set role a brief picture goes as, from its Brief Maker role word: site to site_map, colour to colour, texture and
+ *  material to texture, any other word (or none) to style. Never artwork, logo or product: a brief picture is put on a
+ *  surface or used as the mark only when a person keeps it as a project reference and gives it that role. */
+export function briefPictureRole(role: string | undefined): RefRole {
+  const w = (role ?? '').trim().toLowerCase()
+  if (w === 'site' || w === 'site plan' || w === 'site map') return 'site_map'
+  if (w === 'colour' || w === 'color' || w === 'colours' || w === 'colors') return 'colour'
+  if (w === 'texture' || w === 'material' || w === 'materials' || w === 'textures') return 'texture'
+  return 'style'
+}
+
+/** A brief picture as the Set lists it: named ones (a caption or a role) first, then the rest under their file label. */
+export interface BriefPictureRef { id: string; role: RefRole; asset: string; name: string; label: string; from: 'brief'; brief: BriefNode; picture: BriefPicture; named: boolean }
+
+/** The pictures of the brief linked to this set (its Brief node's `pictures`), named ones first; one the person also
+ *  linked to the set (or kept as a reference) is theirs, and is left out here. None: no brief, or one taken before its
+ *  pictures were kept (it offers the fuller read). */
+export function briefPictures(doc: ProductionDocument, setId: string): BriefPictureRef[] {
+  const b = briefOf(doc, setId)?.brief
+  if (!b?.pictures?.length || b.route || b.research) return []
+  const have = new Set(linkedRefs(doc, setId).map((r) => r.asset))
+  const all = b.pictures.filter((p) => !have.has(p.sha256)).map((p, i) => {
+    const name = p.caption?.trim() || p.label
+    return { r: { id: briefPictureId(b.id, p.sha256), role: briefPictureRole(p.role), asset: p.sha256, name, label: name, from: 'brief' as const, brief: b, picture: p, named: !!(p.caption?.trim() || p.role?.trim()) }, i }
+  })
+  return all.sort((a, b2) => Number(b2.r.named) - Number(a.r.named) || a.i - b2.i).map(({ r }) => r)
 }
 
 /** The most pictures one set_plan call carries (relay-api setPlan.refs maxItems; relay setplan.PICTURES_MAX): each is a
@@ -44,6 +77,10 @@ export interface SetRefToSend {
   /** The drawing under the plan (features/set-underlay.clan): where this picture lies on the ground. It goes as the
    *  site map whatever role it was linked with. */
   sitePlan?: SetSitePlan
+  /** A picture of the linked brief (features/producer-whole-brief.clan): its bytes come from Napkin when not in this
+   *  browser (set/briefPictures.ts). */
+  from?: 'brief'
+  brief?: { node: BriefNode; picture: BriefPicture }
 }
 
 /** The person's ticks and unticks in the send list (refPicks.ts keeps them per set). */
@@ -66,15 +103,21 @@ export interface SetRefChoice {
   /** Its name as the person knows it (the label, else key_variant; the Brand Clan's logo). */
   name: string
   on: boolean
+  /** A picture of the linked brief: the send list shows it under "From the brief". */
+  fromBrief?: boolean
 }
 
+type Candidate = { id: string; role: string; asset: string; name: string; label?: string; from?: 'brief'; brief?: BriefNode; picture?: BriefPicture }
+
 /** The linked pictures in the order the Producer reads them: the drawing under the plan first, then a site map (the
- *  ground to lay out on), then the other pictures in the order they were linked, then the Brand Clan's logo; only
- *  those with a picture. */
-function linkedPictures(doc: ProductionDocument, setId: string, under?: string) {
-  const rank = (r: { id: string; role: string }) => (r.id === under ? -1 : r.role === 'site_map' ? 0 : r.role === 'brand' ? 2 : 1)
-  return linkedRefs(doc, setId).filter((r): r is typeof r & { asset: string } => !!r.asset)
-    .map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(({ r }) => r)
+ *  ground to lay out on), then the other pictures in the order they were linked, then the linked brief's own pictures
+ *  (named ones first; features/producer-whole-brief.clan), then the Brand Clan's logo; only those with a picture. */
+function linkedPictures(doc: ProductionDocument, setId: string, under?: string): Candidate[] {
+  const own = linkedRefs(doc, setId).filter((r): r is typeof r & { asset: string } => !!r.asset)
+  // (a brief picture the person also linked to the set goes once, as their ref: briefPictures leaves it out)
+  const brief: Candidate[] = briefPictures(doc, setId)
+  const rank = (r: Candidate) => (r.id === under ? -1 : r.from === 'brief' ? 1.5 : r.role === 'site_map' ? 0 : r.role === 'brand' ? 2 : 1)
+  return [...own, ...brief].map((r, i) => ({ r, i })).sort((a, b) => rank(a.r) - rank(b.r) || a.i - b.i).map(({ r }) => r)
 }
 
 /** The linked pictures the Producer is sent, at most SET_REFS_MAX, and every linked picture with whether it goes.
@@ -87,7 +130,7 @@ export function refsToSend(doc: ProductionDocument, setId: string, picks?: RefPi
   const all = linkedPictures(doc, setId, under?.u.ref)
   const going = goingIds(all.map((r) => r.id), picks, matter?.length && under ? [...new Set([under.u.ref, ...matter])] : matter)
   const sent = all.filter((r) => going.has(r.id)).map((r) => {
-    const role: RefRole = r.id === under?.u.ref ? 'site_map' : r.role === 'brand' ? 'logo' : setRole(r.role)
+    const role: RefRole = r.id === under?.u.ref ? 'site_map' : r.role === 'brand' ? 'logo' : r.from === 'brief' ? r.role as RefRole : setRole(r.role)
     return { r, role, shown: r.role === 'brand' ? `${r.name} logo (Brand Clan)` : r.label ?? r.name }
   })
   // Two pictures that go under one name (two refs labelled alike, two Brand Clans of one title) each take their id
@@ -96,10 +139,13 @@ export function refsToSend(doc: ProductionDocument, setId: string, picks?: RefPi
   for (const s of sent) seen.set(nameKey(s.shown), (seen.get(nameKey(s.shown)) ?? 0) + 1)
   const send = sent.map(({ r, role, shown }): SetRefToSend => {
     // an artwork always keeps its id (an art slot's image takes it); others go by their whole name, unless it is shared
-    const tail = role === 'artwork' || (seen.get(nameKey(shown)) ?? 0) > 1 ? ` (${r.id})` : ''
-    return { id: r.id, sha: r.asset, role, name: `${cut(shown, NAME_MAX - tail.length)}${tail}`, ...(under && r.id === under.u.ref ? { sitePlan: sitePlanOf(under.u) } : {}) }
+    // (a brief picture then takes its place among the brief's: its id is long and never an art slot's)
+    const shared = (seen.get(nameKey(shown)) ?? 0) > 1
+    const tail = r.from === 'brief' ? (shared ? ` (brief picture ${briefPictures(doc, setId).findIndex((p) => p.id === r.id) + 1})` : '') : role === 'artwork' || shared ? ` (${r.id})` : ''
+    return { id: r.id, sha: r.asset, role, name: `${cut(shown, NAME_MAX - tail.length)}${tail}`, ...(under && r.id === under.u.ref ? { sitePlan: sitePlanOf(under.u) } : {}),
+      ...(r.from === 'brief' && r.brief && r.picture ? { from: 'brief' as const, brief: { node: r.brief, picture: r.picture } } : {}) }
   })
-  const choices = all.map((r): SetRefChoice => ({ id: r.id, name: r.role === 'brand' ? `${r.name} logo` : r.label ?? r.name, on: going.has(r.id) }))
+  const choices = all.map((r): SetRefChoice => ({ id: r.id, name: r.role === 'brand' ? `${r.name} logo` : r.label ?? r.name, on: going.has(r.id), ...(r.from === 'brief' ? { fromBrief: true } : {}) }))
   return { send, total: all.length, choices }
 }
 const nameKey = (s: string) => cut(s, NAME_MAX).toLowerCase()

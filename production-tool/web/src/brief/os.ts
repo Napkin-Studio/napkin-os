@@ -55,7 +55,7 @@ export interface BriefSource {
 }
 
 /** A file attached to a brief (napkin-host ops::materials). text: its words, with its page or its sheet and row. */
-export interface OsMaterial { id: string; name: string; caption?: string; role?: string; media_type: string; text?: string; truncated?: boolean; pages?: number; viewed: boolean }
+export interface OsMaterial { id: string; name: string; caption?: string; role?: string; /** sha256:<hex> of its bytes, as the brief stored it (features/producer-whole-brief.clan). */ sha256?: string; media_type: string; text?: string; truncated?: boolean; pages?: number; viewed: boolean }
 export interface OsMaterials { asked: string[]; materials: OsMaterial[] }
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>

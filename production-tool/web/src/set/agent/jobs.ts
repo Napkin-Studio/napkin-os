@@ -8,6 +8,7 @@ import type { DocumentStore } from '../../doc/types'
 import type { JobRunner } from '../../jobs/runner'
 import { newId } from '../../lib/ulid'
 import { refsToSend, type RefPicks } from '../refs'
+import { ensureBriefPicture, type BriefPictureDeps, type MaterialsMemo } from '../briefPictures'
 
 /** A round's answer, with what the call cost (the relay's cost.agentUsd) and whether it went past a soft cap (relay
  *  setplan.CAPS), so the next part is made smaller (needs/limits.ts). */
@@ -74,10 +75,16 @@ export function askSetAgent(runner: RunnerLike, doc: DocumentStore, setId: strin
  *  agent's refs (relay-api setPlan.refs): uploaded once each (jobs/assets.ts assetRef), with its role and its name, so the
  *  Producer can take the look from them and say which it used. One that cannot be uploaded (its bytes are not in this
  *  browser) is left out; the rest go. `picks`: the person's ticks in the send list (refPicks.ts). */
-export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>, picks?: RefPicks, matter?: readonly string[]): Promise<NonNullable<SetPlanInput['refs']>> {
+export async function setPlanRefs(d: ProductionDocument, setId: string, upload: (sha: string) => Promise<AssetRef>, picks?: RefPicks, matter?: readonly string[], brief?: BriefPictureDeps): Promise<NonNullable<SetPlanInput['refs']>> {
   const { send } = refsToSend(d, setId, picks, matter)
+  const memo: MaterialsMemo = new Map()
   const out = await Promise.all(send.map(async (r) => {
-    try { return { role: r.role, name: r.name, asset: await upload(r.sha), ...(r.sitePlan ? { sitePlan: r.sitePlan } : {}) } } catch { return undefined }
+    try {
+      // A picture of the linked brief (features/producer-whole-brief.clan): its bytes read from Napkin first when they are
+      // not in this browser, checked by its hash; one that cannot be had is left out, with why (briefPictures.ts).
+      if (r.brief) await ensureBriefPicture(r.brief.node, r.brief.picture, brief ?? {}, memo)
+      return { role: r.role, name: r.name, asset: await upload(r.sha), ...(r.sitePlan ? { sitePlan: r.sitePlan } : {}), ...(r.from ? { from: r.from } : {}) }
+    } catch { return undefined }
   }))
   return out.filter((r): r is NonNullable<typeof r> => !!r)
 }

@@ -8,7 +8,8 @@ import { useBlobUrl } from '../ui/hooks'
 import { GROUPS, type Built, type ItemGroup, type SetEngine } from './engine'
 import { PinGlyph } from './Inspector'
 import { unitWords } from './planView'
-import { linkedRefs } from './refs'
+import { briefPictures, linkedRefs, type BriefPictureRef } from './refs'
+import { notSentWhy } from './briefPictures'
 import { itemName, itemsInOrder, isPinned, siteWords, type SetEntity } from './model'
 import { phaseColour, phasesOf, spanOf, spanWords } from './phases'
 
@@ -186,10 +187,12 @@ function RefTile({ r, under }: { r: { id: string; role: string; asset?: string; 
   )
 }
 
-export function Refs({ doc, setId, under }: { doc: ProductionDocument; setId: string; under?: RefUnder }) {
+export function Refs({ doc, setId, under, keep }: { doc: ProductionDocument; setId: string; under?: RefUnder; keep?: (p: BriefPictureRef) => void }) {
   const refs = linkedRefs(doc, setId)
   const roles = [...new Set(refs.map((r) => r.role))]
-  if (!refs.length) return <p className="sl-empty faint">No pictures linked yet. On the canvas, link a site map, artwork, a logo or a texture into this set.</p>
+  // The linked brief's own pictures (features/producer-whole-brief.clan): they go to the Producer like the set's own.
+  const fromBrief = briefPictures(doc, setId)
+  if (!refs.length && !fromBrief.length) return <p className="sl-empty faint">No pictures linked yet. On the canvas, link a site map, artwork, a logo or a texture into this set.</p>
   return (
     <div className="sl-refs">
       {roles.map((role) => (
@@ -198,6 +201,26 @@ export function Refs({ doc, setId, under }: { doc: ProductionDocument; setId: st
           <div className="sl-refgrid">{refs.filter((r) => r.role === role).map((r) => <RefTile key={r.id} r={r} under={under} />)}</div>
         </section>
       ))}
+      {fromBrief.length > 0 && (
+        <section data-group="brief">
+          <div className="sl-ghead static" title={`The pictures in ${fromBrief[0].brief.title}: they go to the Producer for the look, never as artwork or a logo`}><span>From the brief</span><span className="pt-mono">{fromBrief.length}</span></div>
+          <div className="sl-refgrid">{fromBrief.map((p) => <BriefTile key={p.id} p={p} keep={keep} />)}</div>
+        </section>
+      )}
+    </div>
+  )
+}
+
+function BriefTile({ p, keep }: { p: BriefPictureRef; keep?: (p: BriefPictureRef) => void }) {
+  const url = useBlobUrl(p.asset)
+  const why = notSentWhy(p.id)
+  return (
+    <div className="sl-ref" data-ref={p.id} title={why ? `Not sent last time: ${why}` : p.picture.caption ? `${p.picture.caption} (${p.picture.label})` : p.picture.label}>
+      <span className="sl-refpic">{url ? <img src={url} alt="" draggable={false} /> : null}</span>
+      <span className="sl-refname">{p.name}</span>
+      <span className="sl-refunder">{why ? 'Not sent' : `${p.role.replace(/_/g, ' ')}${p.picture.role && p.picture.role.toLowerCase() !== p.role.replace(/_/g, ' ') ? ` · ${p.picture.role}` : ''}`}</span>
+      {keep && <button type="button" className="sl-refunder" aria-label={`Keep ${p.name} as a reference`} title="Keep this picture as one of the set's own references, to give it another role or put it under the plan"
+        onClick={() => keep(p)}>Keep as a reference</button>}
     </div>
   )
 }

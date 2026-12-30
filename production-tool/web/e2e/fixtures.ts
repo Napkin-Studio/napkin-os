@@ -24,6 +24,8 @@ declare global {
       /** A node from another tool on the canvas (src/dev/seed.ts): Brief Maker's or the Research Tool's data, or an Ideation campaign. */
       brief: (data: unknown, title?: string) => Promise<{ briefId: string; elementId: string }>
       route: (name?: string) => Promise<{ briefId: string; elementId: string }>
+      /** Made-up pictures in this browser's store; their bare hex hashes (features/producer-whole-brief.clan). */
+      pictures: (colours: string[]) => Promise<string[]>
       /** A Set node (features/set-node.clan): festival v2, or an empty set; `open` opens its room. */
       set: (o?: { empty?: boolean; open?: boolean; name?: string; briefId?: string }) => Promise<{ setId: string; elementId: string }>
     }

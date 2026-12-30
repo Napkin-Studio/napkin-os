@@ -24,7 +24,10 @@ import { autoPinOn, useSetEngine } from './useSetEngine'
 import { Inspector, PinGlyph, type InspectorActions } from './Inspector'
 import { Kit, Outliner, Refs, type LeftTab } from './LeftPanel'
 import { Quantities } from './Quantities'
-import { linkedRefs } from './refs'
+import { briefPictures, linkedRefs, type BriefPictureRef } from './refs'
+import { keepBriefPicture } from './briefPictures'
+import { pageBriefSource } from '../brief/os'
+import { useUpstreamPaths } from '../brief/openPath'
 import { laneOf } from './measure'
 import {
   addItem, changeSet, deleteItems, duplicateItems, isPinned, itemName, itemsInOrder, pinParts, placeItems, renameItem, setFields, setPhases, setPinned,
@@ -101,6 +104,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const autoPin = autoPinOn(ui.setAutoPin, ui.me?.participantId)
   const opts = useMemo(() => ({ autoPin }), [autoPin])
   const store = services.doc
+  const upstreamPaths = useUpstreamPaths()
   // The Set agent (features/set-agent.clan): its rounds, its proposal card, its ghosts.
   const agent = useSetAgent(set, engine, builtAll)
   // What the job needs, read from everything linked, and the staged build from it (features/producer-reads-all.clan).
@@ -205,6 +209,15 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
     setMode('plan')
     setCal(null)
     say('The drawing is under the plan. Set its scale next, so what you trace is the real size.')
+  }
+  // A brief picture kept as the project's own reference (features/producer-whole-brief.clan): one undo step.
+  const keepBrief = async (p: BriefPictureRef) => {
+    try {
+      await keepBriefPicture(store, set.id, p.brief, p.picture, { os: pageBriefSource(), paths: upstreamPaths })
+      say(`“${p.name}” is a reference of this set now: give it another role or put it under the plan.`)
+    } catch (e) {
+      say(`“${p.name}” could not be kept: ${e instanceof Error ? e.message : 'try again.'}`)
+    }
   }
   const scaleUnder = (on: boolean) => {
     if (!on) { setCal(null); return }
@@ -323,7 +336,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
   const line = checksLine(built?.issues ?? [])
   const agentBusy = agent.run?.phase === 'running' || agent.run?.phase === 'review'
   const dockOpen = dockChoice ?? line.level !== 'clear'
-  const refs = linkedRefs(doc, set.id)
+  const refs = [...linkedRefs(doc, set.id), ...briefPictures(doc, set.id)]  // (the brief's own pictures count: features/producer-whole-brief.clan)
   // (an item that does not stand in the phase shown is not in the view: it stays selected for the panels only)
   const inView = useMemo(() => (away.size ? selected.filter((id) => !away.has(id)) : selected), [selected, away])
   const state = useMemo(() => ({ mode, selected: inView, hover: null, hidden, issue, lane: laneOf(set.site), dark, boxes: mode !== 'orbit', roofOff }), [mode, inView, hidden, issue, set.site, dark, roofOff])
@@ -387,7 +400,7 @@ export function SetRoom({ set, onClose }: { set: SetEntity; onClose(): void }) {
                 {left === 'kit' && engine && <Kit engine={engine} onPlace={(k) => void placeKind(k)} />}
                 {left === 'refs' && under && <UnderlayPanel under={under} scaling={!!calOn} plan={mode === 'plan'}
                   actions={{ change: changeUnder, remove: () => { setCal(null); void removeUnderlay(store, set.id) }, scale: scaleUnder, previewOpacity: setOpacityDraft }} />}
-                {left === 'refs' && <Refs doc={doc} setId={set.id} under={{ ref: saved?.u.ref ?? null, put: (r) => void putUnder(r) }} />}
+                {left === 'refs' && <Refs doc={doc} setId={set.id} under={{ ref: saved?.u.ref ?? null, put: (r) => void putUnder(r) }} keep={(p) => void keepBrief(p)} />}
                 {left === 'needs' && <NeedsPanel set={set} needs={needs} onShow={(ids) => { const there = ids.filter((id) => set.items[id]); if (there.length) { select(there, 'only'); frame(there) } }} />}
                 {left === 'quantities' && <Quantities lines={built?.quantities ?? (built ? [] : null)} setName={phaseName ? `${set.name} (${phaseName})` : set.name} selected={selected} onSelect={(ids) => { select(ids, 'only'); frame(ids) }} wide={wideQuantities} onWide={setWideQuantities} />}
               </div>

@@ -8,12 +8,13 @@
 import type { BriefNode, ProductionDocument, RefRole, RouteCopy, SetSitePlan, SetSourceKind, SetSourceRead } from '../../contracts/types'
 import type { BriefSource, OsMaterial } from '../../brief/os'
 import { researchCopy, researchWords } from '../../brief/research'
-import { spineLines, withoutInternal } from '../../brief/spine'
+import { spineLines } from '../../brief/spine'
+import { wholeParts, wholeText } from '../../brief/whole'
 import { brandClanWords } from '../../brandClan/model'
 import { documentPath, type UpstreamPaths } from '../../brief/openPath'
 import { scopeOf } from '../../model/scope'
 import { sitePlanOf, underlayOf } from '../underlay'
-import { linkedRefs, setRole } from '../refs'
+import { briefPictureId, linkedRefs, setRole } from '../refs'
 import type { SetEntity } from '../model'
 import { UNDER } from './check'
 
@@ -45,33 +46,10 @@ const count = (n: number, one: string) => `${n.toLocaleString('en')} ${one}${n =
 const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, ' ').trim(); return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…` }
 
 // ── the brief, whole ─────────────────────────────────────────────────────────────────────────────────
-/** What of a brief's data is not the brief: how it looks, who may see it, what it was made from (its files are read on
- *  their own), and the machinery's own records. */
-const NOT_WORDS = new Set(['brief_style', 'theme', 'field_styles', 'layout', 'logos', 'locked_fields', 'confidential_fields', 'internal_fields', 'locked', 'materials', 'capture', 'review', 'passages', 'projection', 'upstream', 'reference_assets'])
-
-/** Every field of a Brief Maker brief in words, whole, but what a person marked Internal only. */
+/** Every field of a Brief Maker brief in words, whole, but what a person marked Internal only (brief/whole.ts: the same
+ *  parts the Ask sends, uncut here: a read takes a long brief in parts). */
 export function briefWords(data: unknown): string {
-  const out: string[] = []
-  const say = (v: unknown): string[] => {
-    if (typeof v === 'string') return v.trim() ? [v.trim()] : []
-    if (typeof v === 'number') return [String(v)]
-    if (Array.isArray(v)) return v.flatMap(say)
-    if (!v || typeof v !== 'object') return []
-    const o = v as Record<string, unknown>
-    if ('value' in o) return say(o.value)
-    if ('text' in o) return say(o.text)
-    return Object.entries(o).flatMap(([k, x]) => { const w = say(x); return w.length ? [`${label(k)}: ${w.join('; ')}`] : [] })
-  }
-  const label = (k: string) => k.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
-  const clean = withoutInternal(data)
-  if (!clean || typeof clean !== 'object') return ''
-  for (const [k, v] of Object.entries(clean)) {
-    if (NOT_WORDS.has(k)) continue
-    const w = say(v)
-    if (w.length === 1) out.push(`${label(k)}: ${w[0]}`)
-    else if (w.length) out.push(`${label(k)}:`, ...w.map((x) => `- ${x}`))
-  }
-  return out.join('\n')
+  return wholeText(wholeParts(data))
 }
 const spineWords = (b: BriefNode) => spineLines(b.spine).map((l) => (l.items ? `${l.label}:\n${l.items.map((x) => `- ${x}`).join('\n')}` : `${l.label}: ${l.text}`)).join('\n')
 
@@ -153,8 +131,11 @@ export async function gather(d: ProductionDocument, set: SetEntity, deps: Gather
     } else {
       if (b.route) out.push({ name: `${b.title}: ${b.route.name}`, kind: 'route', text: routeWords(b.route) })
       const whole = now && !b.route ? briefWords(now.data) : ''
+      // Napkin out of reach: the whole copy the project froze when the brief was taken (features/producer-whole-brief.clan)
+      const kept = !now && !b.route && b.whole?.parts.length ? wholeText(b.whole.parts) : ''
       const spine = spineWords(b)
       if (whole) out.push({ name: b.title, kind: 'brief', text: whole, ...(newer ? { why: newer } : {}) })
+      else if (kept) out.push({ name: b.title, kind: 'brief', text: kept, ...(b.whole?.cut ? { state: 'part' as const } : {}), why: `Napkin could not be reached, so the copy the project keeps (as linked, v${b.source.version}) was read.${b.whole?.cut ? ' It was cut at 40,000 characters.' : ''}` })
       else if (spine) out.push({ name: b.route ? `The brief behind ${b.route.name}` : b.title, kind: 'brief', text: spine, state: 'part', why: b.route ? 'A route carries only the main parts of its brief. Link the brief too, so all of it is read.' : 'Napkin could not be reached, so only the main parts the project keeps were read.' })
       else if (!b.route) out.push({ name: b.title, kind: 'brief', state: 'not_read', why: 'It is empty, or could not be opened.' })
     }
@@ -164,7 +145,13 @@ export async function gather(d: ProductionDocument, set: SetEntity, deps: Gather
       const { asked, materials } = await deps.os.materials(where)
       if (asked.length) out.push({ name: `What was asked for in ${b.title}`, kind: 'brief', text: asked.join('\n\n') })
       const file = deps.os.materialFile ? (id: string) => deps.os!.materialFile!(where, id) : undefined
-      for (const m of materials) out.push(materialSource(m, file))
+      for (const m of materials) {
+        // A picture of the brief is read once, by its hash (features/producer-whole-brief.clan): not again when it is
+        // linked to the set too, and not when the person unticked it in what is sent.
+        if (m.sha256 && pics.has(m.sha256)) continue
+        if (m.sha256 && deps.off?.includes(briefPictureId(b.id, m.sha256))) { out.push({ name: cut(m.caption || m.name, 80), kind: 'picture', state: 'not_read', why: 'You unticked it in what is sent.' }); continue }
+        out.push(materialSource(m, file))
+      }
     } catch { out.push({ name: `Files attached to ${b.title}`, kind: 'document', state: 'not_read', why: 'The list of its files could not be opened. Try again.' }) }
   }
 
