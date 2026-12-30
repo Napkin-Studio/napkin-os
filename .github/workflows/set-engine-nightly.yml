@@ -4,9 +4,11 @@ name: Set engine nightly
 # with their timing jobs, and the gate's fuzz (1,000 plans and 150 big ones). On a fixed machine its timing rows
 # (B6: no main-thread task over 50 ms) are hard gates, which they cannot be on shared runners (PR CI reports them).
 #
-# Manual until the owner names the fixed machine (an open question on the feature). Then: give that machine a
-# self-hosted runner label, put it in `runs-on` below, set the input's default to true and uncomment the schedule.
-# On GitHub's shared runners keep `timing_gates` false: the timing rows are measured and reported, not gated.
+# Runs every night on GitHub's shared runner (owner's decision 2026-12-30): there is no fixed machine, so the
+# timing rows are measured and reported, never gated. The outcome is the run's summary page and the
+# `set-engine-nightly` artifact (report.json with every row's timing, summary.md, the logs), kept even on failure.
+# A scheduled run has no inputs, so `timing_gates` is false there; set it true only on a manual run on a fixed
+# machine (a self-hosted runner label in `runs-on`), if one is ever named.
 on:
   workflow_dispatch:
     inputs:
@@ -14,8 +16,8 @@ on:
         description: "Gate the timing rows (B6). Only on the fixed machine."
         type: boolean
         default: false
-  # schedule:
-  #   - cron: "23 2 * * *"
+  schedule:
+    - cron: "23 2 * * *"
 
 concurrency:
   group: set-engine-nightly
@@ -24,7 +26,7 @@ concurrency:
 jobs:
   full:
     name: Set engine — full acceptance (rounds with timing, fuzz 1,000 + 150 big)
-    runs-on: ubuntu-latest   # the fixed machine's self-hosted label, once named
+    runs-on: ubuntu-latest   # GitHub's shared runner (2026-12-30); timing rows reported, not gated
     timeout-minutes: 150
     defaults:
       run:
@@ -43,9 +45,10 @@ jobs:
       # One suite at a time, as the gate ran them (gate9.sh), so the timing rows are not disturbed.
       - name: Full acceptance run
         env:
-          SET_BENCH_TIMING: ${{ inputs.timing_gates && '1' || '0' }}
+          # A scheduled run has no inputs: anything but a manual true leaves the timing rows ungated.
+          SET_BENCH_TIMING: ${{ github.event_name == 'workflow_dispatch' && inputs.timing_gates == true && '1' || '0' }}
         run: node acceptance/run.mjs --tier full --jobs 1 --out acceptance/out
-      - name: Keep the report
+      - name: Keep the report (timing rows included)
         if: always()
         uses: actions/upload-artifact@v4
         with:

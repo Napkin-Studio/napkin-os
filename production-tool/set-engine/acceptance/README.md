@@ -9,7 +9,8 @@ runs on every engine PR.
 cd production-tool/set-engine
 node acceptance/run.mjs                                   # PR tier: every round + fuzz (seeds 1-200 + corpus)
 node acceptance/run.mjs --only round8,fuzz --jobs 2       # some suites, two at a time
-SET_BENCH_TIMING=1 node acceptance/run.mjs --tier full --jobs 1   # nightly, fixed machine: timing rows gate
+node acceptance/run.mjs --tier full --jobs 1              # nightly, GitHub's runner: timing rows reported
+SET_BENCH_TIMING=1 node acceptance/run.mjs --tier full --jobs 1   # a fixed machine only: timing rows gate
 node acceptance/run.mjs --target prototype                # the prototype engine (SET_PROTOTYPE_DIR, SET_THREE_DIR)
 node --test acceptance/frozen.test.mjs                    # no browser: hashes, glue, rows, the judge
 ```

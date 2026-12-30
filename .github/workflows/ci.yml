@@ -485,8 +485,8 @@ jobs:
       # The Set engine (features/set-engine.clan): lint, unit tests, the seeded fuzz and the bench in Node, then
       # the browser acceptance suite (PLAN D10, §6; acceptance/README.md): the eight frozen red-team rounds and
       # the invariant fuzzer in headless Chromium on SwiftShader against the dev harness page. Bars B1-B5 and B7,
-      # and B6's settle and hang rows, gate; timing rows (a task over 50 ms) are measured and reported here and
-      # gate only nightly on a fixed machine (set-engine-nightly.yml). The report is kept on failure.
+      # and B6's settle and hang rows, gate; timing rows (a task over 50 ms) are measured and reported, here and
+      # in the nightly full run (set-engine-nightly.yml), and gate only on a fixed machine. The report is kept on failure.
       - name: Set engine — lint, test, bench, browser
         if: hashFiles('production-tool/set-engine/package.json') != ''
         working-directory: production-tool/set-engine

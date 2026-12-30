@@ -9,7 +9,7 @@
 //               adjudication file (or acceptance/adjudications/<round>.json); shown with its reason, never gating,
 //               never run as expected-fail (a fix that makes a disputed row pass must not turn CI red)
 //   quarantined a timing row (a main-thread task over 50 ms, a slice step, a wall-clock budget): measured and
-//               reported on shared runners, gating only with SET_BENCH_TIMING=1 (the nightly fixed machine)
+//               reported on shared runners, gating only with SET_BENCH_TIMING=1 (a fixed machine)
 //   not run     a row the final prototype could not run either (e.g. "60 fps" needs a real GPU); its reason shown
 import fs from 'node:fs'
 import path from 'node:path'
