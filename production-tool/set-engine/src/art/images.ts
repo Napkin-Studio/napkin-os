@@ -81,9 +81,31 @@ async function shrinkEntry(src: Src): Promise<Src> {
   }
   if (typeof HTMLImageElement !== 'undefined' && src instanceof HTMLImageElement && src.decode) { try { await src.decode() } catch { /* judged by unreadable() below */ } }
   // unreadable (broken, not loaded, a side of 0 or not a number): passed on as it is, never shrunk; the surface says so
-  if (unreadable(src) || !tooBig(src)) return src
+  if (unreadable(src)) return src
+  if (!tooBig(src)) return isSmallCanvas(src) ? await cpuCopy(src) : src
   if (!shrunk.has(src)) shrunk.set(src, await shrinkOne(src))
   return shrunk.get(src)
+}
+/** A canvas smaller than this on both sides is copied to a CPU-backed canvas before the build (F6, owner 2026-12-30). */
+export const SMALL_COPY = 1024
+/** A canvas (a page's own, or an OffscreenCanvas) under SMALL_COPY px a side. */
+function isSmallCanvas(src: Src): boolean {
+  const canvas = (typeof HTMLCanvasElement !== 'undefined' && src instanceof HTMLCanvasElement) || (typeof OffscreenCanvas !== 'undefined' && src instanceof OffscreenCanvas)
+  if (!canvas) return false
+  const [w, h] = srcSize(src); return w < SMALL_COPY && h < SMALL_COPY
+}
+/** A canvas the page drew may be GPU-backed: the first read of it (the transparency check, a draw into a CPU-backed
+ *  atlas page) waits for the GPU process to draw it, in the middle of the art steps (round1 S2.6: 265-332 ms).
+ *  So a small one is copied here, before the build, a task per picture, and read once, so that wait falls in a task
+ *  of its own. Made fresh for every build (the person may redraw the canvas between builds), never cached. A copy
+ *  that can't be read (a canvas tainted by another site's picture) is not made: the source is used as before. */
+async function cpuCopy(src: Src): Promise<Src> {
+  try {
+    const [w, h] = srcSize(src), c = newCanvas(w, h), g = c.getContext('2d', { willReadFrequently: true })
+    g.drawImage(src, 0, 0); g.getImageData(0, 0, 1, 1)
+    if (src.__srcPx) c.__srcPx = src.__srcPx
+    await yieldToMain(); return c
+  } catch { return src }
 }
 /** Too big to draw in one go (drawing it would block the page): more than MAX_SRC on a side. */
 export const tooBig = (src: Src): boolean => { if (!src) return false; const [w, h] = srcSize(src); return w > MAX_SRC || h > MAX_SRC }
