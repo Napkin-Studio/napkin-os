@@ -4,7 +4,9 @@ python -m producer run set <folder>    carry it on: after an answer, a stop, a c
 python -m producer answer <folder> <key> --yes|--no [--text WORDS] [--by NAME]
                                        answer what the run waits for (show gives the key)
 python -m producer show <folder>       what happened, in plain words, and what it cost
-python -m producer stop <folder>       ask a working run to stop"""
+python -m producer stop <folder>       ask a working run to stop
+python -m producer serve <prefix>      the run task: work the run at tenants/<tenant>/runs/<run> in S3 (BUCKET)
+python -m producer serve --self-test   the run task with no model: the engine, S3 and the record, end to end"""
 
 from __future__ import annotations
 
@@ -40,6 +42,9 @@ def _parser() -> argparse.ArgumentParser:
     a.add_argument("--by", default="the owner")
     for name in ("show", "stop"):
         sub.add_parser(name).add_argument("folder", type=Path)
+    srv = sub.add_parser("serve")
+    srv.add_argument("prefix", nargs="?")
+    srv.add_argument("--self-test", action="store_true")
     return ap
 
 
@@ -53,6 +58,9 @@ def _limits(args, new: bool) -> dict:
 
 def main(argv: list[str], **run_kw) -> int:
     args = _parser().parse_args(argv)
+    if args.cmd == "serve":
+        from .serve import main as serve
+        return serve(args.prefix, args.self_test, **run_kw)
     has_run = (args.folder / "record.jsonl").exists()
     if args.cmd == "run":
         from .set.run import run_set

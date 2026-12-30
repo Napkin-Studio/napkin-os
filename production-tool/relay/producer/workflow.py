@@ -24,6 +24,7 @@ from .record import Record, digest
 from .session import ROLE, RULES, Halt, Session, as_data, side_by_side
 from .shared import NAMES, SHARED
 from .sources import Library, Scope, Source
+from .store import Store
 from .tools import MAKERS, ROLES, Ctx, Effect, Registry, Tool, definition
 
 
@@ -130,7 +131,8 @@ class Run:
                  our_seconds: float = 120.0, room: Callable[[], float] | None = None, made_of: dict | None = None):
         """`made_of`: what else the run is made of, by name (the Set engine's sha256): a run never carries on under
         another."""
-        self.folder, self.scope, self.workflow = Path(folder), scope, workflow
+        self.folder = folder if isinstance(folder, Store) else Path(folder)
+        self.scope, self.workflow = scope, workflow
         self.registry = Registry([*SHARED, *tools])
         for s in workflow.steps:
             if unknown := set(s.tools) - set(self.registry.tools):

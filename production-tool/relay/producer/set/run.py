@@ -47,9 +47,11 @@ def prices(margin: float) -> dict:
     return {m: {k: round(v * (1 + margin), 6) for k, v in p.items()} for m, p in LIST_PRICE.items()}
 
 
-def bedrock_client():
+def bedrock_client(local: bool = True):
+    """Claude on Bedrock. `local`: a person's machine, with the napkin profile; the run task uses its role."""
     from director.model import build_wire
-    os.environ.setdefault("AWS_PROFILE", "napkin")
+    if local:
+        os.environ.setdefault("AWS_PROFILE", "napkin")
     settings = SimpleNamespace(model_api="bedrock", model_bedrock_endpoint="runtime",
                                model_region=os.environ.get("NAPKIN_MODEL_REGION") or "eu-west-1",
                                model_base_url=None, model_api_key=None, model_extra_body=None)
@@ -59,7 +61,6 @@ def bedrock_client():
 def run_set(folder: Path, *, plan: dict | None = None, sources: Path | None = None, limits: dict | None = None,
             margin: float | None = None, wire=None, engine: Engine | None = None, **run_kw) -> tuple[Outcome, dict | None]:
     """Start a set run in `folder`, or carry it on. Gives what it came to and, when it is done, its result."""
-    from director.model_routes import Routes
     folder = Path(folder)
     keep = Folder(folder)
     saved = json.loads(keep.read("run.json") or b"null")
@@ -76,15 +77,23 @@ def run_set(folder: Path, *, plan: dict | None = None, sources: Path | None = No
     files, left = sources_from(Path(saved["sources"]), scope)
     if left:
         print(f"Left out, as they cannot be read here: {', '.join(left)}")
-    wire = wire or bedrock_client()
+    return work_set(folder, keep, scope=scope, files=files, plan=plan, limits=saved["limits"], margin=saved["margin"],
+                    wire=wire or bedrock_client(), engine=engine, **run_kw)
+
+
+def work_set(where, keep: Folder, *, scope: Scope, files: list[Source], plan: dict | None, limits: dict, margin: float,
+             wire, engine: Engine | None = None, **run_kw) -> tuple[Outcome, dict | None]:
+    """One go at a set run whose record is at `where` (a folder or a Store) and whose files are in `keep`: on the
+    command line a folder, in the run task the run's prefix in S3 (serve.py)."""
+    from director.model_routes import Routes
     model = ClaudeTurns(wire, Routes(wire.api, "eu.anthropic.claude-opus-5-5", source=json.dumps(PRODUCER_ROUTES)),
-                        prices=prices(saved["margin"]))
+                        prices=prices(margin))
     own = engine is None
     engine = engine or Engine(bundle())
     try:
         ws = SetWorkspace(keep, engine, plan)
-        run = Run(folder=folder, scope=scope, workflow=set_workflow(engine), tools=set_tools(engine), sources=files,
-                  workspace=ws, model=model, limits=Limits(**saved["limits"]), made_of={"set_engine": engine.sha}, **run_kw)
+        run = Run(folder=where, scope=scope, workflow=set_workflow(engine), tools=set_tools(engine), sources=files,
+                  workspace=ws, model=model, limits=Limits(**limits), made_of={"set_engine": engine.sha}, **run_kw)
         out = run.go()
         result = None
         if out.status == "done":

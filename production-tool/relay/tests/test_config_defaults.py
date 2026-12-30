@@ -47,7 +47,7 @@ def test_the_flag_defaults():
     assert DEFAULT_FLAGS == {"video": True, "videoRegionEdit": False, "feelEdit": False, "moreOptions": False,
                              "dogfood": False, "clipPatch": False, "connectedVideo": True, "artDirectorPlan": True,
                              "autoModel": True, "layers": False, "producer": False, "mediaInputs": False, "stepControls": False,
-                             "storyboardContinuity": False, "set": False}
+                             "storyboardContinuity": False, "set": False, "producerRuns": False}
     assert with_defaults(minimal(flags={"video": False}))["flags"] == {**DEFAULT_FLAGS, "video": False}
 
 

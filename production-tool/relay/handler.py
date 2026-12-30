@@ -6,7 +6,8 @@
 Environment (infra/envs/hackathon/relay.tf):
   BUCKET, PUBLIC_BASE_URL (or PUBLIC_BASE_URL_PARAM, an SSM name), JOBS_TABLE, QUOTAS_TABLE, BLOCKED_TABLE,
   TENANTS_TABLE, STITCH_FUNCTION, STITCH_TIMEOUT_S (the stitch Lambda's timeout, default 600), SECRET_ARNS,
-  CONFIG_KEY (default config.json)
+  CONFIG_KEY (default config.json); PRODUCER_CLUSTER, PRODUCER_TASK_FAMILY, PRODUCER_SUBNETS, PRODUCER_SG (Producer runs,
+  producer/runs.py; absent, the routes answer flag_off)
 
 SECRET_ARNS names SERVICE_KEY too: the key napkin-web's service credential (Authorization: Bearer and
 X-Napkin-User) is signed with, and TOKEN_SECRET, the key of the Deck's read-only assets pass (both
@@ -60,6 +61,10 @@ def _build() -> Relay:
     identity.use_secrets(secrets)  # and again (at most every 5 minutes) before each credential check
     blobs = S3Blobs(bucket, public_base, client=s3)
     director = load_director()
+    # Producer runs in their own ECS tasks (features/producer-run-host.clan); dark until flags.producerRuns is on.
+    from producer.runs import Runs, Where
+    where = Where.from_env(os.environ)
+    producer_runs = Runs(s3, bucket, boto3.client("ecs"), where) if where else None
     return Relay(
         store=DynamoStore(os.environ["JOBS_TABLE"], os.environ["QUOTAS_TABLE"], os.environ["BLOCKED_TABLE"],
                           tenants_table=os.environ.get("TENANTS_TABLE")),
@@ -72,6 +77,7 @@ def _build() -> Relay:
         contracts=contracts,
         stitch=start_stitch if stitch_fn else None,
         stitch_timeout_s=int(os.environ.get("STITCH_TIMEOUT_S") or 0) or None,  # the stitch Lambda's timeout (lambda.tf)
+        producer_runs=producer_runs,
     )
 
 

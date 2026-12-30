@@ -25,9 +25,11 @@ from producer.__main__ import main
 from producer.limits import Limits, Purse
 from producer.model import ClaudeTurns
 from producer.record import Record, answer, digest
+from producer.store import S3Store, as_store
 from producer.sources import Library, Page, Scope, Source, ToolError, from_materials
 from producer.tools import Ctx, Effect, Registry, Result, Tool
 from producer.workflow import Approval, Measure, Review, Run, Step, Workflow
+from fake_s3 import FakeS3
 from store import MemoryStore
 
 SCOPE = Scope("agency-1", "client-a", "camp-a", "brand-a")
@@ -665,10 +667,13 @@ def test_a_crash_between_a_change_and_its_record_does_not_repeat_the_change(make
     assert results(run)[0]["changed"] == [{"kind": "make", "id": "a", "part": "work"}]
 
 
-def test_killed_at_any_point_a_run_carries_on_without_doing_anything_twice(make, monkeypatch, tmp_path):
-    """The film, killed once just before a fact reaches the disk, for every one of its facts in turn. The provider
-    keeps what was paid for by its key."""
+@pytest.mark.parametrize("where", ["disk", "s3"])
+def test_killed_at_any_point_a_run_carries_on_without_doing_anything_twice(make, monkeypatch, tmp_path, where):
+    """The film, killed once just before a fact reaches the disk (or S3, as in the run task: store.S3Store), for every
+    one of its facts in turn. The provider keeps what was paid for by its key."""
     add = Record.add
+    bucket = FakeS3()
+    place = (lambda name: tmp_path / name) if where == "disk" else (lambda name: S3Store(bucket, "b", f"tenants/t/runs/{name}"))
 
     def play(folder, die):
         bank: dict[str, dict] = {}
@@ -690,8 +695,7 @@ def test_killed_at_any_point_a_run_carries_on_without_doing_anything_twice(make,
                     found=lambda ctx, key: Result(**bank[key]) if key in bank else None)
         while True:
             # an answer of the model that never reached the disk is lost, so it is asked for again
-            path = folder / "record.jsonl"
-            kept = sum(e["kind"] == "reply" for e in Record(folder, write=False).events) if path.exists() else 0
+            kept = sum(e["kind"] == "reply" for e in Record(folder, write=False).events) if as_store(folder).exists() else 0
             try:
                 out = make(FILM, Script(builder=said[kept:]), world, [WRITE, tool], folder=folder).go()
                 if out.status != "waiting":
@@ -699,10 +703,10 @@ def test_killed_at_any_point_a_run_carries_on_without_doing_anything_twice(make,
                 answer(folder, out.question["key"], by="Sam", yes=True, shown=out.question["digest"])
             except Killed:
                 pass
-    facts = play(tmp_path / "whole", 10_000)[3]
+    facts = play(place("whole"), 10_000)[3]
     assert facts > 30
     for die in range(facts):
-        out, bank, world, _, died = play(tmp_path / f"killed-{die}", die)
+        out, bank, world, _, died = play(place(f"killed-{die}"), die)
         assert died and out.status == "done", (die, out)
         assert set(world.part("frames")) == {"frame-s1", "frame-s2"} and len(bank) == 2 and world.applies == 4, die
 
@@ -915,11 +919,37 @@ def test_the_system_log_holds_no_word_of_the_client_or_the_model(make, caplog):
     assert len(lines) >= 4 and not any("quayside" in x.lower() for x in lines)
 
 
-def test_nothing_in_the_relay_imports_it():
+def _imports(f: Path) -> list[str]:
+    out = []
+    for node in ast.walk(ast.parse(f.read_text())):
+        if isinstance(node, ast.Import):
+            out += [a.name for a in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = node.module or ""
+            if node.level:      # from .x import y, inside producer/
+                pkg = ".".join(f.relative_to(Path(__file__).resolve().parent.parent).with_suffix("").parts[:-node.level])
+                base = f"{pkg}.{base}" if base else pkg
+            out.append(base)
+    return out
+
+
+def test_the_relay_imports_only_producer_runs_and_it_reaches_no_model_or_node():
+    """features/producer-run-host.clan: the relay's routes import producer.runs alone, which reaches neither the model,
+    the sessions nor the Set engine's worker."""
     relay = Path(__file__).resolve().parent.parent
     for f in relay.rglob("*.py"):
         if {"producer", "tests", ".venv"} & set(f.relative_to(relay).parts):
             continue
-        for node in ast.walk(ast.parse(f.read_text())):
-            names = [a.name for a in node.names] if isinstance(node, ast.Import) else [node.module or ""] if isinstance(node, ast.ImportFrom) else []
-            assert not any(n.split(".")[0] == "producer" for n in names), f
+        used = {n for n in _imports(f) if n.split(".")[0] == "producer"}
+        assert used <= {"producer.runs"}, (f, used)
+    seen, todo = set(), ["producer.runs"]
+    while todo:
+        mod = todo.pop()
+        if mod in seen:
+            continue
+        seen.add(mod)
+        path = relay / (mod.replace(".", "/") + ".py")
+        todo += [n for n in _imports(path) if n.startswith("producer.") and (relay / (n.replace(".", "/") + ".py")).exists()]
+    assert seen == {"producer.runs", "producer.host", "producer.record", "producer.show", "producer.store", "producer.folder"}, seen
+
+
