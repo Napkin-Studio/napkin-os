@@ -48,3 +48,10 @@ def test_every_runtime_contracts_read_is_packaged():
     assert {"set-kit.json", "common.schema.json"} <= reads, reads   # the scan sees what it must
     missing = sorted(p for p in reads if not covered(p, globs))
     assert not missing, f"read at run time but not copied into the Lambda package by {WORKFLOW.name}: {missing}"
+
+
+def test_the_producer_worker_stays_out_of_the_lambda():
+    """The Set worker (TypeScript and its Node bundle, features/producer-run-host.clan) runs in the run task, never in
+    the relay's Lambda."""
+    step = WORKFLOW.read_text()
+    assert "--exclude producer/set/worker" in step

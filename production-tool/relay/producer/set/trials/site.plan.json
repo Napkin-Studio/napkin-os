@@ -1,0 +1,2 @@
+{"name": "Trial park event", "version": 0, "site": {"w": 120, "d": 80},
+ "items": {"pavilion": {"rank": "a0", "kind": "existing", "label": "Old pavilion", "at": [-40, -20], "w": 14, "d": 10, "h": 6, "pinned": true}}}
