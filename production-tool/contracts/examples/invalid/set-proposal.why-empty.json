@@ -1,0 +1,9 @@
+{
+  "base_version": 3,
+  "remove": [
+    "tables"
+  ],
+  "why": {
+    "tables": ""
+  }
+}

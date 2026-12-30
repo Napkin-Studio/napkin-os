@@ -28,8 +28,6 @@ use crate::library::{is_blank_in, recent_state, RecentState};
 use crate::runs::RunTracker;
 use crate::store::{DocId, DocStore};
 
-const DATA: &str = "shared/data.yaml";
-
 /// What the library route can narrow to.
 #[derive(Default, Debug, Clone, PartialEq)]
 pub struct LibraryFilter {
@@ -52,7 +50,7 @@ impl LibraryFilter {
 }
 
 /// A tool running on a document, as the landing says it.
-#[derive(Serialize, Clone, Debug, PartialEq)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug, PartialEq)]
 pub struct RunInfo {
     /// `idle`, `working`, `waiting` (on a person), `failed` or `done`.
     pub state: String,
@@ -163,6 +161,9 @@ pub fn scan_library(
     cache: &LibraryCache,
     filter: &LibraryFilter,
 ) -> LibraryListing {
+    if let Some(cat) = crate::library::ready_catalog(store) {
+        return library_from_catalog(store, cat, cache, filter);
+    }
     let (registry, registry_error): (HashMap<String, ClientRecord>, Option<String>) =
         match clients::list(store, true) {
             Ok(list) => (list.into_iter().map(|c| (c.id.clone(), c)).collect(), None),
@@ -228,6 +229,11 @@ pub fn scan_library(
             Some(rec) => rec.as_ref(),
             None => r,
         });
+        // What the host heard of a job first, else what the document records (while it is fresh).
+        let run = cache
+            .runs
+            .run_for(&id)
+            .or_else(|| recorded_run_at(core.run.clone(), &core.updated_at, chrono::Utc::now()));
         items.push(LibraryItem {
             path: id.to_string(),
             app_id: core.app_id,
@@ -235,8 +241,7 @@ pub fn scan_library(
             updated_at: core.updated_at,
             client,
             state: core.state,
-            // What the host heard of a job first, else what the document records.
-            run: cache.runs.run_for(&id).or(core.run),
+            run,
             jobs: cache.runs.unsettled(&id),
             last_editor: core.last_editor,
         });
@@ -247,6 +252,87 @@ pub fn scan_library(
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .retain(|k, _| live.contains(k));
+    items.sort_by(|a, b| {
+        b.updated_at
+            .cmp(&a.updated_at)
+            .then_with(|| a.path.cmp(&b.path))
+    });
+    LibraryListing {
+        items,
+        clients_unassigned: unassigned,
+        registry_error,
+    }
+}
+
+/// [`scan_library`] from the catalog's cards: no document is read but one
+/// whose rich half is missing or behind its file. Viewer-independent, as the
+/// scan is: `last_editor` is an id, and the shell works out "you".
+fn library_from_catalog(
+    store: &dyn DocStore,
+    cat: &crate::catalog::Catalog,
+    cache: &LibraryCache,
+    filter: &LibraryFilter,
+) -> LibraryListing {
+    let reg = crate::library::registry_of(store);
+    let empty = HashMap::new();
+    let (registry, registry_error) = match reg.as_ref() {
+        Ok(map) => (map, None),
+        Err(e) => (&empty, Some(e.clone())),
+    };
+    let mut items = Vec::new();
+    let mut unassigned = 0;
+    for card in cat.cards() {
+        if card.template || crate::library::card_is_blank(store, cat, &card) {
+            continue;
+        }
+        let Some(card) = crate::catalog::with_rich(cat, store.parts(), card) else {
+            continue;
+        };
+        // Read again, the file may have moved on.
+        if card.template || crate::library::card_is_blank(store, cat, &card) {
+            continue;
+        }
+        let Some(rich) = card.rich.as_ref() else {
+            continue;
+        };
+        if card.client.is_none() {
+            unassigned += 1;
+        }
+        if filter
+            .client
+            .as_deref()
+            .is_some_and(|c| card.client.as_ref().map(|r| r.id.as_str()) != Some(c))
+        {
+            continue;
+        }
+        if filter
+            .app
+            .as_deref()
+            .is_some_and(|a| card.app_id.as_deref() != Some(a))
+        {
+            continue;
+        }
+        let id = card.id();
+        let client = card.client.clone().map(|r| match registry.get(&r.id) {
+            Some(rec) => rec.as_ref(),
+            None => r,
+        });
+        let run = cache
+            .runs
+            .run_for(&id)
+            .or_else(|| recorded_run_at(rich.run.clone(), &card.updated_at, chrono::Utc::now()));
+        items.push(LibraryItem {
+            path: card.path.clone(),
+            app_id: card.app_id.clone(),
+            title: card.title.clone(),
+            updated_at: card.updated_at.clone(),
+            client,
+            state: rich.state.clone(),
+            run,
+            jobs: cache.runs.unsettled(&id),
+            last_editor: rich.last_editor.clone(),
+        });
+    }
     items.sort_by(|a, b| {
         b.updated_at
             .cmp(&a.updated_at)
@@ -286,14 +372,49 @@ fn last_editor(clan: &ClanFile) -> Option<String> {
         .find_map(|d| d.actor.as_deref()?.strip_prefix("human:").map(String::from))
 }
 
+/// A document-recorded build is believed this long after the document's last write. Deck Maker's engine writes the
+/// document at every stage, so a build nobody has written for this long is not running: its middleware job died
+/// (a restart, a redeploy) without writing `done` (UAT round 4 F7: "Ferncliff · agents working" two days on).
+pub const RECORDED_RUN_STALE_SECS: i64 = 30 * 60;
+
+/// What the document records about its run, as of `now`: a `working` run whose document was last written more than
+/// [`RECORDED_RUN_STALE_SECS`] ago is said as `idle`, "Stopped", so the desk neither counts it running nor shows agents
+/// at work. Waiting at a gate (a person's turn) and failed stay as recorded; they are not live work.
+pub(crate) fn recorded_run_at(
+    run: Option<RunInfo>,
+    updated_at: &str,
+    now: chrono::DateTime<chrono::Utc>,
+) -> Option<RunInfo> {
+    let run = run?;
+    if run.state != "working" {
+        return Some(run);
+    }
+    let Ok(at) = chrono::DateTime::parse_from_rfc3339(updated_at) else {
+        return Some(run);
+    };
+    if now.signed_duration_since(at) <= chrono::Duration::seconds(RECORDED_RUN_STALE_SECS) {
+        return Some(run);
+    }
+    Some(RunInfo {
+        state: "idle".into(),
+        label: "Stopped".into(),
+        progress: None,
+        ..run
+    })
+}
+
 /// A run the document itself records: Deck Maker's `data.run` (schema
 /// `run.state` draft|building|gate|done|failed, `run.stage`, `run.since`).
 /// Anything else is not a run: `None`.
 fn run_of(clan: &ClanFile) -> Option<RunInfo> {
-    let data: serde_yaml::Value = serde_yaml::from_slice(&clan.read_entry(DATA).ok()?).ok()?;
+    run_in(&crate::ops::read::data_raw_of(clan))
+}
+
+/// [`run_of`] from the data as [`crate::ops::read::data_raw`] reads it.
+pub(crate) fn run_in(data: &serde_json::Value) -> Option<RunInfo> {
     let run = data.get("run")?;
     let state = run.get("state")?.as_str()?;
-    let stage = run.get("stage").and_then(serde_yaml::Value::as_str);
+    let stage = run.get("stage").and_then(serde_json::Value::as_str);
     let (state, label) = match state {
         "building" => (
             "working",
@@ -311,8 +432,80 @@ fn run_of(clan: &ClanFile) -> Option<RunInfo> {
         stage: stage.map(String::from),
         since: run
             .get("since")
-            .and_then(serde_yaml::Value::as_str)
+            .and_then(serde_json::Value::as_str)
             .map(String::from),
         progress: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn building() -> Option<RunInfo> {
+        Some(RunInfo {
+            state: "working".into(),
+            label: "Building: Layout".into(),
+            stage: Some("Layout".into()),
+            since: Some("2026-11-22T09:00:00Z".into()),
+            progress: None,
+        })
+    }
+
+    fn at(s: &str) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::parse_from_rfc3339(s).unwrap().into()
+    }
+
+    #[test]
+    fn a_recorded_build_written_lately_is_working() {
+        let r = recorded_run_at(
+            building(),
+            "2026-11-24T05:00:00Z",
+            at("2026-11-24T05:20:00Z"),
+        )
+        .unwrap();
+        assert_eq!(
+            (r.state.as_str(), r.label.as_str()),
+            ("working", "Building: Layout")
+        );
+    }
+
+    #[test]
+    fn a_recorded_build_not_written_for_long_is_stopped_not_running() {
+        let r = recorded_run_at(
+            building(),
+            "2026-11-22T09:05:00Z",
+            at("2026-11-24T05:20:00Z"),
+        )
+        .unwrap();
+        assert_eq!((r.state.as_str(), r.label.as_str()), ("idle", "Stopped"));
+        assert_eq!(
+            r.stage.as_deref(),
+            Some("Layout"),
+            "it still says where it stopped"
+        );
+    }
+
+    #[test]
+    fn a_gate_or_a_failure_is_kept_however_old_and_nothing_stays_nothing() {
+        let old = "2026-11-01T00:00:00Z";
+        let now = at("2026-11-24T05:20:00Z");
+        for state in ["waiting", "failed", "done", "idle"] {
+            let r = RunInfo {
+                state: state.into(),
+                label: "x".into(),
+                stage: None,
+                since: None,
+                progress: None,
+            };
+            assert_eq!(recorded_run_at(Some(r), old, now).unwrap().state, state);
+        }
+        assert!(recorded_run_at(None, old, now).is_none());
+        assert_eq!(
+            recorded_run_at(building(), "not a date", now)
+                .unwrap()
+                .state,
+            "working"
+        );
+    }
 }

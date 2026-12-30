@@ -1,0 +1,72 @@
+{
+ "objections": [
+  {
+   "kind": "price_unclear",
+   "objection": "The brief gives about EUR 250k working media, but nowhere do I see a budget split, or whether VAT, production and sampling sit inside or on top of it.",
+   "slide": "What we would like to agree today",
+   "change": {
+    "text": "",
+    "after": "",
+    "note": "Add a budget slide or line: the media/production/sampling split, and whether the EUR 250k includes VAT and whether production and sampling costs are inside it or on top.",
+    "type": "placeholder"
+   }
+  },
+  {
+   "kind": "objective_unclear",
+   "objection": "The 8% trial target has no confirmed base, so I can't tell whether we're measuring target workers, all adults or shoppers, or how trial would be read.",
+   "slide": "What has to change, by how much and by when",
+   "change": {
+    "text": "",
+    "after": "",
+    "note": "Is the 8% trial measured among target office workers aged 25-40, all adults, or shoppers in Dublin and Cork? And how will trial be read over the six months?",
+    "type": "ask"
+   }
+  },
+  {
+   "kind": "risk_unaddressed",
+   "objection": "Sampling is a core channel, yet nothing shows the 100ml serve limit, allergen labelling on samples, or keeping samples away from children and teens.",
+   "slide": "The concept on a page",
+   "change": {
+    "text": "",
+    "after": "",
+    "note": "Add a sampling plan: serves of 100ml or less, allergen labelling on samples, nothing offered to children, and how crews target workers aged 25-40.",
+    "type": "placeholder"
+   }
+  },
+  {
+   "kind": "claim_unsupported",
+   "objection": "The 'night shift' story implies a real Cork crew working overnight, but the deck itself says this is only true if Lúnasa confirms it. Is it true?",
+   "slide": "Lúnasa: the night shift handed you three o'clock.",
+   "change": {
+    "text": "",
+    "after": "",
+    "note": "Does Lúnasa's Cork brewery actually have a crew minding the steep overnight, and can we show them? If not, how should the idea change?",
+    "type": "ask"
+   }
+  },
+  {
+   "kind": "ask_unanswered",
+   "objection": "The brief wants cold brew seen as year-round, not summer-only. The deck shows nothing on how a spring launch carries through the colder months, and the sampling and out-of-home plan lacks timing.",
+   "slide": "Three routes, one recommendation",
+   "change": {
+    "text": "",
+    "after": "",
+    "note": "Add a launch and phasing plan across spring and beyond, showing how the idea keeps cold brew an any-month, year-round choice, plus the six-month trial read.",
+    "type": "placeholder"
+   }
+  },
+  {
+   "kind": "ask_unanswered",
+   "objection": "The brief names social video, out-of-home and sampling. I see only one out-of-home frame and no sampling or social execution, nor the Lúnasa logo end card.",
+   "slide": "Storyboard frames: frame 1",
+   "change": {
+    "text": "",
+    "after": "",
+    "note": "Supply frames or executions for social video and sampling, and the film's Lúnasa logo end card.",
+    "type": "placeholder"
+   }
+  }
+ ],
+ "stage": "red_team",
+ "produced_by": "recorded: rebuilt from the UAT run of 2026-11-29 (deck.json and screenshots)"
+}

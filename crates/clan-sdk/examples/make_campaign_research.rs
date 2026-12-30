@@ -5,7 +5,7 @@
 //!
 //! Defaults: `campaign-research.app.clan` and `campaign-research.example.clan`.
 //!
-//! Same shape as `make_advertising_studio`, with what this document adds:
+//! Same shape as `make_brief_maker`, with what this document adds:
 //!
 //! 1. Two members of its own, `shared/facts.yaml` (role `pinned-facts`) and
 //!    `shared/findings.yaml` (role `findings`), registered EMPTY in the
@@ -33,12 +33,15 @@ use clan_sdk::{
 use std::fs;
 use std::path::{Path, PathBuf};
 
+// inline_canvas_engine is Ideation's alone.
+#[allow(dead_code)]
 #[path = "shared/app_ui.rs"]
 mod app_ui;
 
 const APP_ID: &str = "ie.napkin.campaign-research";
 /// A brief can start a research: carried whole under `upstream.<brief id>`,
 /// so extract_ask proposes the ask from it (features/spinoff-and-links.clan).
+const BRAND_APP_ID: &str = "ie.napkin.brand";
 const BRIEF_APP_ID: &str = "ie.napkin.brief-maker";
 const PIPELINE_PATH: &str = "app/pipeline.yaml";
 const FACTS_PATH: &str = "shared/facts.yaml";
@@ -115,6 +118,7 @@ fn register(builder: &mut ClanBuilder, id: &str, path: &str, role: &str, bytes: 
             content_type: content_type(path).into(),
             priority: None,
             sha256: None,
+            linked: false,
         });
     }
 }
@@ -211,7 +215,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 0.2: the Plan-zone identity; figures from the shared snippet.
             // 0.4: its card on the OS home (app.home).
             // 0.5: a brief can start a research, carried whole (app.spinoff).
-            version: "0.5.1".into(),
+            version: "0.6.0".into(),
             icon: Some(app_ui::ICON_PATH.into()),
             entry: "human/index.html".into(),
             schema: Some("agent/output-schema.json".into()),
@@ -242,8 +246,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }),
             // Link an existing brief into a research that exists: one
             // research feeds many briefs, and a research may read several.
+            // And the client's Brand Clan (one; Brand Clan phase 2, mock c1).
             attach: Some(AttachSpec {
-                accepts: vec![BRIEF_APP_ID.into()],
+                accepts: vec![BRIEF_APP_ID.into(), BRAND_APP_ID.into()],
                 many: vec![BRIEF_APP_ID.into()],
                 ..Default::default()
             }),

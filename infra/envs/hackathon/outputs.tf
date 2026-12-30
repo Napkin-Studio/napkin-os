@@ -24,6 +24,11 @@ output "quotas_table" {
   value = aws_dynamodb_table.quotas.name
 }
 
+output "tenants_table" {
+  description = "Which agencies may use the tool (production-tool/relay/scripts/tenants.py writes it)"
+  value       = aws_dynamodb_table.tenants.name
+}
+
 output "blocked_table" {
   value = aws_dynamodb_table.blocked.name
 }
@@ -34,6 +39,16 @@ output "relay_function" {
 
 output "stitch_function" {
   value = aws_lambda_function.stitch.function_name
+}
+
+output "worker_function" {
+  description = "The sound worker (worker.tf)"
+  value       = aws_lambda_function.worker.function_name
+}
+
+output "worker_secret_id" {
+  description = "ElevenLabs' key, put by hand (worker.tf); PLACEHOLDER or no value turns sound off"
+  value       = aws_secretsmanager_secret.worker.name
 }
 
 output "deploy_role_arn" {

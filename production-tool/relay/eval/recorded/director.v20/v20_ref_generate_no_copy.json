@@ -1,0 +1,5 @@
+{
+ "version": "director.v20",
+ "model": "eu.anthropic.claude-opus-5-5",
+ "reply": "{\"op\": \"generate\", \"question\": null, \"providerJob\": {\"provider\": \"runway\", \"model\": \"gemini_image3_pro\", \"prompt\": \"A character reference picture of Old Tom: carries his boat. One person alone, the whole figure, facing the camera, plain light background, even light. Old Tom is an elderly fisherman from the west coast of Ireland. No other brands, logos or readable trademarks.\", \"refs\": [], \"ratio\": \"896:1152\", \"outputs\": 1}, \"rationale\": \"Picked Gemini 3 Pro: better quality for a character master. From the linked note I added only that Old Tom is an elderly west-of-Ireland fisherman. The 4:5 shape is sent as 896:1152.\", \"confidence\": 0.85}"
+}

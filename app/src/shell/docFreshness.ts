@@ -6,7 +6,7 @@
 // elsewhere: the link chip, the update notice, and its own name once its app
 // renames it (features/spinoff-and-links). The library listing the shell
 // already reads every 5 s says when any document changed and what each is
-// called now. Pure: no host, no React.
+// called now. With push, events take over from the stamp (linksAgain, targetsAgain). Pure: no host, no React.
 
 import type { LibraryItem } from '../host'
 
@@ -17,6 +17,40 @@ export function othersStamp(items: readonly LibraryItem[] | null | undefined, do
     .map(i => `${i.path}@${i.updated_at}`)
     .sort()
     .join('|')
+}
+
+/**
+ * With push (features/catalog-push) the side reads follow `clan-library-changed` instead of `othersStamp`. What the
+ * open document links and was made from (`/related`, `/upstream`) can change with any other document: one made
+ * from it in another tab is new to its downstream, and its path is in no list the shell holds. So those are read
+ * again on any event that names another document, as the stamp did (`linksAgain`); only what it may link
+ * (`/attach-targets`) is filtered, by the apps it accepts (`targetsAgain`). `accepts` are `attach.accepts`.
+ */
+export interface TargetScope {
+  docPath: string
+  accepts: readonly string[]
+  items: readonly LibraryItem[] | null | undefined
+}
+
+/** Whether an event naming `docs` is one to read links and source again for: it names a document other than the open one (its own write is read by its own hooks), or does not say which. */
+export function linksAgain(docs: readonly string[] | null | undefined, docPath: string): boolean {
+  return !Array.isArray(docs) || docs.some(d => d !== docPath)
+}
+
+/**
+ * Whether an event naming `docs` is one to read the link targets again for: another document of an app it may
+ * link, or one the listing does not have (new, or the listing is behind), whose app is not known. Where the shell
+ * cannot tell, it reads again.
+ */
+export function targetsAgain(docs: readonly string[] | null | undefined, scope: TargetScope): boolean {
+  if (!Array.isArray(docs)) return true
+  const items = new Map((scope.items ?? []).map(i => [i.path, i]))
+  return docs.some(d => {
+    if (d === scope.docPath) return false
+    const item = items.get(d)
+    if (!item) return true
+    return !!item.app_id && scope.accepts.includes(item.app_id)
+  })
 }
 
 /** The open document's name as the library has it now (its app may have renamed it since it opened), or null. */

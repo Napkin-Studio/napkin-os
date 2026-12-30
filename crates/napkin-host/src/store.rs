@@ -21,7 +21,6 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-#[cfg(feature = "native")]
 use crate::error::HostError;
 use crate::error::HostResult;
 
@@ -63,6 +62,18 @@ impl From<PathBuf> for DocId {
     }
 }
 
+/// What a file looked like when it was last read or written: its inode, size
+/// and modification time, from `fstat` on a fresh descriptor. Equal stamps
+/// mean the bytes have not been replaced since (a write renames a new file
+/// over the old one, so it gets a new inode); a store that has no files has
+/// none. Plain data, so the browser build keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
+pub struct Stamp {
+    pub inode: u64,
+    pub size: u64,
+    pub mtime_ns: i64,
+}
+
 /// Document bytes, and the single write funnel.
 pub trait PartStore: Send + Sync {
     /// The document as it stands now.
@@ -80,6 +91,88 @@ pub trait PartStore: Send + Sync {
     /// The only write path in the host. Every operation returns a [`Change`]
     /// and a shell (or a library helper acting for one) hands it here.
     fn apply(&self, change: &Change) -> HostResult<Version>;
+
+    /// [`Self::apply`], with the bytes the store kept when they are not
+    /// `change.bytes` (a store may keep a stored form of a document; the
+    /// hosted web's tenant store does, features/slim-raw-copy). The version is
+    /// always that of the bytes stored, so a session holding them stays in
+    /// step with the store. The default re-reads the document only when the
+    /// version shows the store kept something else.
+    fn apply_stored(&self, change: &Change) -> HostResult<(Version, Option<Vec<u8>>)> {
+        let version = self.apply(change)?;
+        if version == change.archive_version() {
+            return Ok((version, None));
+        }
+        let kept = self.read(&change.doc)?;
+        Ok((Version::of_archive(&kept), Some(kept)))
+    }
+
+    /// The workspace's content-addressed file store, for a store that has one
+    /// (the hosted web's tenant store). `None` — the default — means assets
+    /// stay inside the documents: the desktop and browser stores keep their
+    /// files self-contained because the person moves and emails them.
+    fn blobs(&self) -> Option<&dyn BlobStore> {
+        None
+    }
+
+    /// The document as it stands now, with the file's [`Stamp`] taken from the
+    /// same descriptor the bytes were read through. A store without files (the
+    /// default) has no stamp: `(read, None)`.
+    fn read_stamped(&self, id: &DocId) -> HostResult<(Vec<u8>, Option<Stamp>)> {
+        Ok((self.read(id)?, None))
+    }
+
+    /// The file's [`Stamp`] now, without reading it; `None` when the store has
+    /// no files (the default) or it cannot be had. What a memo keyed on a file
+    /// that is not a document (the client registry) is keyed on.
+    fn stamp(&self, _id: &DocId) -> Option<Stamp> {
+        None
+    }
+}
+
+/// One stored file, as the sweep sees it.
+#[derive(Debug, Clone)]
+pub struct BlobInfo {
+    /// `sha256:<64 hex>`.
+    pub sha256: String,
+    /// Seconds since the epoch the file was written.
+    pub written_at: u64,
+}
+
+/// A workspace's files, each stored once under the sha256 of its bytes
+/// (features/spinoff-asset-links). A document links to a file by that hash;
+/// the store is the workspace's own, so a hash another workspace holds does
+/// not resolve here. Writes never replace a stored file.
+pub trait BlobStore: Send + Sync {
+    /// Store `bytes` and return their `sha256:<hex>`. Storing what is already
+    /// there changes nothing.
+    fn put(&self, bytes: &[u8]) -> HostResult<String>;
+    /// The bytes under `sha256`, or a 404 naming the hash.
+    fn get(&self, sha256: &str) -> HostResult<Vec<u8>>;
+    fn has(&self, sha256: &str) -> bool;
+    /// Every stored file.
+    fn list(&self) -> Vec<BlobInfo>;
+    /// When `sha256` was last stored (seconds since the epoch), or `None`
+    /// when it is not here. A sweep asks again just before removing a file,
+    /// because a put of a file already stored refreshes its time. By default
+    /// read from [`BlobStore::list`].
+    fn written_at(&self, sha256: &str) -> Option<u64> {
+        self.list()
+            .into_iter()
+            .find(|b| b.sha256 == sha256)
+            .map(|b| b.written_at)
+    }
+    fn remove(&self, sha256: &str) -> HostResult<()>;
+    /// Mark `sha256` as referenced by a document this workspace's library does
+    /// not hold (a Production project in the relay), so a sweep keeps it.
+    fn pin(&self, sha256: &str) -> HostResult<()>;
+    fn pinned(&self) -> Vec<String>;
+    /// Let go of a [`BlobStore::pin`], so a sweep may remove the file once
+    /// nothing else names it (an Update's undo copy, after Undo). By default
+    /// nothing: a store whose pins are not its own keeps them.
+    fn unpin(&self, _sha256: &str) -> HostResult<()> {
+        Ok(())
+    }
 }
 
 /// The app library's layout. Names documents; never writes them.
@@ -104,6 +197,45 @@ pub trait Library: Send + Sync {
 
     /// Where a fork branch for `agent` belongs, relative to `parent`.
     fn fork_branch(&self, parent: &DocId, agent: &str) -> DocId;
+
+    /// The tenant's catalog (`crate::catalog`), when the store keeps one and
+    /// it may be used. `None` — the default, and every store but the web's
+    /// with the `catalog` flag on — keeps every route scanning as it always
+    /// has. A route uses it only when it is also [`Catalog::ready`].
+    ///
+    /// [`Catalog::ready`]: crate::catalog::Catalog::ready
+    fn catalog(&self) -> Option<&crate::catalog::Catalog> {
+        None
+    }
+
+    /// The catalog missed a document a route looked for: read the documents
+    /// directory again and add to the catalog every name it does not know
+    /// (only those are opened). Returns how many were added. The default
+    /// keeps no catalog and adds none.
+    fn catalog_rescan(&self) -> usize {
+        0
+    }
+
+    /// Archives kept outside the library that can come back and may still
+    /// link stored files: trashed documents and snapshots. A blob sweep reads
+    /// each with [`Library::read_kept`] and keeps what it links. None by
+    /// default.
+    fn kept(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    /// The bytes of one of [`Library::kept`]'s archives.
+    fn read_kept(&self, name: &str) -> HostResult<Vec<u8>> {
+        Err(HostError::not_found(format!("no kept archive {name}")))
+    }
+
+    /// Whether a blob sweep can read every place links are kept: an error
+    /// (naming the place) stops it before it removes anything, since a place
+    /// it could not list would read as "nothing links this". Every place by
+    /// default.
+    fn sweep_roots(&self) -> HostResult<()> {
+        Ok(())
+    }
 }
 
 /// A store that is both — what every shell actually has, and what the library

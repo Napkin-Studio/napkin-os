@@ -1,0 +1,27 @@
+{
+  "description": "A recording's listening sheet cut to a room (features/audio-inputs.clan): its first and last line stay, whole turns are left out from the end, and how many is said. relay/hearing.py cut_turns and shape_only, and web/src/doc/heard.ts, are both tested on these cases.",
+  "sheet": "Length: 15.2 s. Speakers: 2. Language: eng.\n0.4-4.6 Speaker 1: \"Hi, it's Maya. The tea is for the evening.\" (2.0 words a second)\n5.4-7.0 Speaker 2: \"So slow and quiet?\" (2.5 words a second, after a 0.8 s pause)\n9.3-9.8 a sound, UNSURE: maybe \"laughs\"\n10.1-13.9 Speaker 1: \"Hi, it's Maya. The tea is for the evening.\" (1.7 words a second, slow, 0.9 s pause after 'Maya.')\nUnsure of the words: Maya. Not heard: what any music is like.",
+  "cuts": [
+    {
+      "limit": 1000,
+      "keeps": 4
+    },
+    {
+      "limit": 400,
+      "keeps": 3
+    },
+    {
+      "limit": 330,
+      "keeps": 2
+    },
+    {
+      "limit": 230,
+      "keeps": 1
+    },
+    {
+      "limit": 100,
+      "keeps": 0
+    }
+  ],
+  "like": "Length: 15.2 s. Speakers: 2. Language: eng.\n0.4-4.6 Speaker 1 speaks: 9 words (2.0 words a second)\n5.4-7.0 Speaker 2 speaks: 4 words, a question (2.5 words a second, after a 0.8 s pause)\n9.3-9.8 a sound, UNSURE: maybe \"laughs\"\n10.1-13.9 Speaker 1 speaks: 9 words, the same words as at 0.4 (1.7 words a second, slow, 0.9 s pause inside)\nNot heard: what any music is like."
+}

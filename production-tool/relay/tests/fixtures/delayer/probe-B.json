@@ -1,0 +1,199 @@
+{
+ "probe": "features/delayering.clan slice 0, 2026-12-06",
+ "call": {
+  "id": "B",
+  "poster": "kestrel-oat",
+  "model": "seedream5.5_layers",
+  "resolution": "2k",
+  "maxImages": 13,
+  "promptText": "the oat milk carton, the headline, the logo, the button, the small print"
+ },
+ "source": {
+  "w": 1080,
+  "h": 1350,
+  "mime": "image/jpeg"
+ },
+ "seconds": 37.5,
+ "cost_credits": 25,
+ "task": {
+  "id": "2bd6b4da-48f6-4548-b0cd-bf8399205efc",
+  "createdAt": "2026-12-06T17:29:20.548Z",
+  "status": "SUCCEEDED",
+  "output": [
+   "https://runway-output.example/seedream_5_5_layers_0_5_Small_print_at_the_bottom___Kestrel_Oat_Ltd__Shake_before_use__Keep_refrigerated_once_opened__.png",
+   "https://runway-output.example/seedream_5_5_layers_0_4_Dark_green_rounded_button_with_white_text__Now_in_Dunnes_Stores__Cork_.png",
+   "https://runway-output.example/seedream_5_5_layers_0_3_Kestrel_logo_with_dark_green_bird_icon_and_text__Kestrel_.png",
+   "https://runway-output.example/seedream_5_5_layers_0_2_Headline_and_subhead___Oat_milk_that_tastes_of_oats___and__Grown_and_milled_in_Cork__.png",
+   "https://runway-output.example/seedream_5_5_layers_0_1_Kestrel_oat_milk_carton.png",
+   "https://runway-output.example/seedream_5_5_layers_0_0_Base_image.png"
+  ],
+  "layers": [
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_5_Small_print_at_the_bottom___Kestrel_Oat_Ltd__Shake_before_use__Keep_refrigerated_once_opened__.png",
+    "name": "Small print at the bottom_ “Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.”",
+    "zIndex": 5,
+    "boundingBox": {
+     "absolute": [
+      0,
+      1988,
+      1162,
+      2290
+     ],
+     "normalized": [
+      0,
+      868,
+      634,
+      1000
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_4_Dark_green_rounded_button_with_white_text__Now_in_Dunnes_Stores__Cork_.png",
+    "name": "Dark green rounded button with white text “Now in Dunnes Stores, Cork”",
+    "zIndex": 4,
+    "boundingBox": {
+     "absolute": [
+      0,
+      1659,
+      1148,
+      2107
+     ],
+     "normalized": [
+      0,
+      724,
+      627,
+      920
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_3_Kestrel_logo_with_dark_green_bird_icon_and_text__Kestrel_.png",
+    "name": "Kestrel logo with dark green bird icon and text “Kestrel”",
+    "zIndex": 3,
+    "boundingBox": {
+     "absolute": [
+      0,
+      0,
+      658,
+      349
+     ],
+     "normalized": [
+      0,
+      0,
+      359,
+      152
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_2_Headline_and_subhead___Oat_milk_that_tastes_of_oats___and__Grown_and_milled_in_Cork__.png",
+    "name": "Headline and subhead_ “Oat milk that tastes of oats.” and “Grown and milled in Cork.”",
+    "zIndex": 2,
+    "boundingBox": {
+     "absolute": [
+      0,
+      1172,
+      1177,
+      1902
+     ],
+     "normalized": [
+      0,
+      512,
+      642,
+      831
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_1_Kestrel_oat_milk_carton.png",
+    "name": "Kestrel oat milk carton",
+    "zIndex": 1,
+    "boundingBox": {
+     "absolute": [
+      1045,
+      958,
+      1832,
+      2166
+     ],
+     "normalized": [
+      570,
+      418,
+      1000,
+      946
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_5_layers_0_0_Base_image.png",
+    "name": "Base image",
+    "zIndex": 0
+   }
+  ],
+  "cost": {
+   "credits": 25
+  }
+ },
+ "pngs": [
+  {
+   "w": 4018,
+   "h": 1044,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    379,
+    579,
+    4018,
+    1044
+   ]
+  },
+  {
+   "w": 3280,
+   "h": 1279,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    308,
+    442,
+    2837,
+    821
+   ]
+  },
+  {
+   "w": 2811,
+   "h": 1492,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    501,
+    403,
+    2295,
+    749
+   ]
+  },
+  {
+   "w": 2602,
+   "h": 1612,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    242,
+    380,
+    2602,
+    1612
+   ]
+  },
+  {
+   "w": 1653,
+   "h": 2537,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    224,
+    340,
+    1653,
+    2537
+   ]
+  },
+  {
+   "w": 1832,
+   "h": 2290,
+   "mode": "RGB",
+   "alpha_bbox": null
+  }
+ ]
+}

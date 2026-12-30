@@ -1,0 +1,321 @@
+{
+ "probe": "features/delayering.clan slice 0, 2026-12-06",
+ "call": {
+  "id": "C",
+  "poster": "lumen-gate",
+  "model": "seedream5_pro_layers",
+  "resolution": "2k"
+ },
+ "source": {
+  "w": 1080,
+  "h": 1350,
+  "mime": "image/jpeg"
+ },
+ "seconds": 107.3,
+ "cost_credits": 50,
+ "task": {
+  "id": "d9e86202-b453-4b52-a424-8cec916adab5",
+  "createdAt": "2026-12-06T17:30:02.982Z",
+  "status": "SUCCEEDED",
+  "output": [
+   "https://runway-output.example/seedream_5_pro_layers_0_9_CTA_button.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_8_Footer_fine_print.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_7_Subheadline_text.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_6_Main_headline_text.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_5_Top_LUMEN_GATE_header.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_4_Glass_water_pitcher.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_3_Wooden_table_surface.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_2_Window_and_outdoor_garden_background.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_1_Bottom_dark_navy_banner.png",
+   "https://runway-output.example/seedream_5_pro_layers_0_0_Base_image.png"
+  ],
+  "layers": [
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_9_CTA_button.png",
+    "name": "CTA button",
+    "zIndex": 9,
+    "boundingBox": {
+     "absolute": [
+      123,
+      1976,
+      847,
+      2109
+     ],
+     "normalized": [
+      66,
+      852,
+      456,
+      909
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_8_Footer_fine_print.png",
+    "name": "Footer fine print",
+    "zIndex": 8,
+    "boundingBox": {
+     "absolute": [
+      125,
+      2221,
+      1146,
+      2250
+     ],
+     "normalized": [
+      67,
+      957,
+      617,
+      970
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_7_Subheadline_text.png",
+    "name": "Subheadline text",
+    "zIndex": 7,
+    "boundingBox": {
+     "absolute": [
+      129,
+      1859,
+      1096,
+      1912
+     ],
+     "normalized": [
+      70,
+      801,
+      591,
+      824
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_6_Main_headline_text.png",
+    "name": "Main headline text",
+    "zIndex": 6,
+    "boundingBox": {
+     "absolute": [
+      133,
+      1486,
+      1018,
+      1784
+     ],
+     "normalized": [
+      72,
+      641,
+      548,
+      769
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_5_Top_LUMEN_GATE_header.png",
+    "name": "Top LUMEN GATE header",
+    "zIndex": 5,
+    "boundingBox": {
+     "absolute": [
+      0,
+      0,
+      1856,
+      293
+     ],
+     "normalized": [
+      0,
+      0,
+      1000,
+      126
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_4_Glass_water_pitcher.png",
+    "name": "Glass water pitcher",
+    "zIndex": 4,
+    "boundingBox": {
+     "absolute": [
+      181,
+      530,
+      638,
+      1136
+     ],
+     "normalized": [
+      98,
+      228,
+      344,
+      490
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_3_Wooden_table_surface.png",
+    "name": "Wooden table surface",
+    "zIndex": 3,
+    "boundingBox": {
+     "absolute": [
+      0,
+      1003,
+      1856,
+      1392
+     ],
+     "normalized": [
+      0,
+      432,
+      1000,
+      600
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_2_Window_and_outdoor_garden_background.png",
+    "name": "Window and outdoor garden background",
+    "zIndex": 2,
+    "boundingBox": {
+     "absolute": [
+      0,
+      290,
+      1856,
+      1007
+     ],
+     "normalized": [
+      0,
+      125,
+      1000,
+      434
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_1_Bottom_dark_navy_banner.png",
+    "name": "Bottom dark navy banner",
+    "zIndex": 1,
+    "boundingBox": {
+     "absolute": [
+      0,
+      1391,
+      1856,
+      2320
+     ],
+     "normalized": [
+      0,
+      600,
+      1000,
+      1000
+     ]
+    }
+   },
+   {
+    "uri": "https://runway-output.example/seedream_5_pro_layers_0_0_Base_image.png",
+    "name": "Base image",
+    "zIndex": 0
+   }
+  ],
+  "cost": {
+   "credits": 50
+  }
+ },
+ "pngs": [
+  {
+   "w": 2213,
+   "h": 406,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    2213,
+    406
+   ]
+  },
+  {
+   "w": 3309,
+   "h": 93,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    3309,
+    93
+   ]
+  },
+  {
+   "w": 2533,
+   "h": 139,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    2533,
+    139
+   ]
+  },
+  {
+   "w": 2135,
+   "h": 720,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    2135,
+    720
+   ]
+  },
+  {
+   "w": 3456,
+   "h": 545,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    3456,
+    545
+   ]
+  },
+  {
+   "w": 1323,
+   "h": 1760,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    1323,
+    1760
+   ]
+  },
+  {
+   "w": 2624,
+   "h": 551,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    2624,
+    551
+   ]
+  },
+  {
+   "w": 2464,
+   "h": 953,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    2464,
+    953
+   ]
+  },
+  {
+   "w": 2576,
+   "h": 1289,
+   "mode": "RGBA",
+   "alpha_bbox": [
+    0,
+    0,
+    2576,
+    1289
+   ]
+  },
+  {
+   "w": 1856,
+   "h": 2320,
+   "mode": "RGB",
+   "alpha_bbox": null
+  }
+ ]
+}

@@ -64,6 +64,7 @@ data "aws_iam_policy_document" "deploy" {
     resources = [
       aws_lambda_function.relay.arn, "${aws_lambda_function.relay.arn}:*",
       aws_lambda_function.stitch.arn, "${aws_lambda_function.stitch.arn}:*",
+      aws_lambda_function.worker.arn, "${aws_lambda_function.worker.arn}:*",
     ]
   }
   statement {

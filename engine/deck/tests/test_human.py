@@ -5,10 +5,13 @@ No model call; every client, person and document here is invented (Lumen Water, 
 """
 from __future__ import annotations
 
+import contextlib
 import json
 from pathlib import Path
 
-from deck import assemble, inputs, intake, profiles, run_deck, validate
+import pytest
+
+from deck import assemble, inputs, intake, profiles, run_deck, spec, validate
 
 FIX = Path(__file__).parent / "fixtures"
 BRIEF = FIX / "lumen_water"
@@ -34,6 +37,21 @@ Fees
 Next steps
 We expect the decision on 14 March 2027 and a start in April.
 """
+
+
+@contextlib.contextmanager
+def _old_look():
+    """Every deck feature switch OFF inside the block (the suite's default flags-off look): a golden deck recorded at the old look means nothing
+    against the shipped look (merged slides, a reserve, new layout ids)."""
+    from deck import less_text
+    mp = pytest.MonkeyPatch()
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        mp.setattr(spec, flag, False)
+    mp.setattr(less_text, "ON", False)
+    try:
+        yield
+    finally:
+        mp.undo()
 
 
 def _st(folder: Path = BRIEF) -> dict:
@@ -86,13 +104,17 @@ def test_investment_credentials_and_next_step_fill_from_their_cards():
     ans = {"q_supply_budget": _ans("Fees 30%\nMedia 70%"), "q_supply_options": _ans("Option A: lean, 90,000 euro"),
            "q_supply_credentials": _ans("Tidewater Cider: doubled trial"), "q_supply_decision_date": _ans("12 March 2027")}
     deck = _build(_brief(ans))
-    for t in ("investment", "credentials", "next_step"):
+    for t in ("investment", "credentials") + (() if spec.FINISH else ("next_step",)):
         assert _slide(deck, t)["status"] == "from_source" and _slide(deck, t)["supplied"]["basis"] == "supplied by the person"
     inv = _slide(deck, "investment")
     assert [b["kind"] for b in inv["blocks"]] == ["text", "bullets"] and "Budget given:" in inv["blocks"][0]["text"]
     assert [i["text"] for i in inv["blocks"][1]["items"]] == ["Fees 30%", "Media 70%", "Option A: lean, 90,000 euro"]
-    ns = [i["text"] for b in _slide(deck, "next_step")["blocks"] for i in b["items"]]
-    assert ns[0].startswith("Agree") and ns[1] == "Decision date: 12 March 2027"
+    if spec.FINISH:   # the finish fixes write the close clean: the platform to agree as the statement, then a row that states the person's date (a proposal, no blank)
+        ns = [b["text"] if b["kind"] == "statement" else i["text"] for b in _slide(deck, "next_step")["blocks"] for i in ([b] if b["kind"] == "statement" else b["items"])]
+        assert ns[0].startswith("Agree") and ns[1] == "A decision by 12 March 2027."
+    else:
+        ns = [i["text"] for b in _slide(deck, "next_step")["blocks"] for i in b["items"]]
+        assert ns[0].startswith("Agree") and ns[1] == "Decision date: 12 March 2027"
     assert validate.run(deck, _brief(ans)) is not None
 
 
@@ -107,7 +129,8 @@ def test_an_unanswered_or_skipped_card_leaves_a_labelled_placeholder():
 
 def test_old_decks_are_unchanged_when_nothing_is_supplied():
     """No answers, no document section: the build is the golden deck (and so for the other types)."""
-    deck = assemble.build(_brief(), _st(), client="Lumen Water", project="National awareness campaign")
+    with _old_look():   # the golden is the old look (the suite's flags-off default)
+        deck = assemble.build(_brief(), _st(), client="Lumen Water", project="National awareness campaign")
     deck["meta"].pop("built_at")
     deck["meta"].pop("built_from")
     assert json.loads(json.dumps(deck, default=str)) == json.loads((BRIEF / "golden_deck.json").read_text())
@@ -143,7 +166,11 @@ def test_documents_fill_human_only_slides_traced_to_their_page(tmp_path):
     deck = _build(inp)
     t = _slide(deck, "team")
     assert t["status"] == "from_source" and t["supplied"]["basis"] == "document" and t["supplied"]["refs"] == ["doc:agency#p2"]
-    assert _slide(deck, "investment")["status"] == "from_source" and _slide(deck, "next_step")["status"] == "from_source"
+    assert _slide(deck, "investment")["status"] == "from_source"
+    if spec.FINISH:   # the clean close is a proposal that states the document's date
+        assert any("14 March 2027" in str(i.get("text")) for b in _slide(deck, "next_step")["blocks"] for i in b.get("items") or [])
+    else:
+        assert _slide(deck, "next_step")["status"] == "from_source"
     assert not [f for f in validate.run(deck, inp) if f["level"] == "error" and f["check"] in ("placeholder", "unknown_ref", "bare_claim", "numbers_trace")]
 
 
@@ -289,6 +316,10 @@ def test_pitch_merge_keeps_supplied_when_only_credentials_is_answered():
     """Credentials merged onto the team slide in the pitch still count as supplied."""
     inp = _brief({"q_supply_credentials": _ans("Tidewater Cider launch")})
     deck = _build(inp, fmt="pitch")
+    if spec.RESERVE:   # under the ten-slide target the supplied credentials are held in the reserve as data, with the person's answer still cited
+        merged = [r["slide"] for r in deck["reserve"] if r["slide"]["type"] in ("team", "credentials")]
+        assert merged and merged[0].get("supplied", {}).get("refs") == ["answer:q_supply_credentials"]
+        return
     merged = [s for s in deck["slides"].values() if s["type"] == "team"]
     assert merged and merged[0].get("supplied", {}).get("refs") == ["answer:q_supply_credentials"]
     assert intake.confirm_summary(deck)["supplied"] >= 1

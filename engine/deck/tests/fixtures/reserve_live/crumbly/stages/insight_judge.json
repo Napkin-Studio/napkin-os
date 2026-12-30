@@ -1,0 +1,88 @@
+{
+ "verdicts": [
+  {
+   "id": "c1",
+   "tests": {
+    "generic": {
+     "answer": "yes",
+     "reason": "Swapped to '[client]' and '[category]', 'At the till, people grab whichever bar is on deal, not a favourite' still reads true for any snack brand sold at the till; nothing ties it to oat bars or Crumbly Jack's."
+    },
+    "human_tension": {
+     "answer": "yes",
+     "reason": "'They want a treat they chose, yet they let the sticker choose' sets what people want against what they do."
+    },
+    "specific": {
+     "answer": "no",
+     "reason": "Promotion-driven switching at the till could be said by any rival bar or snack maker; nothing here is particular to Crumbly Jack's flavours or oats."
+    },
+    "follows": {
+     "answer": "yes",
+     "reason": "The cited background says shoppers trade between brands on promotion and volume falls off a cliff when a deal ends. It supports 'grab whichever bar is on deal'. 'Not a favourite' is a small stretch but the core holds."
+    }
+   },
+   "paraphrase": "At the till people say they want a treat they picked, but in practice the deal picks it for them, so the brand has to give them a reason beyond price."
+  },
+  {
+   "id": "c2",
+   "tests": {
+    "generic": {
+     "answer": "no",
+     "reason": "'People tell themselves a sweet bar is a little bit good for them' and 'let the oats be the permission' is tied to a sweet oat bar; swapping in '[category]' loses the oats and the sweet-but-sensible framing."
+    },
+    "human_tension": {
+     "answer": "yes",
+     "reason": "'They want the treat, yet they need an excuse before they enjoy it' is want against feel, a real human tension rather than a statistic or a restated brief."
+    },
+    "specific": {
+     "answer": "yes",
+     "reason": "'Lead with flavour and let the oats be the permission' fits a flavoured oat bar maker with eleven flavours; a rival in another category could not use the oat permission."
+    },
+    "follows": {
+     "answer": "yes",
+     "reason": "The cited audience text says they 'want something sweet but tell themselves it is a little bit good for them' and want 'a treat they can feel fine about', and the desired response says 'treated, and fine about it, ... no guilt'. The candidate stays within that."
+    }
+   },
+   "paraphrase": "People want a sweet treat but need a small excuse to enjoy it, so the bar should sell on flavour and let the oats quietly give them permission."
+  },
+  {
+   "id": "c3",
+   "tests": {
+    "generic": {
+     "answer": "yes",
+     "reason": "'Every brand offers protein, fruit and kids' bars, so shoppers just shop price' reads true with '[category]' swapped in for any category that has bunched up."
+    },
+    "human_tension": {
+     "answer": "no",
+     "reason": "'Shoppers no longer believe one bar beats another' is a restated brief point about sameness and price. The 'category promises goodness' half is not in the evidence, so the tension is asserted rather than observed."
+    },
+    "specific": {
+     "answer": "no",
+     "reason": "Identical sub-ranges and price shopping could be said by a rival in the same or another bunched-up category; nothing is particular to Crumbly Jack's."
+    },
+    "follows": {
+     "answer": "no",
+     "reason": "The evidence says the category is bunching up and shoppers trade on promotion. It does not say the category promises goodness or that shoppers disbelieve any bar beats another. Competitor claims are stated as 'not yet established'."
+    }
+   },
+   "paraphrase": "Because every brand offers the same range, shoppers fall back on price, so Crumbly Jack's should stop copying the range and sell its flavours."
+  }
+ ],
+ "order": [
+  "c2",
+  "c1",
+  "c3"
+ ],
+ "stage": "insight_judge",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 4933,
+  "completion_tokens": 1175,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 10.5,
+  "calls": 1,
+  "usd": 0.0216,
+  "usd_estimated": true
+ }
+}

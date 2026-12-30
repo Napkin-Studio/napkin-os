@@ -1,0 +1,20 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000GA01",
+  "op": "generate",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_claudelayer01",
+  "purpose": "a picture",
+  "node": {
+    "kind": "group",
+    "id": "job_01K7F00000000000000000GA01"
+  },
+  "parentIds": [],
+  "input": {
+    "text": "a cyclist at dawn on a coast road, the bike's red frame catching the light",
+    "chips": [],
+    "refs": [],
+    "ratio": "16:9"
+  },
+  "autoModel": true
+}

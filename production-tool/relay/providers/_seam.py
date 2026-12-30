@@ -12,7 +12,7 @@ adapter builds.
         (base.asset_url / asset_mime), and remembers it for status() calls
   out   types.Status -> base.Status (done -> succeeded, a failed status whose
         error is "moderated" -> moderated, ProviderOutput -> {url, mime, w, h,
-        durationS}; inline bytes become a data: URL the relay's fetch reads)
+        durationS, layer}; inline bytes become a data: URL the relay's fetch reads)
   err   types.CapabilityMissing -> base.CapabilityMissing; a types.ProviderError
         "moderated" -> base.Moderated, else base.ProviderError with the same
         code. accepted=True only when the request may have reached the
@@ -93,7 +93,7 @@ def inline_bytes(data: bytes, mime: str) -> tuple[bytes, str]:
 def _guess_mime(url: str) -> str:
     path = url.split("?", 1)[0].lower()
     for ext, mime in ((".mp4", "video/mp4"), (".jpg", "image/jpeg"), (".jpeg", "image/jpeg"),
-                      (".webp", "image/webp"), (".png", "image/png")):
+                      (".webp", "image/webp"), (".png", "image/png"), (".mp3", "audio/mpeg"), (".wav", "audio/wav")):
         if path.endswith(ext):
             return mime
     return "image/png"
@@ -121,13 +121,18 @@ def _output(o: types.ProviderOutput) -> dict:
         out["h"] = o.h
     if o.duration_s is not None:
         out["durationS"] = o.duration_s
+    if o.layer is not None:  # a split's layer, as the decomposer described it (features/delayering.clan)
+        out["layer"] = o.layer
+    if o.size is not None:
+        out["bytes"] = o.size
     return out
 
 
 def to_status(st: types.Status) -> base.Status:
     if st.state == "done":
         return base.Status("succeeded", queue_position=st.queue_position,
-                           outputs=[_output(o) for o in st.outputs], cost_usd=st.cost_usd)
+                           outputs=[_output(o) for o in st.outputs], cost_usd=st.cost_usd,
+                           facts=st.facts, credits=st.credits)
     if st.state == "failed":
         err = st.error or types.ProviderError("provider_failed", "the provider failed the job", False)
         moderated = err.code == "moderated"
@@ -175,12 +180,49 @@ class Adapted:
             raise _error(e) from e
 
 
+# The request fields the trace line names on their own; the rest of the body goes under "other".
+_NAMED = ("model", "promptText", "ratio", "duration", "referenceImages", "references", "promptImage")
+
+
+def _safe(value):
+    """A request value with every URI cut to scheme, host and path (jobtrace.uri_of)."""
+    import jobtrace
+    if isinstance(value, dict):
+        return {k: (jobtrace.uri_of(v) if k.lower().endswith("uri") else _safe(v)) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_safe(v) for v in value]
+    if isinstance(value, str) and value.startswith(("https://", "http://", "data:")):
+        return jobtrace.uri_of(value)
+    return value
+
+
+def trace_submit(*, op: str, provider: str, endpoint: str, body: dict, status: int | None = None,
+                 task_id: str | None = None, error: str | None = None) -> None:
+    """One provider_submit line (features/pt-relay-trace.clan): what the adapter sent, as sent, and what
+    came back. The jobId is the relay's job context (base.set_job_context)."""
+    import jobtrace
+    refs = [{k: v for k, v in (("tag", r.get("tag")), ("subject", r.get("subject")),
+                                ("uri", jobtrace.uri_of(r.get("uri")))) if v is not None}
+            for r in (body.get("referenceImages") or []) + (body.get("references") or []) if isinstance(r, dict)]
+    frames = [{"position": f.get("position"), "uri": jobtrace.uri_of(f.get("uri"))}
+              for f in body.get("promptImage") or [] if isinstance(f, dict)]
+    other = _safe({k: v for k, v in body.items() if k not in _NAMED})
+    jobtrace.trace("provider_submit", base.job_id(), op=op, provider=provider, model=body.get("model"),
+                   endpoint=endpoint, promptText=body.get("promptText"), ratio=body.get("ratio"),
+                   duration=body.get("duration"), refs=refs, frames=frames or None, other=other or None,
+                   status=status, taskId=task_id, error=error)
+
+
+class KeyMissing(RuntimeError):
+    """A provider's key is not set: expected locally, so the registry says so in one line."""
+
+
 def key(var: str) -> str:
     """A provider key from the environment (on Lambda, loaded from Secrets
     Manager at cold start). Missing: the adapter is not registered."""
     value = os.environ.get(var, "").strip()
     if not value:
-        raise RuntimeError(f"{var} is not set")
+        raise KeyMissing(f"{var} is not set")
     return value
 
 

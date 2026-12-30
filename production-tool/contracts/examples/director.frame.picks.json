@@ -1,0 +1,48 @@
+{
+  "op": "frame",
+  "providerJob": {
+    "provider": "runway",
+    "model": "gemini_image3_pro",
+    "prompt": "From behind, @maeve_back walks down @pier_wide towards the boats. The character is @maeve_front and @maeve_back, exactly as in those pictures. Keep the light and style of @anchor.",
+    "refs": [
+      {
+        "sha256": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+        "name": "maeve_front",
+        "role": "character"
+      },
+      {
+        "sha256": "sha256:7777777777777777777777777777777777777777777777777777777777777777",
+        "name": "maeve_back",
+        "role": "character"
+      },
+      {
+        "sha256": "sha256:9999999999999999999999999999999999999999999999999999999999999999",
+        "name": "pier_wide",
+        "role": "object"
+      },
+      {
+        "sha256": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+        "name": "anchor",
+        "role": "object"
+      }
+    ],
+    "ratio": "1344:768",
+    "outputs": 1
+  },
+  "question": null,
+  "added": [
+    {
+      "name": "maeve_back",
+      "why": "the shot is from behind; only her front was named"
+    },
+    {
+      "name": "pier_wide",
+      "why": "the pier the action names"
+    }
+  ],
+  "left": {
+    "count": 4
+  },
+  "rationale": "Her back view for a shot from behind, and the pier the words name; her other views and the dog are not in this shot.",
+  "confidence": 0.8
+}

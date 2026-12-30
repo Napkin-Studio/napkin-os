@@ -1,0 +1,19 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000SC01",
+  "op": "shot_list",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "nonce": "n_shotcount0001",
+  "purpose": "shot list",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7A000000000000000000003"
+  },
+  "parentIds": [],
+  "input": {
+    "script": "EXT. HEADLAND - DAWN\nSoft gold light spills over a calm sea and a white lighthouse.\nINT. COTTAGE KITCHEN - DAWN\nAn old kettle hums on the stove. MAEVE pours two mugs of tea.\nBiscuit the dog trots to the window, tail going.\nMaeve settles into her chair, mug in both hands.",
+    "targetS": 30,
+    "shotCount": 6,
+    "addShots": false
+  }
+}

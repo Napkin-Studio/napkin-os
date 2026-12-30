@@ -18,7 +18,26 @@ from deck.inputs import Inputs
 from deck.spec import shown_blocks
 
 FIX = Path(__file__).parent / "fixtures" / "lumen_water"
-SOFFICE = Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")
+# Found as run_deck._soffice finds it: on the PATH (Linux), else the macOS app.
+SOFFICE = Path(shutil.which("soffice") or "/Applications/LibreOffice.app/Contents/MacOS/soffice")
+
+
+@pytest.fixture
+def old_look(monkeypatch):
+    """Pin every deck feature switch OFF for the test: it asserts the pre-19 Nov layout library on the golden deck (layout choice, geometry,
+    fonts, floors), which the shipped look merges and redraws. The same as the suite's default flags-off run."""
+    from deck import less_text, spec
+    for flag in ("LOOK_V3", "RECIPES", "GRAPHICS", "FINISH", "BRIEF_GAPS", "PITCH_READY", "SHOW_WORK", "PICTURE_PLAN", "RESERVE", "MOCKUPS", "AUTOPICK"):
+        monkeypatch.setattr(spec, flag, False)
+    monkeypatch.setattr(less_text, "ON", False)
+
+
+def _has(want: str, text: str) -> bool:
+    """A string the deck holds is in the text. The shipped look draws a label's colon as styling (a 'Budget given:' line is read 'Budget given'),
+    so under it the words are compared without colons."""
+    from deck import spec
+    w = norm(want)
+    return w in text or (spec.LOOK_V3 and w.replace(":", "") in text.replace(":", ""))
 
 
 def _deck():
@@ -92,7 +111,7 @@ def test_every_word_survives(tmp_path):
         want = [s["title"]] + [x for b in shown_blocks(s) for x in strings(b)]
         for w in want:
             if w.strip():
-                assert norm(w) in text, (sid, r.layouts[sid], w)
+                assert _has(w, text), (sid, r.layouts[sid], w)
 
 
 def test_claims_are_kept_in_the_file(tmp_path):
@@ -105,6 +124,7 @@ def test_claims_are_kept_in_the_file(tmp_path):
             assert norm(c["text"]) in have, (sid, c["text"])
 
 
+@pytest.mark.usefixtures("old_look")
 def test_nothing_past_the_slide_and_no_small_type(tmp_path):
     r, prs = _render(tmp_path)
     W, H = prs.slide_width, prs.slide_height
@@ -143,6 +163,7 @@ def test_check_palette_reports_problems():
     assert T.check_palette(T.CLASSIC)   # the old amber text is below 4.5:1, said plainly
 
 
+@pytest.mark.usefixtures("old_look")
 def test_layout_chosen_per_type_as_documented(tmp_path):
     deck = _deck()
     r, _ = _render(tmp_path, deck)
@@ -206,12 +227,14 @@ def test_brand_json_still_applies(tmp_path):
     assert fonts <= {"Georgia", "Arial"}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_fonts_are_the_ones_already_named(tmp_path):
     r, prs = _render(tmp_path)
     fonts = {run.font.name for sl in prs.slides for sh in sl.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs for run in p.runs}
     assert fonts <= {"Cambria", "Calibri"}
 
 
+@pytest.mark.usefixtures("old_look")
 def test_notes_sections_watermark_and_hidden_appendix_kept(tmp_path):
     deck = _deck()
     r, prs = _render(tmp_path, deck)
@@ -251,7 +274,8 @@ def test_libreoffice_converts_a_render():
     with tempfile.TemporaryDirectory(dir="/tmp") as d:
         out = Path(d) / "d.pptx"
         R.render(_deck(), _inp(), out)
-        subprocess.run([str(SOFFICE), "--headless", "--convert-to", "pdf", "--outdir", d, str(out)], check=True, capture_output=True, timeout=180)
+        with tempfile.TemporaryDirectory() as prof:   # a private profile: a shared one loses a conversion to another running soffice
+            subprocess.run([str(SOFFICE), f"-env:UserInstallation=file://{prof}", "--headless", "--convert-to", "pdf", "--outdir", d, str(out)], check=True, capture_output=True, timeout=180)
         assert (Path(d) / "d.pdf").stat().st_size > 1000
 
 
@@ -285,6 +309,7 @@ def test_placeholder_marks_survive_the_classic_theme(tmp_path):
                 assert norm(w) in slide_text(sl), (sid, w)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_placeholder_marks_survive_a_layout_fallback(tmp_path, monkeypatch):
     """When placeholder_card raises NoFit the earlier flow still marks every human bullet."""
     def nofit(self, sl, s):
@@ -367,6 +392,7 @@ def _cards(sl, th):
 SHORT = [{"kind": "bullets", "items": [{"text": "A short claim."}, {"text": "A second short claim."}, {"text": "A third one."}]}]
 
 
+@pytest.mark.usefixtures("old_look")
 def test_short_content_cards_reach_the_foot_of_the_content_area(tmp_path):
     """A slide with little content stretches its cards to the bottom of the content area (6.75 in)."""
     r, prs = _render(tmp_path, _slide_deck("insight", SHORT))
@@ -377,6 +403,7 @@ def test_short_content_cards_reach_the_foot_of_the_content_area(tmp_path):
     assert all(abs(b - r.th.grid.body_end) < 0.08 for b in bottoms), bottoms
 
 
+@pytest.mark.usefixtures("old_look")
 def test_paired_cards_in_a_row_share_one_height(tmp_path):
     """Cards of a row are one height even when their text is not."""
     blocks = [{"kind": "bullets", "items": [{"text": "Short."}, {"text": "A much longer claim that runs over several lines of the card so it is taller than its neighbours."},
@@ -397,6 +424,7 @@ def test_stretch_applies_to_every_golden_card_slide(tmp_path):
             assert c[1] + c[3] <= r.th.grid.body_end + 0.05
 
 
+@pytest.mark.usefixtures("old_look")
 def test_dark_panel_and_its_neighbours_end_on_one_line(tmp_path):
     """Quote slide: the dark quote panel and the card beside it have the same top and the same bottom."""
     deck = _slide_deck("insight", [{"kind": "quote", "text": "A short quote."}, {"kind": "small", "text": "Illustrative."},
@@ -410,6 +438,7 @@ def test_dark_panel_and_its_neighbours_end_on_one_line(tmp_path):
     assert abs(dark[0][1] - bar[0][1]) < 0.02 and abs((dark[0][1] + dark[0][3]) - (bar[0][1] + bar[0][3])) < 0.05
 
 
+@pytest.mark.usefixtures("old_look")
 def test_execution_closing_line_sits_a_fixed_gap_under_the_copy(tmp_path):
     """The closing answer is 0.4 in under the last line of the copy, inside the dark frame, and the light notes card
     ends on the same line as the frame."""
@@ -429,6 +458,7 @@ def test_execution_closing_line_sits_a_fixed_gap_under_the_copy(tmp_path):
     assert abs(gap - 0.4) < 0.03, gap
 
 
+@pytest.mark.usefixtures("old_look")
 def test_kpi_figures_share_one_baseline(tmp_path):
     """Figures of a KPI row sit in boxes of one top and one height (so one baseline), and their labels start together."""
     items = [{"value": "2.9M", "label": "A short label."}, {"value": "3.1%", "label": "A much longer label that wraps over three or four lines in its card."},
@@ -488,7 +518,15 @@ def test_a_short_last_row_spans_the_width_no_empty_cell(tmp_path):
     for n in (4, 5, 7):
         items = [{"text": f"Claim number {i} reads like this."} for i in range(n)]
         r, prs = _render(tmp_path, _slide_deck("insight", [{"kind": "bullets", "items": items}]))
-        cards = _cards(prs.slides[0], r.th)
+        if r.layouts["sx"] == "numbered_points":
+            # deck-looks (owner, 10 Dec): the shipped look sets a list as numbered points, not panel cards. Up to designed.GRID_MAX points
+            # are a grid whose short last row spans the width; more are a two-column list (no cells, so no empty cell)
+            from deck import designed
+            if n > designed.GRID_MAX:
+                continue
+            cards = [(sh.left / 914400, sh.top / 914400, sh.width / 914400) for sh in prs.slides[0].shapes if sh.name == "slot:points"]
+        else:
+            cards = _cards(prs.slides[0], r.th)
         rows = {}
         for c in cards:
             rows.setdefault(round(c[1], 2), []).append(c)
@@ -499,6 +537,7 @@ def test_a_short_last_row_spans_the_width_no_empty_cell(tmp_path):
             assert abs(left - r.x0) < 0.02 and abs(right - r.x1) < 0.02, (n, row)
 
 
+@pytest.mark.usefixtures("old_look")
 def test_role_grid_has_both_cells_in_every_row(tmp_path):
     """A role grid row is a dark role cell and a panel at one top and one height: no row has an empty cell."""
     steps = [["Strategy lead", "Sets the plan."], ["Creative lead", "Makes the work."], ["Media lead", "Buys the space."]]
@@ -532,6 +571,7 @@ def test_table_width_fits_its_content_and_is_never_a_sixty_percent_stub(tmp_path
     assert t2.width / IN <= 0.62 * (r2.x1 - r2.x0) + 0.01
 
 
+@pytest.mark.usefixtures("old_look")
 def test_chart_has_one_scale_and_does_not_repeat_its_bars_as_number_panels(tmp_path):
     """The chart slide holds one native chart on a 0 to 100 axis with the hero bars in the accent, and no big-number
     panel repeating the figures the bars show."""
@@ -567,6 +607,7 @@ def test_floors_agree_between_theme_and_stage_h():
     assert {"Watermark", "SlideNumber", "Footnotes", "Section", "CheckFailed"} <= qa_render.CHROME
 
 
+@pytest.mark.usefixtures("old_look")
 def test_no_min_font_findings_on_slides_that_fit_at_the_floors(tmp_path):
     """On the golden deck stage h finds no min_font on any slide that was not set at the last-resort sizes."""
     deck = _deck()
@@ -611,6 +652,7 @@ def test_control_characters_in_deck_strings_do_not_abort_the_build(tmp_path):
     assert Presentation(str(out)).slides
 
 
+@pytest.mark.usefixtures("old_look")
 def test_non_string_brand_fonts_are_ignored():
     """Fonts that are not plain strings never reach the theme."""
     t = T.get_theme("napkin", {"head": ["x"], "body": 123})
@@ -626,3 +668,34 @@ def test_non_image_logo_path_degrades_to_no_logo(tmp_path):
     d["meta"]["brand"] = {"logo_dark_png": str(f)}
     out = R.Renderer(d, _inp(), theme="napkin").render(tmp_path / "y.pptx")
     assert Presentation(str(out)).slides
+
+
+# ---- the same core assertions at the default lean density (the pinned runs above are detailed: no plan, nothing moved)
+def _lean_planned():
+    from deck import layouts
+    d = _deck()
+    d["meta"].setdefault("preferences", {})["density"] = {"level": "lean", "source": "default"}
+    return layouts.plan(d, prefs={"density": "lean"})[0]
+
+
+def test_every_word_survives_at_lean_on_the_slide_or_in_the_notes(tmp_path):
+    base = _deck()
+    deck = _lean_planned()
+    r, prs = _render(tmp_path, deck)
+    for sid, sl in zip(deck["order"], prs.slides):
+        have = slide_text(sl) + " " + norm(sl.notes_slide.notes_text_frame.text)
+        for w in [base["slides"][sid]["title"]] + [x for b in shown_blocks(base["slides"][sid]) for x in strings(b)]:
+            if w.strip():
+                assert _has(w, have), (sid, r.layouts[sid], w)
+
+
+def test_claims_and_geometry_hold_at_lean(tmp_path):
+    deck = _lean_planned()
+    r, prs = _render(tmp_path, deck)
+    W, H = prs.slide_width, prs.slide_height
+    for sid, sl in zip(deck["order"], prs.slides):
+        have = slide_text(sl) + " " + norm(sl.notes_slide.notes_text_frame.text)
+        for c in deck["slides"][sid]["claims"]:
+            assert norm(c["text"]) in have, (sid, c["text"])
+        for sh in sl.shapes:
+            assert sh.left >= 0 and sh.top >= 0 and sh.left + sh.width <= W + 10 and sh.top + sh.height <= H + 10, (sid, sh.name)

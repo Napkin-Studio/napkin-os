@@ -122,6 +122,38 @@ impl Document {
         })
     }
 
+    /// A snapshot of `bytes` at `version`, which the caller vouches for: the
+    /// catalog's card has the same stamp as the file the bytes were read
+    /// from, and the card recorded the version those bytes hash to. Skips
+    /// the hash; the app's signature is still checked.
+    pub fn from_bytes_with_version(
+        id: DocId,
+        bytes: Vec<u8>,
+        version: Version,
+    ) -> HostResult<Self> {
+        let clan = ClanFile::from_bytes(bytes)?;
+        let trusted = clan_sdk::verify_app(&clan, NAPKIN_PUBLIC_KEY);
+        Ok(Self {
+            version,
+            id,
+            clan,
+            trusted,
+            library_view: None,
+        })
+    }
+
+    /// A snapshot for reading only (the catalog's deriver): `clan` at
+    /// `version`, its signature not checked, so never [`Self::trusted`].
+    pub(crate) fn for_reading(id: DocId, clan: ClanFile, version: Version) -> Self {
+        Self {
+            version,
+            id,
+            clan,
+            trusted: false,
+            library_view: None,
+        }
+    }
+
     /// This snapshot, shown with `view` — the installed app's — instead of its
     /// own. From here on [`Self::trusted`] is the template's trust, because the
     /// code that runs is the template's.
@@ -227,7 +259,18 @@ impl Document {
     /// The snapshot this document becomes once `change` has been applied and
     /// the store reported `version` for it. Trust carries over: see the field.
     pub fn advance(&self, change: &Change, version: Version) -> HostResult<Self> {
-        let clan = ClanFile::from_bytes(change.bytes.clone())?;
+        self.advance_to(change, version, None)
+    }
+
+    /// [`Self::advance`] onto the bytes the store kept (`stored`), when it kept
+    /// a stored form rather than `change.bytes` ([`crate::PartStore::apply_stored`]).
+    pub fn advance_to(
+        &self,
+        change: &Change,
+        version: Version,
+        stored: Option<Vec<u8>>,
+    ) -> HostResult<Self> {
+        let clan = ClanFile::from_bytes(stored.unwrap_or_else(|| change.bytes.clone()))?;
         Ok(Self {
             id: change.doc.clone(),
             version,

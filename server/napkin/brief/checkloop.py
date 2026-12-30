@@ -24,6 +24,7 @@ jev not configured or not answering: the loop says so in the log and the brief s
 from __future__ import annotations
 
 from ..jev import JevError, choice, noul
+from ..model import ModelError, is_truncated
 from .fields import KEYS, LABELS, filled
 from .planned import DIMS, DRAFT_SYSTEM, REWRITE_NOTE, WHAT, _short, draft_schema
 
@@ -131,6 +132,22 @@ def jev_read(job, values: dict, said: str, parts: list, what: str) -> dict | Non
     return {"p": p, "chain": got["chain"], "dims": dims, "score": score}
 
 
+# The Review agent's answer: thinking counts against the cap, so a cut-off answer is asked for once more with room
+# instead of failing the judge (2026-12-03: at default effort 2 of 10 briefs hit 6000 and lost their whole draft).
+EXPLAIN_MAX_TOKENS, EXPLAIN_RETRY_MAX_TOKENS = 6000, 16000
+
+
+def _explain(job, system, payload, schema):
+    try:
+        return job.caps.model.structured("explain_flags", system, payload, schema, max_tokens=EXPLAIN_MAX_TOKENS)
+    except ModelError as e:
+        if not is_truncated(e):
+            raise
+        job.caps.runlog.note("explain_flags_retry", detail=f"cut off at {EXPLAIN_MAX_TOKENS} output tokens: asked "
+                                                           f"once more with {EXPLAIN_RETRY_MAX_TOKENS}")
+        return job.caps.model.structured("explain_flags", system, payload, schema, max_tokens=EXPLAIN_RETRY_MAX_TOKENS)
+
+
 def run(job, values: dict, said: str, open_keys: list, evidence: dict, library: list, plan=None, *, clean,
         claims=None, code=None, tests=None, part_checks=None) -> dict:
     """The loop over the brief as it stands. Returns {"before", "after", "jude", "rewritten", "todo"}:
@@ -171,8 +188,7 @@ def run(job, values: dict, said: str, open_keys: list, evidence: dict, library: 
         tested = [k for k in tests if filled(values.get(k))]
         payload.update(tests={k: tests[k] for k in tested}, part_checks=part_checks or {}, code_sent_back=code)
         system = REVIEW_SYSTEM + TESTS_NOTE
-    jude = job.caps.model.structured("explain_flags", system, payload, review_schema(ask, tested),
-                                     max_tokens=6000)
+    jude = _explain(job, system, payload, review_schema(ask, tested))
     out["jude"] = jude
     todo = {k: v["instruction"] for k, v in (jude.get("parts") or {}).items()
             if k in ask and v.get("rework") and str(v.get("instruction") or "").strip()}

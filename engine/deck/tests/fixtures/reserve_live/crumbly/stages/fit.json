@@ -1,0 +1,27 @@
+{
+ "verdicts": [
+  {
+   "title": "People want the treat; the oats only need to give them permission.",
+   "verdict": "partly",
+   "reason": "Audience wording and the 28% mandatory are in the brief. No evidence for the price-deal volume cliff or the 8% drop in single bars at the till."
+  },
+  {
+   "title": "Pick it for the flavour; the oats mean there's nothing to justify.",
+   "verdict": "partly",
+   "reason": "28% oats, family-made and flavour-led tone are supported. Eleven flavours and the February Toffee Apple Crumble launch are not shown; req:r5 has no content."
+  }
+ ],
+ "stage": "fit",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 3657,
+  "completion_tokens": 475,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 5.6,
+  "calls": 1,
+  "usd": 0.0121,
+  "usd_estimated": true
+ }
+}

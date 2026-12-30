@@ -13,6 +13,7 @@ import { listen } from '@tauri-apps/api/event'
 import { open as openDialog, save as saveDialog } from '@tauri-apps/plugin-dialog'
 import { frameQuery } from './frame'
 
+import { brandApi, type BrandApi } from './brandClans'
 import type {
   Adopted,
   LegacyName,
@@ -30,6 +31,7 @@ import type {
   UpstreamUpdateReply,
   AttachTarget,
   AttachReply,
+  UndoReply,
   RelatedView,
 } from './types'
 
@@ -69,6 +71,9 @@ export const tauriHost: Host = {
   getData: () => invoke<string>('get_data'),
   // The desktop viewer is parked; the web shell is where the panel lives.
   getDecisions: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
+  getStory: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
+  getStoryRow: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
+  getStoryPart: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
   acknowledge: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
   verify: () => Promise.reject(new Error('the decision view is not available on the desktop yet')),
   // Nor client review, which is read and answered from that view.
@@ -78,6 +83,7 @@ export const tauriHost: Host = {
   attachTargets: () => clanRoute<AttachTarget[]>('/attach-targets'),
   attach: documentId => clanRoute<AttachReply>('/attach', { document_id: documentId }),
   updateLinked: documentId => clanRoute<AttachReply>('/upstream/update', { document_id: documentId }),
+  undoUpdate: decision => clanRoute<UndoReply>('/upstream/undo', { decision }),
   detach: documentId => clanRoute<AttachReply>('/attach/detach', { document_id: documentId }),
   related: () => clanRoute<RelatedView>('/related'),
   // The clan:// route answers it, as for the frame.
@@ -113,6 +119,14 @@ export const tauriHost: Host = {
 
   listLibrary: filter =>
     invoke<LibraryListing>('list_library', { client: filter?.client ?? null, appId: filter?.app ?? null }),
+  get brandClans() { return (this as unknown as { _bc?: BrandApi })._bc ??= brandApi(this) },
+  brandClan: <T,>(op: string, input: Record<string, unknown>, bytes?: Uint8Array) =>
+    invoke<T>('brand_clan', { op, input, body: bytes ? Array.from(bytes) : null }),
+  brandClanAsset: async (path, name) => {
+    const r = await invoke<{ content_type: string; base64: string }>('brand_clan', { op: 'asset.get', input: { path, name }, body: null })
+    const raw = Uint8Array.from(atob(r.base64), c => c.charCodeAt(0))
+    return URL.createObjectURL(new Blob([raw], { type: r.content_type }))
+  },
   clients: {
     list: (includeArchived = false) => invoke<ClientRecord[]>('list_clients', { includeArchived }),
     create: (name, material) => invoke<ClientRecord>('create_client', { name, material: material ?? null }),

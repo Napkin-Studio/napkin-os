@@ -1,0 +1,231 @@
+{
+ "description": "On-screen copy (features/pt-context-budgets.clan, owner 2026-12-11): an end line, a legal line, a super or a line to carry word for word is put on screen by the end card and the edit, never painted by an image or video model. `mandatories`: a brief's mandatory lines; `copy` is the words the line puts on screen (null: it is not copy), and `endLineOf` and `legalOf` are what the web's parsers (web/src/brief/model.ts) read from it as the only mandatory. The relay (relay/onscreen.py copy_of; tests/test_context_budgets.py) and the web (brief/onscreenLines.test.ts) test against this file. `notes`: a linked note's words and what an image or video job reads of them (`paints`) once the relay has taken the copy out (relay/onscreen.py strip_copy): a sentence that is copy goes, a label's unquoted words run to the end of their line, a quoted repeat of a copy line goes too; a sentence that only mentions an end, a line or the law stays.",
+ "mandatories": [
+  {
+   "line": "End line: Stay a while.",
+   "copy": "Stay a while.",
+   "endLineOf": "Stay a while.",
+   "legalOf": null
+  },
+  {
+   "line": "End on the line: Lumo. Dein Licht.",
+   "copy": "Lumo. Dein Licht.",
+   "endLineOf": "Lumo. Dein Licht.",
+   "legalOf": null
+  },
+  {
+   "line": "End line – “Lumo. Calm, on.”",
+   "copy": "Lumo. Calm, on.",
+   "endLineOf": "Lumo. Calm, on.",
+   "legalOf": null
+  },
+  {
+   "line": "Sign-off: 'Hearth. Every morning.'",
+   "copy": "Hearth. Every morning.",
+   "endLineOf": "Hearth. Every morning.",
+   "legalOf": null
+  },
+  {
+   "line": "End line must be \"Quietboil. Let them sleep.\"",
+   "copy": "Quietboil. Let them sleep.",
+   "endLineOf": "Quietboil. Let them sleep.",
+   "legalOf": null
+  },
+  {
+   "line": "The end line should read: Quietboil. Let them sleep.",
+   "copy": "Quietboil. Let them sleep.",
+   "endLineOf": "Quietboil. Let them sleep.",
+   "legalOf": null
+  },
+  {
+   "line": "Tagline is 'Hearth's best. Every morning.' in white",
+   "copy": "Hearth's best. Every morning.",
+   "endLineOf": "Hearth's best. Every morning.",
+   "legalOf": null
+  },
+  {
+   "line": "'Refill. Not landfill.' used word for word",
+   "copy": "Refill. Not landfill.",
+   "endLineOf": "Refill. Not landfill.",
+   "legalOf": null
+  },
+  {
+   "line": "Use 'Refill. Not landfill.' word for word everywhere",
+   "copy": "Refill. Not landfill.",
+   "endLineOf": "Refill. Not landfill.",
+   "legalOf": null
+  },
+  {
+   "line": "End line: 'Refill. Not landfill.' (word for word)",
+   "copy": "Refill. Not landfill.",
+   "endLineOf": "Refill. Not landfill.",
+   "legalOf": null
+  },
+  {
+   "line": "Legal: Please drink responsibly. 18+ only.",
+   "copy": "Please drink responsibly. 18+ only.",
+   "endLineOf": null,
+   "legalOf": "Please drink responsibly. 18+ only."
+  },
+  {
+   "line": "Include 'Contains caffeine. Not recommended for children or pregnant women.'",
+   "copy": "Contains caffeine. Not recommended for children or pregnant women.",
+   "endLineOf": null,
+   "legalOf": "Contains caffeine. Not recommended for children or pregnant women."
+  },
+  {
+   "line": "The film must carry \"Please enjoy responsibly.\"",
+   "copy": "Please enjoy responsibly.",
+   "endLineOf": null,
+   "legalOf": "Please enjoy responsibly."
+  },
+  {
+   "line": "Carry: Contains alcohol. 18+ only.",
+   "copy": "Contains alcohol. 18+ only.",
+   "endLineOf": null,
+   "legalOf": "Contains alcohol. 18+ only."
+  },
+  {
+   "line": "Show the health warning: Not recommended for people with a heart condition.",
+   "copy": "Not recommended for people with a heart condition.",
+   "endLineOf": null,
+   "legalOf": "Not recommended for people with a heart condition."
+  },
+  {
+   "line": "Terms apply. See hollowoak.example",
+   "copy": "Terms apply. See hollowoak.example",
+   "endLineOf": null,
+   "legalOf": "Terms apply. See hollowoak.example"
+  },
+  {
+   "line": "Include 'Keep out of reach of children. Read the label before use.' word for word",
+   "copy": "Keep out of reach of children. Read the label before use.",
+   "endLineOf": null,
+   "legalOf": "Keep out of reach of children. Read the label before use."
+  },
+  {
+   "line": "Include 'Flat out good.' as the end line",
+   "copy": "Flat out good.",
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Super: Made in Kilbeg since 1921.",
+   "copy": "Made in Kilbeg since 1921.",
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "On screen: 20% off this week",
+   "copy": "20% off this week",
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Never show a phone screen",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Show the lamp in a small bedroom",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Do not show alcohol",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "No real people's faces",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Bottle is the hero, logo top right",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Keep the logo word for word as supplied",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Minerals from the Cornish coast (legal is checking the word \"Cornish\")",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Use 'Cornish' only once legal has cleared it.",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Deliver in 16:9, 9:16 and 1:1",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Include the can on every poster",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "No caffeine hype in the tone",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  },
+  {
+   "line": "Show the product in use",
+   "copy": null,
+   "endLineOf": null,
+   "legalOf": null
+  }
+ ],
+ "notes": [
+  {
+   "text": "Kilbeg Tea, 'Stay a while'. A 20-second film. Maeve, a lighthouse keeper in her sixties, and Biscuit, her scruffy terrier, at a lighthouse on the west coast of Ireland. The kettle is always on. Old Tom, a fisherman, waves from his boat once. Warm, slow, coastal morning light. End line: Stay a while.",
+   "paints": "Kilbeg Tea. A 20-second film. Maeve, a lighthouse keeper in her sixties, and Biscuit, her scruffy terrier, at a lighthouse on the west coast of Ireland. The kettle is always on. Old Tom, a fisherman, waves from his boat once. Warm, slow, coastal morning light."
+  },
+  {
+   "text": "Morning in the café.\nLegal: Please drink responsibly.\nKeep it quiet and close.",
+   "paints": "Morning in the café.\nKeep it quiet and close."
+  },
+  {
+   "text": "End on the line: Lumo. Dein Licht.",
+   "paints": ""
+  },
+  {
+   "text": "The film must carry \"Please enjoy responsibly.\" Show the bottle on the table.",
+   "paints": "Show the bottle on the table."
+  },
+  {
+   "text": "Sign-off: 'Hearth. Every morning.' Then the bakery wakes up.",
+   "paints": "Then the bakery wakes up."
+  },
+  {
+   "text": "We end on the line of boats in the harbour. Maeve is a responsible keeper. Our legal team checked the claim.",
+   "paints": "We end on the line of boats in the harbour. Maeve is a responsible keeper. Our legal team checked the claim."
+  },
+  {
+   "text": "Don't show the end line before the end card. A quiet kitchen at dawn.",
+   "paints": "Don't show the end line before the end card. A quiet kitchen at dawn."
+  },
+  {
+   "text": "A quiet kitchen at dawn, steam off the kettle.",
+   "paints": "A quiet kitchen at dawn, steam off the kettle."
+  }
+ ]
+}

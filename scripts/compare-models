@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Compare Claude models on every job Claude does in Napkin OS, on your own Claude Code login (features/model-compare.clan):
+# no AWS, no API key. It uses your plan's allowance, says how much first, and asks before a big run.
+#
+#   scripts/compare-models refresh                       collect the tasks from the app's own tests (free; after a prompt changes)
+#   scripts/compare-models                               quick: one task of every job, today's models against the newest three
+#   scripts/compare-models --suite deck                  one tool: brief research brand ideation deck production sound director size_plan picture_check
+#   scripts/compare-models --full --reps 3               every task, three tries each: before a real switch
+#   scripts/compare-models --arm today --arm sonnet-5.6@low            one change against what the app does now
+#   scripts/compare-models --suite director --arm opus-5.6:director.v20 --arm opus-5.6:director.v21     a prompt
+#   scripts/compare-models add opus-6 claude-opus-6 4 20       a new model: name, id, dollars per million tokens in and out
+#
+# The first --arm is what the others are held against; `today` is the model each job uses in the app now.
+# Any other option goes to eval/compare.py (--case ID, --judge none, --yes).
+# Results: ${COMPARE_DIR:-~/model-compare}/<date-time>/index.html. COMPARE_OUT=<that folder> carries on a stopped run.
+# Tasks: ${COMPARE_TASKS:-~/model-compare/tasks}, never in the repo.
+set -euo pipefail
+
+root="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then sed -n '2,17p' "${BASH_SOURCE[0]}"; exit 0; fi
+
+if [[ "${1:-}" == add ]]; then cd "$root/production-tool/relay"; exec uv run python -m eval.compare "$@"; fi
+if [[ "${1:-}" == refresh ]]; then cd "$root/production-tool/relay"; exec uv run python -m eval.collect tests; fi
+
+quick=(--quick) arms=(--arm today --arm opus-5.6 --arm sonnet-5.6 --arm haiku-5.5) args=()
+for a in "$@"; do
+  case "$a" in
+    --full) quick=() ;;
+    --arm|--arm=*) arms=(); args+=("$a") ;;
+    --case|--case=*) quick=(); args+=("$a") ;;
+    *) args+=("$a") ;;
+  esac
+done
+
+out="${COMPARE_OUT:-${COMPARE_DIR:-$HOME/model-compare}/$(date +%Y-%m-%d-%H%M)}"
+mkdir -p "$out"
+out="$(cd "$out" && pwd)"
+# Its own port and log, so it never meets a model-local someone is working with.
+export MODEL_LOCAL_PORT="${COMPARE_PORT:-8799}" MOCK_DATA="$out/local"
+# The local runner answers for the models in the list, each by its own id (an unknown id is refused, never swapped).
+MOCK_MODEL_ALIASES="$(python3 -c 'import json,sys; print(json.dumps({m["id"]: m["id"] for m in json.load(open(sys.argv[1])).values()}))' \
+  "$root/production-tool/relay/eval/models.json")"
+export MOCK_MODEL_ALIASES
+if "$root/scripts/model-local" status >/dev/null 2>&1; then
+  echo "compare-models: port $MODEL_LOCAL_PORT is in use (another comparison?). Wait for it, or set COMPARE_PORT." >&2
+  exit 1
+fi
+trap '"$root/scripts/model-local" stop >/dev/null 2>&1 || true' EXIT
+cd "$root/production-tool/relay"
+"$root/scripts/model-local" run uv run python -m eval.compare run --out "$out" "${quick[@]}" "${arms[@]}" "${args[@]}"
+echo "Page: $(uv run python -m eval.compare page "$out")"

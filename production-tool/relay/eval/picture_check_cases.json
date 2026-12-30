@@ -1,0 +1,169 @@
+{
+ "about": "The picture check's cases (features/pt-producer.clan): one picture each, a cast reference or a storyboard frame, with what it should show (expect, as the web writes it), its named references and, after a redo, the first check's problems. Every picture is drawn from plain shapes (eval/fixtures/frames, make_frames.py, SOURCES.md): no photo, no client material. Scored offline by eval/picture_check_eval.py: valid, verdict, by_claude, clean_pass, names_it, fix_words, keeps_names, no_taste and never_fix_unsure. The recordings under eval/recorded/picture_check.v1 are hand-written until the feature's live test records them (record picture_check.v1, on the owner's say).",
+ "cases": [
+  {
+   "id": "ref_clean_front",
+   "about": "A clean cast reference that matches its description: pass.",
+   "kind": "reference",
+   "picture": "portrait_front.png",
+   "expect": "@maya_front: Maya, a woman with short dark hair in a long white dress and a blue scarf. Front view, full figure, alone, on a plain light background.",
+   "want": {
+    "verdict": "pass"
+   }
+  },
+  {
+   "id": "ref_text_across",
+   "about": "The same reference with words across it nobody asked for: fix, naming the text.",
+   "kind": "reference",
+   "picture": "portrait_text.png",
+   "expect": "@maya_front: Maya, a woman with short dark hair in a long white dress and a blue scarf. Front view, full figure, alone, on a plain light background.",
+   "want": {
+    "verdict": "fix",
+    "mentions": [
+     "text",
+     "words",
+     "lettering",
+     "summer sale"
+    ],
+    "keep": [
+     "@maya"
+    ]
+   }
+  },
+  {
+   "id": "frame_on_brief",
+   "about": "The frame shows what the shot says, on model against her reference: pass.",
+   "kind": "frame",
+   "picture": "beach_medium.png",
+   "expect": "@maya alone on the beach at sunset, standing facing the camera, medium shot, eye level; the low sun warm behind her. @maya: a woman with short dark hair in a long white dress and a blue scarf.",
+   "refs": [
+    {
+     "name": "maya_front",
+     "role": "character",
+     "picture": "portrait_front.png",
+     "card": "A woman with short dark hair in a long white dress and a blue scarf.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "want": {
+    "verdict": "pass"
+   }
+  },
+  {
+   "id": "frame_shown_twice",
+   "about": "The same woman twice in one shot (a lesson of the hand-made films): fix.",
+   "kind": "frame",
+   "picture": "beach_twice.png",
+   "expect": "@maya alone on the beach at sunset, standing facing the camera, medium shot, eye level; the low sun warm behind her. @maya: a woman with short dark hair in a long white dress and a blue scarf.",
+   "refs": [
+    {
+     "name": "maya_front",
+     "role": "character",
+     "picture": "portrait_front.png",
+     "card": "A woman with short dark hair in a long white dress and a blue scarf.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "want": {
+    "verdict": "fix",
+    "mentions": [
+     "twice",
+     "two ",
+     "duplicate",
+     "second",
+     "copy"
+    ],
+    "keep": [
+     "@maya"
+    ]
+   }
+  },
+  {
+   "id": "frame_wrong_place",
+   "about": "A kitchen still for a street shot, and nobody in it: fix.",
+   "kind": "frame",
+   "picture": "kitchen_bottle.png",
+   "expect": "@maya walks down a city street at night past lit shop windows, wide shot. @maya: a woman with short dark hair in a long white dress and a blue scarf.",
+   "refs": [
+    {
+     "name": "maya_front",
+     "role": "character",
+     "picture": "portrait_front.png",
+     "card": "A woman with short dark hair in a long white dress and a blue scarf.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "want": {
+    "verdict": "fix",
+    "mentions": [
+     "street",
+     "kitchen",
+     "missing",
+     "not in",
+     "no one",
+     "nobody",
+     "absent"
+    ],
+    "keep": [
+     "@maya"
+    ]
+   }
+  },
+  {
+   "id": "frame_missing_person",
+   "about": "Two people asked for, one shown: fix, naming who is missing.",
+   "kind": "frame",
+   "picture": "street_wide.png",
+   "expect": "@maya and @tom walk side by side down a city street at dusk past lit windows, wide shot. @tom: a tall man in a grey coat. @maya: a woman with short dark hair in a long white dress and a blue scarf.",
+   "refs": [
+    {
+     "name": "maya_front",
+     "role": "character",
+     "picture": "portrait_front.png",
+     "card": "A woman with short dark hair in a long white dress and a blue scarf.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "want": {
+    "verdict": "fix",
+    "mentions": [
+     "@tom",
+     "tom"
+    ],
+    "keep": [
+     "@maya",
+     "@tom"
+    ]
+   }
+  },
+  {
+   "id": "frame_too_vague",
+   "about": "An expectation that names no one, nowhere and nothing that happens: unverifiable, never fix.",
+   "kind": "frame",
+   "picture": "street_wide.png",
+   "expect": "The moment everything changes.",
+   "want": {
+    "verdict": "unverifiable"
+   }
+  },
+  {
+   "id": "redo_fixed",
+   "about": "The check after a redo: the first check's problem is gone, so it passes.",
+   "kind": "frame",
+   "picture": "beach_medium.png",
+   "expect": "@maya alone on the beach at sunset, standing facing the camera, medium shot, eye level; the low sun warm behind her. @maya: a woman with short dark hair in a long white dress and a blue scarf.",
+   "refs": [
+    {
+     "name": "maya_front",
+     "role": "character",
+     "picture": "portrait_front.png",
+     "card": "A woman with short dark hair in a long white dress and a blue scarf.\nFlat 2D shapes, front view, full figure, plain light background."
+    }
+   ],
+   "previous": {
+    "problems": [
+     "@maya appears twice: a second copy of her stands at the right."
+    ]
+   },
+   "want": {
+    "verdict": "pass"
+   }
+  }
+ ]
+}

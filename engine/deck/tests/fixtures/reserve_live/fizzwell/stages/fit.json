@@ -1,0 +1,27 @@
+{
+ "verdicts": [
+  {
+   "title": "Young adults would back a local drink, but not one that makes them look old.",
+   "verdict": "partly",
+   "reason": "The brief establishes the audience and the self-aware tone. Nothing shows young adults would back a local brand or avoid a 'gran's drink'. That is the brief's assumption, not evidence. Flat volume and under-30 recruitment are not visible in the cited text."
+  },
+  {
+   "title": "Fizzwell Zero is the local can your mates are proud to share.",
+   "verdict": "partly",
+   "reason": "The 1962 Northern Ireland bottling and the over-40s following are supported. The taste claim is unverified, as the slide admits. Over-40s vouching, the 2,400-store reach and 'proud to share' are not evidenced."
+  }
+ ],
+ "stage": "fit",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 3554,
+  "completion_tokens": 737,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 7.7,
+  "calls": 1,
+  "usd": 0.0145,
+  "usd_estimated": true
+ }
+}

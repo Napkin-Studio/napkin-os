@@ -1,0 +1,161 @@
+{
+  "contractVersion": "3",
+  "op": "resize",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "node": {
+    "kind": "format_set",
+    "id": "fset_01K7C00000000000000000CF01"
+  },
+  "parentIds": [],
+  "jobId": "job_01K7B00000000000000000RP05",
+  "nonce": "n_sizeplan05",
+  "input": {
+    "image": {
+      "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "url": "https://cdn.example.org/in/master.png",
+      "mime": "image/png"
+    },
+    "aspect": {
+      "w": 1080,
+      "h": 1350
+    },
+    "delivery": {
+      "width": 1080,
+      "height": 1350
+    },
+    "resize": {
+      "step": "plan",
+      "masterSize": {
+        "w": 1080,
+        "h": 1350
+      },
+      "stack": {
+        "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+        "w": 1080,
+        "h": 1350,
+        "layers": [
+          {
+            "id": "layer_01JF8Z6Q000000000000000MBG",
+            "rank": "a0",
+            "kind": "background",
+            "name": "Background",
+            "box": {
+              "x": 0,
+              "y": 0,
+              "w": 1080,
+              "h": 1350
+            }
+          },
+          {
+            "id": "layer_01JF8Z6Q000000000000000MPK",
+            "rank": "a1",
+            "kind": "product",
+            "name": "Kestrel oat milk carton",
+            "box": {
+              "x": 678.92,
+              "y": 660.2,
+              "w": 401.08,
+              "h": 616.7
+            }
+          },
+          {
+            "id": "layer_01JF8Z6Q000000000000000MHD",
+            "rank": "a2",
+            "kind": "text",
+            "name": "Headline and subhead",
+            "box": {
+              "x": 64.53,
+              "y": 792.36,
+              "w": 629.33,
+              "h": 328.9
+            },
+            "words": "Oat milk that tastes of oats.\nGrown and milled in Cork."
+          },
+          {
+            "id": "layer_01JF8Z6Q000000000000000MMK",
+            "rank": "a3",
+            "kind": "logo",
+            "name": "Kestrel logo with dark green bird icon and text",
+            "box": {
+              "x": 69.14,
+              "y": 55.57,
+              "w": 247.56,
+              "h": 47.71
+            },
+            "words": "Kestrel"
+          },
+          {
+            "id": "layer_01JF8Z6Q000000000000000MBT",
+            "rank": "a4",
+            "kind": "graphic",
+            "name": "Dark green rounded button with white text",
+            "box": {
+              "x": 63.55,
+              "y": 1069.28,
+              "w": 521.81,
+              "h": 78.26
+            },
+            "words": "Now in Dunnes Stores, Cork"
+          },
+          {
+            "id": "layer_01JF8Z6Q000000000000000MSM",
+            "rank": "a5",
+            "kind": "text",
+            "name": "Small print at the bottom",
+            "box": {
+              "x": 64.62,
+              "y": 1270.7,
+              "w": 620.41,
+              "h": 79.3
+            },
+            "words": "Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened."
+          }
+        ]
+      },
+      "sizes": [
+        {
+          "sizeId": "size_01K7C00000000000000000CS04",
+          "formatId": "uk-96-sheet",
+          "name": "96-sheet",
+          "channel": "ooh",
+          "delivery": {
+            "width": 4000,
+            "height": 1000
+          },
+          "safe": {
+            "x": 0.05,
+            "y": 0.08,
+            "w": 0.9,
+            "h": 0.84
+          },
+          "methods": [
+            "relayout",
+            "regenerate"
+          ],
+          "rule": "relayout"
+        },
+        {
+          "sizeId": "size_01K7C00000000000000000CS05",
+          "formatId": "meta-stories-image-9x16",
+          "name": "Stories",
+          "channel": "social",
+          "delivery": {
+            "width": 1080,
+            "height": 1920
+          },
+          "safe": {
+            "x": 0.06,
+            "y": 0.14,
+            "w": 0.88,
+            "h": 0.51
+          },
+          "methods": [
+            "relayout",
+            "regenerate"
+          ],
+          "rule": "relayout"
+        }
+      ]
+    }
+  }
+}

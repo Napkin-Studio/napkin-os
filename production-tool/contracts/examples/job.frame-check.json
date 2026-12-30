@@ -1,0 +1,52 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000PC01",
+  "participantId": "p_a1b2c3",
+  "tenantId": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "startedBy": "human:p_a1b2c3",
+  "crew": "dex",
+  "node": {
+    "kind": "storyboard",
+    "id": "storyboard_01K7B00000000000000000SB01"
+  },
+  "nonce": "n_producercheck01",
+  "purpose": "check frame",
+  "op": "frame",
+  "quotaClass": "image",
+  "state": "completed",
+  "inputHashes": [
+    "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+    "sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+  ],
+  "outputs": [],
+  "kind": "generated",
+  "cost": {
+    "estimate": 0,
+    "reserved": 0,
+    "agentUsd": 0.019,
+    "currency": "USD",
+    "unknown": false
+  },
+  "createdAt": "2026-12-10T10:12:03Z",
+  "updatedAt": "2026-12-10T10:12:15Z",
+  "director": {
+    "model": "eu.anthropic.claude-opus-5-5",
+    "promptVersion": "picture_check.v1",
+    "output": {
+      "verdict": "fix",
+      "by": "claude",
+      "problems": 1
+    },
+    "rationale": "A person shown twice.",
+    "latencyMs": 8200
+  },
+  "check": {
+    "verdict": "fix",
+    "problems": [
+      "@maya appears twice: two identical women in white dresses and blue scarves stand side by side; the shot asks for her alone."
+    ],
+    "fixWords": "@maya alone on the beach at sunset, standing facing the camera, medium shot, the low sun warm behind her; only one woman in the frame.",
+    "by": "claude"
+  }
+}

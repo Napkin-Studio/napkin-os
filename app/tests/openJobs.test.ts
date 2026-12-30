@@ -29,7 +29,7 @@ test('the frame is told its document’s jobs on every load and whenever they ch
   assert.match(hostSrc, /const jobsKey = openDocJobs\(library, docPath\)\.join\('\\n'\)/)
   assert.match(hostSrc, /useMemo\(\(\) => \(jobsKey \? jobsKey\.split\('\\n'\) : \[\]\), \[jobsKey\]\)/)
   assert.match(hostSrc, /jobs=\{openJobs\}/)
-  // the landing settler still skips the open document: its page polls
+  // the landing settler leaves the open document to its own page: with a document open in this tab it polls nothing (UAT RT3)
   const settle = readFileSync(new URL('src/shell/landing/settle.ts', root), 'utf8')
-  assert.match(settle, /if \(open && item\.path === open\) continue/)
+  assert.match(settle, /if \(!poll \|\| open\) return/)
 })

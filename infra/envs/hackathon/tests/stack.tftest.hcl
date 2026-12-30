@@ -51,6 +51,22 @@ mock_provider "aws" {
 }
 mock_provider "archive" {}
 
+# Its own ARN, so the tests can tell which statements reach it (the mock gives every table the same one).
+override_resource {
+  target = aws_dynamodb_table.tenants
+  values = { arn = "arn:aws:dynamodb:eu-west-1:111111111111:table/napkin-hackathon-tenants" }
+}
+
+# The sound worker's own ARNs, so the tests can tell what reaches its key and who may start it.
+override_resource {
+  target = aws_secretsmanager_secret.worker
+  values = { arn = "arn:aws:secretsmanager:eu-west-1:111111111111:secret:napkin-hackathon/ELEVENLABS_API_KEY" }
+}
+override_resource {
+  target = aws_lambda_alias.worker_live
+  values = { arn = "arn:aws:lambda:eu-west-1:111111111111:function:napkin-hackathon-worker:live" }
+}
+
 run "plans_the_hackathon_stack" {
   # apply against the mocks: computed values (the Function URL host) come from the defaults above
   command = apply
@@ -76,8 +92,12 @@ run "plans_the_hackathon_stack" {
     error_message = "providers read inputs over HTTPS with no redirect"
   }
   assert {
-    condition     = length(aws_secretsmanager_secret.relay) == 3 && contains(keys(aws_secretsmanager_secret.relay), "TOKEN_SECRET") && !contains(keys(aws_secretsmanager_secret.relay), "FAL_KEY")
-    error_message = "three secrets (Runway, Anthropic, token), values put by hand; fal and HeyGen are gone"
+    condition     = length(aws_secretsmanager_secret.relay) == 4 && contains(keys(aws_secretsmanager_secret.relay), "TOKEN_SECRET") && contains(keys(aws_secretsmanager_secret.relay), "SERVICE_KEY") && !contains(keys(aws_secretsmanager_secret.relay), "FAL_KEY")
+    error_message = "four secrets (Runway, Anthropic, assets-pass token, service key), values put by hand; fal and HeyGen are gone"
+  }
+  assert {
+    condition     = contains(keys(jsondecode(aws_lambda_function.relay.environment[0].variables["SECRET_ARNS"])), "SERVICE_KEY") && contains([for st in data.aws_iam_policy_document.relay.statement : st.sid], "Secrets")
+    error_message = "the relay reads SERVICE_KEY (napkin-web's service credential) from Secrets Manager (features/production-jobs-via-host.clan)"
   }
   assert {
     condition     = aws_cloudwatch_log_group.relay.retention_in_days == 14 && aws_cloudwatch_log_group.stitch.retention_in_days == 14
@@ -94,7 +114,7 @@ run "plans_the_hackathon_stack" {
   assert {
     # Every prefix the relay reads must also be listable, or S3 answers a missing object with 403, not 404:
     # 2026-10-09, sign-in failed for every new workspace (clan/<pid>/projects.json absent, AccessDenied).
-    condition     = alltrue([for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*"] : anytrue([for s in data.aws_iam_policy_document.relay.statement : contains(one(s.condition).values, p) if s.sid == "ListForExists"])])
+    condition     = alltrue([for p in ["in/*", "out/*", "ads/*", "clan/*", "library/*", "dogfood/*", "cards/*", "tenants/*"] : anytrue([for s in data.aws_iam_policy_document.relay.statement : contains(one(s.condition).values, p) if s.sid == "ListForExists"])])
     error_message = "the relay may list every prefix it reads, so a missing object is a 404"
   }
   assert {
@@ -110,7 +130,126 @@ run "plans_the_hackathon_stack" {
     error_message = "the relay starts the stitch alias"
   }
   assert {
+    condition     = aws_lambda_function.stitch.timeout == 900 && aws_lambda_function.relay.environment[0].variables["STITCH_TIMEOUT_S"] == "900"
+    error_message = "the stitch Lambda may render for 900 s and the relay waits for it that long (UAT 2026-12-11, #105)"
+  }
+  assert {
     condition     = aws_iam_role.deploy.name == "napkin-hackathon-github-deploy"
     error_message = "deploy role for deploy-production-tool.yml"
   }
+
+  # features/os-sign-in.clan
+  assert {
+    condition     = aws_dynamodb_table.tenants.name == "napkin-hackathon-tenants" && aws_dynamodb_table.tenants.hash_key == "tenantId" && aws_dynamodb_table.tenants.billing_mode == "PAY_PER_REQUEST"
+    error_message = "the tenants table: pk tenantId, on demand"
+  }
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.relay.statement : s.actions if s.sid == "Tenants"]) == toset(["dynamodb:GetItem"]) && one([for s in data.aws_iam_policy_document.relay.statement : s.resources if s.sid == "Tenants"]) == toset([aws_dynamodb_table.tenants.arn])
+    error_message = "the relay only reads the tenants table; a person writes it"
+  }
+  assert {
+    condition     = alltrue([for s in data.aws_iam_policy_document.relay.statement : !contains(s.resources, aws_dynamodb_table.tenants.arn) if s.sid != "Tenants"])
+    error_message = "no other relay statement reaches the tenants table"
+  }
+  assert {
+    condition     = aws_lambda_function.relay.environment[0].variables["TENANTS_TABLE"] == "napkin-hackathon-tenants"
+    error_message = "the relay learns its tenants table from TENANTS_TABLE"
+  }
+  assert {
+    condition     = anytrue([for s in data.aws_iam_policy_document.relay.statement : anytrue([for r in s.resources : endswith(r, "/tenants/*")]) if s.sid == "Objects"])
+    error_message = "the relay may write each agency's projects and library under tenants/"
+  }
+  assert {
+    condition     = one(one(one(aws_cloudfront_response_headers_policy.cors).cors_config).access_control_allow_origins).items == toset(["http://localhost:5173"])
+    error_message = "the dev server reads /in, /out and /ads across origins by default"
+  }
+  # UAT 2026-11-18, U4: stitch reads the type layers the relay draws under ads/ (end card, words).
+  assert {
+    condition     = alltrue([for p in ["in/*", "out/*", "ads/*"] : anytrue([for s in data.aws_iam_policy_document.stitch.statement : contains(s.actions, "s3:GetObject") && anytrue([for r in s.resources : endswith(r, "/${p}")])])])
+    error_message = "stitch reads clips under in/ and out/ and the relay's layers under ads/"
+  }
+
+  # features/audio-elevenlabs.clan: one function holds ElevenLabs' key, and only the relay starts it.
+  assert {
+    condition     = aws_secretsmanager_secret.worker.name == "napkin-hackathon/ELEVENLABS_API_KEY" && one([for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "Key"]) == toset([aws_secretsmanager_secret.worker.arn])
+    error_message = "the sound worker reads its own secret and no other"
+  }
+  assert {
+    condition     = alltrue([for d in [data.aws_iam_policy_document.relay, data.aws_iam_policy_document.stitch] : alltrue([for s in d.statement : !contains(s.resources, aws_secretsmanager_secret.worker.arn)])]) && !contains(keys(jsondecode(aws_lambda_function.relay.environment[0].variables["SECRET_ARNS"])), "ELEVENLABS_API_KEY")
+    error_message = "neither the relay nor stitch can read ElevenLabs' key"
+  }
+  assert {
+    condition     = aws_lambda_function.relay.environment[0].variables["AUDIO_WORKER_FUNCTION"] == "napkin-hackathon-worker:live" && one([for s in data.aws_iam_policy_document.relay.statement : s.resources if s.sid == "StartWorker"]) == toset([aws_lambda_alias.worker_live.arn])
+    error_message = "the relay starts the worker's live alias"
+  }
+  assert {
+    condition     = aws_lambda_function.worker.handler == "worker.handler" && aws_lambda_function.worker.timeout == 900 && aws_lambda_function_event_invoke_config.worker.maximum_retry_attempts == 0 && aws_lambda_function_event_invoke_config.worker.maximum_event_age_in_seconds == 300
+    error_message = "a sound request runs once, within 5 minutes or never, for up to 900 s"
+  }
+  assert {
+    condition     = one([for s in data.aws_iam_policy_document.worker.statement : s.actions if s.sid == "WriteSounds"]) == toset(["s3:PutObject"]) && alltrue([for s in data.aws_iam_policy_document.worker.statement : s.sid == "Work" || !contains(s.actions, "s3:GetObject")]) && one([for s in data.aws_iam_policy_document.worker.statement : s.resources if s.sid == "Work"]) == toset(["${aws_s3_bucket.site.arn}/work/*"])
+    error_message = "the worker reads only its own work/ and writes sounds to out/"
+  }
+  assert {
+    condition     = anytrue([for s in data.aws_iam_policy_document.relay.statement : anytrue([for r in s.resources : endswith(r, "/work/*")]) if s.sid == "Objects"]) && anytrue([for s in data.aws_iam_policy_document.relay.statement : contains(one(s.condition).values, "work/*") if s.sid == "ListForExists"])
+    error_message = "the relay may read the worker's results, and a result not there yet is a 404"
+  }
+  assert {
+    condition     = aws_cloudwatch_log_group.worker.retention_in_days == 14
+    error_message = "the worker's logs are kept 14 days"
+  }
+}
+
+run "no_cross_origin_reads_without_an_origin" {
+  command = apply
+
+  variables {
+    cors_origins = []
+  }
+
+  assert {
+    condition     = length(aws_cloudfront_response_headers_policy.cors) == 0 && alltrue([for b in aws_cloudfront_distribution.site.ordered_cache_behavior : b.response_headers_policy_id == null || b.response_headers_policy_id == ""])
+    error_message = "no origin, no CORS policy"
+  }
+}
+
+# The studio at <origin>/production reads and uploads across origins (features/os-sign-in.clan): one list,
+# cors_origins, drives both the bucket's PUT rule and CloudFront's answers (UAT 2026-11-18, U2 and U2b).
+run "allows_the_studio_origin" {
+  command = apply
+
+  variables {
+    cors_origins = ["https://studio.example.com"]
+  }
+
+  assert {
+    condition     = contains(one(aws_s3_bucket_cors_configuration.site.cors_rule).allowed_origins, "https://studio.example.com")
+    error_message = "the studio's browsers PUT uploads straight to S3"
+  }
+  assert {
+    condition     = contains(one(aws_s3_bucket_cors_configuration.site.cors_rule).allowed_headers, "x-amz-checksum-sha256")
+    error_message = "a presigned upload carries its checksum header across origins (features/tenant-limits.clan)"
+  }
+  assert {
+    condition     = one(one(one(aws_cloudfront_response_headers_policy.cors).cors_config).access_control_allow_origins).items == toset(["https://studio.example.com"])
+    error_message = "the CORS response-headers policy allows the studio origin"
+  }
+  assert {
+    condition     = alltrue([for b in aws_cloudfront_distribution.site.ordered_cache_behavior : b.response_headers_policy_id == one(aws_cloudfront_response_headers_policy.cors).id if contains(["/in/*", "/out/*", "/ads/*"], b.path_pattern)])
+    error_message = "/in/*, /out/* and /ads/* answer the studio with CORS"
+  }
+  assert {
+    condition     = alltrue([for b in aws_cloudfront_distribution.site.ordered_cache_behavior : b.response_headers_policy_id == null || b.response_headers_policy_id == "" if !contains(["/in/*", "/out/*", "/ads/*"], b.path_pattern)])
+    error_message = "only the asset paths carry the studio's CORS"
+  }
+}
+
+run "refuses_an_origin_with_a_path" {
+  command = plan
+
+  variables {
+    cors_origins = ["https://studio.example.com/production/"]
+  }
+
+  expect_failures = [var.cors_origins]
 }

@@ -1,6 +1,6 @@
 // Links (features/spinoff-and-links.clan, os-layer §5.7) against the real
-// stack: an existing brief linked into an existing deck from Continue in ▾,
-// the one linked chip and its list on both sides (features/linked-research-bar.clan),
+// stack: an existing brief linked into an existing deck from Portals (which replaced
+// Continue in ▾ and the linked chip; features/os-bar-portals.clan), listed on both sides,
 // the update notice when the brief changes, taking its newer version, and letting go. Clients are placeholders; no
 // model is called.
 
@@ -34,18 +34,18 @@ test('a brief links into a deck, shows on both sides, updates when it changes, a
   const { client, brief } = await seed(page)
   await openWork(page, client, 'deck', 'Pitch deck')
 
-  const cont = page.getByRole('button', { name: /^Continue in/ })
-  await cont.click()
-  await page.getByRole('menuitem', { name: /↔ Link brief…/ }).click()
+  // Portals replaced Continue in ▾ and the linked chip (features/os-bar-portals.clan): linking lives at the end of Made from.
+  const portals = page.getByTestId('portals')
+  const linkedIn = page.locator('[data-testid="portals-row"][data-key^="in:"]')
+  await portals.click()
+  await page.getByTestId('portals-link').click()
   // The Link list: this client's briefs, Summer Spoons among them.
   const link = page.getByTestId('link-menu').getByRole('menuitem', { name: 'Link Summer Spoons' })
   await expect(link).toBeVisible()
   await link.click()
-  const chip = page.getByTestId('lineage-linked')
-  await expect(chip).toContainText('1 linked', { timeout: 15_000 })
-  await chip.click()
-  await expect(page.getByTestId('linked-row')).toContainText('Summer Spoons')
-  await expect(page.getByTestId('linked-row')).toContainText('v1 taken')
+  await portals.click({ timeout: 15_000 })
+  await expect(linkedIn).toContainText('Summer Spoons', { timeout: 15_000 })
+  await expect(linkedIn).toContainText('v1 taken')
   await page.keyboard.press('Escape')
   await expect(page.getByTestId('link-changed')).toHaveCount(0)
   const shots = process.env.NAPKIN_E2E_SHOTS
@@ -56,25 +56,26 @@ test('a brief links into a deck, shows on both sides, updates when it changes, a
   await openWork(page, client, 'deck', 'Pitch deck')
   const notice = page.getByTestId('link-changed')
   await expect(notice).toContainText('Summer Spoons', { timeout: 15_000 })
-  await expect(page.getByTestId('lineage-linked').locator('.ch-line-dot')).toHaveCount(1)
+  await expect(portals).toContainText('Brief changed')
   if (shots) await page.screenshot({ path: `${shots}/links-changed.png` })
   await notice.getByRole('button', { name: 'Update' }).click()
   await expect(notice).toHaveCount(0, { timeout: 15_000 })
-  await page.getByTestId('lineage-linked').click()
-  await expect(page.getByTestId('linked-row')).toContainText('v2 taken')
+  await portals.click()
+  await expect(linkedIn).toContainText('v2 taken')
   await page.keyboard.press('Escape')
 
   // The brief says where it is used.
   await openWork(page, client, 'brief', 'Summer Spoons')
-  await page.getByTestId('lineage-linked').click({ timeout: 15_000 })
-  await expect(page.locator('[data-testid="linked-row"][data-dir="out"]')).toContainText('Pitch deck')
+  await page.getByTestId('portals').click({ timeout: 15_000 })
+  await expect(page.locator('[data-testid="portals-row"][data-key^="out:"]')).toContainText('Pitch deck')
   await page.keyboard.press('Escape')
 
   // Let go of it from the deck.
   await openWork(page, client, 'deck', 'Pitch deck')
-  await expect(page.getByTestId('lineage-linked')).toBeVisible({ timeout: 15_000 })
-  await page.getByTestId('lineage-linked').click()
+  await portals.click({ timeout: 15_000 })
+  await expect(linkedIn).toBeVisible()
   if (shots) await page.screenshot({ path: `${shots}/links-menu.png` })
   await page.getByRole('menuitem', { name: 'Unlink Summer Spoons' }).click()
-  await expect(page.getByTestId('lineage-linked')).toHaveCount(0, { timeout: 15_000 })
+  await portals.click({ timeout: 15_000 })
+  await expect(linkedIn).toHaveCount(0, { timeout: 15_000 })
 })

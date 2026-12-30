@@ -136,9 +136,9 @@ def test_the_names_a_brief_is_filed_under_are_never_marked():
     assert out["project_name"]["value"] == "Bake Off" and out["objection"]["value"] == "A doubt."
 
 
-def test_the_clients_own_words_are_not_cut_to_a_limit_and_the_mark_is_not_counted():
+def test_client_basis_fields_are_checked_and_the_mark_is_not_counted():
     long_text = " ".join(["word"] * 90)
-    assert checks.revisions({"background": {"value": long_text, "basis": "client"}}) == []
+    assert checks.revisions({"background": {"value": long_text, "basis": "client"}})
     assert checks.revisions({"background": {"value": long_text, "basis": "assumption"}})
     near = "To confirm: " + " ".join(["word"] * 68)  # 68 words, 70 with the mark
     assert checks.facts({"background": {"value": near, "basis": "assumption"}})["background"]["words"] == 68

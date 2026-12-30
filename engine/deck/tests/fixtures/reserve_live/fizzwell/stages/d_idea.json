@@ -1,0 +1,655 @@
+{
+ "campaign_line": "The taste you know, now with no sugar.",
+ "campaign_line_refs": [
+  "req:r11"
+ ],
+ "idea": "Fizzwell Zero tells the gran's-drink joke first, so holding the can shows you're in on it.",
+ "how_it_answers": "The objection is taste, but the real block is being seen with the can. The joke takes away the embarrassment, so people pick one up. Sampling then lets them judge the taste for themselves. The taste line runs only once taste tests back it, and loyal over-40s who know the original give the verdict.",
+ "how_it_answers_refs": [
+  "req:r12",
+  "req:r7",
+  "req:r36",
+  "req:r30",
+  "req:r16"
+ ],
+ "executions": [
+  {
+   "id": "e1",
+   "channel": "Out of home and in-store",
+   "role": "Say the gran's-drink line first, near the convenience stores where the group picks a can.",
+   "copy": [
+    "Yes, it's your gran's drink. She had taste.",
+    "Now with no sugar. In the chiller.",
+    "Bottled in Northern Ireland since 1962."
+   ],
+   "answer": "Dramatises the 'won't be seen with their gran's drink' half. The brand makes the joke before any mate can, so there is nothing left to tease.",
+   "visual": {
+    "kind": "image_prompt",
+    "prompt": "A plain lemon and lime soft drink can with no visible logo, standing on a ledge outside a corner convenience store on a grey Northern Ireland street. Flat daylight, deadpan documentary photography, no people's faces, no text.",
+    "status": "illustrative, not final"
+   },
+   "refs": [
+    "req:r34",
+    "req:r22",
+    "req:r15",
+    "req:r26",
+    "req:r27"
+   ]
+  },
+  {
+   "id": "e2",
+   "channel": "Social and short video",
+   "role": "Gran's Verdict: loyal over-40 fans taste Zero on camera and give a deadpan verdict for younger viewers to share.",
+   "copy": [
+    "Gran's verdict on Zero.",
+    "She knows what it should taste like. Over to her.",
+    "The taste you know, now with no sugar."
+   ],
+   "answer": "Dramatises the 'They'd back a local brand' half. The fans who know the original judge it, so the group is not backing gran's drink blind, and older fans are in the joke rather than the butt of it. Verdicts are filmed as they happen, and the line runs once taste tests back it.",
+   "visual": {
+    "kind": "layout_hint",
+    "hint": "Vertical short-video frame. An older fan at a kitchen table tastes from an unbranded lemon and lime can, unimpressed then quietly approving. Caption at the top, Northern Ireland bottling credit at the bottom.",
+    "status": "illustrative, not final"
+   },
+   "refs": [
+    "req:r33",
+    "req:r16",
+    "req:r24",
+    "req:r30"
+   ]
+  },
+  {
+   "id": "e3",
+   "channel": "Sport and local partnerships",
+   "role": "Own the Saturday football moment through local club partnerships, with the can on the terrace wall.",
+   "copy": [
+    "Saturday. Terrace. Gran's drink. No apologies.",
+    "Bottled in Northern Ireland since 1962."
+   ],
+   "answer": "Dramatises the 'They'd back a local brand' half. At the local ground, picking the drink from here becomes part of backing your own side.",
+   "visual": {
+    "kind": "image_prompt",
+    "prompt": "A lemon and lime soft drink can with no logo resting on a concrete terrace wall at a small local football ground, overcast Saturday, blurred adult fans in the stand behind. Plain, dry, documentary style, no text.",
+    "status": "illustrative, not final"
+   },
+   "refs": [
+    "req:r35",
+    "req:r23",
+    "req:r15",
+    "req:r26",
+    "req:r27"
+   ]
+  },
+  {
+   "id": "e4",
+   "channel": "Sampling",
+   "role": "Prove the taste, the main doubt, at Saturday football and night-out spots, served to adults only.",
+   "copy": [
+    "Taste it before you judge it.",
+    "Your gran won't tell anyone.",
+    "The taste you know, now with no sugar."
+   ],
+   "answer": "Dramatises the 'They'd back a local brand' half. The group tastes the local can together and settles the taste doubt for themselves. The line on the stand goes up only once taste tests back it.",
+   "visual": {
+    "kind": "layout_hint",
+    "hint": "Sampling stand card with one large deadpan line, a small can, and the Northern Ireland bottling credit. Staffed for adults, in soft-drink-only settings.",
+    "status": "illustrative, not final"
+   },
+   "refs": [
+    "req:r36",
+    "req:r12",
+    "req:r10",
+    "req:r30"
+   ]
+  },
+  {
+   "id": "e5",
+   "channel": "Social and short video",
+   "role": "Posts built to be screenshotted and sent to the group chat, so telling friends is designed into the work.",
+   "copy": [
+    "Sent from gran's drink.",
+    "Screenshot it. Send it to the one who'll say something.",
+    "Bottled in Northern Ireland."
+   ],
+   "answer": "Dramatises the 'won't be seen with their gran's drink' half. The joke reaches the group chat first, so being seen holding the can becomes the point, not the risk.",
+   "visual": {
+    "kind": "layout_hint",
+    "hint": "Screenshot-sized post: black deadpan text on a lemon background, a can in the bottom corner, bottling credit small underneath.",
+    "status": "illustrative, not final"
+   },
+   "refs": [
+    "req:r19",
+    "req:r3",
+    "req:r33",
+    "req:r27"
+   ]
+  }
+ ],
+ "channel_roles": [
+  {
+   "channel": "Social and short video",
+   "role": "Reach 18 to 34s with local stories worth sharing: the joke and the gran's verdict, made to be sent on."
+  },
+  {
+   "channel": "Out of home and in-store",
+   "role": "Put Zero where the convenience stores are, saying the gran's-drink line first at the moment of choice."
+  },
+  {
+   "channel": "Sport and local partnerships",
+   "role": "Own the Saturday football moment: the local can on the local terrace."
+  },
+  {
+   "channel": "Sampling",
+   "role": "Prove the taste, the main doubt, so the joke ends in a can people have tried."
+  }
+ ],
+ "channel_roles_refs": [
+  "req:r33",
+  "req:r34",
+  "req:r35",
+  "req:r36",
+  "req:r8"
+ ],
+ "measurement_title": "We judge the joke on litres and new young households, and track whether gran's drink stops being a reason to pass.",
+ "measurement": [
+  {
+   "kpi": "Litres of Fizzwell Zero sold",
+   "baseline": null,
+   "refs": [
+    "req:r1",
+    "req:r38",
+    "req:r39",
+    "req:r41"
+   ],
+   "basis": "brief",
+   "how": "In-flight sales reads, with a regional holdout comparing sales where the work runs and where it does not."
+  },
+  {
+   "kpi": "New 18 to 34 households",
+   "baseline": null,
+   "refs": [
+    "req:r2",
+    "req:r38",
+    "req:r42"
+   ],
+   "basis": "brief",
+   "how": "Household count read after the launch year."
+  },
+  {
+   "kpi": "Zero as a share of the Fizzwell brand",
+   "baseline": null,
+   "refs": [
+    "req:r1",
+    "req:r42"
+   ],
+   "basis": "brief",
+   "how": "Share of brand read after the launch year."
+  },
+  {
+   "kpi": "Young adults who see Fizzwell as their grandparents' drink",
+   "baseline": null,
+   "refs": [
+    "req:r40",
+    "req:r4",
+    "req:r7"
+   ],
+   "basis": "brief",
+   "how": "Tracker wave before launch and one after on 'grandparents' drink', with an added question on whether they would be happy holding the can in front of mates."
+  },
+  {
+   "kpi": "Young adults who believe Zero tastes close to the original",
+   "baseline": null,
+   "refs": [
+    "req:r40",
+    "req:r4"
+   ],
+   "basis": "brief",
+   "how": "Taste question in the before and after tracker waves."
+  },
+  {
+   "kpi": "Sampling redemption",
+   "baseline": null,
+   "refs": [
+    "req:r41",
+    "req:r36"
+   ],
+   "basis": "brief",
+   "how": "In-flight redemption read from the sampling activity at football and night-out spots."
+  },
+  {
+   "kpi": "Over-40s who still feel Fizzwell is theirs",
+   "baseline": null,
+   "refs": [
+    "req:r5",
+    "req:r9"
+   ],
+   "basis": "proposal",
+   "how": "Proposed question for loyal over-40s in the before and after tracker waves, to check the joke includes them rather than drops them."
+  }
+ ],
+ "measurement_plan_title": "Sales and holdout reads move first; households, share and the gran's-drink view need the full year and the after wave.",
+ "measurement_plan": [
+  {
+   "kpi": "Litres of Fizzwell Zero sold",
+   "baseline": null,
+   "target": "3.5 million litres in the 12 months from launch on 1 March 2027",
+   "lag": "Moves from launch; first holdout read once the first phase has run.",
+   "confounders": "Warm weather, the football calendar, price promotions by global zero sugar and energy brands, and distribution gains. The regional holdout allows for these because both regions share them.",
+   "refs": [
+    "req:r1",
+    "req:r38",
+    "req:r39",
+    "req:r37"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "New 18 to 34 households",
+   "baseline": null,
+   "target": "At least 100,000",
+   "lag": "Read after the launch year.",
+   "confounders": "Wider distribution or listing changes, and seasonal buying. Compare holdout and campaign regions on household gains.",
+   "refs": [
+    "req:r2",
+    "req:r42",
+    "req:r39"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Zero as a share of the Fizzwell brand",
+   "baseline": null,
+   "target": "30 percent of the brand",
+   "lag": "Read after the launch year.",
+   "confounders": "Activity behind the original, and the original's own sales trend. Read share alongside total brand volume.",
+   "refs": [
+    "req:r1",
+    "req:r42"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Young adults who see Fizzwell as their grandparents' drink",
+   "baseline": null,
+   "target": "to agree",
+   "lag": "Read at the after-launch tracker wave.",
+   "confounders": "Other brand activity and wider talk about local brands. Hold the tracker questions identical across waves and compare regions.",
+   "refs": [
+    "req:r40",
+    "req:r4"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Young adults who believe Zero tastes close to the original",
+   "baseline": null,
+   "target": "to agree",
+   "lag": "Read at the after-launch tracker wave; it depends on how many people have been sampled.",
+   "confounders": "Competitor zero sugar launches and how widely people have been sampled. Split results by sampled and not sampled.",
+   "refs": [
+    "req:r40",
+    "req:r4",
+    "req:r36"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Sampling redemption",
+   "baseline": null,
+   "target": "to agree",
+   "lag": "Moves in flight, from the first sampling sessions.",
+   "confounders": "Weather at outdoor sessions and fixture changes. Compare like-for-like sessions.",
+   "refs": [
+    "req:r41"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Over-40s who still feel Fizzwell is theirs",
+   "baseline": null,
+   "target": "to agree",
+   "lag": "Read at the after-launch tracker wave.",
+   "confounders": "Changes to the original or its availability. Ask the same question in both waves.",
+   "refs": [
+    "req:r5",
+    "req:r9"
+   ],
+   "basis": "proposal"
+  }
+ ],
+ "timeline": [
+  {
+   "phase": "Before launch: taste tests to evidence the taste claim, the pre-launch tracker wave, a compliance check of placements, and Zero stocked where the work runs",
+   "when": "Before launch on 1 March 2027",
+   "refs": [
+    "req:r30",
+    "req:r40",
+    "req:r29",
+    "req:r37"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Launch: sampling leads, with out of home and in-store near convenience stores and the first social posts",
+   "when": "From 1 March 2027",
+   "refs": [
+    "req:r37",
+    "req:r32",
+    "req:r36"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Football phases: terrace partnerships and sampling around Saturday fixtures",
+   "when": "Around the football calendar; dates to agree",
+   "refs": [
+    "req:r32",
+    "req:r35"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "In flight: sales and sampling redemption reads, holdout comparison and fresh deadpan lines",
+   "when": "Through the 12 months from launch",
+   "refs": [
+    "req:r41",
+    "req:r39",
+    "req:r37"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "After: the second tracker wave, then household count and share of brand",
+   "when": "After the launch year",
+   "refs": [
+    "req:r40",
+    "req:r42"
+   ],
+   "basis": "brief"
+  }
+ ],
+ "process": [
+  {
+   "step": "Prove the taste",
+   "text": "Run the taste tests the claim needs before the campaign line goes into paid work."
+  },
+  {
+   "step": "Size the gap",
+   "text": "Use the pre-launch tracker to measure how widely young adults hold the gran's-drink view."
+  },
+  {
+   "step": "Build the line bank",
+   "text": "Write a stream of deadpan lines, each checked so it flatters gran and never mocks the older base."
+  },
+  {
+   "step": "Launch taste-first",
+   "text": "Lead with sampling at football and night-out spots, backed by out of home, in-store and social."
+  },
+  {
+   "step": "Read and refresh",
+   "text": "Read sales, redemption and the holdout in flight, and retire lines that wear out."
+  }
+ ],
+ "innovation": {
+  "title": "Four ways the joke works harder than the media list",
+  "points": [
+   {
+    "text": "The over-40s become the taste proof. Gran gives the verdict, so the base is inside the joke instead of being tiptoed around.",
+    "refs": [
+     "req:r16",
+     "req:r9",
+     "req:r5",
+     "req:r24"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "Every piece is built to be screenshotted and sent to the group chat, so telling friends is designed in from the start.",
+    "refs": [
+     "req:r3",
+     "req:r19"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "Sampling is the punchline. The joke gets the can picked up, the taste closes the case, and the taste line waits for evidence.",
+    "refs": [
+     "req:r36",
+     "req:r30",
+     "req:r12"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "The work sits where the choice happens, around about 2,400 convenience stores and Saturday grounds, and a regional holdout proves what it sold.",
+    "refs": [
+     "brief:background",
+     "req:r34",
+     "req:r35",
+     "req:r39"
+    ],
+    "basis": "brief"
+   }
+  ]
+ },
+ "chain": {
+  "insight_phrase": "won't be seen with their gran's drink",
+  "strategy_phrase": "That's my gran's drink.",
+  "idea_phrase": "tells the gran's-drink joke first",
+  "proof_phrase": "holding the can",
+  "because": {
+   "insight_to_idea": "If the brand says the gran's-drink line first, there is nothing left for mates to tease.",
+   "idea_to_proof": "If the joke works, the tracker shows young adults happy holding the can in front of mates."
+  }
+ },
+ "risks": [
+  {
+   "risk": "The campaign line rests on a taste claim that needs taste-test evidence first.",
+   "mitigation": "Run taste tests before launch; let sampling lead, and run the line in paid work only once evidence backs it.",
+   "refs": [
+    "req:r30",
+    "req:r11"
+   ],
+   "basis": "brief"
+  },
+  {
+   "risk": "A gran joke could tip into mocking the loyal over-40s.",
+   "mitigation": "Every line flatters gran; test lines with loyal fans before release, and track over-40s' sense of ownership.",
+   "refs": [
+    "req:r9",
+    "req:r24",
+    "req:r5"
+   ],
+   "basis": "brief"
+  },
+  {
+   "risk": "Night-out and football settings could reach under-18s or breach HFSS rules on promotions before 9pm.",
+   "mitigation": "Target adults, check each placement with compliance, and confirm whether HFSS rules apply to Zero.",
+   "refs": [
+    "req:r10",
+    "req:r29"
+   ],
+   "basis": "brief"
+  },
+  {
+   "risk": "The work sends people to the chiller; empty fridges waste the demand it creates.",
+   "mitigation": "Confirm Zero stock in convenience stores near each phase's activity before it runs.",
+   "refs": [
+    "req:r34",
+    "brief:background"
+   ],
+   "basis": "proposal"
+  }
+ ],
+ "competition": {
+  "title": "The other routes on the table, and why the joke beats them",
+  "alternatives": [
+   {
+    "name": "The 'at the fridge' route: presence at the chiller over persuasion",
+    "why_chosen": "It is simpler and puts everything into being there when the group picks a can.",
+    "how_we_win": "Presence alone leaves the embarrassment in place, so a gran's drink stays in the fridge. Our plan uses the same stores and adds the reason to pick it up.",
+    "refs": [
+     "c1",
+     "req:r7",
+     "req:r34"
+    ]
+   },
+   {
+    "name": "The taste-proof route: fans who know the original vouch for Zero",
+    "why_chosen": "It goes straight at the stated objection that zero sugar never tastes the same.",
+    "how_we_win": "We keep loyal fans as the taste proof inside the joke, and add the social permission that taste alone cannot give.",
+    "refs": [
+     "c3",
+     "req:r12",
+     "req:r16"
+    ]
+   }
+  ],
+  "plan": "Show that the joke carries both rival routes inside it: the stores give presence, and sampling and gran's verdict give the taste."
+ },
+ "concept": {
+  "platform": {
+   "name": "In On The Joke",
+   "how_it_lasts": "There is always another way to admit the gran's-drink reputation, so lines can be refreshed for years while the joke stays the same."
+  },
+  "key_visual": {
+   "description": "A single lemon and lime can of Fizzwell Zero stands on a concrete terrace wall at a small local football ground in Northern Ireland, an older fan's hand just letting go as a young adult's hand reaches in. Overcast Saturday light, flat and documentary, with no added words or logos in the picture."
+  },
+  "manifesto": "Let's get it out of the way. Fizzwell is your gran's drink. It was on her table, in her fridge when you called round. We're not going to pretend otherwise. We're proud of it. Because your gran knew a thing or two. She knew where she was from, and she knew what a proper lemon and lime should taste like. Now it's your turn. Not because you inherited it, but because you picked it. On the terrace on a Saturday. On the table on a night out. In front of the mates who'll definitely say something. Let them. You're already in on the joke. And your gran's still in on it too, because it was hers first. It's still bottled at home. It's still the one from here. It just lost the sugar on the way. Taste it, then decide. The taste you know, now with no sugar.",
+  "script": {
+   "length_s": 30,
+   "title": "Gran's Drink",
+   "scenes": [
+    {
+     "time": "0-5s",
+     "visual": "Close on a can of Fizzwell Zero on a terrace wall at a small local ground, grey Saturday.",
+     "vo": "Yes. It's your gran's drink.",
+     "super": "",
+     "sfx": "Low crowd murmur, wind."
+    },
+    {
+     "time": "5-11s",
+     "visual": "A young adult reaches for the can. Their mates stop and stare, deadpan.",
+     "vo": "She knew what she was doing.",
+     "super": "",
+     "sfx": "A single cough from the row behind."
+    },
+    {
+     "time": "11-17s",
+     "visual": "An older fan in the stand opens a can of Zero, sips, and nods once, unbothered.",
+     "vo": "Ask her what it should taste like.",
+     "super": "",
+     "sfx": "Can cracks open."
+    },
+    {
+     "time": "17-23s",
+     "visual": "Cans pass along the row of mates. One tastes, shrugs and looks quietly impressed.",
+     "vo": "Then try it yourself.",
+     "super": "Fizzwell Zero",
+     "sfx": "Crowd lifts at a near miss."
+    },
+    {
+     "time": "23-30s",
+     "visual": "Back to the can on the wall, the 1962 can design in view.",
+     "vo": "Fizzwell Zero. The taste you know, now with no sugar.",
+     "super": "The taste you know, now with no sugar. Bottled in Northern Ireland.",
+     "sfx": "Whistle in the distance."
+    }
+   ]
+  },
+  "stretch": {
+   "years": [
+    {
+     "year": 1,
+     "what": "Tell the joke first: launch with sampling, terrace partnerships and a bank of deadpan lines near convenience stores."
+    },
+    {
+     "year": 2,
+     "what": "Hand the joke over: the group and loyal fans write the lines, shared from their own group chats."
+    },
+    {
+     "year": 3,
+     "what": "The joke becomes the habit: lines move from gran to the group's own Saturday and night-out rituals."
+    }
+   ],
+   "channels": [
+    {
+     "channel": "Social and short video",
+     "how": "A steady stream of screenshot-ready lines and gran's verdict films."
+    },
+    {
+     "channel": "Out of home and in-store",
+     "how": "Deadpan captions near convenience stores and on chillers, refreshed each phase."
+    },
+    {
+     "channel": "Sport and local partnerships",
+     "how": "The can on local terraces, with gran's-drink lines on match days."
+    },
+    {
+     "channel": "Packaging",
+     "how": "Limited can captions that admit the reputation, alongside the 1962 design and the bottling credit."
+    },
+    {
+     "channel": "Local radio",
+     "how": "A flat local voice reading one dry line, with no jingle and no hype."
+    }
+   ],
+   "where_it_breaks": "If the gran's-drink view is less widely held than we think, or the lines start mocking older fans, the joke has nothing to defuse."
+  }
+ },
+ "messages": [
+  {
+   "req": "r11",
+   "line": "The taste you know, now with no sugar."
+  },
+  {
+   "req": "r12",
+   "line": "Taste it before you judge it."
+  },
+  {
+   "req": "r13",
+   "line": "Yes, it's your gran's drink. She had taste."
+  },
+  {
+   "req": "r14",
+   "line": "The taste you know, now with no sugar."
+  },
+  {
+   "req": "r15",
+   "line": "Bottled in Northern Ireland since 1962."
+  },
+  {
+   "req": "r16",
+   "line": "She knows what it should taste like. Over to her."
+  },
+  {
+   "req": "r17",
+   "line": "Saturday. Terrace. Gran's drink. No apologies."
+  },
+  {
+   "req": "r18",
+   "line": "The over-40s become the taste proof. Gran gives the verdict, so the base is inside the joke instead of being tiptoed around."
+  },
+  {
+   "req": "r19",
+   "line": "Screenshot it. Send it to the one who'll say something."
+  },
+  {
+   "req": "r20",
+   "line": "The zero sugar lemon and lime, proudly bottled in Northern Ireland."
+  }
+ ],
+ "stage": "d_idea_and_executions",
+ "produced_by": "live claude-opus-5-5",
+ "usage": {
+  "prompt_tokens": 10447,
+  "completion_tokens": 17675,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-opus-5-5",
+  "secs": 166.0,
+  "calls": 1,
+  "usd": 0.3953,
+  "usd_estimated": true
+ }
+}

@@ -35,7 +35,6 @@ import functools
 import json
 import os
 import re
-import shutil
 import sys
 from pathlib import Path
 
@@ -45,8 +44,6 @@ import engine_env  # noqa: E402
 engine_env.load()
 import brief_llm  # noqa: E402
 from brief_llm import (  # noqa: E402,F401
-    CLI_FALLBACK_TTL_S,
-    CLI_TIMEOUT_S,
     GROUNDED_FIELDS,
     HAIKU,
     HERO_FIELDS,
@@ -61,9 +58,6 @@ from brief_llm import (  # noqa: E402,F401
     ROUTE_EFFORT,
     THINKING_HEADROOM,
     _CHAIN_LOGGED,
-    _CLI_DEFAULT_EFFORT,
-    _CLI_FALLBACK,
-    _CLI_FALLBACK_LOCK,
     _COOLDOWN_SECS,
     _DEFAULT_CHAIN,
     _EFFORT_TL,
@@ -81,14 +75,10 @@ from brief_llm import (  # noqa: E402,F401
     _THINKING_MODELS,
     _Truncated,
     _allow_nonclaude,
-    _api_account_failure,
     _call_link,
     _chat,
     _chat_anthropic,
-    _chat_claude_cli,
     _chat_openai_compatible,
-    _claude_transport,
-    _cli_fallback_active,
     _cooldown,
     _json_call,
     _ledger,
@@ -105,7 +95,6 @@ from brief_llm import (  # noqa: E402,F401
     _stats_scope,
     _stats_snapshot,
     _stats_usage,
-    _switch_to_cli,
     _thinking_headroom,
     judge_route,
     list_models,
@@ -163,6 +152,7 @@ import research_facts  # noqa: E402  (verified facts from the knowledge layer, C
 _facts_mod = research_facts   # the module, where a parameter of the same name shadows it
 import research_decisions  # noqa: E402  (what people decided on the research, ADR 0015)
 _decisions_mod = research_decisions
+import brief_issues  # noqa: E402  (what is wrong with or missing from the brief, flagged: brief_object.brief_issues)
 
 
 def _cap(value, status="fact", quote=None, conf=0.6):
@@ -262,11 +252,14 @@ Also detect single-mindedness of the WHOLE brief: one brief = one strategy.
 If it bundles mutually exclusive strategies or multiple separate jobs
 (e.g. several exercises/events/streams), say how to split it.
 
+""" + "\n\n" + brief_issues.PROMPT + """
+
 Return ONLY raw JSON (no fences, no commentary):
 {"dimensions": [ ...exactly the 7 above... ],
  "single_mindedness": {"verdict": "single"|"multiple",
                        "split_into": ["one line per separate brief", ...]},
- "summary": "one sentence on overall brief quality"}"""
+ "summary": "one sentence on overall brief quality",
+ "brief_issues": [ ... ]}"""
 
 
 # The zone-3 strategic fields are GENERATED, not extracted (the guided-generative
@@ -2247,7 +2240,9 @@ def score_betterbriefs(text, fields=None):
             "single_mindedness": {
                 "verdict": "multiple" if multiple else "single",
                 "split_into": [str(s) for s in split] if (multiple and isinstance(split, list)) else []},
-            "summary": str(obj.get("summary") or ""), "mode": "llm"}
+            "summary": str(obj.get("summary") or ""), "mode": "llm",
+            # the problems in the brief itself (brief_issues.PROMPT), raw: run() verifies, merges and lifts them out
+            **({"brief_issues": obj["brief_issues"]} if isinstance(obj.get("brief_issues"), list) else {})}
 
 
 # ---------------------------------------------------------------------------
@@ -3143,22 +3138,15 @@ def _warm_validator() -> None:
 
 def _require_claude(provider: str) -> None:
     """Raise NoClaudeAvailable when the lead provider is anthropic, non-Claude links are not
-    allowed (BRIEF_ALLOW_NONCLAUDE unset) and the chosen transport has no way to reach Claude:
-    `api` needs ANTHROPIC_API_KEY, `cli` needs the `claude` CLI, `auto` needs either. A
-    no-op for any other provider. Checked once at the start of run()."""
-    if provider != "anthropic" or _allow_nonclaude():
-        return
-    t = _claude_transport()
-    have_key, have_cli = bool(os.environ.get("ANTHROPIC_API_KEY")), bool(shutil.which("claude"))
-    if (t == "api" and have_key) or (t == "cli" and have_cli) or (t == "auto" and (have_key or have_cli)):
+    allowed (BRIEF_ALLOW_NONCLAUDE unset) and there is no ANTHROPIC_API_KEY: the real key, or
+    `local` from scripts/model-local's env (the one local model backend, on the developer's
+    Claude Code login). A no-op for any other provider. Checked once at the start of run()."""
+    if provider != "anthropic" or _allow_nonclaude() or os.environ.get("ANTHROPIC_API_KEY"):
         return
     raise NoClaudeAvailable(
-        f"no Claude available on transport '{t}': "
-        + ("set ANTHROPIC_API_KEY" if t == "api" else
-           "install and log in to Claude Code (`claude`)" if t == "cli" else
-           "set ANTHROPIC_API_KEY or install Claude Code")
-        + ", or BRIEF_CLAUDE_TRANSPORT=cli|auto, or BRIEF_ALLOW_NONCLAUDE=1 to let a non-Claude "
-          "link write the brief (not for production).")
+        "no Claude available: set ANTHROPIC_API_KEY, or run on your Claude Code login through the "
+        "local model backend (scripts/model-local run …, or source scripts/model-local-env.sh), or "
+        "BRIEF_ALLOW_NONCLAUDE=1 to let a non-Claude link write the brief (not for production).")
 
 
 class _Inline:
@@ -3247,7 +3235,9 @@ def run(path: Path | None, client=None, project=None, loops37=False, golden=Fals
       loop2_brief             the shaped brief, its open_questions and review.
       betterbriefs_scorecard  the BetterBriefs judge (or its heuristic fallback).
       loops3_7                only when loops37 is set.
-      loop2_golden            only when the golden extraction returned a result."""
+      loop2_golden            only when the golden extraction returned a result.
+      brief_issues            what is wrong with or missing from the brief (brief_issues.py): kind, topic,
+                              what, why_it_matters, question, quote, source; foreign passages quarantined."""
     _stats_reset()
     _t_run0 = dt.datetime.now()
     schema = json.loads((HERE / "brief_object.schema.json").read_text())
@@ -3458,7 +3448,13 @@ def run(path: Path | None, client=None, project=None, loops37=False, golden=Fals
         sc = f_score.result()
         if isinstance(sc, dict) and sc.get("mode") == "heuristic":
             sc = scorecard_heuristic(fields)           # the t=0 call had no capture to read
+        # The problems in the brief itself (contradictions, pasted-in foreign content, missing basics): the scorecard's model list,
+        # verified against the text, plus the rule checks. A captured value that repeats a foreign passage is lifted out of the
+        # brief and into its issue, so it is never adopted as the client's objective (brief_issues.quarantine).
+        raw_issues = sc.pop("brief_issues", None) if isinstance(sc, dict) else None
         out["betterbriefs_scorecard"] = sc
+        out["brief_issues"] = brief_issues.detect(text, raw_issues)
+        brief_issues.quarantine(out, out["brief_issues"])
         # Snapshot the LLM call ledger (a deep copy: the critic call that follows run()
         # must not change a finished brief's numbers) so optimisation work is measured per run.
         stats = _stats_snapshot()

@@ -116,3 +116,62 @@ fn a_laid_out_brief_prints_one_pdf_page_per_sheet_page() {
     let pages = text.matches("/Type /Page").count() - text.matches("/Type /Pages").count();
     assert_eq!(pages, 3, "one PDF page per sheet page");
 }
+
+// features/pdf-renders-offline: a page linking a stylesheet no one answers
+// (Google Fonts on UAT, 2026-12-10) prints in seconds. Before, the render
+// waited on it until the 60 s deadline and every brief PDF failed.
+#[test]
+fn a_page_linking_an_unreachable_stylesheet_prints_in_seconds() {
+    if !real_render_tests() {
+        return;
+    }
+    let tmp = write_temp_html(concat!(
+        "<!DOCTYPE html><html><head>",
+        // a non-routable address: a connection to it never answers
+        r#"<link rel="preconnect" href="https://10.255.255.1" />"#,
+        r#"<link href="https://10.255.255.1/css2?family=Geist&display=swap" rel="stylesheet" />"#,
+        "<style>body{font-family:Geist,sans-serif}</style></head><body><h1>Just Say OK</h1></body></html>"
+    ))
+    .unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let dest = dir.path().join("brief.pdf");
+    let t = std::time::Instant::now();
+    napkin_host::export::render_pdf(&tmp, dest.to_str().unwrap()).expect("it prints");
+    assert!(std::fs::read(&dest).unwrap().starts_with(b"%PDF-"));
+    assert!(
+        t.elapsed() < std::time::Duration::from_secs(15),
+        "the render waited on the network ({:?})",
+        t.elapsed()
+    );
+}
+
+// features/pdf-a4-fonts: a page that names only a margin (research, the brief's
+// text-only export, UAT 2026-12-11) prints on A4, not Chromium's US Letter; a page
+// that names its own paper keeps it.
+#[test]
+fn a_page_naming_only_a_margin_prints_on_a4() {
+    if !real_render_tests() {
+        return;
+    }
+    let media_box = |html: &str| {
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("out.pdf");
+        finish_export(
+            "pdf",
+            &write_temp_html(html).unwrap(),
+            dest.to_str().unwrap(),
+        )
+        .expect("it prints");
+        let text = String::from_utf8_lossy(&std::fs::read(&dest).unwrap()).into_owned();
+        let at = text.find("/MediaBox [").expect("a page size");
+        text[at + 11..at + text[at..].find(']').unwrap()].to_string()
+    };
+    let a4 = media_box(
+        "<!DOCTYPE html><html><head><style>@page{margin:16mm}</style></head><body><p>Research</p></body></html>",
+    );
+    assert!(a4.starts_with("0 0 594.9"), "A4 is 595 x 842 pt, not {a4}");
+    let letter = media_box(
+        "<!DOCTYPE html><html><head><style>@page{size:letter}</style></head><body><p>x</p></body></html>",
+    );
+    assert_eq!(letter, "0 0 612 792", "the page's own size wins");
+}

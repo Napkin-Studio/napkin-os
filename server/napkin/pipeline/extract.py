@@ -33,6 +33,7 @@ from ..doc import (CAMPAIGN_FIELDS, GATES, LIST_FIELDS, NOT_EXTRACTED, build_mat
 from ..rules import budget as budget_rules
 from ..rules import markets as market_rules
 from ..rules.quotes import find_quote
+from ..brief.fields import short_name
 from ..util import bad, iso, lid, slug, uid
 from .. import reasoning as rsn
 
@@ -42,7 +43,9 @@ Report only what the material actually says. For every value give the exact quot
 character for character from that material) it was read from, and the material_id.
 When the material does not support a field, return null (or an empty list). Never infer,
 never default, never use outside knowledge. Relative dates ("next spring") are not dates.
-Markets are countries: return ISO 3166-1 alpha-2 codes (the United Kingdom is GB).
+Markets are countries: return ISO 3166-1 alpha-2 codes (the United Kingdom is GB). Northern Ireland,
+written "NI" or in full, is part of the United Kingdom: return GB for it (NI is Nicaragua only when the
+material names Nicaragua).
 Budget: report the amount and currency exactly as stated; do not convert.
 Slugs are lowercase snake_case (tv, bvod, ooh, audio, social_meta, tvc_30, social_cutdowns, ooh_6sheet).
 The grounds are for what was filled and what was left out: cite the material_id each point rests on.""" + rsn.GUIDE
@@ -119,9 +122,11 @@ def _date(s) -> bool:
     return isinstance(s, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", s) is not None
 
 
-def verify(raw: dict, mats: list, subject_name: str | None) -> tuple[dict, list]:
+def verify(raw: dict, mats: list, subject_name: str | None, told: list | None = None) -> tuple[dict, list]:
     """Model candidates -> {field: {value, span | item_spans}} that the rules
-    accept, plus notes on what was dropped."""
+    accept, plus notes on what was dropped. `told` collects what a person is told
+    that is not a drop (a market researched as another)."""
+    told = [] if told is None else told
     by_id = {m.id: m for m in mats}
     out, notes = {}, []
 
@@ -144,11 +149,20 @@ def verify(raw: dict, mats: list, subject_name: str | None) -> tuple[dict, list]
             out["campaign_type"] = {"value": it["value"], "span": sp}
     items = {}
     for it in raw.get("markets") or []:
-        code = market_rules.normalise(it.get("code"))
+        said = it.get("quote") or ""
+        code = market_rules.normalise(it.get("code"), said)
         if not code:
             notes.append(f"markets: {it.get('code')!r} is not an ISO 3166-1 alpha-2 code; dropped")
             continue
+        # Never folded or dropped without a word (UAT 2026-12-11, #7): Northern Ireland is researched as GB, and says so.
+        ni = market_rules.northern_ireland(it.get("code"), said) or (
+            code == "GB" and re.search(r"\bNorthern Ireland\b", said, re.I))
         sp = one("markets", it)
+        word = ("Northern Ireland is researched as part of the UK (GB)." if ni else
+                f"{it.get('code')!r} is researched as {code}, already in the markets."
+                if code in items and str(it.get("code") or "").strip().upper() not in (code, "UK") else "")
+        if sp and word and word not in told:
+            told.append(word)
         if sp and code not in items:
             items[code] = sp
     if items:
@@ -273,8 +287,11 @@ def roster_proposals(facts: list, subject_ref: str | None) -> dict:
     return out
 
 
-# brief ask path -> campaign field, first non-empty wins (objective).
+# brief ask path -> campaign field, first non-empty wins (objective). The brief's project name is the research's
+# working name, so a research made from a brief is called what the brief is (features/campaign-name-exports.clan:
+# it downloaded as "campaign-research.pdf").
 UPSTREAM_ASK = [
+    ("project_name", "name"),
     ("client", "client_org"),
     ("audience", "audience_stated"),
     ("background", "problem"),
@@ -345,6 +362,12 @@ def upstream_proposals(clan: dict) -> dict:
             v = org_value(brief_name(v, workspace_client(clan)) or "")
             if not v:
                 continue
+        elif fname == "name":
+            # the words before any caveat, as the brief titles itself ("Proper Crunch (working name…)" -> "Proper Crunch"),
+            # and never the brief's "To confirm:" mark
+            v = short_name(re.sub(r"^\s*to confirm:\s*", "", v, flags=re.I))
+            if not v:
+                continue
         out[fname] = {"value": v, "upstream_refs": [f"{brief}#{path}"]}
     return out
 
@@ -382,7 +405,8 @@ def run_extract(doc, base, clan, inp, handler, caps, skip=(), did=None, action="
         {"materials": material_payload(mats), "subject_brand": subject_name,
          "fields": {f: FIELD_GUIDE[f if f != "budget_band" else "budget"] for f in wanted}},
         SCHEMA, max_tokens=8000) if mats else {}
-    cands, notes = verify(raw, mats, subject_name)
+    told: list = []
+    cands, notes = verify(raw, mats, subject_name, told)
     ext_client = cands.get("client_org")
     if "client_org" in proposed and ext_client and ext_client["value"]["ref"] == proposed["client_org"]["value"]["ref"]:
         proposed["client_org"]["value"] = ext_client["value"]  # the roster's ref, the material's spelling
@@ -451,7 +475,7 @@ def run_extract(doc, base, clan, inp, handler, caps, skip=(), did=None, action="
                  + f"; filled {len(written)} field(s) from {' and '.join(sources) or 'nothing'}; abstained on {len(abstained)}"
                  + (f"; held back {len(withheld)} human-owned" if withheld else "") + ".")
     reasoning, why_notes = extract_reasoning(raw.get("grounds"), mats, facts, proposed, campaign_patch, written,
-                                             abstained, withheld, notes)
+                                             abstained, withheld, notes, told)
     notes += why_notes
     dec = decision(doc, did, "edit", handler, action, rationale,
                    [f"campaign.{f}" for f in written] or ["campaign"], cites,
@@ -474,7 +498,7 @@ def _label(f: str) -> str:
     return f.replace("_", " ")
 
 
-def extract_reasoning(raw, mats, facts, proposed, campaign_patch, written, abstained, withheld, notes):
+def extract_reasoning(raw, mats, facts, proposed, campaign_patch, written, abstained, withheld, notes, told=()):
     """The extraction's reasoning: the model's points, cite-checked against the
     materials and pins it was given; certainty from the rules — every written
     value rests on a verbatim quote or a pin, and how many the model read that
@@ -519,6 +543,7 @@ def extract_reasoning(raw, mats, facts, proposed, campaign_patch, written, absta
         attention.append(f"The rules dropped {len(notes)} value(s) the model read: {'; '.join(notes[:3])}.")
     if withheld:
         attention.append(f"Held back {', '.join(_label(f) for f in withheld)}: a person owns them.")
+    attention += list(told)
     from_brief = [f for f in written if campaign_patch[f].get("upstream_refs")]
     from_rest = [f for f in written if f not in from_brief]
     said = ([f"{', '.join(_label(f) for f in from_rest)} from the material"] if from_rest else []) \

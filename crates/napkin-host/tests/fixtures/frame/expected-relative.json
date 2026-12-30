@@ -1,0 +1,164 @@
+{
+  "cases": {
+    "brief/web-relative/authored/capture/dark": {
+      "len": 868534,
+      "sha256": "5109793c7f942e7c02790f464c04c049483d4b054f5f84a41aaff23d1f4ddf7d"
+    },
+    "brief/web-relative/authored/capture/light": {
+      "len": 868535,
+      "sha256": "1eec3e118402d095abefcd13633e49df4680c0dc2c4c5fef325186f4bc914dee"
+    },
+    "brief/web-relative/authored/plain/dark": {
+      "len": 866816,
+      "sha256": "4504a06f25095048ac0c83c07b2ef4ca2e6114ac4874109e4224cf227701a349"
+    },
+    "brief/web-relative/authored/plain/light": {
+      "len": 866817,
+      "sha256": "dcd62b948dcb94da43c91c57e7090811b304bc8243ade36d88d5e47fbe33772e"
+    },
+    "brief/web-relative/legacy/capture/dark": {
+      "len": 857664,
+      "sha256": "cd0cdff85d9741c2d399e31c7245e2567503039050ec5ffeb81681fc9da64bfb"
+    },
+    "brief/web-relative/legacy/capture/light": {
+      "len": 857665,
+      "sha256": "9816868ff7da1e1b307a904d83f6d55d77d5d359069c4929d8e28287f732e503"
+    },
+    "brief/web-relative/legacy/plain/dark": {
+      "len": 855946,
+      "sha256": "bbb365ebc99e5d9d71d32a587e2613baff6b8d5833b745fa3c95e427026f0dbd"
+    },
+    "brief/web-relative/legacy/plain/light": {
+      "len": 855947,
+      "sha256": "f14cb7a442105cebe759abea009e8cd6c4ddd2cdf928fd27069124a1433e37f9"
+    },
+    "edge/web-relative/authored/capture/dark": {
+      "len": 20517,
+      "sha256": "fe625035f4febeb490f6b7129db8dabee16f113f7e81ba76ccc389871d1eaeaf"
+    },
+    "edge/web-relative/authored/capture/light": {
+      "len": 20517,
+      "sha256": "fe625035f4febeb490f6b7129db8dabee16f113f7e81ba76ccc389871d1eaeaf"
+    },
+    "edge/web-relative/authored/plain/dark": {
+      "len": 18799,
+      "sha256": "e4303d11b9e50c6744033c2345869338fa0175182ea247c41557340fe70d3d3f"
+    },
+    "edge/web-relative/authored/plain/light": {
+      "len": 18799,
+      "sha256": "e4303d11b9e50c6744033c2345869338fa0175182ea247c41557340fe70d3d3f"
+    },
+    "edge/web-relative/legacy/capture/dark": {
+      "len": 9647,
+      "sha256": "65c21229b87f9cee4a1b8b8481a3d801b9845d00cbe599faf8b046bbeae19921"
+    },
+    "edge/web-relative/legacy/capture/light": {
+      "len": 9647,
+      "sha256": "65c21229b87f9cee4a1b8b8481a3d801b9845d00cbe599faf8b046bbeae19921"
+    },
+    "edge/web-relative/legacy/plain/dark": {
+      "len": 7929,
+      "sha256": "c0c6a78abbcd1d828365a0ec6e2eb40b91db5bd8f6ec3f0da015e590eaafe350"
+    },
+    "edge/web-relative/legacy/plain/light": {
+      "len": 7929,
+      "sha256": "c0c6a78abbcd1d828365a0ec6e2eb40b91db5bd8f6ec3f0da015e590eaafe350"
+    },
+    "fragment/web-relative/authored/capture/dark": {
+      "len": 21580,
+      "sha256": "2add2c7ae0630498f2ecd5cbc8d249c46557b5f4407c78f3f79e2062199fc759"
+    },
+    "fragment/web-relative/authored/capture/light": {
+      "len": 21581,
+      "sha256": "a989fa1ca5e376c6a1c21d5ab08e95d79a0191600c4a5380d5de03f8df9a0ffc"
+    },
+    "fragment/web-relative/authored/plain/dark": {
+      "len": 19862,
+      "sha256": "be8fb8e5320ed46377ce72c747aeffd3cdc4bf7aad1d3d2d7486b830120b13c7"
+    },
+    "fragment/web-relative/authored/plain/light": {
+      "len": 19863,
+      "sha256": "24779a7e24705f0413b6fcf3ed94aec7a87b86d83597f96d6c5f153c341b4be5"
+    },
+    "fragment/web-relative/legacy/capture/dark": {
+      "len": 10710,
+      "sha256": "0d720055b7c66f3b99bbc1d8e87cd66b1594ab70ebd5d297693836dba666c367"
+    },
+    "fragment/web-relative/legacy/capture/light": {
+      "len": 10711,
+      "sha256": "fdde593855a9ec44fadc78bb9a46c4a16b0b39468328ad8267fc6251709d6896"
+    },
+    "fragment/web-relative/legacy/plain/dark": {
+      "len": 8992,
+      "sha256": "988f74c88727974fee5a8ae49fdac7fd9503d0f8a78cb3c63471aa50df72c663"
+    },
+    "fragment/web-relative/legacy/plain/light": {
+      "len": 8993,
+      "sha256": "50f4d28c77043012c5d396878ca807f956a568083ce6b99235dc595e07864197"
+    },
+    "nobody/web-relative/authored/capture/dark": {
+      "len": 20262,
+      "sha256": "76dd6163ffa8b2f5f83ad002eb0c46b575316182393e91a516a62c595bc128ae"
+    },
+    "nobody/web-relative/authored/capture/light": {
+      "len": 20263,
+      "sha256": "cba2971b85fcbaa1b06a31bba28ee82498b1611ed8ae2657e48333e13500b996"
+    },
+    "nobody/web-relative/authored/plain/dark": {
+      "len": 18544,
+      "sha256": "1b742e0d3f522779065d1b9619e5506d23ff18555c4331065a8dff12dee06110"
+    },
+    "nobody/web-relative/authored/plain/light": {
+      "len": 18545,
+      "sha256": "5fdc5f28f428fc37702ddf0d09a1f12e90da5ec391818870011d8640257ef238"
+    },
+    "nobody/web-relative/legacy/capture/dark": {
+      "len": 9392,
+      "sha256": "c095ce7c5362265d36d4bc2dd34addc93aaa5b25d689c2f012dc67612ec9ffe6"
+    },
+    "nobody/web-relative/legacy/capture/light": {
+      "len": 9393,
+      "sha256": "d247d0531eba9374750bffd51183d4f470838429ac849d0e7b7304b2b9c8c6cf"
+    },
+    "nobody/web-relative/legacy/plain/dark": {
+      "len": 7674,
+      "sha256": "4eead0fbab7c5df22331ec8ab461b69d91664f9ad3f28221afca617e51e941aa"
+    },
+    "nobody/web-relative/legacy/plain/light": {
+      "len": 7675,
+      "sha256": "429fae57a68d5bff51ef8912b47014b408289caa6344ca0b9a46409ddb454305"
+    },
+    "research/web-relative/authored/capture/dark": {
+      "len": 1024502,
+      "sha256": "45a7fb84cd02fcfc1727abaddf5a6bfdf2cad055ab87f296db10bd9c16bf0bce"
+    },
+    "research/web-relative/authored/capture/light": {
+      "len": 1024503,
+      "sha256": "a71eb4a7c7df771d9a753c05da6ae18e92a613ad0e4bed62652ec0232c0e07f6"
+    },
+    "research/web-relative/authored/plain/dark": {
+      "len": 1022784,
+      "sha256": "a7dab09d8321feb2f3e221b126ecac4cb3706d726a09dc25eed0739f6c2a05de"
+    },
+    "research/web-relative/authored/plain/light": {
+      "len": 1022785,
+      "sha256": "df782dae41b5ad786996f1de716cdad3564602027a9717fd36e2a4ea9f36870a"
+    },
+    "research/web-relative/legacy/capture/dark": {
+      "len": 1013632,
+      "sha256": "ef27560426cf96c269157ea63489224a89189acf5e4816a08c53f5d31f3d41eb"
+    },
+    "research/web-relative/legacy/capture/light": {
+      "len": 1013633,
+      "sha256": "4ca73b5745ea0f248389e5170dae41eef7d3f949bcd81a506f8f003e8bb9096e"
+    },
+    "research/web-relative/legacy/plain/dark": {
+      "len": 1011914,
+      "sha256": "0b04a7c81e781217b9f0f7aa99e078b49a3e473cc55c61286117387f94f5165e"
+    },
+    "research/web-relative/legacy/plain/light": {
+      "len": 1011915,
+      "sha256": "1e7614ec45f63910bd2e967b5f8121bbf73a590071c7dc5cee67ea5c58b65421"
+    }
+  }
+}

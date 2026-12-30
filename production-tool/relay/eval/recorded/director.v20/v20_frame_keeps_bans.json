@@ -1,0 +1,5 @@
+{
+ "version": "director.v20",
+ "model": "eu.anthropic.claude-opus-5-5",
+ "reply": "{\"op\": \"frame\", \"question\": null, \"providerJob\": {\"provider\": \"runway\", \"model\": \"gemini_image3_pro\", \"prompt\": \"A storyboard frame, 16:9: a customer orders tea at the caf\u00e9 counter. Medium shot, the customer framed well inside the edges, caught mid-moment and not looking at the camera. A real caf\u00e9 with worn wood and ceramic cups only, in natural window light; a warm, unhurried mood. Teal, cream and rust accents in clothing and crockery. The counter is clear of phones; plain walls without neon. No other brands, logos or readable trademarks. Full-bleed cinematic image; no text, captions, borders or panels.\", \"refs\": [], \"ratio\": \"1344:768\", \"outputs\": 1}, \"rationale\": \"No refs or words given, so the frame comes from the shot's action and camera, the imagery rule and its don'ts, three palette accents, and the warm tone for mood.\", \"confidence\": 0.85}"
+}

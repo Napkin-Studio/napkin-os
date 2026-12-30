@@ -1,0 +1,47 @@
+/* The Production Tool's frame: its bottom line and its bar's right group (features/os-bar-portals.clan). The line,
+   the plate, Portals' panel, the card and How it works are the shell's own (app/src/frame/frame.css); these are the
+   few rules the tool's pieces need beside them. */
+
+/* The line sits under the stage; #root is a 100vh column, so the stage gives it its 28px. */
+.fr-line.ch-footer { flex-shrink: 0; height: 28px; display: flex; align-items: center; border-top: 1px solid var(--line-soft, var(--line)); background: var(--paper); position: relative; z-index: 55; }
+.fr-plate-slot { display: flex; align-self: stretch; }
+.fr-retry { all: unset; cursor: pointer; margin-left: 6px; padding: 0 7px; height: 18px; border-radius: 999px; border: 1px solid currentColor; font: 600 11px var(--font-ui); }
+.fr-retry:focus-visible { outline: 2px solid var(--ag-act); outline-offset: 1px; }
+.fr-powered { font: 500 10.5px var(--font-mono); color: var(--muted); letter-spacing: .02em; }
+.fr-powered b { font-weight: 700; letter-spacing: .06em; color: var(--ink-soft, var(--ink)); }
+
+/* The agents' status dot (ui/JobTray), on the line now: the rules the bar gave it (shell.css .tb .tb-status-dot). */
+.fr-line .tb-status-dot { all: unset; box-sizing: border-box; cursor: pointer; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; }
+.fr-line .tb-status-dot:hover, .fr-line .tb-status-dot.open { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+.fr-line .tb-status-dot:focus-visible { outline: 2px solid var(--ag-act); outline-offset: 1px; }
+.fr-line .fr-li[data-testid='line-agents'] { padding-left: 6px; }
+
+/* The Script editor is a full-window layer: it stops above the line, so the line stays in reach (os-bar-portals). */
+.se { bottom: 28px !important; }
+
+/* Fixed notices that sat 20px off the window's foot now sit 20px off the line's top. */
+body .updatebox, body .updatebox-pill, body .gotyou-stack { bottom: 48px; }
+body .devswitch { bottom: 144px; }
+
+/* The bar's right group in the OS frame: Portals, Share ▾, ⋯ and you. The tool's bar resets every button
+   (shell.css .tb button), so Portals takes the shell's look back here (frame.css .fr-pv), a step shorter. */
+.tb .tb-right .fr-pv { height: 30px; padding: 0 13px; gap: 7px; border-radius: 999px; font: 600 13.5px var(--font-ui);
+  color: color-mix(in srgb, var(--ag-act, #515BFF) 55%, var(--ink)); background: color-mix(in srgb, var(--ag-act, #515BFF) 12%, var(--paper)); }
+.tb .tb-right .fr-pv[aria-expanded='true'] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ag-act, #515BFF) 40%, transparent); }
+/* Portals' panel and the plate's card are wider than the tool's menus (styles.css .fmenu caps them at 360px). */
+.float.fmenu.pt-portals, .float.fmenu.pt-card { padding: 0; max-width: calc(100vw - 32px); }
+.tb .tb-btn { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+  font: 600 12.5px var(--font-ui); display: inline-flex; align-items: center; gap: 5px; flex: none; }
+.tb .tb-btn:hover, .tb .tb-btn[aria-expanded='true'] { border-color: var(--ink); }
+.tb .tb-btn:focus-visible { outline: 2px solid var(--ag-act); outline-offset: 1px; }
+.tb .tb-more { padding: 0 10px; font-weight: 700; letter-spacing: .08em; }
+/* The client chip after the pill (the shell's .tb-client). */
+.tb .tb-client { display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px 0 4px; border-radius: 999px; border: 1px solid var(--line);
+  background: var(--card); font: 600 13px var(--font-ui); color: var(--ink); flex: none; max-width: 220px; }
+.tb .tb-client .tb-cdot { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font: 700 9.5px var(--font-ui); background: var(--ink); color: var(--paper); flex: none; }
+.tb .tb-client .tb-cname { overflow: hidden; text-overflow: ellipsis; }
+/* The name, centred on the screen while it fits (the shell's .tb-centred). */
+.tb.tb-centred { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); }
+.tb.tb-centred > .tb-left { display: flex; align-items: center; gap: 14px; justify-self: start; min-width: 0; }
+.tb.tb-centred > .tb-app { justify-content: center; }
+.tb.tb-centred > .tb-right { justify-self: end; }

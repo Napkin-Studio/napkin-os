@@ -10,6 +10,15 @@
 #
 # Needs: gh (signed in), aws sso login --profile napkin, app/node_modules (npm ci in app/).
 # Only ever targets environment=uat. Staging, main and production are never touched.
+#
+# Passwords on a password server. The mocks (the MOCKS list in app/uat/helpers.ts, and mock@napkin)
+# share one permanent password, set by a person with
+#   infra/scripts/create-users.sh --permanent-from-env UAT_MOCK_PASSWORD <pool> user@agency ...
+# The suite reads it from UAT_MOCK_PASSWORD, and engineer@napkin's from UAT_ADMIN_PASSWORD. When
+# either is unset the script reads it from AWS Secrets Manager (eu-west-1, profile napkin):
+#   napkin-uat/uat-suite/mock-password  -> UAT_MOCK_PASSWORD
+#   napkin-uat/uat-suite/admin-password -> UAT_ADMIN_PASSWORD
+# A person creates both secrets; no value is ever kept in git, and the script never prints them.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +29,7 @@ while [[ $# -gt 0 ]]; do
     --no-deploy) deploy=0; shift ;;
     --grep) grep="$2"; shift 2 ;;
     --dry-run) dry=1; shift ;;
-    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,21p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -73,6 +82,15 @@ if [[ $deploy -eq 0 ]]; then  # report what UAT runs, not the ref asked for
 fi
 
 [[ $dry -eq 1 ]] && { echo "+ playwright test -c uat/uat.config.ts ${grep:+-g \"$grep\"}"; echo "+ uat-watch over the round's jobs"; exit 0; }
+
+for pair in UAT_MOCK_PASSWORD:napkin-uat/uat-suite/mock-password UAT_ADMIN_PASSWORD:napkin-uat/uat-suite/admin-password; do
+  var="${pair%%:*}" secret="${pair#*:}"   # values are never echoed
+  if [[ -z "${!var:-}" ]]; then
+    val=$(aws secretsmanager get-secret-value --secret-id "$secret" --query SecretString --output text 2>/dev/null) || val=""
+    [[ -n "$val" ]] || echo "note: $var not set and secret $secret could not be read; journeys on a password server will fail at sign-in" >&2
+    export "$var=$val"
+  fi
+done
 
 mkdir -p "$out"
 started=$(date -u +%Y-%m-%dT%H:%M:%SZ)

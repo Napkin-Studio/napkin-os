@@ -42,6 +42,7 @@ from ..model import ModelError
 from ..util import TaskError, bad, iso, uid
 from . import capture as cap_stage
 from . import fill as fill_stage
+from . import tender as tender_part
 from .clientcat import plan_category
 from .drafters import DraftContext, Drafter, _query, run_drafters
 from .fields import (KEYS, LABELS, RUBRIC_FIELDS, bare, address, clean, drafter_of, field_map, field_paths, filled, get,
@@ -136,16 +137,65 @@ def _snapshot(d):
     return s
 
 
+# A model error that passes (a rate limit, an overload, a server error, a time-out) is asked again, with a growing wait,
+# before the stage loses the brief over it (limit tests F36/F38, 4 Dec 2026: one 429 ended the extract or the plan). A
+# reply cut off at max_tokens is asked again once with twice the room. Brief jobs only; the port's own retry is unchanged.
+TRANSIENT = ("rate_limited", "overloaded", "server", "timeout")
+BACKOFF = (2.0, 6.0, 15.0)  # seconds before each further try: at most three more, a timeout at most two
+MAX_TOKENS_CAP = 64000
+# calls that give a cut-off reply more room themselves (planned.py, checkloop.py), and say so on the run log
+OWN_ROOM = ("draft_brief_whole", "review_brief", "review_brief_again", "explain_flags")
+
+
+class PatientModel:
+    """The job's model, asked again on a passing error (TRANSIENT, BACKOFF) and once more with room on a cut-off.
+    Everything else is the model's own: the same purposes, routes, usage and run log."""
+
+    def __init__(self, model, stopped=None, runlog_of=lambda: runlog.NULL, sleep=None):
+        self._m, self._stopped, self._log = model, stopped, runlog_of
+        self._sleep = sleep or (lambda s: stopped.wait(s) if stopped is not None else time.sleep(s))
+
+    def __getattr__(self, name):
+        return getattr(self._m, name)
+
+    def structured(self, purpose, system, payload, schema, max_tokens=None, **kw):
+        tries, roomed = 0, False
+        while True:
+            try:
+                return self._m.structured(purpose, system, payload, schema, max_tokens=max_tokens, **kw)
+            except ModelError as e:
+                kind = getattr(e, "kind", None)
+                if kind == "truncated" and not roomed and max_tokens and purpose not in OWN_ROOM:
+                    roomed, max_tokens = True, min(MAX_TOKENS_CAP, int(max_tokens) * 2)
+                    self._log().note("model_retry", purpose=purpose, kind=kind, max_tokens=max_tokens)
+                    continue
+                limit = 2 if kind == "timeout" else len(BACKOFF)
+                if kind not in TRANSIENT or tries >= limit or (self._stopped is not None and self._stopped.is_set()):
+                    raise
+                wait = BACKOFF[tries]
+                tries += 1
+                self._log().note("model_retry", purpose=purpose, kind=kind, attempt=tries + 1, wait_s=wait)
+                self._sleep(wait)
+                if self._stopped is not None and self._stopped.is_set():
+                    raise
+
+
 class BriefJob:
     kind = "brief"
 
-    def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None):
+    def __init__(self, jid, task, handler, req, caps, *, mats=None, field=None, guidance=None, tender=None):
         self.id, self.task, self.handler = jid, task, handler
         self.doc, self.base, self.clan = req.doc, req.base, req.clan
+        if hasattr(caps, "model") and not isinstance(caps.model, PatientModel):  # a passing model error never loses the brief
+            caps.model = PatientModel(caps.model, getattr(getattr(caps, "jobs", None), "stopped", None),
+                                      lambda: caps.runlog)
         self.caps, self.scope = caps, caps.scope
         self.mats, self.field, self.guidance = mats or [], field, guidance
         self.stages = ["extract", "context", "draft", "judge"] if task == "draft_brief" else ["draft", "judge"]
-        self.data0 = copy.deepcopy(ctx_data(req.clan))
+        try:
+            self.data0 = copy.deepcopy(ctx_data(req.clan))
+        except RecursionError:  # nested deeper than it can be copied: a bad document (400), not a fault here (500)
+            raise bad("the document's data is nested too deeply to read") from None
         self.W = copy.deepcopy(self.data0)
         self.chain = ctx_decisions(req.clan)
         self.fm = field_map(req.clan)
@@ -153,6 +203,8 @@ class BriefJob:
         self.cond = threading.Condition(self.lock)
         self.questions, self.questions_id, self.answers = [], None, None  # intake's, while state is needs_input
         self.unattended = False  # the wait ran out: the job went on without answers
+        self.ask_end, self.ask_ceiling, self.ask_step = 0.0, 0.0, 0.0  # the open wait's deadline (monotonic), its ceiling, one extension
+        self.reason = None  # why a job ended without drafting: "needs_ask" (a thin ask nobody answered; WP02)
         self.state, self.stage_idx = "queued", 0
         self.started_at, self.finished_at, self.error = iso(), None, None
         self.chunks: list[Chunk] = []
@@ -171,6 +223,12 @@ class BriefJob:
             else:
                 self.fields[k] = {"state": "done" if filled(get(self.data0, k)) else "absent", "by": None}
         self.capture = None
+        # the tender switch (brief/tender.py): what the request asked (True, False, or None: not set), and, once the
+        # extract stage has read the material, the tender part it built (None while the switch is off)
+        self.tender_asked, self.tender = tender if isinstance(tender, bool) else None, None
+        stored = self.data0.get("tender")
+        if isinstance(stored, dict) and stored.get("on") is True and isinstance(stored.get("groups"), list):
+            self.tender = stored  # a job with no extract stage (regenerate_field, fix_parts) reads the part as it stands
         self.drafts = {}
         self.gaps = []           # [{stage, reason}]: every stage the job went on without
         self.needs_input = {}    # {field: [rubric ids]}: checks left for a person until that field is filled
@@ -257,15 +315,16 @@ class BriefJob:
         """Pause for the person (intake): the job is `needs_input` with `questions` until `answer` arrives,
         cancel_job, or `wait` seconds pass. -> ({question id: answer or None}, timed_out). Called from a
         stage; the wait is bounded by `wait`, never by STAGE_TIMEOUT."""
-        end = time.monotonic() + wait
         with self.lock:
             if self.state != "running":
                 return {}, False  # cancelled before it asked
+            t0 = time.monotonic()
+            self.ask_end, self.ask_step, self.ask_ceiling = t0 + wait, wait, t0 + 3 * wait  # "Wait for me": +wait, to 3x
             self.questions, self.answers = copy.deepcopy(questions), None
             self.questions_id = uid("qs_", self.doc, self.id, *[q["id"] for q in questions])
             self.state = "needs_input"
-            while self.state == "needs_input" and time.monotonic() < end:
-                self.cond.wait(timeout=end - time.monotonic())
+            while self.state == "needs_input" and time.monotonic() < self.ask_end:
+                self.cond.wait(timeout=self.ask_end - time.monotonic())
             timed_out = self.state == "needs_input"
             if timed_out:
                 self.state, self.unattended = "running", True
@@ -282,6 +341,10 @@ class BriefJob:
                 raise TaskError(409, "job_state", f"job {self.id} is {self.state}, not waiting for an answer{why}")
             if inp.get("questions_id") != self.questions_id:
                 raise bad("questions_id is not the job's open questions")
+            if inp.get("extend") is True:  # "Wait for me": more time, no answer; the questions stay open
+                self.ask_end = min(self.ask_end + self.ask_step, self.ask_ceiling)
+                self.cond.notify_all()
+                return
             given = inp.get("answers")
             if not isinstance(given, dict):
                 raise bad("answers must be an object: {question id: text, or null to skip}")
@@ -291,6 +354,9 @@ class BriefJob:
                     raise bad(f"{k} is not one of the job's questions")
                 if v is not None and not isinstance(v, str):
                     raise bad("an answer is text, or null to skip the question")
+            for q in self.questions:  # a question that cannot be skipped (a thin ask's first) needs words
+                if q.get("skippable") is False and not str(given.get(q["id"]) or "").strip():
+                    raise bad(f"{q['id']} needs an answer: {q.get('text') or 'it cannot be skipped'}")
             self.answers = given
             self.state = "running"
             self.cond.notify_all()
@@ -322,7 +388,10 @@ class BriefJob:
             return
         with self.lock:
             if self.state not in ("cancelled", "failed"):
-                if self.stage_errors and not self._has_output():
+                unfinished = self._unfinished()
+                if unfinished is not None:  # a brief never ends done with a part empty (WP02): only an outage fails it
+                    self._fail(self.stages[min(self.stage_idx, len(self.stages) - 1)], "incomplete", unfinished)
+                elif self.stage_errors and not self._has_output():
                     # every stage that could write failed and nothing came of the job: `failed`, with the
                     # first real error (owner, 2026-11-12); a job with any output ends `done` with its gaps
                     stage, message = self.stage_errors[0]
@@ -332,6 +401,11 @@ class BriefJob:
                     self.stage_idx = len(self.stages)
                     self.state, self.finished_at = "done", iso()
         self._log_end()
+
+    def _unfinished(self):
+        """(Under the lock.) Why the job may not end `done` though every stage ran, or None. The field-by-field
+        job has no such rule; the planned job's is in planned.py."""
+        return None
 
     def _has_output(self) -> bool:
         """(Under the lock.) The job wrote something into the brief: a chunk with a patch or a pin."""
@@ -465,8 +539,15 @@ class BriefJob:
                                 else self.stage_idx, "total": n},
                    "stage": self.stages[min(self.stage_idx, n - 1)], "question": None,
                    "started_at": self.started_at, "finished_at": self.finished_at, "error": self.error}
+            if self.task == "draft_brief":  # additive: a page coming back tells a draft in place from a first draft
+                out["redraft"] = bool(getattr(self, "redraft", False))
             if self.state == "needs_input":  # `question` stays null: it is the Research Tool's one question
                 out["questions_id"], out["questions"] = self.questions_id, copy.deepcopy(self.questions)
+                # the wait's clock, additive (middleware-api §10.6): seconds left now, and whether "Wait for me" still adds time
+                out["questions_left_s"] = max(0, round(self.ask_end - time.monotonic()))
+                out["questions_can_extend"] = self.ask_end < self.ask_ceiling
+            if self.reason:  # additive (middleware-api §10, S3): why it ended without a draft
+                out["reason"] = self.reason
             return out
 
     def result(self):
@@ -483,6 +564,8 @@ class BriefJob:
                 else self._regen_summary(fields)
         elif v["state"] == "failed":
             s = f"Failed at {v['stage']}: {self.error['message']}"
+        elif v["state"] == "cancelled" and self.reason == "needs_ask":
+            s = (self.error or {}).get("message") or "Nothing drafted: the ask needs a little more."
         elif v["state"] == "cancelled":
             s = f"Cancelled at the {v['stage']} stage: what finished before it is in the brief."
         elif v["state"] == "needs_input":
@@ -498,6 +581,14 @@ class BriefJob:
             if v["state"] == "done":
                 out["summary"] += " Went on without: " + "; ".join(
                     f"{g['stage']} ({WHY.get(g['reason'], g['reason'])})" for g in gaps) + "."
+        if self.tender and v["state"] == "done" and self.task == "draft_brief":  # where the bid facts went
+            rows, missing = tender_part.counts(self.tender["groups"])
+            out["summary"] += (f" It is a tender: {rows} bid fact(s) are kept in the tender part, in the tender's own words"
+                               + (f", and {missing} it does not state are questions for the buyer." if missing else "."))
+        unread = [m for m in self.mats if not m.readable] if v["state"] == "done" else []
+        if unread:  # said in the summary too, not only on the capture decision (stress test, 2026-12-24)
+            out["summary"] += (f" {cap_stage.unread_note(unread)}, so the brief was written without "
+                               f"{'it' if len(unread) == 1 else 'them'}.")
         return out
 
     def _regen_summary(self, fields):
@@ -514,6 +605,11 @@ class BriefJob:
     # =============================================================================
     # extract
     # =============================================================================
+    def _nothing_readable(self, tnotes):
+        """Not one material could be read: the stage fails, a gap, and the job goes on with what the brief holds. The
+        planned job ends instead when the brief holds nothing either (planned.py)."""
+        raise TaskError(400, "invalid_input", "nothing readable: " + "; ".join(tnotes or ["no text"]))
+
     def stage_extract(self):
         captured = [k for k in KEYS if self.fm[k]["class"] == "captured"]
         self.set_state([k for k in captured if k not in self.locked], "extracting", "extract")
@@ -521,12 +617,16 @@ class BriefJob:
         tnotes = cap_stage.transcribe(view, self.mats)
         readable = [m for m in self.mats if m.readable]
         if not readable:
-            raise TaskError(400, "invalid_input", "nothing readable: " + "; ".join(tnotes or ["no text"]))
-        # the capture and the client brief's scorecard read the same material: both at once
+            return self._nothing_readable(tnotes)
+        # Capture and scorecard read the same source material concurrently.
         from concurrent.futures import ThreadPoolExecutor
+        # The tender switch (brief/tender.py): a person's choice, else the material's own words, now that the files are read.
+        is_tender, set_by = tender_part.switch(self.tender_asked, self.data0.get("tender"),
+                                               "\n\n".join(m.text for m in readable)[:cap_stage.MAX_CHARS])
         with ThreadPoolExecutor(max_workers=2) as ex:
             f_score = ex.submit(cap_stage.run_scorecard, view, self.mats)
-            cap = cap_stage.run_capture(view, self.mats)
+            cap = cap_stage.run_capture(view, self.mats, tender=tender_part.CAPTURE) if is_tender \
+                else cap_stage.run_capture(view, self.mats)
         try:
             score = f_score.result()
         except Exception as e:  # the capture stands; the review waits for a scorecard that can be made
@@ -536,6 +636,10 @@ class BriefJob:
                 self.gaps.append({"stage": "extract", "reason": kind, "detail": f"the scorecard: {detail[:180]}"})
             score = None
             tnotes = list(tnotes) + [f"The scorecard could not be made ({WHY[kind]}); the review has none."]
+        cap = self._after_capture(cap)  # a thin ask: asked first, or the job ends needs_ask with nothing written (WP02)
+        if cap is None:
+            return
+        readable = [m for m in self.mats if m.readable]  # an answer to the thin ask is a material too
         self.capture = cap
         mats_by = {m.id: m for m in self.mats}
         wb = cap_stage.working_brief(cap["items"], cap["named"])
@@ -642,7 +746,69 @@ class BriefJob:
                                      f"splitting it." if sm["verdict"] == "multiple" else None))
             sdec = self.dec(("score",), "edit", "score", ["review"], mat_ids, sr, "judge")  # the Judge's review
             scored = [sdec]
-        self.add_chunk("extract", patch, [cdec] + scored + decisions)
+        self.add_chunk("extract", patch, [cdec] + scored + self._tender_part(cap, is_tender, set_by, patch, t) + decisions)
+
+    def _tender_part(self, cap, on, set_by, patch, t):
+        """The tender part (brief/tender.py), into the extract stage's patch: built by code from the capture's items when
+        the switch is on. A person's "not a tender" is stored so the material does not turn it back on. With the switch
+        off and nobody having set it, nothing is written. -> its decision, in a list (empty when nothing is written)."""
+        rl = self.caps.runlog
+        if not on:
+            self.tender = None
+            had = self.data0.get("tender") if isinstance(self.data0.get("tender"), dict) else {}
+            if set_by != "person" or (had.get("on") is False and had.get("set_by") == "person"):
+                return []
+            patch["tender"] = {"on": False, "set_by": "person"}
+            rl.note("tender", on=False, set_by="person")
+            r = rsn.make("Left the tender part out: a person said this brief is not a tender.",
+                         [rsn.point("The tender switch was turned off by a person")],
+                         rsn.certainty("high", "a person's choice"), "a person turns the tender switch on",
+                         only_option="the switch is the person's")
+            return [self.dec(("tender",), "edit", "tender", ["tender"], [], r, "extract")]
+        groups = tender_part.build(cap["items"], cap.get("tags") or {}, self.mats)
+        partial = sum(len(m.text) for m in self.mats if m.readable) > cap_stage.MAX_CHARS
+        self.tender = {"on": True, "set_by": set_by, "built_at": t, "handler": self.handler, "groups": groups,
+                       "partial": partial}
+        patch["tender"] = self.tender
+        rows, missing = tender_part.counts(groups)
+        rl.note("tender", on=True, set_by=set_by, rows=rows, tagged=len(cap.get("tags") or {}), partial=partial,
+                groups={g["id"]: len(g["rows"]) for g in groups},
+                missing=[m["kind"] for g in groups for m in g["missing"]])
+        mat_ids = [m.id for m in self.mats if m.readable]
+        pts = [rsn.point(f"{g['label']}: {len(g['rows'])} fact(s), each in the tender's own words",
+                         [r["cap"] for r in g["rows"]][:40]) for g in groups if g["rows"]]
+        pts.append(rsn.point("A person said this brief is a tender" if set_by == "person" else
+                             "The client's material reads as a tender, so the tender switch turned on", mat_ids))
+        attn = [f"{tender_part.NOT_STATED}: {', '.join(m['label'].lower() for g in groups for m in g['missing'])}. "
+                "Each is a question for the buyer."] if missing else []
+        if set_by == "material":
+            attn.append("The switch was turned on from the material: turn it off if this is not a tender.")
+        if partial:
+            attn.append(f"The material is longer than the {cap_stage.MAX_CHARS:,} characters read: check the rest of the "
+                        "tender by hand.")
+        attn.append("Bid rules are kept in the tender part, not in Mandatories or Budget & scope.")
+        r = rsn.make(f"Kept {rows} bid fact(s) from the tender in the tender part, in the tender's own words.", pts,
+                     rsn.certainty("medium" if partial else "high",
+                                   "every row is a captured fact whose quote was found word for word in the material"),
+                     "more of the tender arrives, or a person turns the tender switch off",
+                     only_option="the rows are the tender's own sentences, sorted by kind", attention=" ".join(attn))
+        return [self.dec(("tender",), "edit", "tender", ["tender"], [c for p in pts for c in p.get("cites") or []], r,
+                         "extract")]
+
+    def _buyer_questions(self, questions):
+        """`questions` with the tender part's questions for the buyer after them (tender.with_asks): none unless the
+        tender switch is on."""
+        if not self.tender:
+            return questions
+        out = tender_part.with_asks(questions, tender_part.asks(self.tender["groups"]))
+        if len(out) > len(questions):
+            self.caps.runlog.note("tender_asks", added=len(out) - len(questions))
+        return out
+
+    def _after_capture(self, cap):
+        """The capture, before anything is written from it. -> it (possibly with a person's answers added), or None
+        when the job ends here. The field-by-field job takes it as it is."""
+        return cap
 
     # =============================================================================
     # context: what the client's words leave empty, from the research or assumed
@@ -1146,7 +1312,11 @@ class BriefJob:
                 self.basis.get(fk), "take this back to the client")
             qs.append(f"{LABELS[fk][0].upper() + LABELS[fk][1:]}: {fails[0]['reason']} — {back}.")
             pts.append(rsn.point(f"The client's {LABELS[fk]} fails {fails[0]['check']}", v["id"] if v else f"{self.doc}#{fk}"))
-        qs = clean(k, list(dict.fromkeys(qs)))
+        before = len(qs)
+        qs = self._buyer_questions(list(dict.fromkeys(qs)))
+        if len(qs) > before:
+            pts.append(rsn.point("The tender part's questions for the buyer", f"{self.doc}#tender"))
+        qs = clean(k, qs)
         if qs is None:
             self.set_state([k], "absent", "judge")
             return

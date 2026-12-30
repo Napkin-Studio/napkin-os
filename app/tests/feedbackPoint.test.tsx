@@ -83,6 +83,9 @@ test('F starts pointing anywhere, but not while typing, with a modifier, or held
   const inEditable = new El('SPAN'); new El('P', ['[contenteditable="true"]']).add(inEditable)
   assert.equal(isTyping(inEditable), true, 'inside editable content is typing')
   assert.equal(isTyping(Object.assign(new El('INPUT'), { type: 'checkbox' })), false, 'a checkbox takes no text')
+  // G3: typed in an editor inside a shadow root, the target is the shadow's host; the composed path starts at the editor
+  assert.equal(keyAction({ key: 'f', target: div, composedPath: () => [Object.assign(new El('DIV'), { isContentEditable: true }), div] }, 'idle'), null)
+  assert.equal(keyAction({ key: 'f', target: div, composedPath: () => [div] }, 'idle'), 'start')
   assert.equal(keyAction({ key: 'f', ctrlKey: true, target: div }, 'idle'), null)
   assert.equal(keyAction({ key: 'f', metaKey: true, target: div }, 'idle'), null)
   assert.equal(keyAction({ key: 'f', repeat: true, target: div }, 'idle'), null)

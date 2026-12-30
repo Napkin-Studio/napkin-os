@@ -1,0 +1,80 @@
+{
+ "verdicts": [
+  {
+   "id": "A",
+   "tests": {
+    "generic": {
+     "answer": "no",
+     "reason": ""
+    },
+    "human_tension": {
+     "answer": "yes",
+     "reason": ""
+    },
+    "specific": {
+     "answer": "yes",
+     "reason": ""
+    },
+    "follows": {
+     "answer": "no",
+     "reason": "The evidence says coffee is gaining at office and on-the-road breaks. It says nothing about autopilot, refilling or wanting the break to feel like theirs, so the tension goes beyond what is cited."
+    }
+   },
+   "paraphrase": "People already reach for coffee at work breaks without thinking, so the afternoon can has to be a moment they choose on purpose.",
+   "order_note": ""
+  },
+  {
+   "id": "B",
+   "tests": {
+    "generic": {
+     "answer": "yes",
+     "reason": "'Workers tired of energy drinks still want a quick lift' could be said by any calmer-lift or functional drink"
+    },
+    "human_tension": {
+     "answer": "yes",
+     "reason": ""
+    },
+    "specific": {
+     "answer": "no",
+     "reason": "nothing ties it to cold brew."
+    },
+    "follows": {
+     "answer": "no",
+     "reason": "A rival in another category, such as tea or a functional drink, could say the same about energy-drink-weary workers."
+    }
+   },
+   "paraphrase": "Workers who have soured on energy drinks still need a quick afternoon boost, so they need something gentler that is just as easy to pick up.",
+   "order_note": ""
+  },
+  {
+   "id": "C",
+   "tests": {
+    "generic": {
+     "answer": "no",
+     "reason": ""
+    },
+    "human_tension": {
+     "answer": "yes",
+     "reason": ""
+    },
+    "specific": {
+     "answer": "yes",
+     "reason": ""
+    },
+    "follows": {
+     "answer": "yes",
+     "reason": ""
+    }
+   },
+   "paraphrase": "Cold brew costs more and nobody tells people why, so explaining the care behind it can make the price feel earned.",
+   "order_note": ""
+  }
+ ],
+ "order": [
+  "C",
+  "A",
+  "B"
+ ],
+ "stage": "insight_judge",
+ "produced_by": "recorded: rebuilt from the UAT run of 2026-11-29 (deck.json and screenshots)"
+}

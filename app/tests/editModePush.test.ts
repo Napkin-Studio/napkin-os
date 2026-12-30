@@ -159,6 +159,7 @@ test('the shell posts edit mode to the frame on every load and every change', ()
   assert.deepEqual(editModeMessage(true), { type: 'clan:edit-mode', active: true })
   const rt = read('src/shell/AppRuntime.tsx')
   assert.match(rt, /contentWindow\?\.postMessage\(editModeMessage\(editModeRef\.current\), '\*'\)/)
-  assert.match(rt, /editModeRef\.current = editMode\s+host\.setEditMode\(editMode\)\.catch\(console\.error\)\s+postEditMode\(\)\s+\}, \[editMode, postEditMode\]\)/)
+  // Every change reaches the host too; while the page is still coming in (held), once it is in (shellOpen.test.tsx).
+  assert.match(rt, /editModeRef\.current = editMode\s+if \(heldRef\.current\) hostOwed\.current = true\s+else host\.setEditMode\(editMode\)\.catch\(console\.error\)\s+postEditMode\(\)\s+\}, \[editMode, postEditMode\]\)/)
   assert.match(rt, /onLoad=\{\(\) => \{[\s\S]*postEditMode\(\)[\s\S]*DOC_LOADED/)
 })

@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://napkin.ie/production-tool/contracts/image-model-guide.schema.json",
+  "title": "Image model guide (image-model-guide.json)",
+  "description": "One card per image model the size planner may pick (features/art-director.clan, owner 2026-12-06, decision C): what it takes in, how it reads its reference pictures, how to write for it, what it does well and how it fails. relay/sizeplan.py sends the cards of the models allowed in one plan job only (never the whole guide), so Claude writes the scene words in the chosen model's own way; relay/formats.py may wrap a redraw differently per model (wrap). Facts in our own words: the sources are listed here and in relay/prompts/model_playbook.v1.md and are never sent to a model. A model with no card is offered with its ratios and its note alone. Added 2026-12-06 (additive).",
+  "type": "object",
+  "properties": {
+    "version": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "sources": {
+      "type": "array",
+      "description": "Where the facts come from (never sent to a model).",
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 },
+      "maxItems": 40
+    },
+    "models": {
+      "type": "object",
+      "description": "Cards by the model id of the capability sheets (contracts/capabilities/*.json).",
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$" },
+      "additionalProperties": { "$ref": "#/$defs/card" }
+    }
+  },
+  "required": ["version", "models"],
+  "additionalProperties": false,
+  "$defs": {
+    "words": { "type": "string", "minLength": 1, "maxLength": 600 },
+    "card": {
+      "type": "object",
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "kind": { "enum": ["redraw", "mask", "layers"], "description": "redraw: draws a new picture from the master (regenerate); mask: keeps the master pixel for pixel and fills round it (extend); layers: splits a picture into a base and transparent layers (not a way to make a size)." },
+        "routed": { "type": "boolean", "description": "false: a card kept for later, for a model no capability sheet routes yet (never offered to the planner). Absent: true, and the model must be on a sheet." },
+        "about": { "$ref": "#/$defs/words", "description": "What we know of it, in one short paragraph: offered with the model for every size (sizeplan MODEL_NOTES)." },
+        "seenLive": { "type": "boolean", "description": "Whether we have seen it on a real master in our own live checks." },
+        "inputs": { "$ref": "#/$defs/words", "description": "What a request takes: the prompt's length, how many reference pictures, the shapes and tiers it draws." },
+        "references": {
+          "type": "object",
+          "description": "How it reads its reference pictures. syntax is the capability sheet's tagSyntax for it; master is how the relay's wrapping names the master to it (the provider rewrites @master to this).",
+          "properties": {
+            "syntax": { "enum": ["at_tag", "order_image", "order_figure", "none"] },
+            "master": { "type": "string", "minLength": 1, "maxLength": 60 },
+            "note": { "$ref": "#/$defs/words" }
+          },
+          "required": ["syntax", "master"],
+          "additionalProperties": false
+        },
+        "dialect": { "$ref": "#/$defs/words", "description": "How to write the scene words for it: length, order, plain description or keywords, what it listens to." },
+        "strengths": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 8 },
+        "failures": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 200 }, "maxItems": 8, "description": "How it goes wrong, as seen or as documented." },
+        "wrap": {
+          "type": "object",
+          "description": "The relay's fixed wording round the planner's scene for this model, when it differs from formats.py's (a template with {shape} and @master). Absent: formats.py's own.",
+          "properties": {
+            "regenerate": { "type": "string", "minLength": 20, "maxLength": 1200, "pattern": "@master[\\s\\S]*\\{shape\\}|\\{shape\\}[\\s\\S]*@master", "description": "A redraw's fixed wording, with {shape} and @master (the provider names @master in the model's own way)." },
+            "extend": { "type": "string", "minLength": 20, "maxLength": 1200, "description": "A mask model's extend wording (formats.EXTEND_PROMPT otherwise)." },
+            "noType": { "type": "string", "maxLength": 300, "description": "The closing sentence after the planner's scene (formats.NO_TYPE otherwise). A model that may draw what it is told not to is told what is there instead; empty: no closing sentence." }
+          },
+          "additionalProperties": false
+        },
+        "sources": { "type": "array", "items": { "type": "string", "minLength": 1, "maxLength": 300 }, "maxItems": 12, "description": "Where this card's facts come from (never sent to a model)." }
+      },
+      "required": ["label", "kind", "about", "references"],
+      "additionalProperties": false
+    }
+  }
+}

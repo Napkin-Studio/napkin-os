@@ -44,6 +44,12 @@ test('anything else is the landing', () => {
   for (const h of hostile) assert.deepEqual(parseRoute(h), { level: 'agency' }, JSON.stringify(h))
 })
 
+test('an old link to Territories, which was removed, lands on that client\'s page (features/territories-removal.clan)', () => {
+  assert.deepEqual(parseRoute(`#tool-${ID}-territories`), { level: 'client', client: ID })
+  assert.ok(!(TOOL_IDS as readonly string[]).includes('territories'))
+  assert.deepEqual(parseRoute('#tool-cli_0A1B2C3D-territories'), { level: 'agency' })
+})
+
 test('what the route formats is always ASCII, whatever it was given', () => {
   for (const h of ['#client-Ólafsson', `#client-${ID}`, '#clients', '#tool-x']) {
     assert.match(formatRoute(parseRoute(h)), /^#[\x20-\x7e]+$/)
@@ -80,17 +86,21 @@ test('up is one level: tool to client to clients to agency, and the agency stays
 })
 
 test('a route is corrected to what is here: an unknown client is #clients, a Soon tool is its client', () => {
-  const here = { client: (id: string) => id === ID, tool: (t: string) => t !== 'idea' && t !== 'prod' }
+  // Ideation took the old Idea slot: here its app is not installed, so it is Soon
+  const here = { client: (id: string) => id === ID, tool: (t: string) => t !== 'ideation' && t !== 'prod' }
   const table: [Parameters<typeof correctRoute>[0], string][] = [
     [{ level: 'agency' }, '#agency'],
     [{ level: 'clients' }, '#clients'],
     [{ level: 'client', client: ID }, `#client-${ID}`],
     [{ level: 'client', client: 'cli_00000000' }, '#clients'],
     [{ level: 'tool', client: ID, tool: 'brief' }, `#tool-${ID}-brief`],
-    [{ level: 'tool', client: ID, tool: 'idea' }, `#client-${ID}`],
+    [{ level: 'tool', client: ID, tool: 'ideation' }, `#client-${ID}`],
     [{ level: 'tool', client: ID, tool: 'prod' }, `#client-${ID}`],
     [{ level: 'tool', client: 'cli_00000000', tool: 'brief' }, '#clients'],
-    [{ level: 'tool', client: 'cli_00000000', tool: 'idea' }, '#clients'],
+    [{ level: 'tool', client: 'cli_00000000', tool: 'ideation' }, '#clients'],
   ]
   for (const [r, want] of table) assert.equal(formatRoute(correctRoute(r, here)), want, formatRoute(r))
+  // the old Idea id is no tool any more: a link to it is the desk
+  assert.deepEqual(parseRoute(`#tool-${ID}-idea`), { level: 'agency' })
+  assert.deepEqual(parseRoute(`#tool-${ID}-ideation`), { level: 'tool', client: ID, tool: 'ideation' })
 })

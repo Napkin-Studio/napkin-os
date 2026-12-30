@@ -12,7 +12,7 @@ import hashlib
 import json
 import re
 
-from . import backend
+from . import backend, marks
 from .reasoning import give
 from .util import bad, iso, norm_sha
 
@@ -39,7 +39,7 @@ KEY_LENS = {v: k for k, v in LENS_NAMESPACE.items()}
 KEY_LENS.update({"awareness": "brands_positioning", "launch": "brands_positioning",
                  "product": "brands_positioning", "share": "market_structure"})
 
-STAGES = ["extract", "identify", "select", "research", "synthesise", "report"]
+STAGES = ["extract", "identify", "select", "research", "synthesise", "report", "answer"]
 
 CAMPAIGN_FIELDS = [
     "id", "name", "brand", "client_org", "categories", "markets", "campaign_type",
@@ -142,6 +142,18 @@ def ctx_data(clan: dict) -> dict:
     return d if isinstance(d, dict) else {}
 
 
+def ctx_data_carried(clan: dict) -> dict:
+    """``ctx_data`` with the frozen ancestors put back whole under ``upstream``. The host sends ``clan.data.upstream`` as an index (§1) and, to a
+    Ideation document, the full carried brief and research beside it as ``clan.carried_upstream {<id>: frozen copy}``; the engine reads the
+    brief from ``data.upstream`` as it is in the document. Without ``carried_upstream`` the data is what ``ctx_data`` gives."""
+    data = ctx_data(clan)
+    carried = (clan or {}).get("carried_upstream")
+    if not isinstance(carried, dict) or not carried:
+        return marks.without_internal_upstream(data)   # parts a brief marked Internal only never reach the engine
+    up = data.get("upstream") if isinstance(data.get("upstream"), dict) else {}
+    return marks.without_internal_upstream({**data, "upstream": {**up, **{k: v for k, v in carried.items() if isinstance(v, dict)}}})
+
+
 def field_env(data: dict, name: str) -> dict | None:
     env = (data.get("campaign") or {}).get(name)
     return env if isinstance(env, dict) else None
@@ -185,12 +197,15 @@ def human_owned(data: dict, decisions: list, doc: str, fname: str) -> str | None
 
 def field_paths(patch: dict) -> list:
     """The fields a data_patch writes, at the granularity the host judges them:
-    campaign.<f>, selection.<k>, materials.<id>, intake.messages.<id>, report."""
+    campaign.<f>, selection.<k>, materials.<id>, asks.<id>, intake.messages.<id>, report.
+    Each question in asks is its own field (features/research-questions, local run 2026-12-03): judged as
+    one, a follow-up asked while the run answered the prompt's questions read `asks` before the run changed
+    another question in it, and the host held the follow-up's answer as a contest instead of writing it."""
     out = []
     for top, sub in patch.items():
         if top == "intake" and isinstance(sub, dict) and isinstance(sub.get("messages"), dict):
             out += [f"intake.messages.{k}" for k in sub["messages"]]
-        elif top in ("campaign", "selection", "materials") and isinstance(sub, dict) and sub:
+        elif top in ("campaign", "selection", "materials", "asks") and isinstance(sub, dict) and sub:
             out += [f"{top}.{k}" for k in sub]
         else:
             out.append(top)
@@ -199,7 +214,7 @@ def field_paths(patch: dict) -> list:
 
 def address(path: str) -> str:
     """Patch path -> address path: map keys go in brackets (Contract 3 §2.4)."""
-    for m in ("intake.messages.", "materials."):
+    for m in ("intake.messages.", "materials.", "asks."):
         if path.startswith(m):
             return f"{m[:-1]}[{path[len(m):]}]"
     return path
@@ -316,7 +331,10 @@ def build_materials(inp: dict, data: dict):
         if not isinstance(text, str) or not text.strip():
             unread.append(mid)
             continue
-        mats.append(Material(mid, text, a["name"], "other", sha, mid in known))
+        # `label`: the file's own name as the person chose it ("copperell-brand-notes.txt"); `name` is the stored one
+        # the host reads it by ("document-1795538546841-0.txt"). The material is named for a person (acceptance run A9).
+        label = a.get("label") if isinstance(a.get("label"), str) and a.get("label").strip() else a["name"]
+        mats.append(Material(mid, text, label.strip()[:200], "other", sha, mid in known))
     return mats, unread
 
 

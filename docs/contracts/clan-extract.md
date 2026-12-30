@@ -45,7 +45,10 @@ own words. It is one grammar and one function with one switch,
   as fact rows (§11.3), or any reader, as list lines in named sections
   (§10.3) — built at the call and thrown away.
 
-A value marked `model: false` is hidden in both. The extract is a pure
+*Changed 2026-11-29 (the split mark, `features/confidential-means-napkin-never-sees.clan`
+`design.split_mark`):* no mark hides anything in the agent version: a
+Confidential part may reach a model. Only the corpus version hides, a value
+whose mark resolves to `no_rag` (§5.2). The extract is a pure
 function of the file and a small context. No model is called anywhere inside
 it.
 
@@ -83,7 +86,7 @@ gives the evidence and its limits.
    nothing. Dates, statuses and all ids but the heading's anchor are
    metadata, for the RAG module's filters, and do not dilute the embedding
    (§11.8, L2).
-3. **A value marked confidential is never written into the corpus version,
+3. **A value marked `no_rag` is never written into the corpus version,
    nor any exact occurrence of it, so it is never embedded** (§5). Embeddings
    can be inverted: Vec2Text recovers up to 92% of 32-token inputs exactly. A
    filter at query time is not enough.
@@ -110,13 +113,13 @@ override the draft, the review issues and the critic wherever they disagree.
 | | Decision | Where | What it settled or changed |
 |---|---|---|---|
 | OD1 | **Confidential means only "kept out of the shared memory, RAG and retraining".** The client sees it, and agents may use it on the document's own work. It is not an export filter. | §1.2, §5.1 | The extract reads a mark's `corpus` and `model` flags and ignores `export`. There is no export profile: what leaves the workspace is `compose_export`'s. Settles critic G14. Contract 4 §4, "Confidential (C4)", still says a mark governs exports and gate G4; that text is to be amended there. |
-| OD2 | **One grammar, one function with a switch**, `extract(doc, redact_confidential)`. Every field renders as prefix + value + suffix, and only the value slot changes; a hidden value reads `[Marked confidential]`; the label and the anchor stay. Confidential is hidden only with the switch on, `model: false` in both. The brief's drafters get the switch off. The file header records the profile. | §1, §2.7, §5.3 | Replaces the draft's three destinations and their policies, its tombstones, its dropped records and its `⟦withheld: …⟧` placeholders. |
+| OD2 | **One grammar, one function with a switch**, `extract(doc, redact_confidential)`. Every field renders as prefix + value + suffix, and only the value slot changes; a hidden value reads `[Marked confidential]`; the label and the anchor stay. Confidential is hidden only with the switch on, `model: false` in both (*changed 2026-11-29: only `no_rag` hides, only with the switch on; §5.2*). The brief's drafters get the switch off. The file header records the profile. | §1, §2.7, §5.3 | Replaces the draft's three destinations and their policies, its tombstones, its dropped records and its `⟦withheld: …⟧` placeholders. |
 | OD3 | **Four conditions.** (a) Only fixed schema labels survive a redaction; names and keys an agent invented are part of the value, so a hidden fact reads "a private fact about <entity>". (b) Two nets: follow the cites — anything resting on a hidden value is redacted, while who acted, and why in general terms, may stay — then scan every rendered line for the exact hidden values, number formats included (400k, EUR 400,000, 0.55 and 55%); any hit blocks the file. Paraphrase is a residual risk, and the contract says so. (c) No hash, length or checksum of a hidden value in the corpus version. (d) The agent version is never stored, and ingestion refuses any file whose header is not `profile: corpus`. | §5 | **Narrowed by OD8.** What remains: the exact-value match with its number forms, from (b); no hash or length of a marked value, from (c); and (d) whole. Withdrawn: (a), the first net's spread along the cites, the file-blocking scan, and the aliases the draft took from (c). |
 | OD4 | **The agent version is split into named sections**: EVIDENCE, one line per fact or finding (`[short id] statement · as_of · source · status`); WHAT PEOPLE DECIDED, with people's reasons verbatim — rejections, resolved contests, edits, client reviews; STILL OPEN — open contests with every value flagged, and unverified findings "derived by the agent, not verified". Each drafter gets only its lenses' sections. Rejected and superseded items appear only as "don't use, and why". The research block comes first and is identical across drafter calls, so NIM can cache the prefix. Tool-use querying and search inside the document are rejected for now. | §10 | Reverses `napkin.middleware/1` §10.13 item 7's "no prompt caching until a measured run" for the research block, and item 5's "a value of an open contest is not sent": it is sent, flagged. Settles X7 and RF3. **Narrowed by OD11:** the sections remain the agent version's text form (§10.3), but no input of the brief engine takes them; the engine reads the research as fact rows only (§11.2). |
 | OD5 | **The RAG layout.** Every record has three parts: a statement that stands alone — the only embedded text — after a short context line (client · doc type · market · category · lens); metadata, stored as fields and never embedded, for filters ("this client only", "not superseded") and for keyword search on ids and numbers; and an anchor that resolves into the `.clan`. One record is one chunk; no chunk mixes records. The agent version prints the same three parts as list lines. | §2 | Replaces the draft's 25–60-word context line and its per-file status and verdict partitions. Settles X4 and RF9: no title and no revision in embedded text. **Adapted by OD10:** the metadata is each record file's frontmatter, and the RAG module as it is also embeds a section's heading, so the heading's anchor is embedded (§2.1, §11.8 L2). |
 | OD6 | **Client review** (`client_review`, Contract 4 §7.5). One record per document answer — the answer, the client's words as a quote, the reason chips, the evidence strength (strong: a file attached; weaker: pasted text or a call note, "recorded by <person>") — with part lines only for parts a person marked or confirmed. The Knowledge agent's unconfirmed suggestions are left out, and the record says so. The agency's later edit that answered a part is shown with its before and after. Scoped to that client. Only the client's quoted words go in, never the email. Client text is quoted and untrusted. | §3.6, §5.8 | Contract 4 §7.5.8 says the extract filters client reviews by no mark. That holds for the agent version and for every view a client sees; in the corpus version a marked value, and any exact occurrence of it in the client's words, is replaced (OD8). |
 | OD7 | **A hosted embedder may embed client material**, "otherwise the RAG search will yield bad results" (2026-09-30). | §5.6, §11.6 | Answers Q1. The ingester no longer refuses client material outside a boundary. The hosted NVIDIA endpoints the RAG module uses today are on trial terms that do not allow production use: a licensing matter for whoever signs the NVIDIA terms, not a confidentiality rule (§11.6). Settles CF9. |
-| OD8 | **"We block the exact figures — prose, marked confidential, that's it. Nothing else."** (2026-09-30). A value marked confidential, a figure or a piece of prose, is replaced by `[Marked confidential]` wherever that exact value appears in the corpus version, with the normal number forms of a figure. `model: false` still hides its value in both versions. Nothing related to a marked value is withheld, no file is blocked, no id is aliased, and nothing is private by default. | §5 | Answers Q2 and replaces most of OD3. The accepted residual: a restatement in other words is not caught. Withdraws CF1, CF2, CF5, CF6 and CF7, and narrows CF3 and CF4 (Appendix A). |
+| OD8 | **"We block the exact figures — prose, marked confidential, that's it. Nothing else."** (2026-09-30). A value marked confidential, a figure or a piece of prose, is replaced by `[Marked confidential]` wherever that exact value appears in the corpus version, with the normal number forms of a figure. `model: false` still hides its value in both versions (*withdrawn 2026-11-29: it reads as Confidential, §5.2*). Nothing related to a marked value is withheld, no file is blocked, no id is aliased, and nothing is private by default. | §5 | Answers Q2 and replaces most of OD3. The accepted residual: a restatement in other words is not caught. Withdraws CF1, CF2, CF5, CF6 and CF7, and narrows CF3 and CF4 (Appendix A). |
 | OD9 | **Names come from the account.** Accounts will exist; until then a dummy account supplies the person's name (2026-09-30). | §3.1.2 | Answers Q3. The grammar reads the name from the context it is given. The pseudonym, the decoding of name-encoded ids and the `tenant-is-person` refusal are withdrawn. |
 | OD10 | **The retrieval path is Sai's RAG module** on `origin/jev-hardening`, and "we will adapt to it, rather than the other way round" (2026-09-30). The module is not changed and is asked for nothing. The corpus version is written in a form the module already ingests: frontmatter `source: "dossier"`, chunked by its default `sections` strategy, one file per record. Retrieval is `rag_io` 1.4.0 as it is. The agent version's fact lines take ADR 0014's form, `[F:<id> v<version>] …`. | §1.4, §2, §10.3, §11.6–§11.8 | Answers Q4. Replaces the recommendation to grow `napkin.retrieval/1` with dossier packs (the draft's P6) and the ragAdded dossier ingest (the draft's P5). Where the module has no place for something, the contract says what that costs and works within it (§11.8). |
 | OD11 | **The brief generator the extract feeds is Sai's engine** on `origin/jev-hardening` (`engine/parse_brief.py` loops 3–7, `engine/research_facts.py`, ADR 0014), not the server's drafters (`server/napkin/brief/drafters.py`). The same rule as OD10: we adapt to the engine as it is and ask it for nothing (2026-09-30). | §10, §11.1–§11.5 | Answers the new question of 2026-09-30. The agent version reaches the engine only through its existing inputs: `run(upstream={brand, category, competitors, facts})`, where the extract supplies fact rows and the engine writes the `[F:…]` lines itself. What has no input — people's decisions and reasons, client answers, open contests, gaps, the research's fields — does not reach it (§11.5). **Superseded:** the drafter integration (the draft's P7 and P11, §11.4–§11.8 of the draft, and `napkin.middleware/1` §10.13 items 5–8 as amended by A3). |
@@ -409,7 +412,7 @@ it (§9.3).
 | | corpus | agent |
 |---|---|---|
 | `redact_confidential` | `true` | `false` |
-| Hidden | every value marked confidential (a mark with `corpus: false`) and every `model: false` value, wherever that exact value appears (§5.1) | every `model: false` value, wherever that exact value appears |
+| Hidden | every value whose mark resolves to `no_rag` (`no_rag: true`, `corpus: false`, or a legacy `model: false`), wherever that exact value appears (§5.1, §5.2) | nothing: a Confidential part may reach a model (changed 2026-11-29) |
 | For | the agency's knowledge base, and nothing else | one model call on the document's own work |
 | Output | Markdown files and two lookup files (§1.4) | list lines in named sections (§10), in memory |
 | Stored | yes; ingested only for a locked revision (§5.6) | never. It is built at the call, sent and thrown away, and not written to a file, a trace, a log or any cache the platform keeps; a provider's prefix cache is its only copy, for that cache's lifetime |
@@ -428,7 +431,7 @@ anchor. It never names a value, and it writes nothing.
 |---|---|---|
 | `unparseable-member` | both | a member the extract reads does not parse with the SDK's own readers (§6.1) |
 | `unparseable-classify` | both | a `classify` target cannot be read as an address |
-| `document-closed` | corpus for `corpus: false`, both for `model: false` | a mark covers the whole document (its bare id) |
+| `document-closed` | corpus, when the mark resolves to `no_rag` | a mark covers the whole document (its bare id) |
 | `unmappable-carried-classify` | both | a mark carried by the older graft cannot be mapped onto the grafted path (§5.7) |
 | `no-client-scope` | corpus | `ctx.tenant` or `ctx.client` is missing or slugs to nothing (§2.9), or the tenant slugs to `house`, the RAG module's name for the licensed corpus every agency shares |
 | `unsupported-app` | corpus | the document's app has no profile (§1.6) |
@@ -527,9 +530,10 @@ A profile is chosen by `manifest.app.app_id`. A document whose app has no
 profile gets the generic profile in the agent version — `10-state-fields`
 with its top-level data keys in code point order, labelled by the humanised
 key, then `20-intake`, `28-upkeep`, `29-other`, `30-review` and `31-client` —
-and is refused for the corpus (`unsupported-app`). Advertising Studio is such
-an app today: its media hashes and per-beat approvals need a profile of their
-own before they go near a knowledge base (critic G7).
+and is refused for the corpus (`unsupported-app`). An app with media hashes
+and per-beat approvals is such an app: those need a profile of their own
+before they go near a knowledge base (critic G7). Advertising Studio, the app
+that raised it, was retired on 2026-10-13 (features/os-sign-in.clan).
 
 **Research Tool** (`ie.napkin.campaign-research`; stages from
 `app/pipeline.yaml:62`):
@@ -1389,9 +1393,8 @@ it in intake.
 | verify / `verify_finding` | `verified a finding` | `{P} verified {A}'s finding {fi} on {date}; it is recorded in this document.` Then the statement as a quote, and R1 (choose) |
 | verdict good / `looks_right`, with a reason | `agreed with {A}'s decision` | `{P} agreed on {date} with what {A} decided in {d}.` Then `What {A} decided:` above its `decided`, and R1 (choose). With a default reason it is folded (§3.7) |
 | resolve / `resolve_contest`, `resolve` | `resolved a contest` | `{P} resolved the contest on {key} for {entity}{ in {market}}, period {p}, on {date}, by choosing {value display} (fact {f}, {from phrase}) over {the other values, each with its fact and from phrase}.` A carried contest adds `, carried from the {noun} {src8},` after its key. Then R1 (choose) |
-| classify, `corpus: false` | `marked {Label} confidential` | `{P} marked {T} confidential on {date}: the agency's shared memory may not hold it, and agents may still use it on this document.` Then R1 (classify), shown in both versions, with any exact occurrence of the marked value replaced (§5.4) |
-| classify, `model: false` | `marked {Label} not for agents` | `{P} marked {T} not for agents on {date}: no agent may read it{, and the agency's shared memory may not hold it}.` Then R1 (classify), as above |
-| classify, both true | `opened {Label}` | `{P} opened {T} on {date}: the agency's shared memory may hold it, and agents may read it.` Then R1 (classify). A mark's `export` flag is never mentioned (OD1). A mark a newer one overrides is `superseded` (§8.1) |
+| classify, any exclusion (§5.2: the four flags, `corpus: false`, or a legacy `model: false`) | `marked {Label} confidential` | `{P} marked {T} confidential on {date}: Napkin's own RAG, knowledge layers, training and evals may not hold it{, naming only the sinks it excludes when not all four}, and models may still use it on this document.` Then R1 (classify), shown in both versions, with any exact occurrence of a `no_rag` value replaced in the corpus version (§5.4). *Changed 2026-11-29:* the `marked {Label} not for agents` heading is withdrawn; a legacy `model: false` mark reads as Confidential |
+| classify, no exclusion | `opened {Label}` | `{P} opened {T} on {date}: Napkin's own RAG, knowledge layers, training and evals may hold it, and agents may read it.` Then R1 (classify). A mark's `export` flag is never mentioned (OD1). A mark a newer one overrides is `superseded` (§8.1) |
 | approve / `lock` | `locked the {noun}` | `{P} accepted and locked the {noun} on {date}; nothing was left unresolved.` Locking again after a reopened part: `{P} locked the {noun} again on {date}, which closed the reopened parts: {labels}.` Then R1 (choose). The version hash the `approve` records is never printed (§5.3) |
 | unlock / `reopen_part` | `reopened {Label}` | `{P} reopened {T} on {date} so it could be changed for {C}'s request ({d_part}), under the lock {d_lock}.` Its rationale is the host's; the client's words are in the client record (§3.6) |
 | client_review / `dismiss_part`, a person's own | `dismissed the Knowledge agent's suggestion` | `{P} dismissed, on {date}, the Knowledge agent's suggestion that {C} meant {Label} ({d_sugg}).` Then R1 (reject) from the text after `Dismissed: `, else `{P} gave no reason.` |
@@ -2046,8 +2049,9 @@ capture decision (§3.4); the capture `ledger` is not rendered.
 *Rewritten 2026-09-30 (OD8).* The owner's rule: "We block the exact figures —
 prose, marked confidential, that's it. Nothing else." "Hidden" in this
 section means replaced by `[Marked confidential]` in the version being made:
-values marked confidential in the corpus version, `model: false` values in
-both (OD2).
+values whose mark resolves to `no_rag` in the corpus version, and nothing in
+the agent version (§5.2; changed 2026-11-29, it was `model: false` values in
+both).
 
 ### 5.1 The rule
 
@@ -2056,8 +2060,11 @@ both (OD2).
    the corpus version: in the field or record that holds it (§5.2), and in
    any exact occurrence elsewhere in the corpus version, a figure in its
    normal number forms (§5.4).
-2. **A value marked `model: false`** ("agents may not read it") is replaced in
-   the same way in both versions.
+2. **The agent version hides nothing for a mark** (changed 2026-11-29). A
+   Confidential part keeps out of Napkin's own RAG, knowledge layers,
+   training, evals and goldens only; model and picture calls (Bedrock,
+   Runway) may take it (Shrey, #369). A legacy `model: false` reads as
+   Confidential, so it no longer hides a value from a model either.
 3. **Nothing else is hidden.** No file is blocked. No reason, finding,
    decision, label or report sentence is withheld because it relates to,
    cites or rests on a marked value: only an exact occurrence inside it is
@@ -2080,32 +2087,53 @@ in which a scan found a hidden value. All of that is withdrawn.
 ### 5.2 Marks, and what a marked value is
 
 A **mark** is a `classify` decision, not superseded — this document's own or
-carried (a spin-off carries the chain whole, Contract 4 §5.2 item 4). For an
-address, the newest mark that covers it, by position, decides:
+carried (a spin-off carries the chain whole, Contract 4 §5.2 item 4).
 
-| The newest mark says | Corpus version | Agent version |
+**The marked value section, split (2026-11-29, owner: Sai for Shrey).** A
+mark's `licence` carries two permissions and four exclusions:
+
+| Flag | Meaning | Who reads it |
 |---|---|---|
-| `model: false` | hidden | hidden |
-| `corpus: false`, `model: true` | hidden | shown |
-| `corpus: true`, `model: true` | shown | shown |
-| `export`, either way | ignored (OD1) | ignored |
+| `model` | recorded as the person gave it; not a sink and not read as a ban on model calls | nobody gates on it |
+| `export` | always `true`; not read (OD1) | nobody |
+| `no_rag` | kept out of Napkin's own RAG: this extract's corpus version, the corpus build (`engine/rag/chunking.py`) | the corpus version (§5.3), the RAG build |
+| `no_layers` | kept out of the knowledge layers | every layer writer (`server/napkin/pipeline/research.py`, `campaign.py`'s roster write) |
+| `no_training` | kept out of any training or fine-tune export and any distilled digest | `engine/scripts/distil_pack.py` and any later export |
+| `no_evals` | kept out of eval sets and goldens (goldens are evals) | `engine/rag/golden.py`, `labelset.py` and any later eval set |
+| `corpus` | the older spelling: `corpus: false` is `no_rag: true`, never a fifth meaning | as `no_rag` |
 
-A flag the mark does not set reads as `false`. The host writes all three
-(`review.rs:493-498`), so only a legacy or hand-written mark lacks one, and
-failing closed there costs nothing.
+The Confidential button writes `model: true, export: true, corpus: false`
+and all four exclusions `true`. An absent exclusion excludes nothing, so an
+unmarked document and every older mark without the four flags keep their
+meaning, read as follows. **A legacy mark** (none of the four flags) states
+all four: `model: false` reads as all four excluded, with model calls
+allowed; otherwise `corpus: false` reads as `no_rag` alone, and a mark with
+neither excludes nothing. A split mark states the flags it carries (and
+`corpus: false` states `no_rag`). The SDK's reading is
+`clan_sdk::decision::Licence::stated` and `Exclusions::resolve`.
+
+For an address and a sink, **the newest mark that covers the address and
+states that sink decides**, by position, each sink independently. The host
+writes every flag, so in practice the newest covering mark decides all four.
+
+| The deciding mark resolves to | Corpus version | Agent version |
+|---|---|---|
+| `no_rag` (incl. `corpus: false`, legacy `model: false`) | hidden | shown |
+| no `no_rag` | shown | shown |
+| `no_layers`, `no_training`, `no_evals` | not read here | not read here |
 
 The Research Tool's example marks `campaign.budget_band` `{model: true,
-export: false, corpus: false}`: the brief's writers may see it, and the
-knowledge base never does. The view's default mark is `{model: true, export:
-true, corpus: false}` (§0.4), so most marks hide a value from the corpus
-only. A gate keyed on `model` would let every one of them into RAG.
+export: false, corpus: false}`: a legacy RAG-only mark, so the brief's
+writers may see it, and the knowledge base never does. A gate keyed on
+`model` would let it into RAG, and since 2026-11-29 nothing gates on `model`.
 
 *Changed 2026-09-30 (OD14):* only fields are marked; no view writes a mark on
 a whole material, and the `#materials[mat]` rows below apply only to a mark
 written by hand.
 
 A mark whose target is the bare document id covers the whole document, which
-is refused for every version it would hide from (`document-closed`). A mark
+is refused for the corpus version when it resolves to `no_rag`
+(`document-closed`); the agent version is never refused for a mark. A mark
 whose target cannot be read refuses the same way (`unparseable-classify`); it
 is never ignored.
 
@@ -2163,7 +2191,7 @@ the marked value inside them is replaced (§5.4).
   | The mark | Sentence |
   |---|---|
   | `corpus: false` (corpus version) | `{P} marked it confidential on {date} ({d}); the agency's shared memory does not hold its value.` |
-  | `model: false` (both versions) | `{P} marked it not for agents on {date} ({d}); no agent reads its value.` |
+  | `model: false` (legacy) | as `corpus: false`, corpus version only (*changed 2026-11-29*, §5.2) |
 
   A field adds `If a brief needs it, ask the team.`: a reader knows that a
   value exists, and asks for it rather than inventing it.
@@ -2225,7 +2253,7 @@ mapped back to source offsets, widened to grapheme boundaries and merged, and
 each merged span becomes `[Marked confidential]`. Every other character
 stays, and a person's or a client's words say so in their label (R1). The
 count goes to `91-bundle.json` and the index `hidden` record. In the agent
-version the same is done for `model: false` values.
+version nothing is hidden for a mark (*changed 2026-11-29*, §5.2).
 
 No second pass blocks anything (OD8). The leak tests (§6.13) check that no
 marked value survives in `corpus/`.
@@ -2317,7 +2345,7 @@ marked value survives in `corpus/`.
   The field is not hidden for citing it (OD8; the draft's CF4 rule is
   withdrawn). The brief's writers may see a confidential research value in
   the agent version (OD1).
-- **The older graft** (`upstream: false`, Advertising Studio's `map: brief`)
+- **The older graft** (`upstream: false`, an app's `map: brief`)
   moves the source's data under `map`. A carried mark is applied to the
   grafted path through `app.spinoff.map` and its `lift`; one that cannot be
   mapped refuses every version it would hide from
@@ -2335,8 +2363,8 @@ marked value survives in `corpus/`.
 
 - **In the agent version** a client answer is rendered whole: clients see
   everything, and Contract 4 §7.5 item 6 filters client review by no
-  confidentiality mark. Only a `model: false` value, and its exact
-  occurrences, are replaced, as everywhere.
+  confidentiality mark. Nothing is replaced for a mark (*changed
+  2026-11-29*, §5.2).
 - **In the corpus version** a part line on a marked part keeps its label, its
   answer and who marked it, and the before and after of the edit that
   answered it are the marked field's values, so they read `[Marked
@@ -2656,10 +2684,9 @@ filter, which the module as it is cannot do (DT13, RF6).
 - **The `upstream` printer** (built, `crates/clan-sdk/tests/extract_upstream.rs`):
   the example research spun into a brief gives the golden
   `tests/fixtures/upstream-example-brief.json` byte for byte; two spin-offs
-  of the same research give the same output; a `model: false` pin, finding
-  and field read `[Marked confidential]` in their rows and their values show
-  nowhere else, while a corpus-only mark hides nothing; a mark on the whole
-  research leaves every row out and says why; the brief's own resolve and
+  of the same research give the same output; a marked pin, finding and
+  field (legacy `model: false` or the four flags) are sent as if unmarked,
+  and so is a research marked whole (*changed 2026-11-29*, §5.2); the brief's own resolve and
   dismissal of carried items are rows; a client's answer is the client's
   words, and the Knowledge agent's suggestion is not a row; the cap cuts changes, never
   rejections or contests; and every row has only the fields, kinds and roles
@@ -2886,7 +2913,7 @@ out.
 ### 9.3 The older graft
 
 A document spun off before carry-everything, or into an app that declares
-`upstream: false` (Advertising Studio's `map: brief`), has the source's data
+`upstream: false` (an app's `map: brief`), has the source's data
 grafted at `map` and carries no members. Cites into the source do not resolve
 inside it. In both versions such a cite is its bare id and `(not held in
 this document)`, with the flag `carried-cite-unresolved`; the citing record
@@ -2977,9 +3004,9 @@ Which of the research's records go to the engine, in this order:
    most 40**.
 3. **Stale pins** among them are kept, as rows the engine skips and records
    (§11.3).
-4. **Marked values.** A finding or pin marked `model: false` is still
-   selected; its row's value reads `[Marked confidential]` (§10.5). *Changed
-   2026-09-30:* the draft left it out.
+4. **Marked values.** A marked finding or pin is selected and shown as it is
+   (§10.5). *Changed 2026-09-30:* the draft left it out. *Changed 2026-11-29:*
+   its value no longer reads `[Marked confidential]`.
 
 Proposed findings, open contests' values, excluded facts, the losing values of
 resolved contests and gaps are not selected: the engine treats every row it
@@ -3122,7 +3149,12 @@ general, are not in the agent version.
 
 ### 10.5 Hidden values in the agent version
 
-- A `model: false` value, and every exact occurrence of it, reads `[Marked
+*Changed 2026-11-29 (§5.2, the split mark): nothing. A Confidential part
+may reach a model, so every marked value is shown and is a row for the
+engine, whatever its flags, a legacy `model: false` included. The two items
+below are the earlier rule, kept for the record.*
+
+- (Withdrawn) A `model: false` value, and every exact occurrence of it, reads `[Marked
   confidential]` (§5.1). In the sections the record's line stays, so a
   reader can see that a value exists; so does its row for the engine, whose
   value is `[Marked confidential]` (§11.3): the writers know a value exists
@@ -3196,7 +3228,7 @@ The printer's output is exactly the engine's `upstream` object:
 
 - **`brand`**: `campaign.brand`'s name; left out when the field is marked
   `model: false`, has none, or holds a hidden value (§5.4: a keyword is
-  exact, so a partly replaced name would match nothing).
+  exact, so a partly replaced name would match nothing). *Withdrawn 2026-11-29 (§5.2, the split mark): no mark hides a value in the agent version; a legacy `model: false` reads as Confidential.*
 - **`category`** (*changed 2026-09-30*): the research stores taxonomy leaf
   codes (`soft_drinks.carbonates`), never the engine's categories, so each
   is mapped by a fixed table, `clan_sdk::extract::CATEGORY_MAP`: a leaf's
@@ -3211,13 +3243,13 @@ The printer's output is exactly the engine's `upstream` object:
   and jev chooses one.
 - **`competitors`**: `campaign.competitor_set`'s names, in order, without
   repeats, less any name holding a hidden value; `[]` when the field is
-  marked `model: false`.
+  marked `model: false`. *Withdrawn 2026-11-29 (§5.2, the split mark): no mark hides a value in the agent version; a legacy `model: false` reads as Confidential.*
 - **Source titles** in a fact row's `sources` are matched like any other
   slot (§5.4).
 - **The document's own marks** (*added 2026-09-30*): a `model: false` mark
   on a data path of the brief itself (`<brief id>#client`) hides that
   field's value in every row, as a research mark does. Fields are the only
-  thing a person marks.
+  thing a person marks. *Withdrawn 2026-11-29 (§5.2, the split mark): no mark hides a value in the agent version; a legacy `model: false` reads as Confidential.*
 - The golden output for the example research spun into a brief is
   `crates/clan-sdk/tests/fixtures/upstream-example-brief.json`.
 
@@ -3269,7 +3301,7 @@ carries unread.
   the fact it became — keeps its row, and its `value` reads `[Marked
   confidential]`; every exact occurrence of a hidden value in another row's
   value is replaced (§5.4). A confidential value with `model: true` is shown
-  (OD1). *Changed 2026-09-30:* the draft never made such a row.
+  (OD1). *Changed 2026-09-30:* the draft never made such a row. *Withdrawn 2026-11-29 (§5.2, the split mark): no mark hides a value in the agent version; a legacy `model: false` reads as Confidential.*
 - **Order**: the verified findings, then the pins, each in the selection's
   order (§10.2). The engine keeps the order it is given.
 
@@ -3325,7 +3357,7 @@ their words: "<reason>" (as of <as_of>).`
   contest's values, reads `[Marked confidential]`; a reason on a decision
   marked `model: false` (`decisions[<id>]`) reads the same; every exact
   occurrence of a hidden value in `about`, `statement` and `reason` is
-  replaced (§5.4). Everything else stays (OD8).
+  replaced (§5.4). Everything else stays (OD8). *Withdrawn 2026-11-29 (§5.2, the split mark): no mark hides a value in the agent version; a legacy `model: false` reads as Confidential.*
 - **Order** (§10.3's groups): rejections — rejected findings, bad verdicts,
   excluded facts; corrections; resolved contests; open contests; changes;
   acceptances — verified findings, good verdicts; client answers. Chain
@@ -3457,7 +3489,7 @@ request is filled from existing fields only:
 | `authority.references` | the research's comparators, role `competitor` |
 | `brand.name`, `brand.markets` | the research's brand and markets |
 | `brand.categories` | the research's category, only when it is a contract value |
-| `campaign` | `problem`, `objective`, `audience`, `campaign_type` and `market`, from the values the agent version shows; never a `model: false` value (CF10) |
+| `campaign` | `problem`, `objective`, `audience`, `campaign_type` and `market`, from the values the agent version shows; never a `model: false` value (CF10; *withdrawn 2026-11-29*, §5.2) |
 | `research` | the rows of §11.3, one finding each: `id` the row's id, `text` the engine's line of it, `source` its first source's title, `as_of` its period when that is a full `YYYY-MM-DD` date, else null; at most 50 |
 | `attachments` | the brief's materials' extracted text, at most 10, each cut at 20,000 characters |
 | `memory.exclude_doc_ids` | `dossier:<R>` — the brief's own research, so RAG serves only other documents — every other document in `B`'s `data.upstream`, and `dossier:<B>` |
@@ -4200,7 +4232,7 @@ owner decision (§0.2).
 | CF7 | A closed finding's synthesis twin stayed open | Withdrawn by OD8: nothing spreads | 5.1 |
 | CF8 | Marks on leaves or copies failed open | Targets normalised to the record they govern | 5.2 |
 | CF9 | Admitted by default, with no gate | OD1 admits what is not marked; OD7 lets a hosted embedder embed it; the platform's ingest step checks profile, lock, scope and hashes | 5.6 |
-| CF10 | Drafting skipped the model gate | `model: false` hidden in the agent version and never a fact row; `rag_io` pairs from shown values only | 10.5, 11.3, 11.7 |
+| CF10 | Drafting skipped the model gate | `model: false` hidden in the agent version and never a fact row; `rag_io` pairs from shown values only (*withdrawn 2026-11-29*: a Confidential part may reach a model, §5.2) | 10.5, 11.3, 11.7 |
 | CF11 | Third-party strings could forge attribution | Labelled quote paragraphs; sanitised labels; no title in the context line | 2.3, 6.5 |
 | CF12 | Lineage repeated source titles | Ids only | 9.1 |
 | RF1 | `as_of` read as a date | As DT1 | 2.9 |
@@ -4221,7 +4253,7 @@ owner decision (§0.2).
 | G4 | Names the view shows | Withdrawn: names come from the account (OD9) | 3.1.2 |
 | G5 | The cast drifted from the view | `whoOf` ported; pinned at `fe7fb03` | 3.1.3 |
 | G6 | Merge conflicts | Records and open items | 4.3, 9.4 |
-| G7 | Advertising Studio | The generic profile; the corpus refused | 1.6 |
+| G7 | Media apps (Advertising Studio, retired 2026-10-13) | The generic profile; the corpus refused | 1.6 |
 | G8 | No link from a brief to its research | Carry-everything landed; the upstream view feeds the engine's rows | 9.5, 11.2 |
 | G9 | "Any document" | A research `.clan` attached adds its rows; a character budget on the sections | 10.3, 11.2 |
 | G10 | Marks after a copy | No copies of research records; marks made upstream later are a known gap; P16 | 5.7 |

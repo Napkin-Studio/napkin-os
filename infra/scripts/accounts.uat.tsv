@@ -1,6 +1,11 @@
 # UAT's sign-in roster (features/uat-environment.clan). The deploy builds UAT's image with this file
 # as /srv/napkin/accounts.tsv instead of accounts.napkin.tsv, so the mock accounts below reach UAT and
 # never staging or production. Keep the studio's accounts in step with accounts.napkin.tsv (a test checks).
+# UAT signs in with passwords (web_auth = cognito, features/uat-password-sign-in.clan): this file only
+# seeds UAT's People list once, when the list does not exist yet; after that the People page is the list
+# and edits here change nothing on UAT. A person on the list still needs an account in UAT's user pool
+# (create-users.sh: --claim for people already on the list, --out for new people, --reset for a new
+# temporary password); infra/README.md has the steps.
 # user@agency<TAB>Display name
 visionary@napkin	Laurance
 engineer@napkin	Shrey

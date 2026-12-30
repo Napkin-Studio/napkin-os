@@ -30,6 +30,7 @@ sys.path.insert(0, str(ENGINE))
 sys.path.insert(0, str(ENGINE / "rag"))
 
 from packs import discover_packs, Pack  # noqa: E402
+import exclusions  # noqa: E402
 import rag  # noqa: E402
 import parse_brief  # noqa: E402
 
@@ -64,10 +65,17 @@ def corpus_fingerprint(pack: Pack) -> str:
     return h.hexdigest()[:16]
 
 
+def training_excluded(path: Path) -> bool:
+    """A digest is learned from the pack, so a file marked Confidential for training (`no_training`, or
+    `no_rag`, which the RAG chunker already skips; rag/exclusions.py) is never sampled into one."""
+    meta, _ = rag.parse_frontmatter(path.read_text(encoding="utf-8", errors="replace"))
+    return exclusions.excluded(meta, "training") or exclusions.excluded(meta, "rag")
+
+
 def sample_pack(pack: Pack, budget_chars: int = 24000) -> str:
     """Spread the sample across the pack rather than reading the head of it."""
     assert pack.path is not None
-    files = sorted(p for p in pack.path.rglob("*.md") if "DROP-ZIPS-HERE" not in p.name)
+    files = sorted(p for p in pack.path.rglob("*.md") if "DROP-ZIPS-HERE" not in p.name and not training_excluded(p))
     if not files:
         return ""
     step = max(1, len(files) // 24)

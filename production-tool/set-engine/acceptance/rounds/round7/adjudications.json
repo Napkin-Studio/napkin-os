@@ -1,0 +1,6 @@
+{
+ "S9.2": { "verdict": "withdrawn", "note": "my plan gave stall_grid names without sign; names print only with sign (plan.js:259), so the prompt held no list and the row tested nothing. Post-freeze probe X1 (supp.json) with sign: the list parses as JSON, 8 strings" },
+ "S9.4": { "verdict": "withdrawn", "note": "same plan error as S9.2. Post-freeze probe X1: U+FF3C (fullwidth backslash) and U+FE64/U+FE65 (small < >) survive into the prompt's sign list; fullwidth brackets become ( )" },
+ "S11.1": { "verdict": "withdrawn", "note": "30,000 trees exceed the 20,000-per-item cap; the item was refused with too_many and nothing was drawn (2 triangles), so the row was vacuous. Exploratory re-run (diag4): 4 scatters of 15,000 -> 2.93 M tris and budget_tris on all three cameras; 2 x 15,000 -> 1.46 M, no issue: consistent" },
+ "S11.2": { "verdict": "withdrawn", "note": "same as S11.1 (no load produced); in diag4 calls were 6 per camera, no budget_calls, consistent" }
+}

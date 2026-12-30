@@ -1,0 +1,93 @@
+{
+ "territories": [
+  {
+   "id": "t1",
+   "name": "In On The Joke",
+   "thought": "Fizzwell Zero says the gran's-drink line before anyone else can, so picking it up becomes the group's knowing joke rather than a risk.",
+   "why": "The block is embarrassment in front of mates. If the brand jokes about its own age first, there is nothing left to tease, and holding the can shows you get the joke.",
+   "mood": "Deadpan and dry. Plain shots of a can on a sticky pub table or a terrace wall, with captions that admit what everyone is thinking. Sound is a flat, local voice with no jingle and no hype.",
+   "references": "Self-deprecating brand copy that mocks its own reputation; deadpan out-of-home with short captions; social posts built to be screenshotted and sent to the group chat.",
+   "risks": "A joke about gran can tip into mocking the loyal over-40s, who must not feel dropped. Self-aware humour is a common tone, so the work only belongs to Fizzwell if the gran's-drink reputation sits at the centre. It wears out fast and needs a stream of fresh lines. We have not yet measured how widely the gran's-drink view is held. Night-out settings need a category safety check, and none of the work can speak to under-18s.",
+   "sketch": "Yes, it's your gran's drink. She had taste.",
+   "refs": [
+    "brief:background",
+    "brief:audience",
+    "req:r22",
+    "req:r3",
+    "req:r9",
+    "req:r10",
+    "req:r40",
+    "brief:tone_world_assets"
+   ]
+  },
+  {
+   "id": "t2",
+   "name": "Passed Down",
+   "thought": "Fizzwell Zero is handed from the people who grew up with it to the people who will carry it on, so the over-40s' approval becomes the young adult's permission.",
+   "why": "This route turns gran's drink from an embarrassment into an inheritance. The loyal fans give their blessing, and that answers the taste doubt and the fear of the older crowd feeling dropped in one move.",
+   "mood": "Warm, with no sentiment. Real kitchens, club bars and match days, where the older and younger generations meet. The tone is affectionate ribbing between them. Sound is overheard talk across the table, the kind where one generation winds up the other.",
+   "references": "Cross-generational documentary-style films; heirloom and hand-me-down storytelling; endorsement from real long-time fans rather than celebrities.",
+   "risks": "This is the closest route to nostalgia, which could make the brand feel older, not younger. The fans' taste endorsement can only run once taste tests back it, and sampling has to lead. If the older generation dominates, young adults may not see themselves in it. It is ownable because of the history, but heritage work in general is familiar.",
+   "sketch": "Some things get passed down. This one lost the sugar on the way.",
+   "refs": [
+    "req:r16",
+    "req:r12",
+    "req:r36",
+    "req:r30",
+    "req:r9",
+    "req:r10",
+    "brief:reasons_to_believe",
+    "req:r15"
+   ]
+  },
+  {
+   "id": "t3",
+   "name": "The Local Round",
+   "thought": "In a fridge full of global cans, Fizzwell Zero is the one from here, and choosing it at the chiller says where you're from.",
+   "why": "Young adults say they like local things, but habit picks the global brands. This route makes local pride the visible social signal, so the can in your hand is a badge you're glad your mates see. It meets people at the fridge and the match, not in memory.",
+   "mood": "Bold and proud. Big local type on chiller doors, shop fronts and stadium approaches. Fast cuts of Saturday and night-out moments. Sound is crowd noise and local accents, loud and unpolished.",
+   "references": "Hometown-pride campaigns; point-of-sale and chiller takeovers; sampling crews at match days and evening venues; place-led design systems.",
+   "risks": "Local pride is easy for other regional brands to claim, so it needs the record of bottling locally since 1962 to stay distinct. That record should be checked before it is used in copy. The priority regions are still unconfirmed, so a pride message could land in the wrong place. Football imagery must avoid unlicensed club or league marks. Night-out venues need a category safety check, and there can be no reach to under-18s. On its own, this route speaks least to the gran's-drink problem.",
+   "sketch": "Bottled here since 1962. The rest flew in.",
+   "refs": [
+    "req:r7",
+    "brief:audience",
+    "brief:competitor_context",
+    "brief:reasons_to_believe",
+    "req:r15",
+    "req:r8",
+    "req:r10",
+    "brief:background",
+    "req:r36"
+   ]
+  }
+ ],
+ "stage": "c_tissue_session",
+ "produced_by": "live claude-opus-5-5",
+ "ranking": {
+  "order": [
+   "t1",
+   "t2",
+   "t3"
+  ],
+  "reasons": {
+   "t1": "Goes straight at the gran's-drink barrier and the brief's self-aware tone, turning the brand's age into a shared joke that makes holding the can a social plus, though it needs fresh lines and care with loyal over-40s.",
+   "t2": "Reframes gran's drink as an inheritance and is distinctive thanks to Fizzwell's history, but its nostalgia risk could make the brand feel older and it depends on taste tests and on young adults seeing themselves in it.",
+   "t3": "Local pride works well at the chiller and across channels, but it is easy for other regional brands to claim and it barely addresses the gran's-drink problem the insight is about."
+  },
+  "by": "claude-sonnet-5-5"
+ },
+ "chosen": "t1",
+ "chosen_by": "default: the judge's first choice, flagged for Gate 2",
+ "usage": {
+  "calls": 2,
+  "secs": 31.8,
+  "model": "claude-opus-5-5,claude-sonnet-5-5",
+  "prompt_tokens": 8655,
+  "completion_tokens": 2599,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "usd": 0.0772,
+  "usd_estimated": true
+ }
+}

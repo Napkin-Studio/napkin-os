@@ -1,0 +1,524 @@
+{
+ "schema_version": 1,
+ "title": "Linea: Weekend by Rail",
+ "upstream": {
+  "5b0d3a7e-4c1f-4e2a-9a55-1d6c0f2b7e11": {
+   "background": "Linea runs weekend trains from Dublin to Galway and wants more couples and families to take them.",
+   "objectives": "Lift weekend return bookings by 12% over the summer.",
+   "audience": "Couples and young families in Dublin who drive west two or three weekends a year and arrive tired.",
+   "insight": "A drive is a job somebody has to do. A train journey is time somebody gives back to you.",
+   "smp": "The weekend starts when you sit down.",
+   "desired_response": "Think the train is quicker than I assumed. Feel the trip is part of the break. Book a weekend return.",
+   "tone_world_assets": "Warm, wry, never preachy.",
+   "mandatories": "Weekend return fare. No anti-car tone (shared regional partners)."
+  },
+  "a91c64f2-7d3b-4b8e-8f10-3e5d2c9a6b47": {
+   "campaign": {
+    "name": "Linea: Weekend by Rail"
+   }
+  }
+ },
+ "focus": {
+  "sources": [
+   {
+    "id": "brief:smp",
+    "in_play": true
+   },
+   {
+    "id": "brief:insight",
+    "in_play": true
+   },
+   {
+    "id": "brief:audience",
+    "in_play": true
+   },
+   {
+    "id": "brief:desired_response",
+    "in_play": true
+   },
+   {
+    "id": "brief:mandatories",
+    "in_play": true
+   },
+   {
+    "id": "brief:tone_world_assets",
+    "in_play": true
+   },
+   {
+    "id": "f_ROUTE0412",
+    "in_play": true
+   },
+   {
+    "id": "f_TIRED0418",
+    "in_play": true
+   },
+   {
+    "id": "f_DRIVER0431",
+    "in_play": true
+   },
+   {
+    "id": "f_FARE00440",
+    "in_play": true
+   },
+   {
+    "id": "f_BOOK00447",
+    "in_play": true
+   },
+   {
+    "id": "f_CLIMATE450",
+    "in_play": true
+   },
+   {
+    "id": "fi_NOTALK003",
+    "in_play": true
+   },
+   {
+    "id": "fi_RIVALS005",
+    "in_play": true
+   },
+   {
+    "id": "fi_FARE00007",
+    "in_play": false
+   },
+   {
+    "id": "fi_SPONT0009",
+    "in_play": true
+   }
+  ],
+  "insights": [
+   {
+    "id": "in_arrive",
+    "kind": "truth",
+    "text": "Arriving tired is the worst part of the weekend.",
+    "evidence": [
+     "f_TIRED0418"
+    ],
+    "strength": "strong",
+    "by": "engine",
+    "rank": 1
+   },
+   {
+    "id": "in_timeback",
+    "kind": "truth",
+    "text": "A drive is a job somebody has to do; a train journey is time somebody gives back.",
+    "evidence": [
+     "brief:insight",
+     "f_ROUTE0412"
+    ],
+    "strength": "strong",
+    "by": "engine",
+    "rank": 2
+   },
+   {
+    "id": "in_journey",
+    "kind": "tension",
+    "text": "Rivals sell the destination; nobody sells the journey.",
+    "evidence": [
+     "fi_RIVALS005"
+    ],
+    "strength": "strong",
+    "by": "engine",
+    "rank": 3
+   },
+   {
+    "id": "in_driver",
+    "kind": "tension",
+    "text": "One person does every drive, and quietly resents it.",
+    "evidence": [
+     "f_DRIVER0431",
+     "fi_NOTALK003"
+    ],
+    "strength": "moderate",
+    "by": "engine",
+    "rank": 4,
+    "derived": true
+   },
+   {
+    "id": "in_friday",
+    "kind": "truth",
+    "text": "Most weekends are decided on a Friday.",
+    "evidence": [
+     "f_BOOK00447"
+    ],
+    "strength": "moderate",
+    "by": "engine",
+    "rank": 5
+   },
+   {
+    "id": "in_fare",
+    "kind": "provocation",
+    "text": "What if the fare were the surprise, not the catch?",
+    "evidence": [
+     "f_FARE00440",
+     "fi_FARE00007"
+    ],
+    "strength": "thin",
+    "by": "engine",
+    "rank": 6,
+    "derived": true
+   }
+  ]
+ },
+ "crew": [
+  {
+   "id": "cr_core",
+   "direction": "core",
+   "role": "strategy",
+   "name": "Close to the core",
+   "short": "Core",
+   "angle": 250,
+   "colour": "#8C8577",
+   "heading": "Stay on the proposition. Say it as plainly and truly as possible."
+  },
+  {
+   "id": "cr_feel",
+   "direction": "feel",
+   "role": "idea",
+   "name": "Towards a feeling",
+   "short": "Feeling",
+   "angle": 185,
+   "colour": "#E07A5F",
+   "heading": "Go towards the feeling the brief points at and make that feeling the whole idea."
+  },
+  {
+   "id": "cr_opposite",
+   "direction": "opposite",
+   "role": "copy",
+   "name": "The opposite pole",
+   "short": "Opposite",
+   "angle": 5,
+   "colour": "#3D5AFE",
+   "heading": "Go the other way from the tone the brief points at. Stay inside its mandatories."
+  },
+  {
+   "id": "cr_adjacent",
+   "direction": "adjacent",
+   "role": "research",
+   "name": "Next door",
+   "short": "Next door",
+   "angle": 105,
+   "colour": "#E3A21A",
+   "heading": "Look at neighbouring categories and bring back a device this category does not use."
+  },
+  {
+   "id": "cr_outside",
+   "direction": "outside",
+   "role": "synthesis",
+   "name": "Far outside",
+   "short": "Outside",
+   "angle": 318,
+   "colour": "#8E5CF0",
+   "heading": "Leap out of the category entirely: take the idea from a world that has nothing to do with it, not a variation of the category's own situation. Then come back with something the brief could use."
+  },
+  {
+   "id": "cr_room",
+   "direction": "yours",
+   "role": "strategy",
+   "name": "The room",
+   "short": "Room",
+   "angle": 0,
+   "heading": "What the people in the room put up. Every campaign is the room's."
+  }
+ ],
+ "territories": [],
+ "greenlit": [],
+ "asks": [],
+ "notes": [],
+ "sends": [],
+ "run": {
+  "state": "draft",
+  "stage": "board",
+  "gate": null,
+  "stages": [
+   {
+    "id": "board",
+    "name": "Board",
+    "status": "now"
+   },
+   {
+    "id": "campaigns",
+    "name": "Campaigns",
+    "status": "next"
+   },
+   {
+    "id": "develop",
+    "name": "Develop",
+    "status": "next"
+   },
+   {
+    "id": "greenlight",
+    "name": "Greenlight",
+    "status": "next"
+   },
+   {
+    "id": "send",
+    "name": "Send",
+    "status": "next"
+   }
+  ],
+  "approvals": {},
+  "decisions": [],
+  "calls": {
+   "model": 9,
+   "lookups": 0
+  }
+ },
+ "board": {
+  "ideas": {
+   "id_a72070a9": {
+    "text": "Platform 4 is where Saturday starts",
+    "kind": "line",
+    "by": "person",
+    "who": "pp_cc7d41fb",
+    "rests_on": [
+     "brief:smp"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:05:00Z"
+   },
+   "id_f3d4cd6d": {
+    "text": "A ticket for the one who always drives",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_9025c58f",
+    "suggested": [
+     "in_driver"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:06:00Z"
+   },
+   "id_cb3b16a2": {
+    "text": "Sunday night with no motorway in it",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_cc7d41fb",
+    "suggested": [
+     "f_TIRED0418"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:07:00Z"
+   },
+   "id_ece76dc4": {
+    "text": "Kids pick the carriage, not the route",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_9025c58f",
+    "state": "live",
+    "at": "2026-12-04T09:08:00Z"
+   },
+   "id_9113c50a": {
+    "text": "The car stays home and sulks",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_7a2b46e0",
+    "rests_on": [
+     "f_DRIVER0431"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:09:00Z"
+   },
+   "id_fd408c8b": {
+    "text": "Sunday, the 18:40 home",
+    "kind": "reference",
+    "by": "person",
+    "who": "pp_7a2b46e0",
+    "state": "live",
+    "at": "2026-12-04T09:10:00Z"
+   },
+   "id_e20e0bac": {
+    "text": "Do we have to show the fare at all?",
+    "kind": "question",
+    "by": "person",
+    "who": "pp_7a2b46e0",
+    "state": "live",
+    "at": "2026-12-04T09:11:00Z"
+   },
+   "id_2ff13693": {
+    "text": "Breakfast served the minute you sit down",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "from": "in_timeback",
+    "push": "seed",
+    "batch": "b_499eaa41",
+    "rests_on": [
+     "brief:smp"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:12:00Z"
+   },
+   "id_0f40fa5f": {
+    "text": "Leave on a Friday whim, back by Sunday tea",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "from": "in_friday",
+    "push": "seed",
+    "batch": "b_499eaa41",
+    "rests_on": [
+     "f_BOOK00447"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:13:00Z"
+   },
+   "id_e9d1d90d": {
+    "text": "Facing seats: the first real chat all week",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "feel",
+    "from": "in_driver",
+    "push": "seed",
+    "batch": "b_fe2b0654",
+    "rests_on": [
+     "fi_NOTALK003"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:14:00Z"
+   },
+   "id_32600ecb": {
+    "text": "Shoes off before the first stop",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "feel",
+    "from": "in_arrive",
+    "push": "seed",
+    "batch": "b_fe2b0654",
+    "rests_on": [
+     "f_TIRED0418"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:15:00Z"
+   },
+   "id_582ae02e": {
+    "text": "Nothing happens on this train. Bliss.",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "opposite",
+    "from": "in_timeback",
+    "push": "seed",
+    "batch": "b_aa4c1ee1",
+    "rests_on": [
+     "f_ROUTE0412"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:16:00Z"
+   },
+   "id_97d90db8": {
+    "text": "A playlist for every line west",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "adjacent",
+    "from": "in_journey",
+    "push": "seed",
+    "batch": "b_2e14348c",
+    "rests_on": [
+     "fi_RIVALS005"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:17:00Z"
+   },
+   "id_7be5131d": {
+    "text": "A theme-park queue where the queue is the ride",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "outside",
+    "from": "in_journey",
+    "push": "seed",
+    "batch": "b_2bbf8b9b",
+    "rests_on": [
+     "fi_RIVALS005"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:18:00Z"
+   },
+   "id_f54e6d63": {
+    "text": "The keys stay on the hook all weekend",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "parents": [
+     "id_f3d4cd6d"
+    ],
+    "push": "same",
+    "batch": "b_914259a2",
+    "state": "live",
+    "at": "2026-12-04T09:19:00Z"
+   },
+   "id_8e3991b2": {
+    "text": "A ticket with the driver's name on it",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "parents": [
+     "id_f3d4cd6d"
+    ],
+    "push": "same",
+    "batch": "b_914259a2",
+    "state": "live",
+    "at": "2026-12-04T09:20:00Z"
+   },
+   "id_02db2869": {
+    "text": "Maybe the driver likes driving: give them the window seat, not a day off",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "review",
+    "parents": [
+     "id_f3d4cd6d"
+    ],
+    "push": "rival",
+    "batch": "b_9cadb540",
+    "state": "aside",
+    "at": "2026-12-04T09:21:00Z"
+   },
+   "id_2116e23e": {
+    "text": "The driver gets the ticket and the car gets the weekend off",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "parents": [
+     "id_f3d4cd6d",
+     "id_9113c50a"
+    ],
+    "push": "combine",
+    "batch": "b_4d0befd5",
+    "instruction": "Put these two together, and keep it kind to drivers.",
+    "rests_on": [
+     "f_DRIVER0431"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:22:00Z"
+   },
+   "id_aa375dc7": {
+    "text": "Friday 17:52 is a destination",
+    "kind": "line",
+    "by": "person",
+    "who": "pp_cc7d41fb",
+    "parents": [
+     "id_0f40fa5f"
+    ],
+    "state": "live",
+    "at": "2026-12-04T09:23:00Z"
+   }
+  },
+  "themes": {},
+  "people": {
+   "pp_cc7d41fb": {
+    "name": "Aoife",
+    "you": true
+   },
+   "pp_9025c58f": {
+    "name": "Dan"
+   },
+   "pp_7a2b46e0": {
+    "name": "Priya"
+   }
+  },
+  "undo": []
+ },
+ "board_look": {
+  "zoom": 1,
+  "show": "all",
+  "arrange": "cards",
+  "speaker": "pp_cc7d41fb"
+ }
+}

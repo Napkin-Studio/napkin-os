@@ -1,0 +1,71 @@
+{
+ "objections": [
+  {
+   "kind": "price_unclear",
+   "objection": "You give no budget split for €700,000 Ireland and £900,000 UK, and never say whether VAT or media is included. I can't judge what I'm buying.",
+   "slide": "What we would like to agree today",
+   "change": {
+    "type": "placeholder",
+    "note": "Supply the budget breakdown by market and channel, and state whether the €700,000 and £900,000 include VAT and media."
+   }
+  },
+  {
+   "kind": "ask_unanswered",
+   "objection": "Outdoor, TV, and the Ireland and UK adaptations are in my brief, yet only social and in-store are shown. Where is the commuter reach?",
+   "slide": "Social",
+   "change": {
+    "type": "placeholder",
+    "note": "Add an outdoor execution slide (reach commuters near convenience stores), a TV recommendation (only if budget allows, to test) and how work adapts for Ireland and the UK."
+   }
+  },
+  {
+   "kind": "ask_unanswered",
+   "objection": "I see no measurement plan: no holdout attribution, no pre-launch tracker wave, no in-flight trial and rate of sale, and no note that share lands after sales.",
+   "slide": "What has to change, by how much and by when",
+   "change": {
+    "type": "placeholder",
+    "note": "Supply the measurement plan: matched-store or geo holdout, tracker wave before launch, in-flight Toffee Apple Crumble trial and rate of sale, and the share lag."
+   }
+  },
+  {
+   "kind": "ask_unanswered",
+   "objection": "The brief says 'They're all much the same' is the objection, but you never show the competitors, Meadow Crest, Fruit Bars, Nibble Box, Plain Oat Co or Shopwise, or why we beat them at the till.",
+   "slide": "Pick it for the flavour; the oats mean there's nothing to justify.",
+   "change": {
+    "type": "placeholder",
+    "note": "Supply the competitive context: how Crumbly Jack's stands apart from the named competitors at the till and shelf."
+   }
+  },
+  {
+   "kind": "risk_unaddressed",
+   "objection": "You flag the brief contradicts itself on the mandatories, yet every slide already carries 28 percent oats. Is the logo shown, and is the claim too prominent for a flavour-led idea?",
+   "slide": "What the brief doesn't tell us",
+   "change": {
+    "type": "ask",
+    "note": "Which reading of the mandatories are you working to: does the 28 percent claim sit on every piece of work and how prominently, and does the logo always appear?"
+   }
+  },
+  {
+   "kind": "claim_unsupported",
+   "objection": "Fifteen percent sales and 9 percent share are stated as the target, but nothing shows how a flavour menu at the till gets there or what share each flavour must deliver.",
+   "slide": "A sweet treat you can feel good about choosing, with 28 percent oats.",
+   "change": {
+    "type": "placeholder",
+    "note": "Supply the evidence or reasoning linking the idea to the +15 percent single-bar sales and 7 to 9 percent value share targets."
+   }
+  }
+ ],
+ "stage": "red_team",
+ "produced_by": "live claude-sonnet-5-5",
+ "usage": {
+  "prompt_tokens": 5894,
+  "completion_tokens": 960,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-sonnet-5-5",
+  "secs": 8.5,
+  "calls": 1,
+  "usd": 0.0214,
+  "usd_estimated": true
+ }
+}

@@ -1,0 +1,81 @@
+{
+ "schema_version": 1,
+ "title": "Ideation",
+ "focus": {
+  "sources": [],
+  "insights": []
+ },
+ "crew": [
+  {
+   "id": "cr_core",
+   "direction": "core",
+   "role": "strategy",
+   "name": "Close to the core",
+   "short": "Core",
+   "angle": 250,
+   "colour": "#8C8577",
+   "heading": "Stay on the proposition. Say it as plainly and truly as possible."
+  },
+  {
+   "id": "cr_feel",
+   "direction": "feel",
+   "role": "idea",
+   "name": "Towards a feeling",
+   "short": "Feeling",
+   "angle": 185,
+   "colour": "#E07A5F",
+   "heading": "Go towards the feeling the brief points at and make that feeling the whole idea."
+  },
+  {
+   "id": "cr_opposite",
+   "direction": "opposite",
+   "role": "copy",
+   "name": "The opposite pole",
+   "short": "Opposite",
+   "angle": 5,
+   "colour": "#3D5AFE",
+   "heading": "Go the other way from the tone the brief points at. Stay inside its mandatories."
+  },
+  {
+   "id": "cr_adjacent",
+   "direction": "adjacent",
+   "role": "research",
+   "name": "Next door",
+   "short": "Next door",
+   "angle": 105,
+   "colour": "#E3A21A",
+   "heading": "Look at neighbouring categories and bring back a device this category does not use."
+  },
+  {
+   "id": "cr_outside",
+   "direction": "outside",
+   "role": "synthesis",
+   "name": "Far outside",
+   "short": "Outside",
+   "angle": 318,
+   "colour": "#8E5CF0",
+   "heading": "Leap out of the category entirely: take the idea from a world that has nothing to do with it, not a variation of the category's own situation. Then come back with something the brief could use."
+  },
+  {
+   "id": "cr_room",
+   "direction": "yours",
+   "role": "strategy",
+   "name": "The room",
+   "short": "Room",
+   "angle": 0,
+   "heading": "What the people in the room put up. Every campaign is the room's."
+  }
+ ],
+ "territories": [],
+ "greenlit": [],
+ "run": {
+  "state": "draft",
+  "approvals": {},
+  "decisions": []
+ },
+ "board": {
+  "ideas": {},
+  "themes": {},
+  "people": {}
+ }
+}

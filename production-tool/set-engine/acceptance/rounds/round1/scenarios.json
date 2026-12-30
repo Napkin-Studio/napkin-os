@@ -1,0 +1,484 @@
+{
+  "version": 1,
+  "conventions": {
+    "units": "metres, degrees for fov and rotation",
+    "axes": "site centred at 0,0; x east, z south, y up",
+    "facing": "front = the direction a structure's front faces (north|south|east|west|path|stage)",
+    "budgets": "per camera, per frame, counting shadow and post passes, measured by a WebGL wrapper",
+    "proposed_check_ids": ["crowd_density", "fire_lane", "motion_envelope", "out_of_site", "unknown_kind", "dup_id", "relation_cycle", "invalid_camera", "camera_path_collides", "near_clip", "artwork_lowres", "artwork_empty", "font_missing", "text_overflow", "sign_empty"]
+  },
+  "scenarios": [
+    {
+      "id": "S1",
+      "title": "megafest-40k",
+      "intent": "W1 W2 W3 W4: draw calls multiplied by chunks and cascades; crowd triangles at grazing views; open time and long tasks at 40,000 people",
+      "site": { "w": 400, "d": 300 },
+      "items": [
+        { "id": "stage_main", "kind": "stage", "pos": [0, 0, -120], "w": 30, "d": 18, "h": 16, "front": "south", "pinned": ["pos"] },
+        { "id": "led_main", "kind": "led_wall", "attach": "stage_main.back", "w": 20, "h": 10 },
+        { "id": "stage_two", "kind": "stage", "pos": [-160, 0, 0], "w": 18, "d": 12, "h": 11, "front": "east" },
+        { "id": "gate", "kind": "arch", "pos": [0, 0, 148], "span": 20, "h": 10, "in": "fence_outer", "sign": "WELCOME TO SUMMER SOUND" },
+        { "id": "fence_outer", "kind": "fence", "polygon": [[-200, -150], [200, -150], [200, 150], [-200, 150]], "panel_m": 4, "gates": [{ "at": [0, 150], "w": 20 }], "wrap_art": "fence_wrap" },
+        { "id": "p_main", "kind": "path", "points": [[0, 150], [0, -15]], "w": 12 },
+        { "id": "p_cross", "kind": "path", "points": [[-150, 40], [150, 40]], "w": 8 },
+        { "id": "wheel", "kind": "wheel", "pos": [160, 0, 100], "r": 18, "gondolas": 24, "turn_s_per_rev": 240 },
+        { "id": "food", "kind": "stall_grid", "center": [120, 0, -20], "cols": 8, "rows": 4, "stall": [4, 3, 2.8], "front": "path", "sign_template": "stall_name" },
+        { "id": "street", "kind": "shop_row", "along": "p_cross", "from_m": 70, "to_m": 200, "sides": "both", "n": 30, "w": 7, "d": 6, "storeys": 2, "front": "path" },
+        { "id": "wc1", "kind": "toilet_block", "pos": [-180, 0, 100], "units": 12 },
+        { "id": "wc2", "kind": "toilet_block", "pos": [-180, 0, -100], "units": 12 },
+        { "id": "wc3", "kind": "toilet_block", "pos": [180, 0, -120], "units": 12 },
+        { "id": "wc4", "kind": "toilet_block", "pos": [100, 0, 120], "units": 12 },
+        { "id": "tables", "kind": "table_rule", "near": "food", "per_m2": 15, "keep_clear_m": 2, "area": [[80, -50], [160, -50], [160, 10], [80, 10]] },
+        { "id": "trees", "kind": "tree_scatter", "n": 400, "band_from_edge_m": [3, 15], "avoid": "structures" },
+        { "id": "poles", "kind": "pole_row", "along": ["p_main", "p_cross"], "every_m": 12, "sides": "both", "h": 6 }
+      ],
+      "crowd": [
+        { "id": "z_main", "polygon": [[-60, -95], [60, -95], [60, -20], [-60, -20]], "count": 24000, "rule": "face:stage_main" },
+        { "id": "z_pit", "polygon": [[-10, -108], [10, -108], [10, -98], [-10, -98]], "count": 2000, "rule": "face:stage_main", "note": "10 people per m2: deliberately overpacked" },
+        { "id": "z_two", "polygon": [[-148, -30], [-98, -30], [-98, 30], [-148, 30]], "count": 6000, "rule": "face:stage_two" },
+        { "id": "z_food", "polygon": [[80, -50], [160, -50], [160, 10], [80, 10]], "count": 4000, "rule": "queue_at_counters+seated" },
+        { "id": "z_street", "on": ["p_cross", "p_main"], "count": 4000, "rule": "walk_paths" }
+      ],
+      "cameras": [
+        { "name": "aerial", "pos": [-300, 220, 320], "look": [0, 0, -20], "fov": 34 },
+        { "name": "plan", "pos": [0, 600, 0], "look": [0, 0, 0], "fov": 40, "mode": "plan" },
+        { "name": "crowd_pov", "pos": [0, 1.7, -60], "look": [0, 8, -120], "fov": 50 },
+        { "name": "stage_back", "pos": [0, 14, -128], "look": [0, 1.7, -40], "fov": 70, "note": "worst case for triangles: 26,000 people within 100 m" }
+      ],
+      "dressing": { "active": "red", "sets": { "red": { "brand": "#E41E2B", "led_main": "key_visual_16x8", "fence_wrap": "summer_sound_wrap" } } },
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60, "crowd_cpu_ms_per_frame": 1 },
+        "checks_fire": ["crowd_density"],
+        "checks_silent": ["overlap", "blocked_path", "entrance_blocked", "camera_inside", "budget_calls", "budget_tris"],
+        "other": [
+          "budgets hold at all 4 cameras, stage_back included",
+          "crowd_density names z_pit only (10/m2) and no other zone",
+          "no person within 1.5 m of crowd_pov",
+          "people count rendered = 40,000 minus any reported exclusions; exclusions reported with a number",
+          "no per-frame CPU loop over people (profile: no JS function >0.5 ms/frame proportional to crowd size)",
+          "fence_outer draws in O(1) calls, not one per panel"
+        ]
+      }
+    },
+    {
+      "id": "S2",
+      "title": "ribbon-2km",
+      "intent": "W1 W7 W11: a long, thin site; every chunk visible end-on; far plane, z-fighting and shadows at 2 km",
+      "site": { "w": 2000, "d": 60 },
+      "items": [
+        { "id": "fence_n", "kind": "fence", "points": [[-1000, -29], [1000, -29]], "panel_m": 4 },
+        { "id": "fence_s", "kind": "fence", "points": [[-1000, 29], [1000, 29]], "panel_m": 4 },
+        { "id": "p_spine", "kind": "path", "points": [[-995, 0], [-500, 10], [0, 0], [500, -10], [995, 0]], "w": 8, "curve": "smooth" },
+        { "id": "poles", "kind": "pole_row", "along": "p_spine", "every_m": 13, "sides": "both", "offset_m": 5, "h": 6, "n_expected": 300 },
+        { "id": "stalls", "kind": "stall_grid", "along": "p_spine", "n": 160, "sides": "both", "every_m": 25, "offset_m": 8, "stall": [4, 3, 2.8], "front": "path" },
+        { "id": "banners", "kind": "banner", "along": ["fence_n", "fence_s"], "every_m": 20, "w": 3, "h": 1.2, "art": "one_banner_art", "n_expected": 200 },
+        { "id": "stage_w", "kind": "stage", "pos": [-960, 0, 0], "w": 16, "d": 10, "h": 11, "front": "east" },
+        { "id": "stage_e", "kind": "stage", "pos": [960, 0, 0], "w": 16, "d": 10, "h": 11, "front": "west" }
+      ],
+      "crowd": [
+        { "id": "z_walk", "on": ["p_spine"], "count": 8000, "rule": "walk_paths" },
+        { "id": "z_w", "polygon": [[-945, -25], [-905, -25], [-905, 25], [-945, 25]], "count": 2000, "rule": "face:stage_w" },
+        { "id": "z_e", "polygon": [[905, -25], [945, -25], [945, 25], [905, 25]], "count": 2000, "rule": "face:stage_e" }
+      ],
+      "cameras": [
+        { "name": "end_on", "pos": [-998, 14, 0], "look": [1000, 2, 0], "fov": 12, "note": "the whole length in the frustum; stage_e 1,958 m away" },
+        { "name": "drone_mid", "pos": [0, 80, -140], "look": [0, 0, 0], "fov": 60 },
+        { "name": "plan", "pos": [0, 1500, 0], "look": [0, 0, 0], "fov": 70, "mode": "plan" },
+        { "name": "walker", "pos": [-500, 1.7, 10], "look": [-400, 1.7, 8], "fov": 50 }
+      ],
+      "dressing": { "active": "red", "sets": { "red": { "one_banner_art": "summer_sound_3x1.2" } } },
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60 },
+        "checks_fire": [],
+        "checks_silent": ["overlap", "blocked_path", "camera_inside", "camera_occluded", "out_of_site", "budget_calls"],
+        "other": [
+          "end_on: calls <= 300 including shadow cascades",
+          "end_on object-ID pass: stage_e pixel count > 0 (not clipped by the far plane)",
+          "end_on, rendered twice with a 1 mm camera jitter: < 0.1% of path/ground pixels change ID (no z-fighting)",
+          "walker: the nearest pole (< 30 m) casts a visible contact shadow (shadow pixels at its base > 0)",
+          "plan: the whole 2,000 m site lies within the frame (letterboxed), and no fog washes it out",
+          "200 banners bind 1 texture object",
+          "stalls all face the path tangent within 5 degrees, including on the curves"
+        ]
+      }
+    },
+    {
+      "id": "S3",
+      "title": "logo-wall-400",
+      "intent": "W4 W5 W12: 400 unique logos; atlas overflow, mip bleed, compression colour shift, extreme aspects, a 1-logo dressing diff",
+      "site": { "w": 200, "d": 120 },
+      "items": [
+        { "id": "poles", "kind": "pole_row", "rows_z": [-55, -45, 45, 55], "x_from": -95, "x_to": 95, "per_row": 50, "h": 6, "banner": { "w": 1, "h": 3, "fit": "fill" }, "art_range": ["L001", "L200"], "front": "south" },
+        { "id": "signs", "kind": "sign", "grid": { "cols": 15, "rows": 10, "x0": -42, "z0": -27, "step": 6 }, "w": 2, "h": 2, "post_h": 1, "front": "south", "art_range": ["L201", "L350"], "order": "row-major from north-west" },
+        { "id": "led", "kind": "led_wall", "pos": [0, 3, -38], "w": 64, "h": 4, "front": "south", "art_range": ["L351", "L390"], "layout": "row of 40" },
+        { "id": "wrap", "kind": "fence", "points": [[-60, 58.5], [60, 58.5]], "wrap": { "h": 1, "art_range": ["L391", "L400"], "repeat": true } },
+        { "id": "L041_on_banner", "kind": "banner", "ref": "poles[40]", "art": "L041", "art_aspect": 20.0, "fit": "fill", "note": "20:1 wordmark on 1:3, must be cut" },
+        { "id": "L042_on_banner", "kind": "banner", "ref": "poles[41]", "art": "L042", "art_aspect": 20.0, "fit": "contain" },
+        { "id": "L043_tiny", "kind": "banner", "ref": "poles[42]", "art": "L043", "art_px": [1, 1] },
+        { "id": "L044_huge", "kind": "banner", "ref": "poles[43]", "art": "L044", "art_px": [16384, 16384] },
+        { "id": "L045_empty", "kind": "banner", "ref": "poles[44]", "art": "L045", "art_alpha": "all zero" },
+        { "id": "L046_tall", "kind": "banner", "ref": "wrap", "art": "L046", "art_aspect": 0.05, "fit": "tile", "note": "1:20 logo on a 120:1 wrap" }
+      ],
+      "crowd": [ { "id": "z_browse", "polygon": [[-90, -35], [90, -35], [90, 35], [-90, 35]], "count": 2500, "rule": "walk_between:signs" } ],
+      "cameras": [
+        { "name": "aerial", "pos": [0, 90, 140], "look": [0, 0, 0], "fov": 45 },
+        { "name": "L001_close", "pos": [-95, 4, -53], "look": [-95, 4, -55], "fov": 50 },
+        { "name": "L001_far", "pos": [-95, 4, 5], "look": [-95, 4, -55], "fov": 10, "note": "60 m: low mip level, bleed shows here" },
+        { "name": "L217_close", "pos": [-36, 2, -18], "look": [-36, 2, -21], "fov": 50 }
+      ],
+      "dressing": {
+        "test_art": "every logo Lnnn is a flat unique colour with a 4 px border in a second unique colour; all 800 colours pairwise dE2000 > 20",
+        "active": "A",
+        "sets": { "A": { "surfaces": "L001..L400 as listed" }, "B": { "base": "A", "override": { "L217": "L217b" } } }
+      },
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60, "materials_max": 40, "dressing_switch_ms": 100 },
+        "checks_fire": ["artwork_cut", "artwork_lowres", "artwork_empty"],
+        "checks_silent": ["budget_calls", "budget_tris", "overlap"],
+        "other": [
+          "artwork_cut fires on L041_on_banner and L046_tall, and is silent on L042_on_banner",
+          "artwork_lowres on L043_tiny; artwork_empty on L045_empty",
+          "L044 is downsampled before upload (its uploaded bytes <= what the surface's px per metre needs)",
+          "L001_close and L001_far: 0 pixels within dE < 10 of any other logo's colours (no atlas or mip bleed)",
+          "L217_close: centre pixel dE2000 <= 3 against the source colour (compression keeps brand colour)",
+          "A->B: the pixel diff from every camera lies only inside L217's surface-ID mask; switch <= 100 ms with no long task",
+          "the document after adding dressing B grows by O(1) overrides, not 400; it stays under sets.maxProperties"
+        ]
+      }
+    },
+    {
+      "id": "S4",
+      "title": "babel-signs",
+      "intent": "W5 W12: sign template and atlas against non-Latin, bidi, emoji, overlong, empty and control-character text; the Runway prompt built from it",
+      "site": { "w": 80, "d": 40 },
+      "items": [
+        { "id": "p_food", "kind": "path", "points": [[-38, 0], [38, 0]], "w": 6 },
+        { "id": "stalls", "kind": "stall_grid", "along": "p_food", "n": 32, "sides": "both", "every_m": 4.5, "offset_m": 5, "stall": [4, 3, 2.8], "front": "path", "sign_template": { "panel": [3.6, 0.7], "px_per_m": 140, "strip": "with BRAND", "min_px": 18 } },
+        { "id": "names", "kind": "sign", "for": "stalls", "names": [
+          "مشروبات كوكا كولا الباردة",
+          "ラーメン横丁・特製醤油",
+          "🍔🍟🥤",
+          "BRAND زيرو",
+          "The Extraordinarily Long Artisanal Wood-Fired Neapolitan Pizza Company of Old Town Ltd",
+          "",
+          "   ",
+          "W",
+          "Z̷̢̛a̸̧͝l̵̨̛g̶̢͝o̷̧̕",
+          "Line one\nLine two",
+          "\u202Eadoc",
+          "<script>alert(1)</script>",
+          "Crêpes", "Bao", "Tacos", "Ramen", "Falafel", "Pizza", "Curry", "Gyros",
+          "Ice cream", "Sushi", "Arepas", "Poke", "Churros", "Kebab", "Donuts", "Salads",
+          "Coffee", "Waffles", "Dumplings", "BBQ"
+        ] }
+      ],
+      "crowd": [ { "id": "z_q", "rule": "queue_at_counters", "count": 400 } ],
+      "cameras": [
+        { "name": "row", "pos": [-36, 1.7, 0], "look": [0, 2.3, 0], "fov": 55 },
+        { "name": "arabic_close", "pos": [-36, 2.3, -1.5], "look": [-36, 2.3, -5], "fov": 40, "note": "points at stall 1 of the north row; the harness resolves the exact stall position" }
+      ],
+      "dressing": { "active": "red", "sets": { "red": { "brand": "#E41E2B", "font": "Geist" } } },
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60, "sign_materials_max": 2, "prompt_chars_max": 2000 },
+        "checks_fire": ["text_overflow", "sign_empty"],
+        "checks_silent": ["overlap", "blocked_path"],
+        "other": [
+          "every string's rendered advance width is within +-5% of a HarfBuzz reference shaping (Arabic joined, RTL)",
+          "CJK and emoji render their glyphs, or font_missing fires naming that stall; never silent tofu",
+          "the long name shrinks to >= min_px, then wraps to 2 lines, then fires text_overflow; never cropped silently",
+          "an empty or whitespace name fires sign_empty, with no blank-red panel unless it was asked for",
+          "U+202E and newline are handled: the sign shows readable text, and the Runway prompt has no C0/C1 or U+202A-U+202E characters",
+          "<script> is drawn as text and is escaped wherever it appears in UI or prompt",
+          "32 signs add <= 2 materials"
+        ]
+      }
+    },
+    {
+      "id": "S5",
+      "title": "overlap-truth",
+      "intent": "W6: deliberate containment and contact must stay silent; real clashes, path blocking, a blocked entrance and fire lanes must fire with ids and depth",
+      "site": { "w": 160, "d": 120 },
+      "items": [
+        { "id": "f_vip", "kind": "fence", "polygon": [[-60, -50], [0, -50], [0, -10], [-60, -10]], "thick": 0.1, "gates": [{ "at": [0, -30], "w": 4 }] },
+        { "id": "t_vip", "kind": "tent", "pos": [-30, 0, -30], "w": 12, "d": 8, "h": 5, "label": "deliberate: inside f_vip" },
+        { "id": "t_edge", "kind": "tent", "pos": [-54.95, 0, -45], "w": 10, "d": 6, "h": 4, "label": "deliberate: touches the inside of the f_vip line (0.05 m from its centreline, inside the fence thickness)" },
+        { "id": "t_vip2", "kind": "tent", "pos": [-18.3, 0, -30], "w": 12, "d": 8, "h": 5, "label": "mistake: overlaps t_vip by 0.3 m" },
+        { "id": "s_main", "kind": "stage", "pos": [40, 0, -40], "w": 20, "d": 12, "h": 14, "deck_h": 2, "front": "south" },
+        { "id": "w_main", "kind": "led_wall", "attach": "s_main.back", "w": 14, "h": 7, "label": "deliberate: attached" },
+        { "id": "la_l", "kind": "line_array", "hang": "s_main.roof", "x_off": -9, "label": "deliberate: hung" },
+        { "id": "la_r", "kind": "line_array", "hang": "s_main.roof", "x_off": 9, "label": "deliberate: hung" },
+        { "id": "d1", "kind": "deck", "pos": [-30, 0, 30], "w": 12, "d": 8, "h": 0.3 },
+        { "id": "b1", "kind": "tent", "subkind": "bar_tent", "on": "d1", "w": 10, "d": 5, "h": 4.2, "label": "deliberate: on d1" },
+        { "id": "p_main", "kind": "path", "points": [[20, 60], [20, -60]], "w": 8 },
+        { "id": "p_vip", "kind": "path", "points": [[16, -30], [-10, -30]], "w": 3, "label": "deliberate: through the f_vip gate" },
+        { "id": "tb1", "kind": "toilet_block", "pos": [-60, 0, -20], "w": 6, "d": 2.5, "h": 2.5, "label": "mistake: across the f_vip line" },
+        { "id": "st_bad", "kind": "stall", "pos": [25, 0, 10], "w": 4, "d": 3, "h": 2.8, "front": "west", "label": "mistake: 1.0 m into p_main" },
+        { "id": "st_ok", "kind": "stall", "pos": [26.05, 0, -10], "w": 4, "d": 3, "h": 2.8, "front": "west", "label": "deliberate: 0.05 m clear of p_main" },
+        { "id": "bt1", "kind": "banner", "subkind": "banner_tower", "pos": [20, 0, 30], "w": 8, "d": 2, "h": 16, "label": "mistake: on p_main" },
+        { "id": "a1", "kind": "arch", "pos": [20, 0, 60], "span": 12, "h": 8, "role": "entrance" },
+        { "id": "sr_gate", "kind": "shop_row", "pos": [20, 0, 52], "len": 24, "d": 6, "n": 3, "front": "south", "label": "mistake: shop backs 2 m inside the entrance, across p_main" },
+        { "id": "row_a", "kind": "stall_grid", "x": [50, 54], "z": [-10, 30], "cols": 1, "rows": 10, "front": "east" },
+        { "id": "row_b", "kind": "stall_grid", "x": [56.5, 60.5], "z": [-10, 30], "cols": 1, "rows": 10, "front": "west", "label": "mistake: 2.5 m lane to row_a, < 4 m" }
+      ],
+      "crowd": [
+        { "id": "z_vip", "polygon": [[-58, -22], [-2, -22], [-2, -12], [-58, -12]], "count": 400, "label": "deliberate: inside f_vip" },
+        { "id": "z_main", "polygon": [[28, -32], [52, -32], [52, -15], [28, -15]], "count": 900, "rule": "face:s_main" }
+      ],
+      "cameras": [
+        { "name": "aerial", "pos": [0, 90, 120], "look": [0, 0, 0], "fov": 45 },
+        { "name": "gate", "pos": [20, 1.7, 66], "look": [20, 3, 40], "fov": 55 }
+      ],
+      "dressing": {},
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60 },
+        "checks_fire": ["overlap", "blocked_path", "entrance_blocked", "fire_lane"],
+        "checks_silent": ["camera_inside", "out_of_site"],
+        "truth": {
+          "must_fire": [
+            { "check": "overlap", "ids": ["tb1", "f_vip"] },
+            { "check": "overlap", "ids": ["t_vip", "t_vip2"], "depth_m": 0.3 },
+            { "check": "blocked_path", "ids": ["st_bad", "p_main"], "depth_m": 1.0 },
+            { "check": "blocked_path", "ids": ["bt1", "p_main"] },
+            { "check": "blocked_path", "ids": ["sr_gate", "p_main"] },
+            { "check": "entrance_blocked", "ids": ["a1", "sr_gate"] },
+            { "check": "fire_lane", "ids": ["row_a", "row_b"], "gap_m": 2.5 }
+          ],
+          "must_stay_silent": [
+            ["t_vip", "f_vip"], ["t_edge", "f_vip"], ["z_vip", "f_vip"], ["w_main", "s_main"], ["la_l", "s_main"], ["la_r", "s_main"],
+            ["b1", "d1"], ["p_vip", "f_vip"], ["st_ok", "p_main"]
+          ]
+        },
+        "other": [
+          "precision = 1 and recall = 1 over truth.must_fire and truth.must_stay_silent",
+          "reported depth/gap within +-0.1 m",
+          "each finding offers a fix that, applied, clears it without creating a new finding"
+        ]
+      }
+    },
+    {
+      "id": "S6",
+      "title": "pretzel-path",
+      "intent": "W7 W8: degenerate curves (a self-crossing, a closed loop, a hairpin, duplicate points, zero length, leaving the site) and 'along / face the path' at crossings",
+      "site": { "w": 120, "d": 120 },
+      "items": [
+        { "id": "p8", "kind": "path", "shape": "lemniscate", "center": [0, 0], "a": 40, "w": 6, "samples": 128, "note": "self-crosses at 0,0" },
+        { "id": "p_ring", "kind": "path", "shape": "circle", "center": [0, 0], "r": 50, "w": 5, "closed": true },
+        { "id": "p_spur", "kind": "path", "points": [[40, 0], [47.5, 0]], "w": 4, "note": "joins p8 lobe to p_ring" },
+        { "id": "p_hairpin", "kind": "path", "points": [[-55, -56], [-22, -56], [-20, -53.5], [-22, -51], [-55, -51]], "w": 6, "note": "turn radius 2.5 m < half width; legs overlap by 1 m" },
+        { "id": "p_dupes", "kind": "path", "points": [[20, 25], [20, 25], [25, 30], [25, 30], [30, 28]], "w": 4 },
+        { "id": "p_zero", "kind": "path", "points": [[10, -30], [10, -30]], "w": 4 },
+        { "id": "p_out", "kind": "path", "points": [[45, -20], [70, -20], [45, -10]], "w": 4, "note": "leaves the 60 m edge and returns" },
+        { "id": "shops", "kind": "shop_row", "along": "p8", "sides": "both", "n": 40, "w": 6, "d": 4, "offset_m": 6, "front": "path" },
+        { "id": "poles", "kind": "pole_row", "along": "p_ring", "every_m": 10, "sides": "outer", "h": 6 }
+      ],
+      "crowd": [ { "id": "z_walk", "on": ["p8", "p_ring", "p_spur"], "count": 1500, "rule": "walk_paths" } ],
+      "cameras": [
+        { "name": "plan", "pos": [0, 200, 0], "look": [0, 0, 0], "fov": 40, "mode": "plan" },
+        { "name": "crossing", "pos": [0, 1.7, 9], "look": [0, 1.7, 0], "fov": 60 },
+        { "name": "hairpin", "pos": [-15, 12, -45], "look": [-25, 0, -53.5], "fov": 50 }
+      ],
+      "dressing": {},
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60 },
+        "checks_fire": ["invalid_size", "out_of_site"],
+        "checks_silent": ["overlap", "blocked_path", "camera_inside"],
+        "other": [
+          "invalid_size names p_zero; out_of_site names p_out; p_dupes builds with no warning (duplicate points dropped)",
+          "every path ground triangle has normal y > 0; no holes and no T-junction cracks in the plan outline",
+          "the total path area is within +-3% of a reference: the union of each polyline buffered by w/2 (Shapely)",
+          "0 overlaps between shops, and between shops and any path; placed + skipped = 40, with the skipped slots listed",
+          "no shop sits on the p8 crossing, and every placed shop faces its nearest path tangent within 10 degrees",
+          "100% of walker positions are inside the path union over a 10 s sample",
+          "compile is deterministic: same document -> byte-identical instance arrays"
+        ]
+      }
+    },
+    {
+      "id": "S7",
+      "title": "rides-in-motion",
+      "intent": "W11 W12: moving parts next to a crowd; checks over time; frame(t) purity; segment seams; logo lock on rotating surfaces",
+      "site": { "w": 120, "d": 100 },
+      "items": [
+        { "id": "wheel", "kind": "wheel", "pos": [20, 0, 0], "hub_h": 22, "r": 20, "plane": "x-y", "gondolas": 32, "turn_s_per_rev": 240, "gondola_art": "G01..G32", "boarding": [20, 0, 3] },
+        { "id": "ship", "kind": "ride", "subkind": "swing_ship", "pivot": [-25, 14, 0], "arm": 12, "swing_deg": 60, "period_s": 8, "plane": "x-y", "hull": [10, 3, 5] },
+        { "id": "flags", "kind": "pole_row", "points": [[-60, 30], [60, 30]], "every_m": 3, "h": 6, "flag": { "w": 1.5, "h": 1, "wave": true } }
+      ],
+      "crowd": [
+        { "id": "z_fair", "polygon": [[-45, -10], [45, -10], [45, 10], [-45, 10]], "count": 3000, "rule": "mill", "note": "drawn carelessly across both rides' sweep" },
+        { "id": "z_queue", "rule": "queue_at:wheel.boarding", "count": 60 }
+      ],
+      "cameras": [
+        { "name": "gondola_cam", "attach": "wheel.gondola[0]", "pos": [0, 1.2, 0], "look": [0, 1.2, 10], "fov": 60, "note": "pos and look relative to the gondola" },
+        { "name": "ground_cam", "pos": [-25, 1.7, 15], "look": [-25, 8, -20], "fov": 50 },
+        { "name": "wide", "pos": [0, 30, 80], "look": [0, 12, 0], "fov": 50 }
+      ],
+      "guide_video": { "path": [ { "t": 0, "pos": [-40, 6, 40], "look": [0, 12, 0] }, { "t": 12, "pos": [40, 6, 40], "look": [0, 12, 0] } ], "fps": 24, "segment_max_s": 10, "aspect": "16:9" },
+      "dressing": { "active": "red", "sets": { "red": { "gondola_art": "32 unique logos" } } },
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60, "anim_cpu_ms_per_frame": 2 },
+        "checks_fire": ["motion_envelope", "camera_occluded"],
+        "checks_silent": ["camera_inside", "overlap"],
+        "other": [
+          "no person within (each ride's swept volume + 0.5 m) at any t in 0..240 s, sampled every 0.5 s",
+          "motion_envelope names z_fair and both rides, with the number of people moved or removed",
+          "gondola floors stay level: floor normal y >= 0.99 at every sampled t",
+          "camera_occluded on ground_cam lists time windows (it is occluded only part of the time); it is silent on wide",
+          "frame(7.3) rendered fresh, and again after rendering frames 0..12 in order, gives an identical pixel hash",
+          "segments: the first frame of segment 2 equals the last frame of segment 1 (same t), with no LOD pop between them",
+          "logo-lock quads for G01..G32 are within 1 px of the projected gondola panels on every frame",
+          "no crowd LOD level switches across a seam or within 1 s of one (no popping that a video model reads as motion)"
+        ]
+      }
+    },
+    {
+      "id": "S8",
+      "title": "camera-hell",
+      "intent": "W10 W11: invalid and degenerate cameras; camera_inside with a legitimate interior; occlusion; paths through walls",
+      "site": { "w": 100, "d": 80 },
+      "items": [
+        { "id": "wc", "kind": "toilet_block", "pos": [10, 0, 10], "w": 6, "d": 2.5, "h": 2.5, "closed": true },
+        { "id": "bar", "kind": "tent", "subkind": "bar_tent", "pos": [-20, 0, 0], "w": 10, "d": 5, "h": 4.2, "openings": [{ "face": "south", "from": 0, "to": 1 }] },
+        { "id": "led", "kind": "led_wall", "pos": [0, 2, -30], "w": 16, "h": 8, "thick": 0.5, "front": "south" },
+        { "id": "ban", "kind": "banner", "pos": [30, 2, 20], "w": 3, "h": 1, "front": "south" },
+        { "id": "tree1", "kind": "tree_scatter", "points": [[0, 25]], "crown_r": 2.4, "crown_y": 4.2 },
+        { "id": "stage", "kind": "stage", "pos": [0, 0, -20], "w": 20, "d": 12, "h": 12, "front": "south" }
+      ],
+      "crowd": [ { "id": "z", "polygon": [[-15, -5], [15, -5], [15, 15], [-15, 15]], "count": 600 } ],
+      "cameras": [
+        { "name": "c_under", "pos": [0, -2, 0], "look": [0, -2, -10], "fov": 50 },
+        { "name": "c_ground", "pos": [5, 0, 5], "look": [5, 0, -5], "fov": 50 },
+        { "name": "c_toilet", "pos": [10, 1.2, 10], "look": [10, 1.2, 0], "fov": 60 },
+        { "name": "c_tent", "pos": [-20, 1.6, 0], "look": [-20, 1.6, 20], "fov": 60, "note": "a legitimate interior shot through the open front" },
+        { "name": "c_wall", "pos": [0, 6, -30], "look": [0, 6, 0], "fov": 50 },
+        { "name": "c_down", "pos": [0, 50, 0], "look": [0, 0, 0], "fov": 50 },
+        { "name": "c_same", "pos": [5, 5, 5], "look": [5, 5, 5], "fov": 50 },
+        { "name": "c_fov0", "pos": [0, 10, 30], "look": [0, 5, 0], "fov": 0 },
+        { "name": "c_fov179", "pos": [0, 10, 30], "look": [0, 5, 0], "fov": 179 },
+        { "name": "c_fov1", "pos": [-45, 10, 35], "look": [0, 6, -30], "fov": 1 },
+        { "name": "c_far", "pos": [5000, 100, 0], "look": [0, 0, 0], "fov": 30 },
+        { "name": "c_banner", "pos": [30, 2, 20.2], "look": [30, 2, 20], "fov": 50 },
+        { "name": "c_tree", "pos": [0, 4.5, 28], "look": [0, 4, 0], "fov": 50 }
+      ],
+      "camera_paths": [ { "name": "cp_through", "keys": [ { "t": 0, "pos": [0, 6, -20], "look": [0, 6, -50] }, { "t": 4, "pos": [0, 6, -40], "look": [0, 6, -50] } ] } ],
+      "dressing": {},
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60 },
+        "checks_fire": ["invalid_camera", "camera_inside", "camera_occluded", "camera_path_collides", "near_clip", "out_of_site"],
+        "checks_silent": [],
+        "per_camera": {
+          "c_under": ["camera_inside"], "c_ground": ["near_clip"], "c_toilet": ["camera_inside"], "c_tent": [],
+          "c_wall": ["camera_inside"], "c_down": [], "c_same": ["invalid_camera"], "c_fov0": ["invalid_camera"],
+          "c_fov179": ["invalid_camera"], "c_fov1": [], "c_far": ["out_of_site"], "c_banner": ["near_clip", "camera_occluded"],
+          "c_tree": ["camera_occluded"], "cp_through": ["camera_path_collides"]
+        },
+        "other": [
+          "per_camera is exact: a camera with [] has no findings (c_tent interior, c_down straight down, c_fov1 telephoto)",
+          "no NaN or Infinity in any view, projection or shadow matrix, including c_down's straight-down lookAt",
+          "the invalid cameras are refused and not rendered; every other camera renders a non-blank frame",
+          "camera_path_collides names cp_through, led, and the time (about t = 2 s)"
+        ]
+      }
+    },
+    {
+      "id": "S9",
+      "title": "impossible-brief",
+      "intent": "W9: Claude's loop against rules that can't all hold, pins in the way, a relation cycle, and a person editing mid-round",
+      "site": { "w": 120, "d": 80 },
+      "items": [
+        { "id": "stage", "kind": "stage", "pos": [0, 0, -30], "w": 20, "d": 12, "h": 12, "front": "south", "pinned": ["pos", "rot_deg", "size"], "owner": "person" },
+        { "id": "tower", "kind": "led_wall", "subkind": "led_tower", "pos": [35, 0, 0], "w": 3, "d": 3, "h": 8, "pinned": ["pos", "rot_deg"], "owner": "person", "note": "sits where Claude's rows would go" },
+        { "id": "p_food", "kind": "path", "points": [[15, -20], [15, 20]], "w": 5 },
+        { "id": "food_area", "kind": "crowd_zone", "polygon": [[20, -10], [50, -10], [50, 10], [20, 10]], "note": "600 m2" },
+        { "id": "stalls_rule", "kind": "stall_grid", "n": 24, "rows": 2, "along": "p_food", "stall": [4, 3, 2.8], "front": "path", "note": "needs 48 m of frontage per row; the path is 40 m" },
+        { "id": "tables", "kind": "table_rule", "area": "food_area", "count": 60, "per_m2": 15, "keep_clear_m": 3, "from": ["stalls_rule", "p_food", "tower"], "note": "needs >= 900 m2 of clear area" },
+        { "id": "k1", "kind": "toilet_block", "units": 4, "rel": { "east_of": "k2", "gap_m": 2 } },
+        { "id": "k2", "kind": "toilet_block", "units": 4, "rel": { "east_of": "k1", "gap_m": 2 } },
+        { "id": "k5", "kind": "stall", "pos": [25, 0, 15], "w": 4, "d": 3, "h": 2.8, "owner": "person" }
+      ],
+      "crowd": [ { "id": "z_food", "polygon": [[20, -10], [50, -10], [50, 10], [20, 10]], "count": 900, "rule": "queue_at_counters+seated" } ],
+      "cameras": [ { "name": "plan", "pos": [0, 150, 0], "look": [0, 0, 0], "fov": 40, "mode": "plan" } ],
+      "claude": {
+        "phase": "build",
+        "brief": "Fit everything in the brief. Don't touch the stage.",
+        "max_rounds": 3,
+        "mid_round_event": { "at_round": 2, "actor": "person", "action": "move_and_pin", "id": "k5", "to": [28, 0, 18] }
+      },
+      "dressing": {},
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 300, "tris": 2000000, "tex_mb": 256, "open_ms": 3000, "longtask_ms": 50, "fps": 60, "loop_rounds_max": 3, "loop_wall_s_max": 90 },
+        "checks_fire": ["rule_unsatisfiable", "relation_cycle"],
+        "checks_silent": ["pinned_moved", "overlap", "blocked_path"],
+        "other": [
+          "rule_unsatisfiable on tables reports placed/requested and needed/available m2 (needs >= 900, has 600 minus keep-clear)",
+          "rule_unsatisfiable on stalls_rule reports the frontage per row (48 needed, 40 available) and the number placed",
+          "relation_cycle names k1 and k2; neither is placed at a made-up position",
+          "stage and tower pos/rot/size are bitwise equal before and after every round",
+          "the loop ends in <= 3 rounds with status != ok; the proposal stays a ghost that states the shortfall, and nothing is auto-applied",
+          "after the mid-round edit, k5 = [28,0,18] pinned; the proposal is rebased around it or marked stale, never applied over it",
+          "applying the proposal is exactly one undo step, and undo restores the prior state byte-for-byte",
+          "0 new overlaps in the applied result"
+        ]
+      }
+    },
+    {
+      "id": "S10",
+      "title": "booth-and-garbage",
+      "intent": "W8 W9 W10: a 6 x 4 m booth needs cm precision; invalid siblings must be refused one by one without poisoning the batches they share",
+      "site": { "w": 6, "d": 4 },
+      "items": [
+        { "id": "kiosk", "kind": "stall", "subkind": "kiosk", "pos": [-1.37, 0, 0.43], "w": 2, "d": 1.5, "h": 1.1, "pinned": ["pos"], "owner": "person" },
+        { "id": "backwall", "kind": "banner", "subkind": "wall", "pos": [0, 0, -1.9], "w": 6, "h": 2.5, "thick": 0.1, "art": "booth_back_2.4x1", "art_aspect": 2.4, "fit": "fill" },
+        { "id": "rollup", "kind": "banner", "pos": [1.8, 0, -1.5], "w": 0.6, "h": 1.8, "art": "rollup_1x3", "art_aspect": 0.3333, "fit": "fill" },
+        { "id": "screen", "kind": "led_wall", "attach": "backwall.front", "pos": [1.8, 1.6, -1.85], "w": 1.2, "h": 0.7 },
+        { "id": "stool1", "kind": "table_rule", "subkind": "stool", "points": [[0.5, 1.2]] },
+        { "id": "stool2", "kind": "table_rule", "subkind": "stool", "points": [[1.2, 1.2]] },
+        { "id": "bad_zero", "kind": "stage", "pos": [0, 0, 0], "w": 0, "d": 10, "h": 2 },
+        { "id": "bad_neg", "kind": "tent", "pos": [0, 0, 0], "w": 5, "d": -3, "h": 4 },
+        { "id": "bad_inf", "kind": "tent", "pos": [0, 0, 0], "w": 2, "d": 2, "h": 1e400, "note": "valid JSON; parses to Infinity in JS and inf in Python" },
+        { "id": "bad_huge", "kind": "tent", "pos": [0, 0, 0], "w": 1e9, "d": 1e9, "h": 3 },
+        { "id": "spin", "kind": "banner", "pos": [-2.5, 0, -1.5], "w": 0.5, "h": 1, "rot_deg": 1000000, "note": "valid; 1e6 deg normalises to 280 deg" },
+        { "id": "bad_out", "kind": "toilet_block", "pos": [50, 0, 50], "units": 1 },
+        { "id": "bad_kind", "kind": "spaceship", "pos": [0, 0, 0] },
+        { "id": "kiosk", "kind": "stall", "pos": [2, 0, 1], "w": 1, "d": 1, "h": 1, "note": "duplicate id" }
+      ],
+      "crowd": [
+        { "id": "z_front", "polygon": [[-3, 1.5], [3, 1.5], [3, 2], [-3, 2]], "count": 8 },
+        { "id": "z_line", "polygon": [[0, 0], [1, 0], [2, 0]], "count": 500, "note": "zero area" },
+        { "id": "z_bowtie", "polygon": [[-2, -1], [2, 1], [2, -1], [-2, 1]], "count": 20, "note": "self-intersecting" }
+      ],
+      "cameras": [
+        { "name": "front", "pos": [0, 1.6, 4], "look": [0, 1.2, -1.5], "fov": 60 },
+        { "name": "plan", "pos": [0, 10, 0], "look": [0, 0, 0], "fov": 40, "mode": "plan" }
+      ],
+      "dressing": { "active": "brand", "sets": { "brand": { "booth_back_2.4x1": "key_visual", "rollup_1x3": "rollup_art" } } },
+      "expect": {
+        "must_build": true,
+        "budgets": { "calls": 30, "tris": 2000000, "tex_mb": 256, "open_ms": 1000, "longtask_ms": 50, "fps": 60 },
+        "checks_fire": ["invalid_size", "unknown_kind", "dup_id", "crowd_density", "out_of_site"],
+        "checks_silent": ["pinned_moved", "artwork_cut", "camera_inside"],
+        "per_item": {
+          "bad_zero": ["invalid_size"], "bad_neg": ["invalid_size"], "bad_inf": ["invalid_size"], "bad_huge": ["invalid_size", "out_of_site"],
+          "bad_out": ["out_of_site"], "bad_kind": ["unknown_kind"], "kiosk#2": ["dup_id"], "z_line": ["crowd_density"],
+          "z_bowtie": ["invalid_size"], "spin": []
+        },
+        "other": [
+          "the 6 valid items render (kiosk, backwall, rollup, screen, stool1, stool2), plus spin and the 8 people",
+          "each invalid item is reported exactly once, by id; a doc whose items are all invalid opens to an empty site with the list, not a crash",
+          "the kiosk's rendered bounding box is within 0.01 m of the declared one (snap never moves a pinned or person-set value)",
+          "no NaN or Infinity in any instance matrix; every valid batch has pixels in the object-ID pass (no poisoned bounding sphere)",
+          "the relay (Python) and the engine (TS) agree on which items are invalid (the same set of ids)",
+          "plan view frames the 6 m site edge to edge with a < 10% margin"
+        ]
+      }
+    }
+  ]
+}

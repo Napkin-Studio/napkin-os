@@ -1,0 +1,145 @@
+{
+ "w": 1080,
+ "h": 1350,
+ "source": "sha256:df05d8c276a8b51d533494239299364ab19572e7e9fd0835f2d7090ccbd7a3ad",
+ "model": "seedream5.5_layers",
+ "layers": [
+  {
+   "asset": "sha256:158c1a885bcd3a8806154b44fe99f210fe8487375b2239a2fb1ead5d2dad29bb",
+   "px": {
+    "w": 1832,
+    "h": 2290
+   },
+   "box": {
+    "x": 0,
+    "y": 0,
+    "w": 1080,
+    "h": 1350
+   },
+   "z": 0,
+   "name": "Background",
+   "kind": "background",
+   "guessed": true,
+   "model_name": "Base image"
+  },
+  {
+   "asset": "sha256:1b0b38ac3ffecb08f42ba08762b2677b06f8385e71fc29cef31103dbf6998ff9",
+   "px": {
+    "w": 1429,
+    "h": 2197
+   },
+   "box": {
+    "x": 678.92,
+    "y": 660.2,
+    "w": 401.08,
+    "h": 616.7
+   },
+   "z": 1,
+   "name": "Kestrel oat milk carton",
+   "kind": "product",
+   "model_name": "Kestrel oat milk carton",
+   "model_box": [
+    1045,
+    958,
+    1832,
+    2166
+   ]
+  },
+  {
+   "asset": "sha256:11bc81072d172487328d9bb8325a149d04731c4457408471f7f2c92801d8f390",
+   "px": {
+    "w": 2360,
+    "h": 1232
+   },
+   "box": {
+    "x": 64.53,
+    "y": 792.36,
+    "w": 629.33,
+    "h": 328.9
+   },
+   "z": 2,
+   "name": "Headline and subhead",
+   "kind": "text",
+   "words": "Oat milk that tastes of oats.\nGrown and milled in Cork.",
+   "model_name": "Headline and subhead_ “Oat milk that tastes of oats.” and “Grown and milled in Cork.”",
+   "model_box": [
+    0,
+    1172,
+    1177,
+    1902
+   ]
+  },
+  {
+   "asset": "sha256:94c7f12fc70416e14bce3c3db09e111cd3eaab23c7795131df5e31acd5bb5aad",
+   "px": {
+    "w": 1794,
+    "h": 346
+   },
+   "box": {
+    "x": 69.14,
+    "y": 55.57,
+    "w": 247.56,
+    "h": 47.71
+   },
+   "z": 3,
+   "name": "Kestrel logo with dark green bird icon and text",
+   "kind": "logo",
+   "words": "Kestrel",
+   "model_name": "Kestrel logo with dark green bird icon and text “Kestrel”",
+   "model_box": [
+    0,
+    0,
+    658,
+    349
+   ]
+  },
+  {
+   "asset": "sha256:b45b14771fd8b63ed5949adfbbe74d6beeadc6e2bdf306e2761c4d296165e372",
+   "px": {
+    "w": 2529,
+    "h": 379
+   },
+   "box": {
+    "x": 63.55,
+    "y": 1069.28,
+    "w": 521.81,
+    "h": 78.26
+   },
+   "z": 4,
+   "name": "Dark green rounded button with white text",
+   "kind": "graphic",
+   "words": "Now in Dunnes Stores, Cork",
+   "model_name": "Dark green rounded button with white text “Now in Dunnes Stores, Cork”",
+   "model_box": [
+    0,
+    1659,
+    1148,
+    2107
+   ]
+  },
+  {
+   "asset": "sha256:02083c69507fb10139190d2ec411a20a30c7dc3a608f6df19ad55c02162de839",
+   "px": {
+    "w": 3639,
+    "h": 465
+   },
+   "box": {
+    "x": 64.62,
+    "y": 1270.7,
+    "w": 620.41,
+    "h": 79.3
+   },
+   "z": 5,
+   "name": "Small print at the bottom",
+   "kind": "text",
+   "words": "Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.",
+   "model_name": "Small print at the bottom_ “Kestrel Oat Ltd. Shake before use. Keep refrigerated once opened.”",
+   "model_box": [
+    0,
+    1988,
+    1162,
+    2290
+   ]
+  }
+ ]
+}

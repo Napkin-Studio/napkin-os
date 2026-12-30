@@ -1,0 +1,5 @@
+Pre-registration, red team 7
+timestamp_utc: 2026-12-18T06:17:16Z
+859c2e94d0d1587b4b6285836b4bac22c1a1ebdeb46ec28737528b75d829d049  spec.md
+8311baee9892b228f98a30c13de33fb12de70571cc3883cd3d1ec06612cd790c  scenarios.cjs
+No run against the engine has been made before this file was written (only the engine hash check and an HTTP 200 check of run.html).

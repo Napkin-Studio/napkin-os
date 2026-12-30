@@ -14,6 +14,8 @@
 // the server records itself, at the request. Off — production, the desktop,
 // the browser-only build — none of this runs.
 
+import { sessionReply } from '../host/session'
+
 /** Who to write to about the record (the notice says so). */
 export const CONTACT = 'hello@napkin.ie'
 
@@ -161,9 +163,10 @@ export function feedbackPoint(name: string, data: Record<string, unknown>) {
 /** Ask the server whether this build records; on the desktop and offline it does not. */
 export async function loadDogfood(): Promise<DogfoodState> {
   try {
-    const r = await fetch('/api/session', { credentials: 'same-origin' })
-    if (r.ok) {
-      const s = await r.json()
+    // The page's one /api/session answer (host/session.ts).
+    const r = await sessionReply()
+    if (r.ok && typeof r.body === 'object' && r.body !== null) {
+      const s = r.body as { dogfood?: unknown; consented?: unknown }
       setState({ on: s.dogfood === true, consented: s.consented === true })
       if (recording()) startCapture()
     }

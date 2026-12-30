@@ -1,0 +1,72 @@
+id: numbered_points
+version: 1
+group: content
+purpose: list
+description: Two to eight points, each under an accent marker (an icon its own words name, else its number), as columns, a grid or two columns of rows.
+slot_summary: title, points (2-8), caption
+for_types:
+- questions
+- criterion_answer
+- guardrails
+- solution
+- problem
+- why_now
+- product
+- market
+- what_we_know
+- gtm
+- innovation
+- upside
+- objective
+- insight
+- audience
+- measurement
+- traction
+- business_model
+- competition
+- brief_restated
+- process
+- risks
+- conflicts
+- proposition
+- credentials
+- team
+- founders
+- financials
+when:
+  test: points_2_8
+priority: 89
+alternatives:
+- cards
+- text_columns
+roomier: cards
+density: standard
+pick: rule
+family: numbered_points
+renderer: numbered_points
+slots:
+  title:
+    kind: text
+    role: title
+    required: true
+    min_chars: 3
+    max_lines: 3
+  points:
+    kind: group
+    role: body
+    from_blocks:
+    - bullets
+    - kv
+    - text
+    - statement
+    - callout
+    - card
+    dominant: true
+    min_items: 2
+    max_items: 8
+  caption:
+    kind: text
+    role: caption
+    from_blocks:
+    - small
+    max_chars: 160

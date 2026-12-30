@@ -57,7 +57,7 @@ test('the report reads as the mock, the map widens the inspector beside it, a fi
   // The OS bar carries the report's state; Lock and accept is the Report box's.
   await expect(app.locator('#rbox #lockBtn')).toBeVisible()
   await expect(page.getByRole('button', { name: /^Lock and accept/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: /Continue in/ })).toBeVisible()
+  await expect(page.getByTestId('portals')).toBeVisible()
 
   // The evidence map widens the inspector; the report stays beside it.
   const before = (await app.locator('#insp').boundingBox())!.width

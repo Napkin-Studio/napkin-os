@@ -29,6 +29,7 @@ import threading
 import time
 
 from . import runlog
+from .brand import confidential
 from .jobs import Cancelled
 from .metrics import emit
 from .model import ModelError, ModelPort, Usage
@@ -106,7 +107,7 @@ class ModelCap:
                         t[k] += u[k]
             log_ = self._log()
             if log_.on:
-                body = runlog.bodies()
+                body = runlog.bodies() and not confidential(purpose)   # a brand bible is the client's: never in a log body
                 pj = json.dumps(payload, ensure_ascii=False, default=str)
                 log_.model(purpose=purpose, model=next(iter(mine.by_model), None) or self._port.model, secs=time.monotonic() - t0,
                            tin=mine.input_tokens, tout=mine.output_tokens, cache_read=mine.cache_read,
@@ -330,8 +331,12 @@ class Capabilities:
 
     def __init__(self, *, handler: str, scope: dict, model_port, research_port, layer_store,
                  research_semaphore: threading.Semaphore, jobs: JobCap | None = None, retrieval_port=None,
-                 model_semaphore: threading.Semaphore | None = None, jev_port=None):
+                 model_semaphore: threading.Semaphore | None = None, jev_port=None, spend_token: str | None = None):
         self._scope = dict(scope)
+        # napkin-web's opaque X-Napkin-Scope token: kept with the job and handed back with its cost (spend_report.py);
+        # never parsed, never in a reply or the document
+        self.spend_token = spend_token
+        self.engine_usd = 0.0   # the deck engine's own spend for this job (a sidecar; deck/job.py)
         self.handler = handler
         self.attribution = {"handler": handler, "job": "-", "org": scope["org"], "brand": scope["brand"]}
         self.usage = Usage()

@@ -7,6 +7,9 @@
 // page's literal clan:// bases to the frame's own token URL and puts this
 // first in <head>, with "__CLAN_ORIGIN__" replaced by that URL, so a base
 // built later is rewritten too, and asset paths in window.__CLAN__ resolve.
+// A page cached for every token (napkin-host Reach::Relative) has its bases
+// rewritten to "." and "__CLAN_ORIGIN__" replaced by "": the shim then reads
+// the token URL from its own address, `/s/{token}/document?…`.
 //
 // A token lives in the server's memory, so a deploy (or its 12 h TTL) leaves
 // an open page holding a dead one. When a call on it is refused with
@@ -21,13 +24,15 @@
 // frame golden (crates/napkin-host/tests/frame_golden.rs) holds its bytes.
 (function(){
   var BASE="__CLAN_ORIGIN__";
+  if(!BASE) BASE=location.href.replace(/[?#].*$/,'').replace(/\/document$/,'');
   var now=BASE;
   var asking=null;
   var f=window.fetch;
 
   function rebase(u){
     u=u.replace(/^clan:\/\/localhost/,now).replace(/^http:\/\/clan\.localhost/,now);
-    if(now!==BASE&&u.indexOf(BASE)===0) u=now+u.slice(BASE.length);
+    if(u.indexOf('./')===0) u=now+u.slice(1);
+    else if(now!==BASE&&u.indexOf(BASE)===0) u=now+u.slice(BASE.length);
     return u;
   }
 

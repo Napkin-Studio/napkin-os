@@ -31,7 +31,6 @@ COHERENCE_SYSTEM = ("You are a strategy director checking that a creative brief 
                     "Judge each rule against the brief as a whole: pass or fail, one line of reason, and a concrete fix "
                     "when it fails (otherwise null). Two messages mean two briefs; a brief sets the problem and does "
                     "not prescribe the creative idea.")
-COHERENCE_LLM = ("backbone_balance", "smp_derivation", "rtb_supports_smp", "response_ladders")
 DOD_LLM = ("one_strategy", "no_solution_prescribed")
 # Context a field's tests need beyond the rubric's depends_on. why_now asks for
 # the timing, and the capture files a launch date under budget & scope and the

@@ -1,0 +1,603 @@
+{
+ "campaign_line": "A sweet treat you can feel good about choosing, with 28 percent oats.",
+ "campaign_line_refs": [
+  "req:r8",
+  "brief:Single-minded proposition"
+ ],
+ "idea": "Serve each flavour like a dish on a menu at the till, with the oats as the sign-off.",
+ "how_it_answers": "They're not all the same, because they don't taste the same. Right now nothing at the till says so. The menu names each flavour like a dish, so the shopper picks a taste instead of a sticker. The oats line then makes paying full price feel fine. The deal stops being the only reason to choose.",
+ "executions": [
+  {
+   "id": "e1",
+   "channel": "Social",
+   "role": "Launch Toffee Apple Crumble as today's special and drive trial among the core audience.",
+   "copy": [
+    "Today's special: Toffee Apple Crumble.",
+    "New in February.",
+    "Ask for it by name at the till.",
+    "28 percent oats, so go on."
+   ],
+   "answer": "Dramatises the treat half. The new flavour arrives as a special worth naming, so trial starts with a taste and not a deal. The oats line closes as permission.",
+   "refs": [
+    "req:r4",
+    "req:r14",
+    "req:r21",
+    "req:r25",
+    "req:r32",
+    "req:r20",
+    "brief:Mandatories"
+   ],
+   "visual": {
+    "kind": "image_prompt",
+    "prompt": "Extreme close-up of an oat bar broken in two on a small white café plate, golden crumble and toffee-coloured apple pieces on the broken edge, crumbs scattered on a worn wooden counter, warm side light, shallow depth of field, no text, no logos.",
+    "status": "illustrative, not final"
+   }
+  },
+  {
+   "id": "e2",
+   "channel": "Outdoor",
+   "role": "Reach commuters near convenience stores with a specials board for each moment of their day.",
+   "copy": [
+    "On the way in: Salted Caramel.",
+    "Mid-afternoon slump: Orange and Ginger.",
+    "On the way home: Toffee Apple Crumble.",
+    "28 percent oats. Nothing to justify."
+   ],
+   "answer": "Dramatises the treat half: there is a named flavour for each moment the audience grabs a bar. The permission half signs off at the foot, the way a menu ends.",
+   "refs": [
+    "req:r6",
+    "req:r26",
+    "brief:background",
+    "req:r20",
+    "brief:Mandatories"
+   ],
+   "visual": {
+    "kind": "layout_hint",
+    "hint": "Bakery chalkboard specials format. Three flavour names set large with generous space, each beside an extreme close-up of crumbs or a caramel pull. The oats line and brand logo sign off at the foot like the bottom of a menu. Sites are chosen on routes into convenience stores.",
+    "status": "illustrative, not final"
+   }
+  },
+  {
+   "id": "e3",
+   "channel": "In-store (till)",
+   "role": "Win the till moment by turning the throwaway grab into an order from a named menu, for the full range at full price.",
+   "copy": [
+    "What'll it be?",
+    "They're not all the same. Pick a flavour, not a deal.",
+    "Properly oaty, properly tasty.",
+    "28 percent oats, so go on."
+   ],
+   "answer": "Dramatises the treat half at the point of choice. The range is served like a dish on a menu, so the shopper picks by taste rather than by sticker. The oats line gives permission to pay full price.",
+   "refs": [
+    "req:r3",
+    "req:r11",
+    "req:r22",
+    "req:r27",
+    "req:r20",
+    "brief:Mandatories"
+   ],
+   "visual": {
+    "kind": "layout_hint",
+    "hint": "Counter unit and shelf strip designed as a café menu card. Each flavour is listed by name with a one-line taste cue and a texture close-up. No price appears on the menu itself. The brand logo heads the card and the oats line closes it. The same artwork works in Ireland and the UK.",
+    "status": "illustrative, not final"
+   }
+  },
+  {
+   "id": "e4",
+   "channel": "Social",
+   "role": "Keep the range in mind between launches by featuring one flavour as the special in turn, and invite people to share their usual order.",
+   "copy": [
+    "This week's special: Salted Caramel.",
+    "What's your usual order?",
+    "A small treat, and nothing to justify.",
+    "28 percent oats."
+   ],
+   "answer": "Dramatises the permission half. Ordering a favourite becomes a small, easy treat, and the oats mean there is no excuse to make.",
+   "refs": [
+    "req:r13",
+    "req:r22",
+    "req:r25",
+    "brief:background",
+    "req:r20",
+    "brief:Mandatories"
+   ],
+   "visual": {
+    "kind": "image_prompt",
+    "prompt": "Slow-motion close-up of a salted caramel oat bar being snapped, a thin caramel strand stretching between the halves, warm café light, dark wooden table, crumbs falling, no text, no logos.",
+    "status": "illustrative, not final"
+   }
+  },
+  {
+   "id": "e5",
+   "channel": "TV (test, only if budget allows)",
+   "role": "Test whether a filmed 'today's specials' moment at the till adds sales beyond social, outdoor and in-store.",
+   "copy": [
+    "Morning. Can I tell you about today's specials?",
+    "And new in, the Toffee Apple Crumble.",
+    "The crumble, please.",
+    "28 percent oats, so there's nothing to explain."
+   ],
+   "answer": "Dramatises both halves in one exchange. The till worker reads the flavours like specials, which is the treat. The oats line ends the order with no guilt, which is the permission.",
+   "refs": [
+    "req:r28",
+    "req:r24",
+    "req:r18",
+    "req:r20",
+    "brief:Mandatories"
+   ],
+   "visual": {
+    "kind": "image_prompt",
+    "prompt": "Convenience store till at the morning rush, a friendly till worker gesturing to a small display of oat bars as if presenting a restaurant menu, a commuter in a raincoat smiling and pointing, warm light, no text, no logos.",
+    "status": "illustrative, not final"
+   }
+  }
+ ],
+ "channel_roles": [
+  {
+   "channel": "Social",
+   "role": "Flavour news and trial among the core audience: launch the special, then keep the menu turning."
+  },
+  {
+   "channel": "Outdoor",
+   "role": "Reach commuters near convenience stores with a flavour for each moment of their day."
+  },
+  {
+   "channel": "In-store",
+   "role": "Win the till moment: the menu card makes the grab a choice of flavour, at full price."
+  },
+  {
+   "channel": "TV",
+   "role": "Our proposal, only if budget allows: a test of the specials film, read against stores without it."
+  }
+ ],
+ "measurement_title": "Each measure checks whether shoppers now pick a taste, not a deal.",
+ "measurement": [
+  {
+   "kpi": "Single-bar sales in convenience",
+   "baseline": null,
+   "refs": [
+    "req:r1",
+    "req:r33",
+    "req:r34"
+   ],
+   "basis": "brief",
+   "how": "Matched-store or geo holdout: compare single-bar sales where the till menu runs against similar stores where it does not."
+  },
+  {
+   "kpi": "Value share",
+   "baseline": "7 percent",
+   "refs": [
+    "req:r2",
+    "req:r33",
+    "brief:Objectives"
+   ],
+   "basis": "brief",
+   "how": "Read value share across the campaign period and after it ends, set against the holdout read."
+  },
+  {
+   "kpi": "'Choose on purpose' (tracker)",
+   "baseline": null,
+   "refs": [
+    "req:r35",
+    "req:r5"
+   ],
+   "basis": "brief",
+   "how": "A tracker wave before launch and a wave in flight ask whether people say they pick the bar for its flavour and its oats, not because it was on offer."
+  },
+  {
+   "kpi": "Toffee Apple Crumble trial and rate of sale",
+   "baseline": null,
+   "refs": [
+    "req:r36",
+    "req:r4"
+   ],
+   "basis": "brief",
+   "how": "Track trial and rate of sale from launch, by outlet, to see whether the special is being asked for by name."
+  },
+  {
+   "kpi": "Share of single bars sold at full price",
+   "baseline": null,
+   "refs": [
+    "req:r3"
+   ],
+   "basis": "proposal",
+   "how": "Split till sales into full-price and deal sales in test and holdout stores, to show whether choice is moving away from the sticker."
+  }
+ ],
+ "timeline": [
+  {
+   "phase": "Before launch: audit rival claims, confirm stock and budget terms, run the tracker wave, agree holdout stores",
+   "when": "Before the campaign starts in January",
+   "refs": [
+    "req:r32",
+    "req:r31",
+    "req:r34",
+    "req:r35",
+    "brief:Competitor context"
+   ],
+   "basis": "proposal"
+  },
+  {
+   "phase": "The till menu goes live for the full range in-store, on outdoor and on social",
+   "when": "January",
+   "refs": [
+    "req:r22",
+    "req:r32"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Toffee Apple Crumble launches as today's special",
+   "when": "February",
+   "refs": [
+    "req:r4",
+    "req:r21",
+    "req:r32"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Sustained till moment with the specials rotating; trial, rate of sale and in-flight sales read; TV tested if budget allows",
+   "when": "After launch, through to June",
+   "refs": [
+    "req:r22",
+    "req:r28",
+    "req:r36",
+    "req:r37"
+   ],
+   "basis": "brief"
+  },
+  {
+   "phase": "Judge single-bar sales and value share; share lands after the campaign",
+   "when": "End of June 2027 and after",
+   "refs": [
+    "req:r1",
+    "req:r2",
+    "req:r33",
+    "req:r37"
+   ],
+   "basis": "brief"
+  }
+ ],
+ "process": [
+  {
+   "step": "Audit",
+   "text": "Check what each rival claims at the till and confirm the oats wording with someone who knows the rules."
+  },
+  {
+   "step": "Build the menu",
+   "text": "Design one menu system: flavour names set large, texture photography, and the oats line and logo as the sign-off."
+  },
+  {
+   "step": "Adapt for two markets",
+   "text": "Fit the same menu to Ireland and the UK. With no price on the work, adapting is about spelling, retailers and formats."
+  },
+  {
+   "step": "Set the baseline",
+   "text": "Run the tracker wave and agree matched or holdout stores before anything goes live."
+  },
+  {
+   "step": "Launch and run",
+   "text": "Open with the full-range till menu, then serve Toffee Apple Crumble as the special."
+  },
+  {
+   "step": "Read and refine",
+   "text": "Use in-flight sales, trial and rate of sale to change which flavour is the special and where outdoor weight goes."
+  }
+ ],
+ "innovation": {
+  "title": "One menu does more work than a list of channels.",
+  "points": [
+   {
+    "text": "The menu is a system, not a burst. Every new flavour arrives as today's special, so each launch adds to the platform instead of starting again.",
+    "refs": [
+     "req:r21",
+     "req:r22",
+     "brief:background"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "Outdoor is planned by moment, not by site: on the way in, the mid-afternoon slump and the way home each get their own flavour, near the store where the grab happens.",
+    "refs": [
+     "req:r6",
+     "req:r26"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "The mandatory oats claim is built in as the menu's sign-off, so it reads as permission to enjoy, not a bolted-on badge.",
+    "refs": [
+     "req:r20",
+     "req:r9",
+     "brief:Mandatories"
+    ],
+    "basis": "proposal"
+   },
+   {
+    "text": "Proof is built in from day one: holdout stores and a pre-launch tracker wave separate the menu's effect from deals and the wider impulse slowdown.",
+    "refs": [
+     "req:r34",
+     "req:r35",
+     "brief:background"
+    ],
+    "basis": "brief"
+   }
+  ]
+ },
+ "chain": {
+  "insight_phrase": "let the oats be the permission",
+  "strategy_phrase": "I pick because I fancy the flavour",
+  "idea_phrase": "Serve each flavour like a dish on a menu at the till",
+  "proof_phrase": "like a dish on a menu",
+  "because": {
+   "insight_to_idea": "If the oats only need to give permission, flavour must persuade, and a menu is how flavour persuades.",
+   "idea_to_proof": "Serving the range like a dish on a menu at the till is exactly what the holdout and full-price reads test."
+  }
+ },
+ "risks": [
+  {
+   "risk": "Toffee Apple Crumble is not stocked at every till by February, so the launch creates demand shoppers cannot meet.",
+   "mitigation": "Confirm distribution before launch. Weight in-store and nearby outdoor towards outlets that stock it.",
+   "refs": [
+    "req:r32",
+    "req:r21"
+   ],
+   "basis": "brief"
+  },
+  {
+   "risk": "The oats line could be read as a health claim.",
+   "mitigation": "Have someone who knows the rules check the wording in both markets before production.",
+   "refs": [
+    "req:r20",
+    "req:r23",
+    "brief:Mandatories"
+   ],
+   "basis": "proposal"
+  },
+  {
+   "risk": "Flavour-led advertising is common, and a rival with a wide range could copy the menu.",
+   "mitigation": "Audit rival claims first. Own the menu through distinctive names, chalkboard art direction and the oats sign-off.",
+   "refs": [
+    "brief:Competitor context",
+    "req:r29"
+   ],
+   "basis": "brief"
+  },
+  {
+   "risk": "It is unclear whether the budgets include VAT and media, which changes how much channel weight is affordable.",
+   "mitigation": "Get an answer before planning. TV runs only as a test if budget allows.",
+   "refs": [
+    "req:r30",
+    "req:r31",
+    "req:r28"
+   ],
+   "basis": "brief"
+  }
+ ],
+ "competition": {
+  "title": "The real alternative is doing more of what already isn't working.",
+  "alternatives": [
+   {
+    "name": "Keep leading with price deals at the till",
+    "why_chosen": "Deals move volume quickly, and shoppers already switch brands on promotion.",
+    "how_we_win": "Volume falls off a cliff when a deal ends. The menu gives people a reason to pick at full price, so sales don't depend on the sticker.",
+    "refs": [
+     "brief:background"
+    ]
+   },
+   {
+    "name": "Match rivals with protein, fruit and kids' bars",
+    "why_chosen": "It looks like keeping up with the category.",
+    "how_we_win": "Every rival already offers these ranges, so matching them adds to the sameness. Selling named flavours is what sets us apart.",
+    "refs": [
+     "brief:background",
+     "brief:Competitor context"
+    ]
+   }
+  ],
+  "plan": "Show that one menu, read against holdout stores, beats both deals and range-matching on full-price sales."
+ },
+ "measurement_plan_title": "Sales can move in flight, but share lands after the campaign, so we read both against holdout stores.",
+ "measurement_plan": [
+  {
+   "kpi": "Single-bar sales in convenience",
+   "baseline": null,
+   "target": "+15 percent by the end of June 2027",
+   "lag": "Shows in flight, once the till menu is live in store.",
+   "confounders": "Rival promotions, seasonality and the wider slowdown in impulse buying (single bars are down 8 percent). Allow for these with matched-store or geo holdout.",
+   "refs": [
+    "req:r1",
+    "req:r33",
+    "req:r34",
+    "req:r37",
+    "brief:background"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Value share",
+   "baseline": "7 percent",
+   "target": "9 percent by the end of June 2027",
+   "lag": "Lands after the campaign.",
+   "confounders": "Rival deals and range moves, and own-label pricing. Read against the holdout and note major rival activity in each period.",
+   "refs": [
+    "req:r2",
+    "req:r33",
+    "req:r37",
+    "req:r29"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "'Choose on purpose' (tracker)",
+   "baseline": null,
+   "target": "to agree",
+   "lag": "Moves between the pre-launch wave and a wave in flight.",
+   "confounders": "Other brands' advertising and general category news. Ask the same questions in both waves and compare exposed and unexposed respondents.",
+   "refs": [
+    "req:r35",
+    "req:r5"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Toffee Apple Crumble trial and rate of sale",
+   "baseline": null,
+   "target": "to agree",
+   "lag": "Readable in flight, from launch in February.",
+   "confounders": "Distribution gaps, launch novelty and any retailer promotion. Read rate of sale only in stocked outlets and separate deal weeks from full-price weeks.",
+   "refs": [
+    "req:r36",
+    "req:r4",
+    "req:r32"
+   ],
+   "basis": "brief"
+  },
+  {
+   "kpi": "Share of single bars sold at full price",
+   "baseline": null,
+   "target": "to agree",
+   "lag": "Shows in flight in test stores.",
+   "confounders": "Our own and rivals' promotion calendars. Compare test and holdout stores over the same weeks.",
+   "refs": [
+    "req:r3",
+    "req:r34"
+   ],
+   "basis": "proposal"
+  }
+ ],
+ "concept": {
+  "platform": {
+   "name": "Today's Specials",
+   "how_it_lasts": "Every flavour the family makes can take a turn as the special, so the menu grows with the range instead of ending with one launch."
+  },
+  "key_visual": {
+   "description": "An oat bar broken in half on a small white café plate on a convenience-store counter beside the till, its crumble and toffee-apple pieces in warm extreme close-up, served like a dessert. Behind it, softly blurred, a commuter in a coat waits at the morning till of an Irish or British corner shop."
+  },
+  "manifesto": "Nobody stands at the till hoping for a deal. You're on the way in, or deep in the mid-afternoon slump, or heading home, and you want something sweet. Something you actually fancy. So why let a sticker choose for you? We think a bar should be picked the way you pick from a menu: by name, by taste, by what sounds good right now. Salted caramel. Orange and ginger. And new, Toffee Apple Crumble. Every one proudly family-made. And because every bar is properly oaty, there's no little speech to make to yourself afterwards. No bargaining. No telling yourself it's sort of good for you. Just a small, easy lift, and you're fine about it. So skip the deal. Order the flavour. Crumbly Jack's: a sweet treat you can feel good about choosing, with 28 percent oats.",
+  "script": {
+   "length_s": 30,
+   "title": "Today's Specials",
+   "scenes": [
+    {
+     "time": "0-5s",
+     "visual": "Morning rush in a corner shop. A commuter reaches towards the bars by the till. The till worker leans in like a waiter.",
+     "vo": "Morning. Can I tell you about today's specials?",
+     "super": "",
+     "sfx": "Door chime, till beep."
+    },
+    {
+     "time": "5-11s",
+     "visual": "Extreme close-up: a salted caramel bar snaps and a caramel strand stretches.",
+     "vo": "We've the salted caramel. The orange and ginger, if you're feeling bold.",
+     "super": "",
+     "sfx": "Wrapper crinkle, soft snap."
+    },
+    {
+     "time": "11-17s",
+     "visual": "A Toffee Apple Crumble bar is broken open on a small plate, crumbs falling in slow motion.",
+     "vo": "And new in, the Toffee Apple Crumble.",
+     "super": "New: Toffee Apple Crumble",
+     "sfx": "Crumbs falling, a pause."
+    },
+    {
+     "time": "17-23s",
+     "visual": "The commuter points without hesitating. The till worker nods approvingly.",
+     "vo": "The crumble, please. And it's 28 percent oats, so there's nothing to explain.",
+     "super": "28 percent oats",
+     "sfx": "Small satisfied hum."
+    },
+    {
+     "time": "23-30s",
+     "visual": "The bar sits on the counter beside the logo, set like the last line of a menu.",
+     "vo": "Crumbly Jack's. A sweet treat you can feel good about choosing, with 28 percent oats.",
+     "super": "A sweet treat you can feel good about choosing, with 28 percent oats. Crumbly Jack's logo.",
+     "sfx": "One last snap."
+    }
+   ]
+  },
+  "stretch": {
+   "years": [
+    {
+     "year": 1,
+     "what": "Open the menu: the full range at the till, with Toffee Apple Crumble as the launch special."
+    },
+    {
+     "year": 2,
+     "what": "Each new flavour the family makes takes its turn as the special, and the menu becomes the standard way the range is sold at the till."
+    },
+    {
+     "year": 3,
+     "what": "People order by name: their favourite orders and seasonal specials feed the menu, so the choice belongs to the shopper, not the deal."
+    }
+   ],
+   "channels": [
+    {
+     "channel": "In-store",
+     "how": "The till menu card and shelf strip, refreshed whenever the special changes."
+    },
+    {
+     "channel": "Outdoor",
+     "how": "Specials boards on routes into convenience stores, one flavour for each moment of the day."
+    },
+    {
+     "channel": "Social",
+     "how": "The special in turn, plus people's usual orders shared back."
+    },
+    {
+     "channel": "Radio or audio",
+     "how": "The till worker reading the specials at the morning and evening commute."
+    },
+    {
+     "channel": "Pack",
+     "how": "The wrapper set out like a menu card, with the flavour name large and the oats line as the sign-off."
+    }
+   ],
+   "where_it_breaks": "If the flavours stop feeling distinctive, or the oats line is read as a health claim, the menu becomes just another snack list."
+  }
+ },
+ "messages": [
+  {
+   "req": "r8",
+   "line": "A sweet treat you can feel good about choosing, with 28 percent oats."
+  },
+  {
+   "req": "r9",
+   "line": "28 percent oats, so go on."
+  },
+  {
+   "req": "r10",
+   "line": "They're not all the same. Pick a flavour, not a deal."
+  },
+  {
+   "req": "r11",
+   "line": "Win the till moment by turning the throwaway grab into an order from a named menu, for the full range at full price."
+  },
+  {
+   "req": "r12",
+   "line": "Properly oaty, properly tasty."
+  },
+  {
+   "req": "r13",
+   "line": "A small treat, and nothing to justify."
+  },
+  {
+   "req": "r14",
+   "line": "Today's special: Toffee Apple Crumble."
+  }
+ ],
+ "stage": "d_idea_and_executions",
+ "produced_by": "live claude-opus-5-5",
+ "usage": {
+  "prompt_tokens": 20081,
+  "completion_tokens": 36461,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "model": "claude-opus-5-5",
+  "secs": 327.8,
+  "calls": 2,
+  "usd": 0.8095,
+  "usd_estimated": true
+ }
+}

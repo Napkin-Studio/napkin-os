@@ -1,0 +1,5 @@
+{
+ "version": "size_plan.v2",
+ "model": "hand-written 2026-12-06 (no model call; a live recording waits for the owner's say)",
+ "reply": "{\"sizes\": [{\"sizeId\": \"size_01K7C00000000000000000CS21\", \"method\": \"regenerate\", \"model\": \"gemini_image3_pro\", \"scene\": \"The can large in the middle band of the tall frame, the runner behind it on the morning road. Soft early light.\", \"product\": {\"anchor\": \"centre\", \"scale\": 0.45}, \"line\": {\"x\": 0.1, \"y\": 0.15, \"w\": 0.8, \"h\": 0.08}, \"logo\": {\"x\": 0.7, \"y\": 0.58, \"w\": 0.2, \"h\": 0.05}, \"words\": \"As asked: the line moved to the top of the middle band, under the story bar, and the can drawn bigger, about 45% of the height. Redrawn on Gemini 3 Pro, which draws 9:16.\"}]}"
+}

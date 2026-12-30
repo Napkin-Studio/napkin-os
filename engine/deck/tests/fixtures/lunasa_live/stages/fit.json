@@ -1,0 +1,77 @@
+{
+ "produced_by": "live claude-sonnet-5-5",
+ "stage": "fit",
+ "usage": {
+  "cache_creation_tokens": 0,
+  "cache_read_tokens": 0,
+  "calls": 1,
+  "completion_tokens": 1063,
+  "model": "claude-sonnet-5-5",
+  "prompt_tokens": 6161,
+  "secs": 7.0,
+  "usd": 0,
+  "usd_estimated": true
+ },
+ "verdicts": [
+  {
+   "reason": "Niche, price, 62% and office break-time facts are supported. Cold brew as a growth driver and a spring launch can't be verified from the truncated evidence, and the 'afternoon slump' framing is inference.",
+   "title": "Lúnasa's job isn't selling summer coffee; it's claiming the weekday afternoon slump.",
+   "type": "real_question",
+   "verdict": "partly"
+  },
+  {
+   "reason": "Category ad codes and the 62% figure are supported. The 'second coffee is a reflex' at mid-afternoon has no evidence, and nothing shows that explanation makes the price read as care.",
+   "title": "By mid-afternoon the second coffee is a reflex, so Lúnasa must make it a choice.",
+   "type": "insight",
+   "verdict": "partly"
+  },
+  {
+   "reason": "This is a proposition, a creative positioning claim. Its reasons to believe are brief inputs, not evidenced facts.",
+   "title": "Lúnasa turns the afternoon slump into a break you actually chose.",
+   "type": "proposition",
+   "verdict": "n/a"
+  },
+  {
+   "reason": "62% drinkers, 0.1% cold brew share and 1.7% espresso share all appear in the evidence, and the contrast is a fair reading. Low confidence is flagged on the slide.",
+   "title": "Most people drink coffee, yet cold brew is barely a sliver of sales.",
+   "type": "chart",
+   "verdict": "supported"
+  },
+  {
+   "reason": "Price, least popular and ad conventions are supported. Summer-only or Starbucks image is only a brief objective, not evidence, and causation (these keep it out) is unestablished.",
+   "title": "Price, niche status and a summer image keep cold brew out of the afternoon.",
+   "type": "chart",
+   "verdict": "partly"
+  },
+  {
+   "reason": "The audience definition comes from the brief. The 'autopilot' afternoon cup claim has no evidence, and the sub-segments (second-coffee regulars) aren't evidenced.",
+   "title": "Our drinkers already love coffee, but their afternoon cup has gone on autopilot.",
+   "type": "audience",
+   "verdict": "partly"
+  },
+  {
+   "reason": "Category deal-led ads and the high price are supported. 'Moves cans quickly' and the claim that discounting makes the premium look like a markup are unevidenced.",
+   "title": "The real alternative is the category's usual launch: a deal",
+   "type": "competition",
+   "verdict": "partly"
+  },
+  {
+   "reason": "The 70% 'Shop now' and 55% carousel figures and the deal-led ads are supported. The night-shift concept, crew and commuter frames are proposals, with no evidence on route or site conditions.",
+   "title": "Four ways the night shift works harder than its media list",
+   "type": "innovation",
+   "verdict": "partly"
+  },
+  {
+   "reason": "The metrics, 8% trial target, six months and 0.1% baseline match the brief and evidence, and the slide flags that baselines and methods are still to agree.",
+   "title": "We read trial at the afternoon slump, alongside whether cold brew stops looking like a summer drink.",
+   "type": "measurement",
+   "verdict": "supported"
+  },
+  {
+   "reason": "These are risks and mitigations, a planning proposal. No factual claim needs evidence.",
+   "title": "What could go wrong, and what we would do about it",
+   "type": "risks",
+   "verdict": "n/a"
+  }
+ ]
+}

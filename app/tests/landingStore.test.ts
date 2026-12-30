@@ -169,3 +169,25 @@ test('the library listing carries the registry error into the landing data', asy
   assert.equal(d.registryError, 'cannot read')
   assert.equal((await loadLanding(fake())).registryError, undefined)
 })
+
+// features/catalog-push: in a document, while the stream pushes apps-changed and clients-changed, a read asks only
+// the library (and the person); the first read always asks for everything.
+test('a lean read keeps the last apps and clients; the first read never skips them', async () => {
+  const calls: string[] = []
+  let apps = 0
+  const h = fake({ listApps: async () => { apps++; return [] } }, calls)
+  const kept = [rec('Kept')]
+  const lean = await loadLanding(h, ['ie.napkin.deck-maker'], { skipAppsClients: true, clients: kept })
+  assert.deepEqual(calls, ['library'])
+  assert.equal(apps, 0)
+  assert.deepEqual(lean.apps, ['ie.napkin.deck-maker'])
+  assert.equal(lean.clients, kept)
+  assert.equal(lean.unassigned, 3)
+  calls.length = 0
+  await loadLanding(h, undefined, { skipAppsClients: true, clients: kept })
+  assert.deepEqual(calls.sort(), ['clients', 'library'], 'no apps to keep: everything is asked')
+  assert.equal(apps, 1)
+  calls.length = 0
+  await loadLanding(h, ['a'], { skipAppsClients: false, clients: kept })
+  assert.deepEqual(calls.sort(), ['clients', 'library'])
+})

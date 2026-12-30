@@ -87,6 +87,10 @@ REGISTRY = {
     "start_campaign": {"task": "start_campaign", "versions": {1: "1.0"}},
     "answer_question": {"task": "answer_question", "versions": {1: "1.0"}},
     "compose_report": {"task": "compose_report", "versions": {1: "1.0"}},
+    "run_ideation": {"task": "run_ideation", "versions": {1: "1.0"}},
+    "fetch_ideation_file": {"task": "fetch_ideation_file", "versions": {1: "1.0"}},
+    "brand_identify": {"task": "brand_identify", "versions": {1: "1.0"}},
+    "brand_build": {"task": "brand_build", "versions": {1: "1.0"}},
 }
 # Used only when the document carries no pipeline (the declared built-in map).
 BUILTIN_PIPELINE = {
@@ -96,8 +100,14 @@ BUILTIN_PIPELINE = {
     "start_campaign": "start_campaign@1",
     "answer_question": "answer_question@1",
     "compose_report": "compose_report@1",
+    "run_ideation": "run_ideation@1",
+    "fetch_ideation_file": "fetch_ideation_file@1",
+    "brand_identify": "brand_identify@1",
+    "brand_build": "brand_build@1",
 }
 TASKS = set(BUILTIN_PIPELINE) | {"job_status"}
+# Tasks added after documents were made: a document whose pipeline predates one resolves it from the built-in map (as the real middleware does).
+LATER_TASKS = {"brand_identify", "brand_build", "run_ideation", "fetch_ideation_file"}
 LONG_TASKS = {"research_lens", "synthesise_findings", "start_campaign"}
 
 LENSES = [
@@ -232,6 +242,8 @@ def resolve_handler(task: str, clan: dict) -> str:
         if not isinstance(pipeline, dict) or not isinstance(pipeline.get("tasks"), dict):
             raise bad("clan.pipeline is present but has no tasks map")
         decl = pipeline["tasks"].get(task)
+        if decl is None and task in LATER_TASKS:
+            decl = BUILTIN_PIPELINE[task]
         if decl is None:
             raise bad(f"task '{task}' is not declared by this document's pipeline", "unknown_task")
         declared = decl.get("handler") if isinstance(decl, dict) else decl
@@ -2508,6 +2520,192 @@ def compose_report_task(doc, base, clan, handler):
 
 
 # ---------------------------------------------------------------------------
+# run_ideation@1 (docs/contracts/ideation.md §5): a stand-in for the board steps
+# ---------------------------------------------------------------------------
+#
+# The real handler runs engine/territory/board.py in the middleware. This stand-in answers the board's steps with plausible cards and themes,
+# so a screen can be wired and tested without a model: one decision per card or theme (kind edit, agent run_ideation@1.0/<agent key>, targets
+# <doc>#board.ideas.<id>), a proposal (action propose, proposed_value) where a person placed a card or named a theme, and the job status's
+# agent and reading. Every card it writes says it came from the stand-in. The campaigns, the worlds and the quick moves are not stood in: a
+# finished job, no change, a summary that says so.
+
+IDEA_AGENTS = ("core", "feel", "opposite", "adjacent", "outside")
+IDEA_PUSH_AGENT = {"opposite": "opposite", "next": "adjacent", "rival": "review", "words": "core"}
+IDEA_BOARD_STEPS = ("insights", "seed_ideas", "push_idea", "combine_ideas", "suggest_sources", "find_themes", "file_ideas", "redesign_theme")
+IDEA_OTHER_STEPS = ("build_campaigns", "more", "push", "rerank_routes", "greenlight_route", "remove_route", "answer_ask", "record_review", "approve",
+                    "send_routes", "set_lead", "star_line", "keep_feel", "set_final", "set_rights", "pin_quote", "lookup", "place_pictures")
+IDEA_THEMES = (("Already on the way", "The weekend starts the moment they sit down."),
+               ("The slow road home", "The ride home is the last good hour of the weekend."),
+               ("Nobody drives", "Everyone in the family gets the weekend, the driver too."))
+
+
+def _idea_id(kind: str, seed: str) -> str:
+    return {"idea": "id_", "theme": "th_", "batch": "b_"}[kind] + hashlib.sha1(f"mock:{kind}:{seed}".encode()).hexdigest()[:8]
+
+
+def _idea_clip(text, n=60) -> str:
+    t = re.sub(r"\s+", " ", str(text or "")).strip()
+    return t if len(t) <= n else t[:n - 1].rstrip() + "…"
+
+
+def _idea_reason(decided, point, cites):
+    return {"decided": decided, "because": [{"point": point, **({"cites": list(cites)} if cites else {})}], "rejected": [],
+            "only_option": "the stand-in writes one answer per item", "certainty": {"level": "low", "why": "the mock middleware wrote it, no model"},
+            "would_change_if": "the real middleware runs the step"}
+
+
+def run_ideation_stub(doc, base, clan, handler, inp):
+    data = ctx_data(clan)
+    step = inp.get("step")
+    if step not in IDEA_BOARD_STEPS + IDEA_OTHER_STEPS:
+        raise bad("input.step must be one of " + ", ".join(IDEA_BOARD_STEPS + IDEA_OTHER_STEPS))
+    if not isinstance(data.get("board"), dict):
+        raise bad("this document has no Ideation board to work on")
+    t = iso(now())
+    jid = "job_" + _digest(SCOPE, doc, base, "run_ideation", step, inp, next(_SEQ)).hex()[:20]
+    b = data["board"]
+    ideas = {k: v for k, v in (b.get("ideas") or {}).items() if isinstance(v, dict)}
+    themes = {k: v for k, v in (b.get("themes") or {}).items() if isinstance(v, dict)}
+    focus = data.get("focus") or {}
+    insights = [i for i in focus.get("insights") or [] if isinstance(i, dict) and i.get("id")]
+    sources = [s["id"] for s in focus.get("sources") or [] if isinstance(s, dict) and s.get("id") and s.get("in_play", True)]
+    linked = bool(insights or sources)
+    live = {k: v for k, v in ideas.items() if v.get("state", "live") == "live"}
+    patch, decs, agent, reading = {}, [], None, ""
+
+    def job(state="done", error=None):
+        return {"id": jid, "state": state, "progress": {"done": 1, "total": 1}, "stage": step, "question": None, "started_at": t,
+                "finished_at": t, "error": error, "agent": None, "reading": ""}       # finished at once: nobody is at work
+
+    def dec(agent_key, action, targets, cites, words, **extra):
+        did = uid("d_", doc, jid, action, *targets)
+        d = decision(doc, did, "edit", handler, action, words, targets, cites, **extra)
+        d["agent"] = f"{handler}/{agent_key}"
+        d["reasoning"] = _idea_reason(words, words, cites or [f"{doc}#{x}" for x in targets])
+        decs.append(d)
+
+    def card(agent_key, push, text, n, **more):
+        cid = _idea_id("idea", f"{agent_key}:{push}:{text}:{n}:{jid}")
+        c = {"text": text[:280], "kind": "idea", "by": "agent", "agent": agent_key, "push": push, "state": "live", "at": t,
+             "batch": _idea_id("batch", f"{agent_key}:{push}:{jid}"), **more}
+        if linked:
+            if insights:
+                c["from"] = insights[n % len(insights)]["id"]
+            if sources:
+                c["rests_on"] = [sources[n % len(sources)]]
+        patch.setdefault("board", {}).setdefault("ideas", {})[cid] = c
+        dec(agent_key, {"seed": "seed_idea", "combine": "combine_ideas"}.get(push, "push_idea"), [f"board.ideas.{cid}"],
+            [x for x in [c.get("from"), *(c.get("rests_on") or [])] if x], f"The mock {agent_key} agent's card.")
+
+    if step in IDEA_OTHER_STEPS:
+        return envelope("run_ideation", handler, job(), {"summary": "The mock middleware does not build campaigns or worlds: nothing was done and "
+                                                                     "the document is unchanged. Run the real middleware for this step.",
+                                                         "step": step}, None, [])
+    if step in ("insights", "seed_ideas"):
+        if step == "insights" and not linked and not data.get("upstream"):
+            return envelope("run_ideation", handler, job("failed", {"type": "refused", "message": "No brief or research is linked to this board, "
+                                                                     "so there are no insights to find. Link a brief, then try again."}),
+                            {"summary": "Failed: no brief is linked.", "step": step}, None, [])
+        if step == "insights" and not insights:
+            insights = [{"id": "in_" + hashlib.sha1(f"mock:{doc}:{k}".encode()).hexdigest()[:8], "kind": k, "text": x, "evidence": [],
+                         "strength": "thin", "by": "engine"}
+                        for k, x in (("tension", "They want the weekend to last, but the ride home feels like Monday."),
+                                     ("truth", "Sitting down on a train is the first minute of the weekend."))]
+            patch["focus"] = {"sources": focus.get("sources") or [], "insights": insights}
+            for i in insights:
+                dec("insights", "find_insight", [f"focus.insights[{i['id']}]"], [], f"The mock insight: {i['text']}")
+            linked = True
+        agent, reading = IDEA_AGENTS[0], f"the {len(insights)} insights" if insights else "the room's cards"
+        if step == "seed_ideas" or not any(c.get("push") == "seed" for c in ideas.values()):
+            for a in IDEA_AGENTS:
+                for n in range(3):
+                    card(a, "seed", f"A starter from the mock {a} agent, number {n + 1}: the ride home is part of the weekend.", n)
+    elif step == "push_idea":
+        cid, kind = inp.get("card"), inp.get("kind")
+        if cid not in ideas or kind not in ("same", "opposite", "next", "rival", "words"):
+            raise bad("input.card must be a card on the board and input.kind one of same, opposite, next, rival, words")
+        c = ideas[cid]
+        agent = (c.get("agent") if c.get("by") == "agent" else "core") if kind == "same" else IDEA_PUSH_AGENT[kind]
+        reading = _idea_clip(c.get("text"))
+        for n in range(1 if kind == "rival" else 2):
+            card(agent, kind, f"The mock {agent} agent's {kind} take on “{_idea_clip(c.get('text'), 80)}”, number {n + 1}.", n, parents=[cid],
+                 **({"instruction": str(inp["instruction"])[:300]} if inp.get("instruction") else {}))
+    elif step == "combine_ideas":
+        cards = [x for x in inp.get("cards") or [] if x in ideas]
+        if not 2 <= len(cards) <= 4:
+            raise bad("input.cards must name 2 to 4 cards on the board")
+        agent, reading = "core", f"{_idea_clip(ideas[cards[0]].get('text'), 40)} and {len(cards) - 1} more"
+        card("core", "combine", "The mock core agent's card combining: " + "; ".join(_idea_clip(ideas[x].get("text"), 50) for x in cards), 0,
+             parents=cards)
+    elif step == "suggest_sources":
+        agent = "review"
+        want = [k for k, c in live.items() if c.get("by") == "person" and not c.get("rests_on")]
+        reading = f"the room's {len(want)} cards"
+        for n, k in enumerate(want if sources else []):
+            patch.setdefault("board", {}).setdefault("ideas", {})[k] = {"suggested": [sources[n % len(sources)]]}
+            dec("review", "suggest_source", [f"board.ideas.{k}.suggested"], [sources[n % len(sources)]], "The mock source suggestion.")
+    elif step in ("find_themes", "file_ideas"):
+        agent, reading = "review", f"the {len(live)} cards"
+        tids = list(themes)
+        if step == "find_themes" or not tids:
+            for o, (name, line) in enumerate(IDEA_THEMES):
+                tid = _idea_id("theme", name)
+                if tid in themes or len(themes) + len(tids) >= 12:
+                    tids.append(tid) if tid not in tids else None
+                    continue
+                patch.setdefault("board", {}).setdefault("themes", {})[tid] = {"name": name, "line": line, "named_by": "agent",
+                                                                             "order": len(themes) + o}
+                dec("review", "find_theme", [f"board.themes.{tid}"], [], f"The mock theme: {name}.")
+                tids.append(tid)
+        todo = [k for k, c in live.items() if step == "find_themes" or not c.get("theme")]
+        for n, k in enumerate(todo):
+            tid = tids[n % len(tids)]
+            if live[k].get("theme") == tid:
+                continue
+            path = f"board.ideas.{k}.theme"
+            if live[k].get("placed"):          # a person put it there: proposed, never moved
+                dec("review", "propose", [path], [], "The mock agent would put this card in another theme.", proposed_value=tid)
+                continue
+            patch.setdefault("board", {}).setdefault("ideas", {})[k] = {"theme": tid}
+            dec("review", "find_theme" if step == "find_themes" else "file_idea", [path], [], "The mock agent filed this card.")
+    elif step == "redesign_theme":
+        tid = inp.get("theme")
+        if tid not in themes:
+            raise bad("input.theme must be a theme on the board")
+        th = themes[tid]
+        agent, reading = "review", th.get("name") or "the theme"
+        line, name = "The mock redesign: the cards in this theme, said in one line.", f"{th.get('name') or 'Theme'} (redesigned)"[:60]
+        w = {"line": line, "was": {"name": th.get("name") or "", "line": th.get("line") or ""}}
+        targets = [f"board.themes.{tid}.line", f"board.themes.{tid}.was"]
+        if th.get("named_by") == "person":
+            dec("review", "propose", [f"board.themes.{tid}.name"], [], "The mock agent would name this theme differently.", proposed_value=name)
+        else:
+            w.update(name=name, named_by="agent")
+            targets += [f"board.themes.{tid}.name", f"board.themes.{tid}.named_by"]
+        patch.setdefault("board", {}).setdefault("themes", {})[tid] = w
+        dec("review", "redesign_theme", targets, [], "The mock redesign of the theme.")
+    change = None
+    if decs:
+        read = {}
+        for d in decs:
+            if d["action"] == "propose":
+                continue
+            for x in d["targets"]:
+                path = x.split("#", 1)[1]
+                path = re.sub(r"\[([^\]]+)\]", r".\1", path)
+                read[path] = get_dotted(data, path)
+        if "focus" in patch:
+            read = {k: v for k, v in read.items() if not k.startswith("focus.")} | {"focus": copy.deepcopy(data.get("focus"))}
+        change = {"doc": doc, "base_version": base, "read": read if patch else {}, "data_patch": patch, "facts_append": [], "findings_append": [],
+                  "decisions": decs}
+    n_cards = len((patch.get("board") or {}).get("ideas") or {})
+    props = [{"path": d["targets"][0].split("#", 1)[1], "value": d["proposed_value"], "decision": d["id"]} for d in decs if d["action"] == "propose"]
+    return envelope("run_ideation", handler, job(), {"summary": f"The mock middleware answered {step}: {n_cards} card(s) written, "
+                                                                f"{len(props)} proposal(s). No model ran.", "step": step, "proposals": props,
+                                                     "worked_on": {"agent": agent, "reading": reading}}, change, [])
+
+
+# ---------------------------------------------------------------------------
 # Dispatch
 # ---------------------------------------------------------------------------
 
@@ -2556,12 +2754,24 @@ def handle(body: dict) -> dict:
         return answer_question(doc, clan, inp)
     if task == "compose_report":
         return compose_report_task(doc, base, clan, handler)
+    if task == "run_ideation":
+        return run_ideation_stub(doc, base, clan, handler, inp)
+    if task == "fetch_ideation_file":
+        raise TaskError(503, "not_built", "Exports are not built yet, so there is no file to download. (The mock middleware makes no files.)")
     if task == "extract_ask":
         result, change, hits = run_extract(doc, base, clan, inp, handler)
         job = {"id": "job_" + _digest(SCOPE, doc, base, task, inp, next(_SEQ)).hex()[:20], "state": "done",
                "progress": {"done": 1, "total": 1}, "started_at": t0,
                "finished_at": iso(_dt.datetime.now(_dt.timezone.utc)), "error": None}
         return envelope(task, handler, job, result, change, hits)
+    if task == "brand_identify":
+        job = {"id": "job_" + _digest(SCOPE, doc, base, task, inp, next(_SEQ)).hex()[:20], "state": "done", "progress": {"done": 1, "total": 1},
+               "started_at": t0, "finished_at": iso(_dt.datetime.now(_dt.timezone.utc)), "error": None}
+        return envelope(task, handler, job, run_brand_identify(inp), None, [])
+    if task == "brand_build":
+        result = run_brand_build(inp)
+        job = submit(task, handler, doc, base, result, None, [], 2, inp)
+        return envelope(task, handler, job_view(job, "queued", 0), {"summary": "queued"}, None, [])
     if task == "research_lens":
         result, change, hits, total = run_research(doc, base, clan, inp, handler)
     else:
@@ -2569,6 +2779,49 @@ def handle(body: dict) -> dict:
     job = submit(task, handler, doc, base, result, change, hits, total, inp)
     return envelope(task, handler, job_view(job, "queued", 0),
                     {"summary": f"queued: {total} run(s)"}, None, [])
+
+
+# ---------------------------------------------------------------------------
+# Brand Clan (middleware-api.md section 14). No model and no host here: the stand-in decides by the file's name, answers a fixed question, and a
+# build ends `done` with counts and no write (a real host writes the Brand Clan). A file over 120 pages is asked about first, as the real one does.
+# ---------------------------------------------------------------------------
+BRAND_NAME = re.compile(r"brand[\s_-]*(book|bible|guide|guidelines|identity|standards|manual)|style[\s_-]*guide|guidelines", re.I)
+
+
+def brand_file(inp):
+    f = inp.get("file")
+    if not isinstance(f, dict) or not isinstance(f.get("name"), str) or not f["name"].strip() or "/" in f["name"]:
+        raise bad("input.file must be {name, ...}")
+    return f
+
+
+def run_brand_identify(inp):
+    f = brand_file(inp)
+    pages = f.get("pages") if isinstance(f.get("pages"), int) else 0
+    clans = [c for c in inp.get("brand_clans") or [] if isinstance(c, dict) and isinstance(c.get("name"), str)]
+    yes = bool(BRAND_NAME.search(f["name"]))
+    pick = next((c for c in clans if c.get("default")), clans[0] if len(clans) == 1 else None)
+    q = None
+    if yes:
+        q = {"mode": "choose" if clans else "new", "options": ["update", "new", "not_bible"] if clans else ["build", "not_bible"],
+             "update": {"document_id": pick.get("document_id"), "name": pick["name"]} if pick else None,
+             "pages": pages, "over_cap": pages > 120, "page_cap": 120}
+    return {"summary": "looks like a brand bible" if yes else "not asked about: not_a_bible_by_rules", "ask": yes,
+            "reason": None if yes else "not_a_bible_by_rules", "pages": pages, "model_called": False, "brand_bible": yes or None,
+            "brand_name": None, "confidence": 0.9 if yes else None, "matches_client": None, "question": q}
+
+
+def run_brand_build(inp):
+    f = brand_file(inp)
+    if inp.get("mode") not in ("new", "update"):
+        raise bad("input.mode must be new or update")
+    pages = f.get("pages") if isinstance(f.get("pages"), int) else 0
+    if pages > 120 and inp.get("confirmed_over_cap") is not True:
+        raise TaskError(409, "over_cap", f"the file has {pages} pages; Napkin reads 120 without asking. Say yes to read all of it")
+    name = inp.get("name") or (inp.get("brand_clan") or {}).get("name") or "Original"
+    counts = {"logos": 2, "colours": 4, "typography": 2, "rules": 3}
+    return {"summary": f"Built the Brand Clan \u201c{name}\u201d (the stand-in writes nothing).", "mode": inp["mode"], "document_id": None, "path": None,
+            "name": name, "pending": inp["mode"] == "update", "counts": counts, "gaps": ["imagery"], "actor": "process:brand_build"}
 
 
 def log(msg):

@@ -17,7 +17,7 @@ COUNTRIES = [
     (r"\bPoland\b", "PL"), (r"\bSweden\b", "SE"), (r"\bDenmark\b", "DK"), (r"\bNorway\b", "NO"),
     (r"\bFinland\b", "FI"), (r"\bAustria\b", "AT"), (r"\bSwitzerland\b", "CH"),
     (r"\b(?:the\s+)?(?:US|USA|U\.S\.|United States)\b", "US"), (r"\bCanada\b", "CA"),
-    (r"\bAustralia\b", "AU"), (r"\bNew Zealand\b", "NZ"),
+    (r"\bAustralia\b", "AU"), (r"\bNew Zealand\b", "NZ"), (r"\bNicaragua\b", "NI"),
 ]
 
 
@@ -47,9 +47,17 @@ def region_in(text: str) -> tuple[str, list[str]] | None:
     return (hits[0][1], list(hits[0][2])) if hits else None
 
 
-def normalise(code: str) -> str | None:
+def northern_ireland(code: str, said: str = "") -> bool:
+    """A bare "NI" is Northern Ireland, part of the UK (GB), unless Nicaragua is named. The Research page offers an
+    NI chip; read as ISO 3166 it was Nicaragua, or folded into GB without a word (UAT 2026-12-11, #7)."""
+    return (code or "").strip().upper() == "NI" and not re.search(r"\bNicaragua\b", said or "", re.I)
+
+
+def normalise(code: str, said: str = "") -> str | None:
+    """An ISO 3166-1 alpha-2 code for `code` (UK is GB), or None. `said` is the text it was read from: a bare NI is
+    Northern Ireland, researched as GB, unless that text names Nicaragua."""
     c = (code or "").strip().upper()
-    if c == "UK":
+    if c == "UK" or northern_ireland(c, said):
         c = "GB"
     return c if c in ISO_3166 else None
 
@@ -61,5 +69,5 @@ def from_text(text: str) -> list[str]:
     reg = region_in(text)
     if reg:
         codes += reg[1]
-    codes += [c for c in re.findall(r"\b[A-Z]{2}\b", text or "") if c in ISO_3166]
+    codes += [normalise(c, text) for c in re.findall(r"\b[A-Z]{2}\b", text or "") if c in ISO_3166]
     return list(dict.fromkeys(codes))

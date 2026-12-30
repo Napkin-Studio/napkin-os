@@ -1,0 +1,100 @@
+{
+ "territories": [
+  {
+   "id": "t1",
+   "name": "The Flavour Menu",
+   "thought": "Treat the flavours as the headline, naming and serving them like dishes on a menu so the shopper picks a taste rather than a deal.",
+   "why": "The insight says people want the treat and only need permission. This route lets flavour do the persuading, with the oats as a quiet sign-off. It also answers the till problem, where nothing currently says which bar is worth trying, by giving each flavour a name worth asking for.",
+   "mood": "Warm, close-up food photography of crumbs, caramel pulls and broken edges, set like a dessert menu or a bakery chalkboard. Each flavour name is set large and given room. The voice is relaxed and a little indulgent, and reads each flavour aloud like a server describing specials. The soundscape is quiet and textural: a wrapper, a snap, a pause.",
+   "references": [
+    "Restaurant and café menu design that sells through names and descriptions",
+    "Seasonal 'new this month' bakery and dessert launches",
+    "Food photography that uses extreme close-up texture to suggest taste"
+   ],
+   "risks": "Flavour-led advertising is common across snacking, so it is only ownable if the names and art direction are distinctive. A rival with an equally wide range could copy the move. The brief also shows no audit of rival flavour claims, so it is unknown whether anyone already owns a menu style. The oats line risks feeling bolted on unless it is designed into the system. Whether the new flavour is ready for February at every till outlet needs confirming with a person. Any reading of the oats claim as a health claim needs checking by someone who knows the rules, because the inputs do not cover this.",
+   "sketch": "Toffee Apple Crumble. New in February. 28% oats, so go on.",
+   "refs": [
+    "brief:background",
+    "brief:audience",
+    "brief:desired_response",
+    "brief:mandatories",
+    "brief:reasons_to_believe",
+    "brief:competitor_context",
+    "req:r5",
+    "req:r11"
+   ]
+  },
+  {
+   "id": "t2",
+   "name": "Case Closed",
+   "thought": "Play the little internal debate shoppers have over a sweet treat, then let the oats end the argument before it starts.",
+   "why": "This route goes straight at the insight's tension: wanting the treat, yet needing an excuse first. It turns the mandatory oats claim from a nutrition fact into the permission slip. That matches the desired feeling of being treated and fine about it, with no guilt.",
+   "mood": "Wry, quick and self-aware. The inner voice plays as a tiny courtroom or negotiation and gets cut short. The visuals are clean and graphic, with the bar as the verdict and copy acting as dialogue. Sound is a short comic beat, such as a gavel tap, a stamp or a satisfied silence. The tone is never preachy and never tells anyone what they should eat.",
+   "references": [
+    "Observational comedy spots built on an inner monologue",
+    "Graphic typographic campaigns that use dialogue and punchlines",
+    "Point-of-sale work that lands a single line at the moment of purchase"
+   ],
+   "risks": "This route carries the greatest category-safety risk. Humour about guilt can read as moralising about food, or as implying the product is good for you. How far the oats can be framed as permission needs review by someone who knows food advertising rules, because the inputs do not set this out. The excuse-making idea could be borrowed by other better-for-you snacks, so the oats must stay at the centre to keep it ownable. If the joke runs too long, the flavour reason gets lost.",
+   "sketch": "No need to talk yourself into it. 28% oats already did.",
+   "refs": [
+    "brief:audience",
+    "brief:desired_response",
+    "brief:mandatories",
+    "brief:reasons_to_believe",
+    "req:r6",
+    "req:r7"
+   ]
+  },
+  {
+   "id": "t3",
+   "name": "Made at Home, Taken Personally",
+   "thought": "Put the family who make the bars behind the flavours, so each one feels chosen by people who care, not copied to fill a range.",
+   "why": "Rivals all offer the same protein, fruit and kids' bars, and the shelf blurs. A family-made origin gives the flavours a reason to exist that a copycat range cannot claim. It gives the shopper a sense of choosing something made with care, while the oats keep the choice feeling fine.",
+   "mood": "Kitchen-table warmth: hands, trays, notebooks of flavour ideas and handwritten labels, filmed in soft daylight. Only hands and objects are shown, never identifiable faces of real people. The voice is a calm, proud narrator. The music is unhurried and acoustic. The look is homely but crafted, not rustic pastiche.",
+   "references": [
+    "Maker-and-provenance storytelling from small food producers",
+    "Behind-the-scenes kitchen and recipe-development documentary",
+    "Handwritten and label-led packaging systems"
+   ],
+   "risks": "The brief has not established whether rivals also claim family ownership, so ownability is unproven until the competitor claims audit is done. Provenance can drift into nostalgia and away from flavour, which would weaken the move from picking on deal to picking on taste. Any detail about how the family develops flavours must come from the client, not be invented. Whether this tone fits the brand's own world and assets needs confirming. It may also suit long-form work better than the split-second grab at the till.",
+   "sketch": "Made by a family that takes flavour personally. 28% oats, nothing to explain.",
+   "refs": [
+    "brief:background",
+    "brief:tone_world_assets",
+    "brief:competitor_context",
+    "brief:mandatories",
+    "brief:reasons_to_believe",
+    "req:r5"
+   ]
+  }
+ ],
+ "stage": "c_tissue_session",
+ "produced_by": "live claude-opus-5-5",
+ "ranking": {
+  "order": [
+   "t1",
+   "t2",
+   "t3"
+  ],
+  "reasons": {
+   "t1": "Flavour as the persuader with oats as quiet sign-off fits the insight directly, travels well from till to pack to digital, and carries moderate safety risk, though distinctiveness depends on strong naming and art direction.",
+   "t2": "It hits the insight's tension most directly and is the most distinctive, but the guilt humour and oats-as-permission framing carry the highest food-claim and moralising risk, and the idea is borrowable by other better-for-you snacks.",
+   "t3": "Family provenance is a differentiator in theory, but it is unproven against rivals, drifts from flavour and permission, relies on invented-risk detail, and suits long-form better than the till moment."
+  },
+  "by": "claude-sonnet-5-5"
+ },
+ "chosen": "t1",
+ "chosen_by": "default: the judge's first choice, flagged for Gate 2",
+ "usage": {
+  "calls": 2,
+  "secs": 42.3,
+  "model": "claude-opus-5-5,claude-sonnet-5-5",
+  "prompt_tokens": 8710,
+  "completion_tokens": 3387,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "usd": 0.0929,
+  "usd_estimated": true
+ }
+}

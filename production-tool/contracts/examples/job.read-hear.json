@@ -1,0 +1,46 @@
+{
+  "contractVersion": "3",
+  "jobId": "job_01K7F00000000000000000HR01",
+  "participantId": "p_a1b2c3",
+  "tenantId": "5b6f3c1e-9d2a-5c4b-8e7f-0a1b2c3d4e5f",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "startedBy": "human:p_a1b2c3",
+  "crew": "ellis",
+  "node": {
+    "kind": "media",
+    "id": "media_01K7B0000000000000000000HA"
+  },
+  "nonce": "n_hearing01",
+  "purpose": "read",
+  "op": "read",
+  "quotaClass": "audio",
+  "state": "completed",
+  "inputHashes": [
+    "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  ],
+  "outputs": [],
+  "kind": "generated",
+  "cost": {
+    "estimate": 0.0011,
+    "reserved": 0.0011,
+    "confirmed": 0.0011,
+    "currency": "USD",
+    "unknown": false
+  },
+  "createdAt": "2026-12-11T10:12:03Z",
+  "updatedAt": "2026-12-11T10:12:21Z",
+  "media": {
+    "kind": "audio",
+    "durationS": 15.2,
+    "stills": [],
+    "heard": {
+      "text": "Speaker 1: Hi, it's Maya. The tea is for the evening, not the morning.\nSpeaker 2: So slow and quiet?\nSpeaker 1: Yes. Harbour Tea is the quiet one.",
+      "sheet": "Length: 15.2 s. Speakers: 2. Language: eng.\n0.4-4.6 Speaker 1: \"Hi, it's Maya. The tea is for the evening, not the morning.\" (3.1 words a second)\n5.4-7.0 Speaker 2: \"So slow and quiet?\" (2.5 words a second, after a 0.8 s pause)\n9.3-9.8 a sound, UNSURE: maybe \"laughs\"\n10.1-13.9 Speaker 1: \"Yes. Harbour Tea is the quiet one.\" (1.8 words a second, slow)\nNot heard: what any music is like, who the speakers are, and what the unsure sounds really are.",
+      "speakers": 2,
+      "language": "eng",
+      "check": []
+    }
+  },
+  "provider": "elevenlabs",
+  "model": "scribe_v3"
+}

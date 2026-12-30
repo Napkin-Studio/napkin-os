@@ -27,6 +27,7 @@ pub mod merge;
 pub mod pack;
 pub mod patch;
 pub mod render;
+pub mod schema_compat;
 pub mod sign;
 pub mod toon;
 pub mod validate;
@@ -36,14 +37,15 @@ pub use compress::{compress_chain, nlp_compress, CompressionConfig, Compressor};
 pub use container::{ClanBuilder, ClanFile, MANIFEST_PATH};
 pub use create::{create, export_static, CreateOptions};
 pub use decision::{
-    Certainty, Decision, DecisionChain, ReasonPoint, Reasoning, Rejected, TraceRef,
+    Certainty, Decision, DecisionChain, Exclusions, Licence, ReasonPoint, Reasoning, Rejected,
+    Sink, TraceRef,
 };
 pub use error::{Error, Result};
 pub use export::{export_html, ExportOptions};
 pub use inject::{assemble, AgentContext, InjectOptions};
 pub use instantiate::{
-    instantiate, make_template, spinoff, take_upstream, with_client, InstantiateOptions,
-    MakeTemplateOptions, SpinoffOptions, TakenUpstream,
+    instantiate, linkable_asset, make_template, spinoff, take_upstream, with_client,
+    InstantiateOptions, MakeTemplateOptions, SpinoffOptions, TakenUpstream,
 };
 pub use manifest::{
     is_client_id, new_client_id, AppHome, AppInfo, AttachSpec, Attached, Carried, ClientRef,

@@ -1,0 +1,6 @@
+{
+ "framework-router.md": {
+  "sha256": "d77a40496541960ef8e060bf706f943f32389ad3f1c1f250261889643e62b1bc",
+  "source": "laurence-pack/agent-playbook.md (router table) + framework-registry.json (entries AW-P001,002,009,010,016,020,021,029,030,047,055)"
+ }
+}

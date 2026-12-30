@@ -1,0 +1,71 @@
+{
+  "contractVersion": "3",
+  "op": "resize",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "node": {
+    "kind": "format_set",
+    "id": "fset_01K7C00000000000000000CF01"
+  },
+  "parentIds": [],
+  "jobId": "job_01K7B00000000000000000RR01",
+  "nonce": "n_relayout01",
+  "input": {
+    "image": {
+      "sha256": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "url": "https://studio.napkin.ie/in/sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "mime": "image/png"
+    },
+    "aspect": {
+      "w": 4000,
+      "h": 1000
+    },
+    "delivery": {
+      "width": 4000,
+      "height": 1000
+    },
+    "resize": {
+      "method": "relayout",
+      "masterSize": {
+        "w": 1080,
+        "h": 1350
+      },
+      "previewMaxPx": 2048,
+      "placed": {
+        "stack_id": "lstack_01JF8Z6Q000000000000000MST",
+        "layers": {
+          "layer_01JF8Z6Q000000000000000MPK": {
+            "box": {
+              "x": 1650,
+              "y": 40,
+              "w": 300,
+              "h": 460
+            },
+            "by": "person"
+          },
+          "layer_01JF8Z6Q000000000000000MSM": {
+            "hidden": true,
+            "by": "plan"
+          }
+        },
+        "background": "sha256:7777777777777777777777777777777777777777777777777777777777777777"
+      },
+      "layers": [
+        {
+          "kind": "logo",
+          "box": {
+            "x": 0.86,
+            "y": 0.1,
+            "w": 0.1,
+            "h": 0.12
+          },
+          "image": {
+            "sha256": "sha256:8888888888888888888888888888888888888888888888888888888888888888",
+            "url": "https://studio.napkin.ie/in/sha256:8888888888888888888888888888888888888888888888888888888888888888",
+            "mime": "image/png"
+          },
+          "align": "right"
+        }
+      ]
+    }
+  }
+}

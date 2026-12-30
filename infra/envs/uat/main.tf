@@ -50,6 +50,13 @@ module "identity" {
   source      = "../../modules/identity"
   name        = local.name
   kms_key_arn = aws_kms_key.data.arn
+  # napkin-uat/web/claim-secret: people already on the People list sign in once
+  # with a blank password (features/uat-password-sign-in.clan); their derived
+  # temporary passwords stay good for 90 days (the module's default is 7)
+  claim_secret = true
+  # napkin-uat/web/usage-key: spend caps (features/spend-caps.clan)
+  usage_key                        = true
+  temporary_password_validity_days = 90
 }
 
 module "network" {
@@ -274,11 +281,32 @@ module "services" {
   kms_key_arn                    = aws_kms_key.data.arn
   session_secret_arn             = module.identity.session_secret_arn
   cognito_client_id              = module.identity.client_id
-  # No passwords on UAT, as on staging: a user name and agency on the roster is enough
-  # (owner, 2026-10-05; features/no-password-sign-in.clan). Anyone who knows a
-  # roster name can sign in as that person; sign-ins are logged with their IP.
-  # The user pool stays, so `cognito` here undoes it.
-  web_auth = "roster"
+  # A whole vCPU for the studio (features/pdf-a4-fonts.clan, owner 2026-12-11): every PDF
+  # export starts headless Chromium, and on a quarter vCPU a download took 10-22 s.
+  # Fargate needs 2048 MiB or more with 1024 CPU units.
+  web_cpu    = 1024
+  web_memory = 2048
+  # Passwords on UAT (features/uat-password-sign-in.clan): user@agency and a
+  # password from the user pool, with the People list kept as the gate (seeded
+  # once from the image's roster, /srv/napkin/accounts.tsv), so the People page
+  # and agency looks stay. People on the list when this was turned on sign in
+  # once with a blank password and choose their own (the claim secret). UAT is
+  # plain HTTP: throwaway passwords only. `roster` here undoes it (the
+  # People store is untouched, and roster mode accepts password-era cookies).
+  web_auth         = "cognito"
+  web_people_list  = true
+  claim_secret_arn = module.identity.claim_secret_arn
+  # each agency's AI spend and its cap; the middleware reports each job's spend
+  usage_caps    = true
+  usage_key_arn = module.identity.usage_key_arn
+  # Welcome emails and password links (features/welcome-invites.clan): the
+  # People page adds a person with their email, the welcome goes out from
+  # sai@napkin.ie with the guide, and "Forgot password?" emails a link.
+  web_invites           = true
+  cognito_user_pool_id  = module.identity.user_pool_id
+  cognito_user_pool_arn = module.identity.user_pool_arn
+  web_mail_from         = "sai@napkin.ie"
+  web_mail_identity_arn = aws_sesv2_email_identity.napkin_ie.arn
   # The dogfood build: everything consenting accounts do is recorded, bodies
   # included, until the dogfood ends and it is purged (owner, 2026-10-05;
   # features/dogfood-telemetry.clan). Kept as on staging so UAT tests what staging runs.
@@ -297,23 +325,62 @@ module "services" {
   github_repository_ids    = var.github_repository_ids
   certificate_arn          = var.certificate_arn
   middleware_count         = var.middleware_count
-  middleware_env = {
+  # The Deck Maker engine as a second container of the middleware task (features/deck-cloud.clan).
+  # Its paid Runway picture step is enabled on UAT only; the shared module defaults it off.
+  deck_enabled        = var.deck_enabled
+  deck_images         = var.deck_images
+  deck_images_max_usd = var.deck_images_max_usd
+  deck_secrets        = var.deck_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {}
+  # The Claude design layer (deck tool design, step 5): LibreOffice draws the deck so the repair loop runs; pictures are checked by Claude.
+  deck_render = var.deck_render
+  # UAT ran NAPKIN_DECK_MAX_USD=6.00 (set by hand); kept so an apply from this branch does not lower it.
+  deck_max_usd = var.deck_max_usd
+  deck_guard   = var.deck_guard
+  # The Territories store on EFS, so a deploy keeps each document's ledger, caps and stages (features/territories-cloud.clan).
+  territory_enabled      = var.territory_enabled
+  ideation_fable_project = var.ideation_fable_project
+  middleware_env = merge({
     NAPKIN_RESEARCH_WEB = "tavily" # Tavily, Nova grounding when it fails (server/napkin/websearch.py)
     # Until the middleware takes its scope from the signed-in person's agency,
     # it works as our own test tenant, whose database exists (agencies.sandbox).
     NAPKIN_DEV_ORG      = "org/sandbox"
     NAPKIN_MODEL_ROUTES = "/srv/napkin/server/model-routes.json"
     # As the local stack runs it (napkin-os-wt/stack/start-integrate.sh)
-    NAPKIN_BRIEF_JUDGE        = "jev"
+    # Decided 2026-12-04 by blind tests; a person applies Terraform.
+    NAPKIN_BRIEF_JUDGE        = "review"
     NAPKIN_BRIEF_RESEARCH_MAX = "6"
-  }
+    # Ideation's Claude spend over a document's whole life (engine/territory/spend.py; the engine's
+    # default is 3.00). Owner, 2026-12-10: 8.00, from UAT's documents (median 2.18, most 6.87). Same as feat/production-env-v2.
+    NAPKIN_TERRITORY_MAX_USD = var.ideation_max_usd
+    }, var.territory_images ? {
+    # Ideation's Make pictures (features/ideation-pictures; the engine is territory/frames.py): Runway, from the middleware
+    # process, for the greenlit campaigns only, capped per document. Client material goes too (visuals.policy, 2026-11-26).
+    NAPKIN_TERRITORY_IMAGES         = "1"
+    NAPKIN_TERRITORY_IMAGES_MAX_USD = "2.00"
+  } : {})
   # The knowledge layers, in process (pg.py): the shared category database and each agency's own,
   # staging's while layers_from_staging is on (staging-layers.tf). Each secret is the JSON the database module wrote.
   middleware_secrets = merge({
     NAPKIN_TAVILY_API_KEY = aws_secretsmanager_secret.tavily.arn
     NAPKIN_JEV_API_KEY    = aws_secretsmanager_secret.jev.arn
-  }, local.layer_secrets)
+    }, local.layer_secrets,
+  var.territory_images ? { RUNWAYML_API_SECRET = data.aws_secretsmanager_secret.runway[0].arn } : {})
   extra_kms_key_arns = distinct([for s in data.aws_secretsmanager_secret.staging_db : s.kms_key_id])
+
+  # The Production Tool at /production, proxied to the hackathon stack's relay (features/uat-production-tool.clan).
+  production_relay_url        = var.production_relay_url
+  production_relay_secret_arn = var.production_relay_secret_arn
+  production_service_key_arn  = var.production_service_key_arn
+  production_upload_origin    = var.production_upload_origin
+  production_media_base       = var.production_media_base
+  # Daily AWS Backup of web's EFS, 35 days (features/production-in-library)
+  backup_enabled = true
+}
+
+# The Runway key Territories' pictures use: the relay's own secret, found by name (no second copy, no value to put).
+data "aws_secretsmanager_secret" "runway" {
+  count = var.territory_images || var.deck_images ? 1 : 0
+  name  = var.runway_secret_name
 }
 
 # jev (TypeSafe), the checker research, asks and briefs rely on. Value put by hand:
@@ -328,4 +395,14 @@ resource "aws_secretsmanager_secret" "jev" {
 resource "aws_secretsmanager_secret" "tavily" {
   name       = "${local.name}/research/tavily-api-key"
   kms_key_id = aws_kms_key.data.arn
+}
+
+# The domain the studio's emails come from (features/welcome-invites.clan).
+# One identity serves the whole account in this region: staging and production
+# send as it too once they turn web_invites on. After the apply, a person adds
+# the three DKIM CNAMEs (output ses_dkim_records) at the DNS host (Blacknight)
+# and asks AWS to take SES out of its sandbox; until then SES sends only to
+# verified addresses.
+resource "aws_sesv2_email_identity" "napkin_ie" {
+  email_identity = "napkin.ie"
 }

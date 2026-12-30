@@ -1,0 +1,1629 @@
+{
+ "schema_version": 1,
+ "title": "Linea: Weekend by Rail",
+ "upstream": {
+  "5b0d3a7e-4c1f-4e2a-9a55-1d6c0f2b7e11": {
+   "background": "Linea runs weekend trains from Dublin to Galway and wants more couples and families to take them.",
+   "objectives": "Lift weekend return bookings by 12% over the summer.",
+   "audience": "Couples and young families in Dublin who drive west two or three weekends a year and arrive tired.",
+   "insight": "A drive is a job somebody has to do. A train journey is time somebody gives back to you.",
+   "smp": "The weekend starts when you sit down.",
+   "desired_response": "Think the train is quicker than I assumed. Feel the trip is part of the break. Book a weekend return.",
+   "tone_world_assets": "Warm, wry, never preachy.",
+   "mandatories": "Weekend return fare. No anti-car tone (shared regional partners)."
+  },
+  "a91c64f2-7d3b-4b8e-8f10-3e5d2c9a6b47": {
+   "campaign": {
+    "name": "Linea: Weekend by Rail"
+   }
+  }
+ },
+ "focus": {
+  "sources": [
+   {
+    "id": "brief:smp",
+    "in_play": true
+   },
+   {
+    "id": "brief:insight",
+    "in_play": true
+   },
+   {
+    "id": "brief:audience",
+    "in_play": true
+   },
+   {
+    "id": "brief:desired_response",
+    "in_play": true
+   },
+   {
+    "id": "brief:mandatories",
+    "in_play": true
+   },
+   {
+    "id": "brief:tone_world_assets",
+    "in_play": true
+   },
+   {
+    "id": "f_ROUTE0412",
+    "in_play": true
+   },
+   {
+    "id": "f_TIRED0418",
+    "in_play": true
+   },
+   {
+    "id": "f_DRIVER0431",
+    "in_play": true
+   },
+   {
+    "id": "f_FARE00440",
+    "in_play": true
+   },
+   {
+    "id": "f_BOOK00447",
+    "in_play": true
+   },
+   {
+    "id": "f_CLIMATE450",
+    "in_play": true
+   },
+   {
+    "id": "fi_NOTALK003",
+    "in_play": true
+   },
+   {
+    "id": "fi_RIVALS005",
+    "in_play": true
+   },
+   {
+    "id": "fi_FARE00007",
+    "in_play": false
+   },
+   {
+    "id": "fi_SPONT0009",
+    "in_play": true
+   }
+  ],
+  "insights": [
+   {
+    "id": "in_arrive",
+    "kind": "truth",
+    "text": "Arriving tired is the worst part of the weekend.",
+    "evidence": [
+     "f_TIRED0418"
+    ],
+    "strength": "strong",
+    "by": "engine",
+    "rank": 1
+   },
+   {
+    "id": "in_timeback",
+    "kind": "truth",
+    "text": "A drive is a job somebody has to do; a train journey is time somebody gives back.",
+    "evidence": [
+     "brief:insight",
+     "f_ROUTE0412"
+    ],
+    "strength": "strong",
+    "by": "engine",
+    "rank": 2
+   },
+   {
+    "id": "in_journey",
+    "kind": "tension",
+    "text": "Rivals sell the destination; nobody sells the journey.",
+    "evidence": [
+     "fi_RIVALS005"
+    ],
+    "strength": "strong",
+    "by": "engine",
+    "rank": 3
+   },
+   {
+    "id": "in_driver",
+    "kind": "tension",
+    "text": "One person does every drive, and quietly resents it.",
+    "evidence": [
+     "f_DRIVER0431",
+     "fi_NOTALK003"
+    ],
+    "strength": "moderate",
+    "by": "engine",
+    "rank": 4,
+    "derived": true
+   },
+   {
+    "id": "in_friday",
+    "kind": "truth",
+    "text": "Most weekends are decided on a Friday.",
+    "evidence": [
+     "f_BOOK00447"
+    ],
+    "strength": "moderate",
+    "by": "engine",
+    "rank": 5
+   },
+   {
+    "id": "in_fare",
+    "kind": "provocation",
+    "text": "What if the fare were the surprise, not the catch?",
+    "evidence": [
+     "f_FARE00440",
+     "fi_FARE00007"
+    ],
+    "strength": "thin",
+    "by": "engine",
+    "rank": 6,
+    "derived": true
+   }
+  ]
+ },
+ "crew": [
+  {
+   "id": "cr_core",
+   "direction": "core",
+   "role": "strategy",
+   "name": "Close to the core",
+   "short": "Core",
+   "angle": 250,
+   "colour": "#8C8577",
+   "heading": "Stay on the proposition. Say it as plainly and truly as possible."
+  },
+  {
+   "id": "cr_feel",
+   "direction": "feel",
+   "role": "idea",
+   "name": "Towards a feeling",
+   "short": "Feeling",
+   "angle": 185,
+   "colour": "#E07A5F",
+   "heading": "Go towards the feeling the brief points at and make that feeling the whole idea."
+  },
+  {
+   "id": "cr_opposite",
+   "direction": "opposite",
+   "role": "copy",
+   "name": "The opposite pole",
+   "short": "Opposite",
+   "angle": 5,
+   "colour": "#3D5AFE",
+   "heading": "Go the other way from the tone the brief points at. Stay inside its mandatories."
+  },
+  {
+   "id": "cr_adjacent",
+   "direction": "adjacent",
+   "role": "research",
+   "name": "Next door",
+   "short": "Next door",
+   "angle": 105,
+   "colour": "#E3A21A",
+   "heading": "Look at neighbouring categories and bring back a device this category does not use."
+  },
+  {
+   "id": "cr_outside",
+   "direction": "outside",
+   "role": "synthesis",
+   "name": "Far outside",
+   "short": "Outside",
+   "angle": 318,
+   "colour": "#8E5CF0",
+   "heading": "Leap out of the category entirely: take the idea from a world that has nothing to do with it, not a variation of the category's own situation. Then come back with something the brief could use."
+  },
+  {
+   "id": "cr_room",
+   "direction": "yours",
+   "role": "strategy",
+   "name": "The room",
+   "short": "Room",
+   "angle": 0,
+   "heading": "What the people in the room put up. Every campaign is the room's."
+  }
+ ],
+ "territories": [
+  {
+   "id": "t_started",
+   "name": "Already Started",
+   "thought": "The weekend doesn't start at the hotel. It starts at Platform 4.",
+   "why": "The brief says the weekend starts when you sit down; this route makes that the whole story.",
+   "mood": "",
+   "references": [],
+   "risks": [
+    "SkyHop's 'The holiday starts at the gate' is close. Rail has to own the stronger version: two hours, not fifty minutes."
+   ],
+   "sketch": "The weekend doesn't start at the hotel. It starts at Platform 4.",
+   "tension": "The brief says the weekend starts when you sit down; this route makes that the whole story.",
+   "tier": "safe",
+   "band": "core",
+   "distance": 0.22,
+   "crew": "cr_room",
+   "origin": {
+    "kind": "board",
+    "theme": "th_6b45a09f"
+   },
+   "state": "developed",
+   "status": "live",
+   "evidence": [
+    "f_TIRED0418"
+   ],
+   "ready": true,
+   "theme": "The weekend starts early",
+   "world": {
+    "palette": {
+     "bg": "#F4B942",
+     "ink": "#1D1B4C",
+     "acc": "#FFF6E0",
+     "soft": "#E3962B"
+    },
+    "type": {
+     "font": "newsreader",
+     "weight": 600,
+     "italic": true
+    },
+    "headlines": {
+     "wq": "Platform 4. Weekend already in progress.",
+     "wl": "THE WEEKEND LEFT AT 9:05.",
+     "sq": "Somewhere past Kildare, the week lets go of you.",
+     "sl": "YOUR WEEKEND STARTS NOW. NOT IN GALWAY. NOW."
+    },
+    "lines": [
+     "Out-of-office: on.",
+     "Seat 14B. Day one of two.",
+     "Kettle on at Portarlington.",
+     "Weekend status: underway."
+    ],
+    "tv": [
+     {
+      "scene": "platform",
+      "text": "Platform 4, 9:04. A woman checks the board and smiles."
+     },
+     {
+      "scene": "window",
+      "text": "She sits. The out-of-office pings on. SFX: a long exhale."
+     },
+     {
+      "scene": "table",
+      "text": "Tea, crisps, a paperback opened for the first time since March."
+     },
+     {
+      "scene": "arrival",
+      "text": "Super: The weekend starts when you sit down."
+     }
+    ],
+    "radio": [
+     {
+      "voice": "SFX",
+      "text": "Station ambience. A departure chime."
+     },
+     {
+      "voice": "VO",
+      "text": "At 9:05 this morning, Aoife's weekend started."
+     },
+     {
+      "voice": "SFX",
+      "text": "Doors close. A long, happy exhale."
+     },
+     {
+      "voice": "VO",
+      "text": "Not in Galway. Not at the hotel. Right here, in seat 14B."
+     },
+     {
+      "voice": "VO",
+      "text": "Linea. The weekend starts when you sit down. Weekend returns from 29 euro."
+     }
+    ],
+    "social": "POV: you're twenty minutes into the weekend and you haven't left Dublin yet.",
+    "seat": "Congratulations. You are now on your weekend.",
+    "crm": [
+     "Your weekend leaves at 9:05",
+     "Seat 14B is free. Bring the book you keep meaning to start."
+    ],
+    "music": "Warm acoustic guitar, unhurried, like a Saturday-morning radio show.",
+    "sonic": "The doors' two-note chime, slowed down into a sigh.",
+    "refs": [
+     "Golden-hour documentary photography",
+     "Station-takeover typography"
+    ],
+    "not": [
+     "Sunsets-and-strings tourism films",
+     "Models pointing out of windows"
+    ],
+    "scenes": {
+     "story": "window",
+     "poster": "platform",
+     "seat": "table",
+     "email": "arrival"
+    },
+    "dial": {
+     "tone": 65,
+     "energy": 35,
+     "register": 55,
+     "brand": 40
+    }
+   },
+   "marks": {
+    "fit": 5,
+    "ownable": 4,
+    "risk": 1
+   },
+   "blind": {
+    "total": 31,
+    "of": 35,
+    "by_dimension": {
+     "fit": 5,
+     "truth": 4,
+     "ownability": 4,
+     "distinct": 4,
+     "travel": 5,
+     "fame": 4,
+     "assets": 5
+    },
+    "advisory": true
+   },
+   "rank": 1,
+   "checks": [
+    {
+     "id": "ck_starte1",
+     "kind": "proposition",
+     "status": "ok",
+     "text": "One thought, and it says the weekend starts when you sit down.",
+     "cite": [
+      "brief:smp"
+     ]
+    },
+    {
+     "id": "ck_starte2",
+     "kind": "mandatory",
+     "status": "ok",
+     "text": "Keeps the weekend return fare and never turns on the car.",
+     "cite": [
+      "brief:mandatories"
+     ]
+    },
+    {
+     "id": "ck_starte3",
+     "kind": "evidence",
+     "status": "ok",
+     "text": "Rests on checked evidence.",
+     "cite": [
+      "f_TIRED0418"
+     ]
+    },
+    {
+     "id": "ck_starte4",
+     "kind": "judge",
+     "status": "ok",
+     "text": "The blind judge ranked it number 1."
+    }
+   ],
+   "pictures": [
+    {
+     "id": "pic_started_tv1",
+     "touchpoint": "tv",
+     "scene": "platform",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_started_tv2",
+     "touchpoint": "tv",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_started_tv3",
+     "touchpoint": "tv",
+     "scene": "table",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_started_tv4",
+     "touchpoint": "tv",
+     "scene": "arrival",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_started_story",
+     "touchpoint": "story",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_started_poster",
+     "touchpoint": "poster",
+     "scene": "platform",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_started_seat",
+     "touchpoint": "seat",
+     "scene": "table",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_started_email",
+     "touchpoint": "email",
+     "scene": "arrival",
+     "kind": "sketch"
+    }
+   ]
+  },
+  {
+   "id": "t_passenger",
+   "name": "Passenger Seat",
+   "thought": "For once, the person who always drives gets to be a passenger.",
+   "why": "One person does every drive; this gives them the weekend off.",
+   "mood": "",
+   "references": [],
+   "risks": [
+    "Rests partly on a finding the agent derived and nobody has verified yet.",
+    "Must not mock drivers (partners' no-anti-car rule)."
+   ],
+   "sketch": "For once, the person who always drives gets to be a passenger.",
+   "tension": "One person does every drive; this gives them the weekend off.",
+   "tier": "stretch",
+   "band": "stretch",
+   "distance": 0.46,
+   "crew": "cr_room",
+   "origin": {
+    "kind": "board",
+    "theme": "th_9def2717"
+   },
+   "state": "developed",
+   "status": "live",
+   "evidence": [
+    "f_DRIVER0431",
+    "fi_NOTALK003"
+   ],
+   "ready": true,
+   "theme": "The driver's weekend off",
+   "world": {
+    "palette": {
+     "bg": "#D7F25A",
+     "ink": "#10291C",
+     "acc": "#FF5B35",
+     "soft": "#A9CC2E"
+    },
+    "type": {
+     "font": "geist_extra_bold",
+     "weight": 800,
+     "italic": false
+    },
+    "headlines": {
+     "wq": "For once, Dad gets the window.",
+     "wl": "DESIGNATED DRIVER: NOBODY.",
+     "sq": "This weekend, the one who always drives gets to look out the window.",
+     "sl": "EVERYBODY'S A PASSENGER."
+    },
+    "lines": [
+     "Hands off the wheel. Hands on the crisps.",
+     "Sat nav: retired.",
+     "Nobody has to find parking.",
+     "Mam's turn to nap."
+    ],
+    "tv": [
+     {
+      "scene": "car",
+      "text": "Last year. Dad at the wheel. Four hours, one wrong turn, total silence."
+     },
+     {
+      "scene": "window",
+      "text": "This year. Dad at the window, eyes wide like a kid."
+     },
+     {
+      "scene": "sleep",
+      "text": "Twenty minutes later he's asleep, mouth open. The family takes a photo."
+     },
+     {
+      "scene": "arrival",
+      "text": "Super: Everybody's a passenger."
+     }
+    ],
+    "radio": [
+     {
+      "voice": "SFX",
+      "text": "An indicator ticking. A sigh from the driver's seat."
+     },
+     {
+      "voice": "KID",
+      "text": "Are we nearly there?"
+     },
+     {
+      "voice": "DAD",
+      "text": "Silence."
+     },
+     {
+      "voice": "VO",
+      "text": "This weekend, give the driver the weekend off."
+     },
+     {
+      "voice": "SFX",
+      "text": "Train chime. Dad laughing at something out the window."
+     },
+     {
+      "voice": "VO",
+      "text": "Linea. Everybody's a passenger. Weekend returns from 29 euro."
+     }
+    ],
+    "social": "Tag the person who always drives. They've earned this one.",
+    "seat": "Driver's seat: unavailable. Enjoy the view.",
+    "crm": [
+     "Give the driver the weekend off",
+     "Four tickets, one table, zero arguments about the motorway."
+    ],
+    "music": "Bouncy brass and a snare drum, sitcom energy.",
+    "sonic": "A car horn that bends into the train chime.",
+    "refs": [
+     "Observational sitcom",
+     "Phone-shot family videos"
+    ],
+    "not": [
+     "Mocking drivers",
+     "Any crash or danger imagery"
+    ],
+    "scenes": {
+     "story": "sleep",
+     "poster": "window",
+     "seat": "sleep",
+     "email": "car"
+    },
+    "dial": {
+     "tone": 20,
+     "energy": 78,
+     "register": 25,
+     "brand": 60
+    }
+   },
+   "marks": {
+    "fit": 4,
+    "ownable": 5,
+    "risk": 2
+   },
+   "blind": {
+    "total": 30,
+    "of": 35,
+    "by_dimension": {
+     "fit": 5,
+     "truth": 4,
+     "ownability": 4,
+     "distinct": 5,
+     "travel": 4,
+     "fame": 4,
+     "assets": 4
+    },
+    "advisory": true
+   },
+   "rank": 2,
+   "checks": [
+    {
+     "id": "ck_passen1",
+     "kind": "proposition",
+     "status": "ok",
+     "text": "One thought, and it says the weekend starts when you sit down.",
+     "cite": [
+      "brief:smp"
+     ]
+    },
+    {
+     "id": "ck_passen2",
+     "kind": "mandatory",
+     "status": "ok",
+     "text": "Keeps the weekend return fare and never turns on the car.",
+     "cite": [
+      "brief:mandatories"
+     ]
+    },
+    {
+     "id": "ck_passen3",
+     "kind": "evidence",
+     "status": "warn",
+     "text": "Rests on a finding the agent derived; nobody has verified it.",
+     "cite": [
+      "f_DRIVER0431",
+      "fi_NOTALK003"
+     ]
+    },
+    {
+     "id": "ck_passen4",
+     "kind": "judge",
+     "status": "ok",
+     "text": "The blind judge ranked it number 2."
+    }
+   ],
+   "pictures": [
+    {
+     "id": "pic_passenger_tv1",
+     "touchpoint": "tv",
+     "scene": "car",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_passenger_tv2",
+     "touchpoint": "tv",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_passenger_tv3",
+     "touchpoint": "tv",
+     "scene": "sleep",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_passenger_tv4",
+     "touchpoint": "tv",
+     "scene": "arrival",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_passenger_story",
+     "touchpoint": "story",
+     "scene": "sleep",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_passenger_poster",
+     "touchpoint": "poster",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_passenger_seat",
+     "touchpoint": "seat",
+     "scene": "sleep",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_passenger_email",
+     "touchpoint": "email",
+     "scene": "car",
+     "kind": "sketch"
+    }
+   ]
+  },
+  {
+   "id": "t_sunday",
+   "name": "Sunday Night, Sorted",
+   "thought": "The best part of the train is the trip home. Sunday evening, no traffic, no dread.",
+   "why": "Most campaigns sell the way out. Nobody sells the way home.",
+   "mood": "",
+   "references": [],
+   "risks": [
+    "The weekend-return fare has to be clear or it reads as a one-way message."
+   ],
+   "sketch": "The best part of the train is the trip home. Sunday evening, no traffic, no dread.",
+   "tension": "Most campaigns sell the way out. Nobody sells the way home.",
+   "tier": "stretch",
+   "band": "stretch",
+   "distance": 0.42,
+   "crew": "cr_room",
+   "origin": {
+    "kind": "board",
+    "theme": "th_3d9a1cd5"
+   },
+   "state": "developed",
+   "status": "live",
+   "evidence": [
+    "f_TIRED0418"
+   ],
+   "ready": true,
+   "theme": "Two hours off",
+   "world": {
+    "palette": {
+     "bg": "#1E2140",
+     "ink": "#F1ECFF",
+     "acc": "#F7C873",
+     "soft": "#3A3F75"
+    },
+    "type": {
+     "font": "newsreader",
+     "weight": 400,
+     "italic": false
+    },
+    "headlines": {
+     "wq": "Sunday, 7pm. Nobody is merging.",
+     "wl": "NO SUNDAY TRAFFIC. NONE.",
+     "sq": "Come home rested. It turns out that's allowed.",
+     "sl": "THE BEST PART OF THE WEEKEND IS THE WAY HOME."
+    },
+    "lines": [
+     "Home by 9:40. Somehow rested.",
+     "The Sunday dread, cancelled.",
+     "Monday can wait in Mullingar."
+    ],
+    "tv": [
+     {
+      "scene": "road",
+      "text": "A motorway at dusk: a river of red brake lights."
+     },
+     {
+      "scene": "night",
+      "text": "Pull back. We're watching it from a lit train window."
+     },
+     {
+      "scene": "window",
+      "text": "A couple share headphones. Nobody checks the time."
+     },
+     {
+      "scene": "home",
+      "text": "Super: Sunday, sorted."
+     }
+    ],
+    "radio": [
+     {
+      "voice": "SFX",
+      "text": "A car radio traffic report, fading."
+     },
+     {
+      "voice": "RADIO",
+      "text": "Tailbacks of eight kilometres on the M6."
+     },
+     {
+      "voice": "SFX",
+      "text": "It fades to quiet. A page turns."
+     },
+     {
+      "voice": "VO",
+      "text": "Sunday, 7pm. You're on the train. None of that is your problem."
+     },
+     {
+      "voice": "VO",
+      "text": "Linea. Sunday, sorted. Weekend returns from 29 euro."
+     }
+    ],
+    "social": "The M6 at 7pm vs carriage C at 7pm. Swipe.",
+    "seat": "You'll be home by 9:40. Rested, apparently.",
+    "crm": [
+     "Sunday 7pm: the motorway is bad. You won't care.",
+     "Your return leaves Galway at 17:25. Window seats left."
+    ],
+    "music": "Slow piano, late-night radio, a little hush.",
+    "sonic": "A soft rail click that settles like a heartbeat.",
+    "refs": [
+     "Night photography of lit windows",
+     "Late-night radio idents"
+    ],
+    "not": [
+     "Melancholy for its own sake",
+     "Showing delays or crashes"
+    ],
+    "scenes": {
+     "story": "road",
+     "poster": "night",
+     "seat": "window",
+     "email": "home"
+    },
+    "dial": {
+     "tone": 72,
+     "energy": 20,
+     "register": 80,
+     "brand": 30
+    }
+   },
+   "marks": {
+    "fit": 4,
+    "ownable": 5,
+    "risk": 1
+   },
+   "blind": {
+    "total": 28,
+    "of": 35,
+    "by_dimension": {
+     "fit": 4,
+     "truth": 5,
+     "ownability": 4,
+     "distinct": 4,
+     "travel": 4,
+     "fame": 3,
+     "assets": 4
+    },
+    "advisory": true
+   },
+   "rank": 3,
+   "checks": [
+    {
+     "id": "ck_sunday1",
+     "kind": "proposition",
+     "status": "ok",
+     "text": "One thought, and it says the weekend starts when you sit down.",
+     "cite": [
+      "brief:smp"
+     ]
+    },
+    {
+     "id": "ck_sunday2",
+     "kind": "mandatory",
+     "status": "ok",
+     "text": "Keeps the weekend return fare and never turns on the car.",
+     "cite": [
+      "brief:mandatories"
+     ]
+    },
+    {
+     "id": "ck_sunday3",
+     "kind": "evidence",
+     "status": "ok",
+     "text": "Rests on checked evidence.",
+     "cite": [
+      "f_TIRED0418"
+     ]
+    },
+    {
+     "id": "ck_sunday4",
+     "kind": "judge",
+     "status": "ok",
+     "text": "The blind judge ranked it number 3."
+    }
+   ],
+   "pictures": [
+    {
+     "id": "pic_sunday_tv1",
+     "touchpoint": "tv",
+     "scene": "road",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_sunday_tv2",
+     "touchpoint": "tv",
+     "scene": "night",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_sunday_tv3",
+     "touchpoint": "tv",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_sunday_tv4",
+     "touchpoint": "tv",
+     "scene": "home",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_sunday_story",
+     "touchpoint": "story",
+     "scene": "road",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_sunday_poster",
+     "touchpoint": "poster",
+     "scene": "night",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_sunday_seat",
+     "touchpoint": "seat",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_sunday_email",
+     "touchpoint": "email",
+     "scene": "home",
+     "kind": "sketch"
+    }
+   ]
+  },
+  {
+   "id": "t_mixtape",
+   "name": "Weekend Mixtape",
+   "thought": "Every route west gets its own playlist. The train is the opening track of the weekend.",
+   "why": "Borrows the mixtape's ritual: the journey is the first song.",
+   "mood": "",
+   "references": [],
+   "risks": [
+    "Music licensing for the playlists is an open question for the client."
+   ],
+   "sketch": "Every route west gets its own playlist. The train is the opening track of the weekend.",
+   "tension": "Borrows the mixtape's ritual: the journey is the first song.",
+   "tier": "stretch",
+   "band": "far_out",
+   "distance": 0.74,
+   "crew": "cr_room",
+   "origin": {
+    "kind": "board",
+    "theme": "th_8b77086c"
+   },
+   "state": "developed",
+   "status": "live",
+   "evidence": [
+    "fi_RIVALS005",
+    "f_BOOK00447"
+   ],
+   "ready": true,
+   "theme": "The journey is the treat",
+   "world": {
+    "palette": {
+     "bg": "#141414",
+     "ink": "#FBE3F2",
+     "acc": "#FF4FA3",
+     "soft": "#3A2A35"
+    },
+    "type": {
+     "font": "newsreader",
+     "weight": 600,
+     "italic": true
+    },
+    "headlines": {
+     "wq": "Side A: Dublin to Galway. 2h 20m.",
+     "wl": "SIDE A. NO SKIPPING.",
+     "sq": "The first track of the weekend is the 9:05.",
+     "sl": "PRESS PLAY ON PLATFORM 4."
+    },
+    "lines": [
+     "Side A: Dublin to Galway. 2h 20m.",
+     "The first track of the weekend is the 9:05."
+    ],
+    "tv": [
+     {
+      "scene": "platform",
+      "text": "Open on the journey, not the destination."
+     },
+     {
+      "scene": "window",
+      "text": "A small moment on board."
+     },
+     {
+      "scene": "table",
+      "text": "The weekend arrives early."
+     },
+     {
+      "scene": "home",
+      "text": "Super: Side A: Dublin to Galway. 2h 20m."
+     }
+    ],
+    "radio": [
+     {
+      "voice": "SFX",
+      "text": "A departure chime."
+     },
+     {
+      "voice": "VO",
+      "text": "The first track of the weekend is the 9:05."
+     },
+     {
+      "voice": "VO",
+      "text": "Linea. Side A: Dublin to Galway. 2h 20m. Weekend returns from 29 euro."
+     }
+    ],
+    "social": "The first track of the weekend is the 9:05.",
+    "seat": "Side A: Dublin to Galway. 2h 20m.",
+    "crm": [
+     "Side A: Dublin to Galway. 2h 20m.",
+     "Weekend returns from 29 euro."
+    ],
+    "music": "A sound brief is still to be written.",
+    "sonic": "A sound brief is still to be written.",
+    "refs": [
+     "A reference is still to be chosen."
+    ],
+    "not": [
+     "A 'not this' note is still to be written."
+    ],
+    "scenes": {
+     "story": "window",
+     "poster": "platform",
+     "seat": "table",
+     "email": "home"
+    },
+    "dial": {
+     "tone": 45,
+     "energy": 60,
+     "register": 60,
+     "brand": 55
+    }
+   },
+   "marks": {
+    "fit": 4,
+    "ownable": 4,
+    "risk": 2
+   },
+   "blind": {
+    "total": 26,
+    "of": 35,
+    "by_dimension": {
+     "fit": 4,
+     "truth": 4,
+     "ownability": 4,
+     "distinct": 4,
+     "travel": 4,
+     "fame": 3,
+     "assets": 3
+    },
+    "advisory": true
+   },
+   "rank": 4,
+   "checks": [
+    {
+     "id": "ck_mixtap1",
+     "kind": "proposition",
+     "status": "ok",
+     "text": "One thought, and it says the weekend starts when you sit down.",
+     "cite": [
+      "brief:smp"
+     ]
+    },
+    {
+     "id": "ck_mixtap2",
+     "kind": "mandatory",
+     "status": "ok",
+     "text": "Keeps the weekend return fare and never turns on the car.",
+     "cite": [
+      "brief:mandatories"
+     ]
+    },
+    {
+     "id": "ck_mixtap3",
+     "kind": "evidence",
+     "status": "ok",
+     "text": "Rests on checked evidence.",
+     "cite": [
+      "fi_RIVALS005",
+      "f_BOOK00447"
+     ]
+    },
+    {
+     "id": "ck_mixtap4",
+     "kind": "judge",
+     "status": "ok",
+     "text": "The blind judge ranked it number 4."
+    }
+   ],
+   "pictures": [
+    {
+     "id": "pic_mixtape_tv1",
+     "touchpoint": "tv",
+     "scene": "platform",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_mixtape_tv2",
+     "touchpoint": "tv",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_mixtape_tv3",
+     "touchpoint": "tv",
+     "scene": "table",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_mixtape_tv4",
+     "touchpoint": "tv",
+     "scene": "home",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_mixtape_story",
+     "touchpoint": "story",
+     "scene": "window",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_mixtape_poster",
+     "touchpoint": "poster",
+     "scene": "platform",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_mixtape_seat",
+     "touchpoint": "seat",
+     "scene": "table",
+     "kind": "sketch"
+    },
+    {
+     "id": "pic_mixtape_email",
+     "touchpoint": "email",
+     "scene": "home",
+     "kind": "sketch"
+    }
+   ]
+  }
+ ],
+ "greenlit": [
+  {
+   "territory_id": "t_started",
+   "by": "Aoife",
+   "at": "2026-12-04T11:10:00Z",
+   "rests_on_derived": [],
+   "derived_resolution": "verified"
+  },
+  {
+   "territory_id": "t_sunday",
+   "by": "Aoife",
+   "at": "2026-12-04T11:10:00Z",
+   "rests_on_derived": [],
+   "derived_resolution": "verified"
+  },
+  {
+   "territory_id": "t_passenger",
+   "by": "Aoife",
+   "at": "2026-12-04T11:10:00Z",
+   "rests_on_derived": [
+    "fi_NOTALK003"
+   ],
+   "derived_resolution": "sent_flagged"
+  }
+ ],
+ "asks": [
+  {
+   "id": "ask_passenger",
+   "kind": "derived_evidence",
+   "territory_id": "t_passenger",
+   "ids": [
+    "fi_NOTALK003"
+   ],
+   "status": "answered",
+   "answer": "send_flagged",
+   "by": "Aoife",
+   "at": "2026-12-04T11:10:00Z",
+   "text": "Passenger Seat rests on a finding the agent derived and nobody has verified. Verify it, or send it flagged?"
+  }
+ ],
+ "notes": [
+  {
+   "id": "nt_themes",
+   "agent": "review",
+   "at": "2026-12-04T09:40:00Z",
+   "text": "Found 4 themes in 19 cards. One card a person placed stays where they put it."
+  },
+  {
+   "id": "nt_built",
+   "agent": "strategy",
+   "at": "2026-12-04T10:05:00Z",
+   "text": "Built one campaign for each of the 4 themes."
+  }
+ ],
+ "sends": [
+  {
+   "id": "snd_deck",
+   "to": "deck-maker",
+   "territory_ids": [
+    "t_started",
+    "t_sunday",
+    "t_passenger"
+   ],
+   "not_chosen": [
+    "t_mixtape"
+   ],
+   "by": "Aoife",
+   "at": "2026-12-04T11:20:00Z",
+   "status": "sent"
+  }
+ ],
+ "review": {
+  "sensitive": {
+   "required": false,
+   "status": "not_needed"
+  }
+ },
+ "run": {
+  "state": "done",
+  "stage": "send",
+  "gate": null,
+  "stages": [
+   {
+    "id": "board",
+    "name": "Board",
+    "status": "done"
+   },
+   {
+    "id": "campaigns",
+    "name": "Campaigns",
+    "status": "done"
+   },
+   {
+    "id": "develop",
+    "name": "Develop",
+    "status": "done"
+   },
+   {
+    "id": "greenlight",
+    "name": "Greenlight",
+    "status": "done"
+   },
+   {
+    "id": "send",
+    "name": "Send",
+    "status": "done"
+   }
+  ],
+  "approvals": {
+   "campaigns": {
+    "by": "Aoife",
+    "at": "2026-12-04T10:05:00Z",
+    "decision": "approve"
+   },
+   "greenlight": {
+    "by": "Aoife",
+    "at": "2026-12-04T11:10:00Z",
+    "decision": "approve"
+   }
+  },
+  "decisions": [
+   {
+    "gate": "campaigns",
+    "kind": "approve",
+    "by": "Aoife",
+    "at": "2026-12-04T10:05:00Z"
+   },
+   {
+    "gate": "greenlight",
+    "kind": "approve",
+    "by": "Aoife",
+    "at": "2026-12-04T11:10:00Z"
+   }
+  ],
+  "calls": {
+   "model": 24,
+   "lookups": 0
+  },
+  "done": {
+   "summary": "4 campaigns, one for each theme; 3 greenlit and sent to Deck Studio.",
+   "routes": 4,
+   "greenlit": 3,
+   "sent": 3
+  }
+ },
+ "board": {
+  "ideas": {
+   "id_a72070a9": {
+    "text": "Platform 4 is where Saturday starts",
+    "kind": "line",
+    "by": "person",
+    "who": "pp_cc7d41fb",
+    "rests_on": [
+     "brief:smp"
+    ],
+    "theme": "th_6b45a09f",
+    "state": "live",
+    "at": "2026-12-04T09:05:00Z"
+   },
+   "id_f3d4cd6d": {
+    "text": "A ticket for the one who always drives",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_9025c58f",
+    "suggested": [
+     "in_driver"
+    ],
+    "theme": "th_9def2717",
+    "state": "live",
+    "at": "2026-12-04T09:06:00Z"
+   },
+   "id_cb3b16a2": {
+    "text": "Sunday night with no motorway in it",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_cc7d41fb",
+    "suggested": [
+     "f_TIRED0418"
+    ],
+    "theme": "th_3d9a1cd5",
+    "state": "live",
+    "at": "2026-12-04T09:07:00Z"
+   },
+   "id_ece76dc4": {
+    "text": "Kids pick the carriage, not the route",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_9025c58f",
+    "theme": "th_8b77086c",
+    "state": "live",
+    "at": "2026-12-04T09:08:00Z"
+   },
+   "id_9113c50a": {
+    "text": "The car stays home and sulks",
+    "kind": "idea",
+    "by": "person",
+    "who": "pp_7a2b46e0",
+    "rests_on": [
+     "f_DRIVER0431"
+    ],
+    "theme": "th_9def2717",
+    "placed": true,
+    "state": "live",
+    "at": "2026-12-04T09:09:00Z"
+   },
+   "id_fd408c8b": {
+    "text": "Sunday, the 18:40 home",
+    "kind": "reference",
+    "by": "person",
+    "who": "pp_7a2b46e0",
+    "theme": "th_3d9a1cd5",
+    "state": "live",
+    "at": "2026-12-04T09:10:00Z"
+   },
+   "id_e20e0bac": {
+    "text": "Do we have to show the fare at all?",
+    "kind": "question",
+    "by": "person",
+    "who": "pp_7a2b46e0",
+    "theme": null,
+    "state": "live",
+    "at": "2026-12-04T09:11:00Z"
+   },
+   "id_2ff13693": {
+    "text": "Breakfast served the minute you sit down",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "from": "in_timeback",
+    "push": "seed",
+    "batch": "b_499eaa41",
+    "rests_on": [
+     "brief:smp"
+    ],
+    "theme": "th_6b45a09f",
+    "state": "live",
+    "at": "2026-12-04T09:12:00Z"
+   },
+   "id_0f40fa5f": {
+    "text": "Leave on a Friday whim, back by Sunday tea",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "from": "in_friday",
+    "push": "seed",
+    "batch": "b_499eaa41",
+    "rests_on": [
+     "f_BOOK00447"
+    ],
+    "theme": "th_6b45a09f",
+    "state": "live",
+    "at": "2026-12-04T09:13:00Z"
+   },
+   "id_e9d1d90d": {
+    "text": "Facing seats: the first real chat all week",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "feel",
+    "from": "in_driver",
+    "push": "seed",
+    "batch": "b_fe2b0654",
+    "rests_on": [
+     "fi_NOTALK003"
+    ],
+    "theme": "th_9def2717",
+    "state": "live",
+    "at": "2026-12-04T09:14:00Z"
+   },
+   "id_32600ecb": {
+    "text": "Shoes off before the first stop",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "feel",
+    "from": "in_arrive",
+    "push": "seed",
+    "batch": "b_fe2b0654",
+    "rests_on": [
+     "f_TIRED0418"
+    ],
+    "theme": "th_3d9a1cd5",
+    "state": "live",
+    "at": "2026-12-04T09:15:00Z"
+   },
+   "id_582ae02e": {
+    "text": "Nothing happens on this train. Bliss.",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "opposite",
+    "from": "in_timeback",
+    "push": "seed",
+    "batch": "b_aa4c1ee1",
+    "rests_on": [
+     "f_ROUTE0412"
+    ],
+    "theme": "th_3d9a1cd5",
+    "state": "live",
+    "at": "2026-12-04T09:16:00Z"
+   },
+   "id_97d90db8": {
+    "text": "A playlist for every line west",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "adjacent",
+    "from": "in_journey",
+    "push": "seed",
+    "batch": "b_2e14348c",
+    "rests_on": [
+     "fi_RIVALS005"
+    ],
+    "theme": "th_8b77086c",
+    "state": "live",
+    "at": "2026-12-04T09:17:00Z"
+   },
+   "id_7be5131d": {
+    "text": "A theme-park queue where the queue is the ride",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "outside",
+    "from": "in_journey",
+    "push": "seed",
+    "batch": "b_2bbf8b9b",
+    "rests_on": [
+     "fi_RIVALS005"
+    ],
+    "theme": "th_8b77086c",
+    "state": "live",
+    "at": "2026-12-04T09:18:00Z"
+   },
+   "id_f54e6d63": {
+    "text": "The keys stay on the hook all weekend",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "parents": [
+     "id_f3d4cd6d"
+    ],
+    "push": "same",
+    "batch": "b_914259a2",
+    "theme": "th_9def2717",
+    "state": "live",
+    "at": "2026-12-04T09:19:00Z"
+   },
+   "id_8e3991b2": {
+    "text": "A ticket with the driver's name on it",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "parents": [
+     "id_f3d4cd6d"
+    ],
+    "push": "same",
+    "batch": "b_914259a2",
+    "theme": "th_9def2717",
+    "state": "live",
+    "at": "2026-12-04T09:20:00Z"
+   },
+   "id_02db2869": {
+    "text": "Maybe the driver likes driving: give them the window seat, not a day off",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "review",
+    "parents": [
+     "id_f3d4cd6d"
+    ],
+    "push": "rival",
+    "batch": "b_9cadb540",
+    "theme": "th_9def2717",
+    "state": "aside",
+    "at": "2026-12-04T09:21:00Z"
+   },
+   "id_2116e23e": {
+    "text": "The driver gets the ticket and the car gets the weekend off",
+    "kind": "idea",
+    "by": "agent",
+    "agent": "core",
+    "parents": [
+     "id_f3d4cd6d",
+     "id_9113c50a"
+    ],
+    "push": "combine",
+    "batch": "b_4d0befd5",
+    "instruction": "Put these two together, and keep it kind to drivers.",
+    "rests_on": [
+     "f_DRIVER0431"
+    ],
+    "theme": "th_9def2717",
+    "state": "live",
+    "at": "2026-12-04T09:22:00Z"
+   },
+   "id_aa375dc7": {
+    "text": "Friday 17:52 is a destination",
+    "kind": "line",
+    "by": "person",
+    "who": "pp_cc7d41fb",
+    "parents": [
+     "id_0f40fa5f"
+    ],
+    "theme": "th_6b45a09f",
+    "state": "live",
+    "at": "2026-12-04T09:23:00Z"
+   }
+  },
+  "themes": {
+   "th_6b45a09f": {
+    "name": "The weekend starts early",
+    "line": "The holiday begins at the platform, not the hotel.",
+    "rests_on": [
+     "brief:smp",
+     "f_BOOK00447"
+    ],
+    "named_by": "person",
+    "order": 0
+   },
+   "th_9def2717": {
+    "name": "The driver's weekend off",
+    "line": "The one who always drives gets to be a passenger.",
+    "rests_on": [
+     "f_DRIVER0431",
+     "fi_NOTALK003"
+    ],
+    "named_by": "agent",
+    "order": 1
+   },
+   "th_3d9a1cd5": {
+    "name": "Two hours off",
+    "line": "The journey is the first rest of the weekend, not the cost of it.",
+    "rests_on": [
+     "f_TIRED0418",
+     "brief:insight"
+    ],
+    "named_by": "agent",
+    "order": 2,
+    "was": {
+     "name": "Arrive rested",
+     "line": "The trip gives energy back instead of taking it."
+    }
+   },
+   "th_8b77086c": {
+    "name": "The journey is the treat",
+    "line": "The getting-there is worth wanting for itself.",
+    "rests_on": [
+     "fi_RIVALS005"
+    ],
+    "named_by": "agent",
+    "order": 3
+   }
+  },
+  "people": {
+   "pp_cc7d41fb": {
+    "name": "Aoife",
+    "you": true
+   },
+   "pp_9025c58f": {
+    "name": "Dan"
+   },
+   "pp_7a2b46e0": {
+    "name": "Priya"
+   }
+  },
+  "undo": [
+   {
+    "label": "Moved “The car stays home and sulks” to The driver's weekend off",
+    "writes": [
+     {
+      "path": "board.ideas.id_9113c50a.theme",
+      "before": "th_8b77086c"
+     },
+     {
+      "path": "board.ideas.id_9113c50a.placed",
+      "before": null
+     }
+    ]
+   },
+   {
+    "label": "Renamed the theme to “The weekend starts early”",
+    "writes": [
+     {
+      "path": "board.themes.th_6b45a09f.name",
+      "before": "Friday is already the weekend"
+     },
+     {
+      "path": "board.themes.th_6b45a09f.named_by",
+      "before": "agent"
+     }
+    ]
+   }
+  ]
+ },
+ "board_look": {
+  "cards": {
+   "id_9113c50a": {
+    "x": 612,
+    "y": 248
+   },
+   "id_a72070a9": {
+    "x": 244,
+    "y": 58
+   }
+  },
+  "zoom": 1,
+  "show": "all",
+  "arrange": "themes",
+  "speaker": "pp_cc7d41fb"
+ }
+}

@@ -1,0 +1,5 @@
+{
+ "version": "director.v20",
+ "model": "eu.anthropic.claude-opus-5-5",
+ "reply": "{\"op\": \"frame\", \"question\": null, \"providerJob\": {\"provider\": \"runway\", \"model\": \"gemini_image3_pro\", \"prompt\": \"A full-bleed 16:9 storyboard frame. Maeve carries the kettle up the lighthouse stairs, Biscuit at her heels. Wide shot from a low angle, looking up the stairs. Maeve is a lighthouse keeper in her sixties; Biscuit is her scruffy terrier. Inside a lighthouse on the west coast of Ireland, warm, slow coastal morning light through the windows; a calm, homely mood. No other brands, logos or readable trademarks. Full-bleed cinematic image; no text, captions, borders or panels.\", \"refs\": [], \"ratio\": \"1344:768\"}, \"rationale\": \"No refs or anchor, so I took Maeve, Biscuit, the place and the morning light from the linked note, and the mood from the brief's tone. The kettle is in the shot, so the brief's mandatory is met.\", \"confidence\": 0.85}"
+}

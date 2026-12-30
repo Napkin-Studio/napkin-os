@@ -1,0 +1,271 @@
+{
+ "stage": "a_requirements",
+ "produced_by": "live claude-sonnet-5-5",
+ "requirements": [
+  {
+   "id": "r1",
+   "kind": "objective",
+   "text": "Sell 3.5 million litres of Fizzwell Zero in the 12 months from launch on 1 March 2027, which would make it 30 percent of the brand.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r2",
+   "kind": "objective",
+   "text": "Bring in at least 100,000 new households in the 18 to 34 age group.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r3",
+   "kind": "objective",
+   "text": "Behavioural: young adults pick up a can of Fizzwell Zero when they go out for the evening or watch football on a Saturday, and they tell their friends about it.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r4",
+   "kind": "objective",
+   "text": "Attitudinal: young adults see Fizzwell as current and local, not old, and believe Zero tastes close to the original.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r5",
+   "kind": "objective",
+   "text": "Over-40s still feel the brand is theirs and do not feel dropped.",
+   "ref": "brief:Objectives"
+  },
+  {
+   "id": "r6",
+   "kind": "objective",
+   "text": "Move an 18 to 34 year old from 'that's my gran's drink' to 'that's the zero sugar lemon and lime I take out'.",
+   "ref": "brief:The job"
+  },
+  {
+   "id": "r7",
+   "kind": "objective",
+   "text": "Overcome the barrier that young adults think of Fizzwell as their gran's drink, so it never crosses their mind when they pick a can for the night out or the football.",
+   "ref": "brief:Barrier"
+  },
+  {
+   "id": "r8",
+   "kind": "audience",
+   "text": "Primary audience: young adults aged 18 to 34 who go out for the evening or watch football on a Saturday, whom Fizzwell Zero needs to win as new buyers.",
+   "ref": "brief:Audience"
+  },
+  {
+   "id": "r9",
+   "kind": "audience",
+   "text": "Secondary audience: the loyal over-40s who grew up with Fizzwell. They are the base, to be kept onside and not targeted, and should not feel abandoned.",
+   "ref": "brief:Audience"
+  },
+  {
+   "id": "r10",
+   "kind": "audience",
+   "text": "The work is not aimed at under-18s.",
+   "ref": "brief:Audience"
+  },
+  {
+   "id": "r11",
+   "kind": "message",
+   "text": "Single-minded proposition: The taste you know, now with no sugar.",
+   "ref": "brief:Single-minded proposition"
+  },
+  {
+   "id": "r12",
+   "kind": "message",
+   "text": "Answer the objection 'Zero sugar never tastes the same.'",
+   "ref": "brief:Objection"
+  },
+  {
+   "id": "r13",
+   "kind": "message",
+   "text": "Build on the insight that the audience wants something with roots, properly from somewhere, but not old: the drink in their hand says 'I know where I'm from' without saying 'I'm stuck in the past'. Fizzwell Zero is the local one they choose, not the one they inherited.",
+   "ref": "brief:Insight"
+  },
+  {
+   "id": "r14",
+   "kind": "message",
+   "text": "Reason to believe: Fizzwell Zero tastes close to the original with no sugar.",
+   "ref": "brief:Reasons to believe"
+  },
+  {
+   "id": "r15",
+   "kind": "message",
+   "text": "Reason to believe: bottled in Northern Ireland since 1962, so the original taste has a long record behind it.",
+   "ref": "brief:Reasons to believe"
+  },
+  {
+   "id": "r16",
+   "kind": "message",
+   "text": "Reason to believe: a loyal following among over 40s who grew up with the original and know what it should taste like.",
+   "ref": "brief:Reasons to believe"
+  },
+  {
+   "id": "r17",
+   "kind": "message",
+   "text": "Desired response, think: Fizzwell Zero tastes great and comes from a proper local brand, not just my gran's drink.",
+   "ref": "brief:Desired response"
+  },
+  {
+   "id": "r18",
+   "kind": "message",
+   "text": "Desired response, feel: pride and familiarity, with a sense of fun and belonging; older fans feel included, not left behind.",
+   "ref": "brief:Desired response"
+  },
+  {
+   "id": "r19",
+   "kind": "message",
+   "text": "Desired response, do: buy a can for the night out or Saturday football, and tell friends or share it.",
+   "ref": "brief:Desired response"
+  },
+  {
+   "id": "r20",
+   "kind": "message",
+   "text": "Open space to own: a zero sugar lemon and lime that is proudly from Northern Ireland.",
+   "ref": "brief:Competitor context"
+  },
+  {
+   "id": "r21",
+   "kind": "tone",
+   "text": "Local, warm and confident.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r22",
+   "kind": "tone",
+   "text": "Self-aware about its age.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r23",
+   "kind": "tone",
+   "text": "Sociable and football-adjacent.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r24",
+   "kind": "tone",
+   "text": "Inclusive of the older base.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r25",
+   "kind": "tone",
+   "text": "No health talk.",
+   "ref": "brief:Tone and world"
+  },
+  {
+   "id": "r26",
+   "kind": "mandatory",
+   "text": "The 1962 on the can design must appear.",
+   "ref": "brief:Mandatories"
+  },
+  {
+   "id": "r27",
+   "kind": "mandatory",
+   "text": "The Northern Ireland bottling credit must appear.",
+   "ref": "brief:Mandatories"
+  },
+  {
+   "id": "r28",
+   "kind": "mandatory",
+   "text": "No health claims.",
+   "ref": "brief:Mandatories"
+  },
+  {
+   "id": "r29",
+   "kind": "mandatory",
+   "text": "Advertising must comply with the HFSS rules on promotions before 9pm.",
+   "ref": "brief:Mandatories"
+  },
+  {
+   "id": "r30",
+   "kind": "mandatory",
+   "text": "The claim that Fizzwell Zero tastes close to the original is the client's own and needs taste-test evidence before it is used in the work.",
+   "ref": "brief:Reasons to believe"
+  },
+  {
+   "id": "r31",
+   "kind": "commercial",
+   "text": "Budget is £1.1 million, for the launch of Fizzwell Zero from 1 March 2027 and the 12-month window that follows.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r32",
+   "kind": "scope",
+   "text": "A launch campaign for the night out and Saturday football, across social and short video, out of home and in-store, sport and local partnerships, and sampling, phased around launch and the football calendar.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r33",
+   "kind": "scope",
+   "text": "Social and short video: reach 18 to 34s with local stories worth sharing.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r34",
+   "kind": "scope",
+   "text": "Out of home and in-store: put Zero where the convenience stores are.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r35",
+   "kind": "scope",
+   "text": "Sport and local partnerships: own the Saturday football moment.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r36",
+   "kind": "scope",
+   "text": "Sampling: prove the taste, the main doubt.",
+   "ref": "brief:Media roles"
+  },
+  {
+   "id": "r37",
+   "kind": "timing",
+   "text": "Fizzwell Zero launches on 1 March 2027; the campaign covers launch and the following 12 months.",
+   "ref": "brief:Budget and scope"
+  },
+  {
+   "id": "r38",
+   "kind": "objective",
+   "text": "Success is judged by 3.5 million litres of Fizzwell Zero in 12 months from 1 March 2027 and at least 100,000 new 18 to 34 households.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r39",
+   "kind": "scope",
+   "text": "Proposed attribution: a regional holdout comparing sales where the work runs and where it does not.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r40",
+   "kind": "scope",
+   "text": "Proposed before and after: a tracker wave before launch and one after, on 'grandparents' drink' and taste.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r41",
+   "kind": "scope",
+   "text": "In-flight measures: sales and sampling redemption.",
+   "ref": "brief:Measurement"
+  },
+  {
+   "id": "r42",
+   "kind": "timing",
+   "text": "Household count and share of brand are read after the launch year.",
+   "ref": "brief:Measurement"
+  }
+ ],
+ "scoring": [],
+ "rules": [],
+ "usage": {
+  "calls": 1,
+  "secs": 16.9,
+  "model": "claude-sonnet-5-5",
+  "prompt_tokens": 5431,
+  "completion_tokens": 3082,
+  "cache_read_tokens": 0,
+  "cache_creation_tokens": 0,
+  "usd": 0.0417,
+  "usd_estimated": true
+ }
+}

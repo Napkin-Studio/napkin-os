@@ -21,12 +21,11 @@ use axum::routing::{get, patch as patch_method, post};
 use axum::{Extension, Json, Router};
 use futures_core::Stream;
 use napkin_host::{
-    clients, export, library, proxy, Change, DocId, InstalledApp, LibraryFilter, LibraryListing,
-    OpenResult, RecentDoc, SpinoffTarget,
+    clients, export, library, proxy, Change, DocId, InstalledApp, LibraryFilter, OpenResult,
+    RecentDoc, SpinoffTarget,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tokio_stream::StreamExt;
 
 use crate::error::{ApiError, ApiResult};
 use crate::state::{AppCtx, Workspace};
@@ -39,12 +38,15 @@ pub fn router() -> Router<Arc<AppCtx>> {
     Router::new()
         // Unauthenticated on purpose: a platform health check has no session,
         // and this must answer before the first visitor ever arrives.
-        .route("/healthz", get(|| async { "ok" }))
+        .route("/healthz", get(crate::health::healthz))
         // Signing in: answered without a session (the identity layer lets
         // `/auth/*` through), and off in anonymous mode.
         .route("/auth/sign-in", post(sign_in))
         .route("/auth/new-password", post(new_password))
         .route("/auth/sign-out", post(sign_out))
+        .route("/auth/forgot", post(forgot))
+        .route("/auth/reset/check", post(reset_check))
+        .route("/auth/reset", post(reset_password))
         .route("/session", get(session))
         .route("/dogfood/events", post(crate::dogfood::post_events))
         .route("/dogfood/consent", post(crate::dogfood::post_consent))
@@ -79,9 +81,11 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/d/{doc}", get(open_document))
         .route("/t/{tenant}/d/{doc}/human-html", get(human_html))
         .route("/t/{tenant}/d/{doc}/entry/{which}", get(entry))
+        .route("/t/{tenant}/d/{doc}/data", get(document_data))
         .route("/t/{tenant}/d/{doc}/edit-mode", post(edit_mode))
         .route("/t/{tenant}/d/{doc}/preview-html", post(preview_html_gone))
         .route("/t/{tenant}/d/{doc}/patch", post(patch))
+        .route("/t/{tenant}/d/{doc}/title", post(set_title))
         .route("/t/{tenant}/d/{doc}/spinoff-targets", get(spinoff_targets))
         .route("/t/{tenant}/d/{doc}/spinoff", post(spinoff_document))
         .route("/t/{tenant}/d/{doc}/jobs/{job}/settle", post(settle_job))
@@ -91,8 +95,20 @@ pub fn router() -> Router<Arc<AppCtx>> {
         .route("/t/{tenant}/agent/endpoint", get(agent_endpoint))
         .route("/t/{tenant}/agent/prompt", post(agent_prompt))
         .route("/t/{tenant}/events", get(events))
+        // What the desk shows of many documents at once, no frame opened (desk.rs)
+        .route("/t/{tenant}/desk", get(crate::desk::desk))
         // The People page: who signs in, and their agencies (admin only; admin.rs)
         .merge(crate::admin::router())
+        .merge(crate::usage::router())
+        // Production's calls to the relay, and its landing inbox (production.rs)
+        .merge(crate::production::api_router())
+        .merge(crate::blobs::router())
+        .merge(crate::slim_admin::router())
+        .merge(crate::brand_clan::router())
+        .merge(crate::save::router())
+        .merge(crate::trash::router())
+        // What each person has seen of the guided tours (tours.rs)
+        .merge(crate::tours::router())
 }
 
 /// An opened document, plus what the shell needs to render it: the capability
@@ -149,6 +165,14 @@ struct SessionInfo {
     /// whether this person has acknowledged that.
     dogfood: bool,
     consented: bool,
+    /// The Production Tool is at `/production` for this person: a relay is
+    /// configured and they are signed in (features/os-sign-in.clan).
+    production: bool,
+    /// Where Production's pictures live (`NAPKIN_PRODUCTION_MEDIA_BASE`), or
+    /// null. An address base only, never a secret (features/production-in-library).
+    media_base: Option<String>,
+    /// The Decisions panel reads the story (features/decisions-panel-plain.clan).
+    decisions_story: bool,
 }
 
 /// The shell's first call: who am I, and where do app frames live.
@@ -156,8 +180,10 @@ async fn session(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
     user: Option<Extension<crate::auth::Account>>,
+    production: Option<Extension<crate::production::Enabled>>,
 ) -> Json<SessionInfo> {
     let user = user.map(|Extension(a)| a);
+    let production = production.is_some() && user.is_some();
     let dogfood = ctx.dogfood.is_some() && user.is_some();
     let consented = match (&ctx.dogfood, &user) {
         (Some(d), Some(a)) => d.consented(&a.username),
@@ -170,6 +196,9 @@ async fn session(
         user,
         dogfood,
         consented,
+        production,
+        media_base: ctx.media_base.clone(),
+        decisions_story: ctx.flags().decisions_story,
     })
 }
 
@@ -206,12 +235,13 @@ struct NewPasswordBody {
 }
 
 fn signed_in(identity: &crate::tenant::Identity, account: crate::auth::Account) -> Response {
-    let crate::tenant::Mode::Accounts { sessions, .. } = &identity.mode else {
+    let crate::tenant::Mode::Accounts { sessions, provider } = &identity.mode else {
         return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
     };
+    // marked when a password proved it: a password server takes no other cookie
     let cookie = identity.cookie(
         crate::auth::SESSION_COOKIE,
-        &sessions.issue(&account),
+        &sessions.issue(&account, provider.uses_passwords()),
         crate::auth::SESSION_SECS,
     );
     let mut r = Json(serde_json::json!({ "ok": true, "user": account })).into_response();
@@ -250,26 +280,170 @@ async fn sign_in(
         return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
     };
     let name = b.sign_in_name();
-    let out = provider.sign_in(&name, &b.password).await;
+    let account = name.trim().to_ascii_lowercase();
+    let ip = crate::auth::client_ip(&headers);
+    let blank = b.password.is_empty();
     // Every attempt, with where it came from: under the roster nothing else
     // proves who signed in, so this log is how a misuse would be traced.
-    let outcome = match &out {
+    // Never the password.
+    let log = |outcome: &str| {
+        tracing::info!(
+            target: "napkin_web::sign_in",
+            account = %account,
+            ip = %ip,
+            outcome,
+            "sign-in"
+        );
+    };
+    let limiter = provider.limiter();
+    if limiter.is_some_and(|l| l.blocked(&account, &ip)) {
+        log("too many");
+        return refused(StatusCode::TOO_MANY_REQUESTS, crate::auth::TOO_MANY);
+    }
+    let out = provider.sign_in(&name, &b.password, &ip).await;
+    log(match &out {
         crate::auth::SignIn::Done(_) => "signed in",
+        crate::auth::SignIn::NewPassword { .. } if blank => "claim asked",
         crate::auth::SignIn::NewPassword { .. } => "new password asked",
         crate::auth::SignIn::Refused(_) => "refused",
-    };
-    tracing::info!(
-        target: "napkin_web::sign_in",
-        account = %name.trim().to_ascii_lowercase(),
-        ip = %crate::auth::client_ip(&headers),
-        outcome,
-        "sign-in"
-    );
+    });
+    // refused tries count (a blank one that reaches the password step is not
+    // refused); one that goes through clears this account's from this address
+    if let Some(l) = limiter {
+        match &out {
+            crate::auth::SignIn::Done(_) => l.succeeded(&account, &ip),
+            crate::auth::SignIn::NewPassword { .. } => {}
+            crate::auth::SignIn::Refused(_) => l.failed(&account, &ip),
+        }
+    }
     answer(&identity, out)
+}
+
+/// The one answer "Forgot password?" gives, whether or not the name is known.
+pub const FORGOT_SENT: &str = "If that name is on our list with an email, a link to choose a new password is on its way. It works for 30 minutes. No email from us? Email Sai at sai@napkin.ie.";
+
+#[derive(serde::Deserialize)]
+struct ForgotBody {
+    /// The sign-in name (name@agency) or the email on file.
+    #[serde(default)]
+    name: String,
+}
+
+/// "Forgot password?" (features/welcome-invites.clan): emails a password link
+/// to the person the name or email belongs to. The answer is the same either
+/// way, and the work happens after it, so neither the words nor the time say
+/// whether the name is known. Each ask counts as a try against the limiter.
+async fn forgot(
+    Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    headers: header::HeaderMap,
+    Json(b): Json<ForgotBody>,
+) -> Response {
+    let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
+        return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
+    };
+    let (Some(invites), Some(people)) = (provider.invites(), provider.people_arc()) else {
+        return refused(
+            StatusCode::NOT_FOUND,
+            "Password links are off on this server.",
+        );
+    };
+    let asked = b.name.trim().to_ascii_lowercase();
+    if asked.is_empty() {
+        return refused(
+            StatusCode::BAD_REQUEST,
+            "Type your sign-in name or your email.",
+        );
+    }
+    let ip = crate::auth::client_ip(&headers);
+    let key = format!("forgot:{asked}");
+    if let Some(l) = provider.limiter() {
+        if l.blocked(&key, &ip) {
+            return refused(StatusCode::TOO_MANY_REQUESTS, crate::auth::TOO_MANY);
+        }
+        l.failed(&key, &ip);
+    }
+    tracing::info!(target: "napkin_web::sign_in", asked = %asked, ip = %ip, "password link asked");
+    tokio::spawn(async move {
+        let Some(id) = people.find(&asked).map(|p| p.id) else {
+            return;
+        };
+        match invites.send_link(&people, &id, &id).await {
+            Ok(crate::invites::Sent::Ok(_)) => {}
+            other => {
+                tracing::warn!(target: "napkin_web::people", person = %id, outcome = ?other, "password link not sent");
+            }
+        }
+    });
+    Json(serde_json::json!({ "ok": true, "message": FORGOT_SENT })).into_response()
+}
+
+#[derive(serde::Deserialize)]
+struct ResetBody {
+    #[serde(default)]
+    token: String,
+    #[serde(default)]
+    password: String,
+}
+
+/// Whether a password link still works, and whose it is, for the page that
+/// opens it.
+async fn reset_check(
+    Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    Json(b): Json<ResetBody>,
+) -> Response {
+    let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
+        return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
+    };
+    let username = provider
+        .invites()
+        .and_then(|i| i.link_person(&b.token))
+        .filter(|id| {
+            provider
+                .people()
+                .and_then(|p| p.active(id))
+                .is_some_and(|p| p.reset.is_some())
+        });
+    match username {
+        Some(u) => Json(serde_json::json!({ "ok": true, "username": u })).into_response(),
+        None => refused(
+            StatusCode::GONE,
+            "This link has expired or was already used. Ask for a new one on the sign-in page.",
+        ),
+    }
+}
+
+/// Choose a new password with an emailed link, and be signed in with it.
+async fn reset_password(
+    Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    headers: header::HeaderMap,
+    Json(b): Json<ResetBody>,
+) -> Response {
+    let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
+        return refused(StatusCode::NOT_FOUND, "sign-in is off on this server");
+    };
+    let (Some(invites), Some(people)) = (provider.invites(), provider.people_arc()) else {
+        return refused(
+            StatusCode::NOT_FOUND,
+            "Password links are off on this server.",
+        );
+    };
+    let ip = crate::auth::client_ip(&headers);
+    match invites.use_link(&people, &b.token, &b.password).await {
+        Ok(id) => {
+            tracing::info!(target: "napkin_web::sign_in", account = %id, ip = %ip, "password chosen by link");
+            let out = provider.sign_in(&id, &b.password, &ip).await;
+            if let (crate::auth::SignIn::Done(a), Some(l)) = (&out, provider.limiter()) {
+                l.succeeded(&a.username, &ip);
+            }
+            answer(&identity, out)
+        }
+        Err(why) => refused(StatusCode::BAD_REQUEST, &why),
+    }
 }
 
 async fn new_password(
     Extension(identity): Extension<Arc<crate::tenant::Identity>>,
+    headers: header::HeaderMap,
     Json(b): Json<NewPasswordBody>,
 ) -> Response {
     let crate::tenant::Mode::Accounts { provider, .. } = &identity.mode else {
@@ -278,9 +452,14 @@ async fn new_password(
     if !provider.uses_passwords() {
         return refused(StatusCode::NOT_FOUND, "this studio has no passwords");
     }
+    // a claim closed here records the address, as the sign-in log names it
+    let ip = crate::auth::client_ip(&headers);
     let out = provider
-        .new_password(&b.username, &b.session, &b.password)
+        .new_password(&b.username, &b.session, &b.password, &ip)
         .await;
+    if let (crate::auth::SignIn::Done(a), Some(l)) = (&out, provider.limiter()) {
+        l.succeeded(&a.username, &ip);
+    }
     answer(&identity, out)
 }
 
@@ -296,12 +475,41 @@ async fn sign_out(Extension(identity): Extension<Arc<crate::tenant::Identity>>) 
 
 // ── The app library ──────────────────────────────────────────────────────────
 
-async fn list_apps(State(ctx): Ctx, Tenant(tenant): Tenant) -> Json<Vec<InstalledApp>> {
-    Json(library::scan_apps(&*ctx.workspace(&tenant).store))
+async fn list_apps(
+    State(ctx): Ctx,
+    Tenant(tenant): Tenant,
+    headers: axum::http::HeaderMap,
+) -> Response {
+    let ws = ctx.workspace(&tenant);
+    if let (true, Some(t)) = (ctx.flags().gen_etag, ws.tenant_store.clone()) {
+        // Templates change only when one is installed or removed (features/phase-0b-gens.clan).
+        let base = format!("a{}", t.gens().apps());
+        let store = ws.store.clone();
+        return crate::gen_etag::serve(
+            ws.gen_cache.clone(),
+            "apps".into(),
+            base,
+            &headers,
+            crate::timing::Lane::Scan,
+            move || {
+                let apps = library::scan_apps(&*store);
+                (serde_json::to_vec(&apps).unwrap_or_default(), None)
+            },
+        )
+        .await;
+    }
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
+        Json(library::scan_apps(&*ws.store))
+    })
+    .await
+    .into_response()
 }
 
 async fn recent(State(ctx): Ctx, Tenant(tenant): Tenant) -> Json<Vec<RecentDoc>> {
-    Json(library::scan_recent(&*ctx.workspace(&tenant).store))
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
+        Json(library::scan_recent(&*ctx.workspace(&tenant).store))
+    })
+    .await
 }
 
 /// Every piece of work in the tenant, by client (`?client=<id>&app=<app_id>`).
@@ -310,10 +518,79 @@ async fn library_listing(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
     RawQuery(query): RawQuery,
-) -> Json<LibraryListing> {
+    headers: axum::http::HeaderMap,
+) -> Response {
+    use crate::timing::{blocking, single_flight, Lane};
     let ws = ctx.workspace(&tenant);
-    let filter = LibraryFilter::from_query(query.as_deref().unwrap_or(""));
-    Json(napkin_host::scan_library(&*ws.store, &ws.library, &filter))
+    catalog_settled(&ctx, &ws).await;
+    // With generation tags on, a poll that finds nothing changed costs no scan at all
+    // (features/phase-0b-gens.clan).
+    if let (true, Some(base)) = (ctx.flags().gen_etag, ws.library_base()) {
+        let filter_text = query.as_deref().unwrap_or("").to_string();
+        let w = ws.clone();
+        return crate::gen_etag::serve(
+            ws.gen_cache.clone(),
+            format!("library:{filter_text}"),
+            base,
+            &headers,
+            Lane::Scan,
+            move || {
+                let filter = LibraryFilter::from_query(&filter_text);
+                let listing = napkin_host::scan_library(&*w.store, &w.library, &filter);
+                let until = crate::gen_etag::library_valid_until(&listing, &w.library.runs());
+                (serde_json::to_vec(&listing).unwrap_or_default(), until)
+            },
+        )
+        .await;
+    }
+    // One scan for every tab that asks while it runs (features/phase-0a.clan): ten polling tabs cost one
+    // computation, in the scan lane, never a runtime worker.
+    // Keyed by the tenant's write count: a request that comes after a write never joins a scan that began
+    // before it.
+    let (root, writes) = ws
+        .tenant_store
+        .as_ref()
+        .map(|t| (t.root().display().to_string(), t.generation()))
+        .unwrap_or_else(|| (format!("{:p}", Arc::as_ptr(&ws)), 0));
+    let key = format!("library:{root}:{writes}:{}", query.as_deref().unwrap_or(""));
+    let json = single_flight(Lane::Scan, key, move || {
+        let filter = LibraryFilter::from_query(query.as_deref().unwrap_or(""));
+        let listing = napkin_host::scan_library(&*ws.store, &ws.library, &filter);
+        Arc::new(serde_json::to_vec(&listing).unwrap_or_default())
+    })
+    .await;
+    let gzip = crate::precompress::accepts_gzip(&headers);
+    let mut resp = blocking(Lane::Free, move || {
+        crate::precompress::body(json.as_ref().clone(), gzip)
+    })
+    .await;
+    resp.headers_mut().insert(
+        header::CONTENT_TYPE,
+        header::HeaderValue::from_static("application/json"),
+    );
+    resp
+}
+
+/// With the `catalog` flag on and the tenant's catalog still starting (a deploy's first requests), wait for
+/// it, up to 60 s, rather than read every document a second time beside its boot. Starting from the kept
+/// catalog only `fstat`s the files, so this is seconds (UAT, 2026-12-09: the first `/library` after a deploy
+/// scanned for 145 s beside the boot and readiness failed). Only while a boot runs: a catalog whose boot
+/// failed is not waited on, and a boot that runs past 60 s falls back to the scan.
+pub(crate) async fn catalog_settled(ctx: &AppCtx, ws: &crate::state::Workspace) {
+    if !ctx.flags().catalog {
+        return;
+    }
+    let Some(ts) = ws.tenant_store.as_ref() else {
+        return;
+    };
+    for _ in 0..600 {
+        match ts.catalog_store() {
+            Some(c) if !c.catalog().ready() && c.is_booting() => {
+                tokio::time::sleep(std::time::Duration::from_millis(100)).await
+            }
+            _ => return,
+        }
+    }
 }
 
 // ── Clients ──────────────────────────────────────────────────────────────────
@@ -322,13 +599,40 @@ async fn list_clients(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
     RawQuery(query): RawQuery,
-) -> ApiResult<Json<Vec<clients::ClientRecord>>> {
+    headers: axum::http::HeaderMap,
+) -> ApiResult<Response> {
     let archived = napkin_host::routes::query_param(query.as_deref().unwrap_or(""), "archived")
         .is_some_and(|v| v == "1" || v == "true");
-    Ok(Json(clients::list(
-        &*ctx.workspace(&tenant).store,
-        archived,
-    )?))
+    let ws = ctx.workspace(&tenant);
+    if let (true, Some(t)) = (ctx.flags().gen_etag, ws.tenant_store.clone()) {
+        // The client list changes only with the registry (features/phase-0b-gens.clan). An unreadable
+        // registry takes the slow path, which answers its error.
+        let base = format!("r{}", t.gens().registry());
+        let store = ws.store.clone();
+        let probe = store.clone();
+        let readable = crate::timing::blocking(crate::timing::Lane::Free, move || {
+            clients::list(&*probe, archived).is_ok()
+        })
+        .await;
+        if readable {
+            return Ok(crate::gen_etag::serve(
+                ws.gen_cache.clone(),
+                format!("clients:{archived}"),
+                base,
+                &headers,
+                crate::timing::Lane::Free,
+                move || {
+                    let list = clients::list(&*store, archived).unwrap_or_default();
+                    (serde_json::to_vec(&list).unwrap_or_default(), None)
+                },
+            )
+            .await);
+        }
+    }
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        Ok(Json(clients::list(&*ws.store, archived)?).into_response())
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -344,9 +648,12 @@ async fn create_client(
     Tenant(tenant): Tenant,
     Json(body): Json<NewClient>,
 ) -> ApiResult<(StatusCode, Json<clients::ClientRecord>)> {
-    let ws = ctx.workspace(&tenant);
-    let c = clients::create_client(&*ws.store, &acting, &body.name, body.material.as_deref())?;
-    Ok((StatusCode::CREATED, Json(c)))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let c = clients::create_client(&*ws.store, &acting, &body.name, body.material.as_deref())?;
+        Ok((StatusCode::CREATED, Json(c)))
+    })
+    .await
 }
 
 async fn update_client(
@@ -356,10 +663,13 @@ async fn update_client(
     Path((_t, id)): Path<(String, String)>,
     Json(body): Json<clients::ClientPatch>,
 ) -> ApiResult<Json<clients::ClientRecord>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::update_client(
-        &*ws.store, &acting, &id, body,
-    )?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::update_client(
+            &*ws.store, &acting, &id, body,
+        )?))
+    })
+    .await
 }
 
 async fn archive_client(
@@ -368,8 +678,11 @@ async fn archive_client(
     Tenant(tenant): Tenant,
     Path((_t, id)): Path<(String, String)>,
 ) -> ApiResult<Json<clients::ClientRecord>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::set_archived(&*ws.store, &acting, &id, true)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::set_archived(&*ws.store, &acting, &id, true)?))
+    })
+    .await
 }
 
 async fn restore_client(
@@ -378,10 +691,13 @@ async fn restore_client(
     Tenant(tenant): Tenant,
     Path((_t, id)): Path<(String, String)>,
 ) -> ApiResult<Json<clients::ClientRecord>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::set_archived(
-        &*ws.store, &acting, &id, false,
-    )?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::set_archived(
+            &*ws.store, &acting, &id, false,
+        )?))
+    })
+    .await
 }
 
 /// The free-text client names the documents carry that no client has yet:
@@ -390,7 +706,10 @@ async fn legacy_clients(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
 ) -> ApiResult<Json<Vec<clients::LegacyName>>> {
-    Ok(Json(clients::legacy_offer(&*ctx.workspace(&tenant).store)?))
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
+        Ok(Json(clients::legacy_offer(&*ctx.workspace(&tenant).store)?))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -406,8 +725,11 @@ async fn adopt_clients(
     Tenant(tenant): Tenant,
     Json(body): Json<Adopt>,
 ) -> ApiResult<Json<clients::Adopted>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(clients::adopt(&*ws.store, &acting, &body.names)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        Ok(Json(clients::adopt(&*ws.store, &acting, &body.names)?))
+    })
+    .await
 }
 
 /// Install a template the user has already uploaded — the web's answer to
@@ -417,9 +739,12 @@ async fn install_from_document(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<InstalledApp>> {
-    let ws = ctx.workspace(&tenant);
-    let bytes = ws.store.read(&DocId::new(doc))?;
-    Ok(Json(library::install_app(&*ws.store, bytes)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let bytes = ws.store.read(&DocId::new(doc))?;
+        Ok(Json(library::install_app(&*ws.store, bytes)?))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -440,10 +765,14 @@ async fn new_document(
     Extension(Person(person)): Extension<Person>,
     Json(body): Json<NewDocument>,
 ) -> ApiResult<Json<OpenView>> {
-    let ws = ctx.workspace(&tenant);
-    let client = clients::get_named(&*ws.store, body.client_id.as_deref())?;
-    let doc = library::create_instance_for(&*ws.store, &body.app_id, body.title, client.as_ref())?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let client = clients::get_named(&*ws.store, body.client_id.as_deref())?;
+        let doc =
+            library::create_instance_for(&*ws.store, &body.app_id, body.title, client.as_ref())?;
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    })
+    .await
 }
 
 /// Which installed apps will take this document as a spin-off source.
@@ -452,14 +781,17 @@ async fn spinoff_targets(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<Vec<SpinoffTarget>>> {
-    let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
-    // The session may not have this document open yet; opening is what makes
-    // `app_id` answerable.
-    session.open(id)?;
-    Ok(Json(library::spinoff_targets(
-        &*ws.store,
-        session.app_id().as_deref(),
-    )))
+    crate::timing::blocking(crate::timing::Lane::Scan, move || {
+        let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
+        // The session may not have this document open yet; opening is what makes
+        // `app_id` answerable.
+        session.open(id)?;
+        Ok(Json(library::spinoff_targets(
+            &*ws.store,
+            session.app_id().as_deref(),
+        )))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -482,16 +814,19 @@ async fn spinoff_document(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<Spinoff>,
 ) -> ApiResult<Json<OpenView>> {
-    let ws = ctx.workspace(&tenant);
-    let out = library::spinoff_document_as(
-        &*ws.store,
-        &acting,
-        &DocId::new(doc),
-        &body.app_id,
-        body.title,
-        body.map,
-    )?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, out)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let out = library::spinoff_document_as(
+            &*ws.store,
+            &acting,
+            &DocId::new(doc),
+            &body.app_id,
+            body.title,
+            body.map,
+        )?;
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, out)?))
+    })
+    .await
 }
 
 /// Accept an uploaded `.clan` as a document of this tenant and open it.
@@ -504,20 +839,30 @@ async fn upload_document(
     Extension(Person(person)): Extension<Person>,
     body: Bytes,
 ) -> ApiResult<Json<OpenView>> {
-    if body.is_empty() {
-        return Err(ApiError::new(400, "empty upload"));
-    }
-    let ws = ctx.workspace(&tenant);
-    let doc = doc_id(&format!("upload-{}", uuid::Uuid::new_v4().simple()));
-    // Refuse anything that is not a readable archive, rather than leaving a
-    // corrupt document in the library — so check before writing, not after.
-    if let Err(e) = clan_sdk::ClanFile::from_bytes(body.to_vec()) {
-        return Err(ApiError::new(400, format!("not a readable .clan: {e}")));
-    }
-    // A fresh uuid: this is a new document, never a replacement.
-    ws.store
-        .apply(&Change::create(doc.clone(), body.to_vec()))?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        if body.is_empty() {
+            return Err(ApiError::new(400, "empty upload"));
+        }
+        let ws = ctx.workspace(&tenant);
+        let doc = doc_id(&format!("upload-{}", uuid::Uuid::new_v4().simple()));
+        // Refuse anything that is not a readable archive, rather than leaving a
+        // corrupt document in the library — so check before writing, not after.
+        if let Err(e) = clan_sdk::ClanFile::from_bytes(body.to_vec()) {
+            return Err(ApiError::new(400, format!("not a readable .clan: {e}")));
+        }
+        // A fresh uuid: this is a new document, never a replacement. A Production
+        // project also gets a new identity of its own (save.rs).
+        let bytes = crate::save::with_fresh_identity(&body);
+        // Stored as handed in, never slimmed on the way: it downloads byte
+        // for byte as it came until its first save (features/slim-raw-copy).
+        let change = Change::create(doc.clone(), bytes);
+        match &ws.tenant_store {
+            Some(store) => store.apply_as_given(&change)?,
+            None => ws.store.apply(&change)?,
+        };
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    })
+    .await
 }
 
 async fn home(
@@ -525,15 +870,18 @@ async fn home(
     Tenant(tenant): Tenant,
     Extension(Person(person)): Extension<Person>,
 ) -> ApiResult<Json<OpenView>> {
-    let ws = ctx.workspace(&tenant);
-    let doc = library::ensure_home(&*ws.store)?;
-    Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let ws = ctx.workspace(&tenant);
+        let doc = library::ensure_home(&*ws.store)?;
+        Ok(Json(open_view(&ctx, &tenant, &person, &ws, doc)?))
+    })
+    .await
 }
 
 // ── One document ─────────────────────────────────────────────────────────────
 
 /// Resolve `{doc}` for this tenant, giving back its workspace and session.
-fn doc_session(
+pub(crate) fn doc_session(
     ctx: &AppCtx,
     tenant: &TenantId,
     doc: &str,
@@ -550,14 +898,14 @@ async fn open_document(
     Extension(Person(person)): Extension<Person>,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Json<OpenView>> {
-    let ws = ctx.workspace(&tenant);
-    Ok(Json(open_view(
-        &ctx,
-        &tenant,
-        &person,
-        &ws,
-        DocId::new(doc),
-    )?))
+    // An open reads and verifies the archive: blocking work, off the runtime's workers.
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    let open = crate::timing::blocking(lane, move || {
+        let ws = ctx.workspace(&tenant);
+        open_view(&ctx, &tenant, &person, &ws, DocId::new(doc))
+    })
+    .await?;
+    Ok(Json(open))
 }
 
 async fn human_html(
@@ -565,9 +913,13 @@ async fn human_html(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    let html = session.human_html()?;
-    Ok(([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response())
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let html = session.human_html()?;
+        Ok(([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response())
+    })
+    .await
 }
 
 async fn entry(
@@ -575,16 +927,58 @@ async fn entry(
     Tenant(tenant): Tenant,
     Path((_t, doc, which)): Path<(String, String, String)>,
 ) -> ApiResult<Response> {
-    let path = match which.as_str() {
-        "data" => "shared/data.yaml",
-        "chain" => "agent/decision-chain.yaml",
-        "state" => "agent/state.yaml",
-        "context" => "agent/context.md",
-        other => return Err(ApiError::new(404, format!("no such entry: {other}"))),
-    };
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    let text = session.entry_string(path)?;
-    Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let path = match which.as_str() {
+            "data" => "shared/data.yaml",
+            "chain" => "agent/decision-chain.yaml",
+            "state" => "agent/state.yaml",
+            "context" => "agent/context.md",
+            other => return Err(ApiError::new(404, format!("no such entry: {other}"))),
+        };
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let text = session.entry_string(path)?;
+        Ok(([(header::CONTENT_TYPE, "text/plain; charset=utf-8")], text).into_response())
+    })
+    .await
+}
+
+/// One document's data as JSON, read as it stands now, with the hash the OS's
+/// links compare (`clan_sdk::Carried.data_sha256`: sha256 of its
+/// `shared/data.yaml`). Read-only. The Production Tool at `/production`, a
+/// page of this origin on the same session, reads a Brief Maker brief through
+/// it to freeze the brief's spine on a Brief node, and reads it again to say
+/// "Brief changed: update?" (features/brief-node.clan). The tool is not an OS
+/// document, so it keeps its own frozen copy rather than `data.upstream`.
+async fn document_data(
+    State(ctx): Ctx,
+    Tenant(tenant): Tenant,
+    Path((_t, doc)): Path<(String, String)>,
+) -> ApiResult<Json<Value>> {
+    let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+    crate::timing::blocking(lane, move || {
+        let ws = ctx.workspace(&tenant);
+        let (session, _) = crate::timing::phase("session", || ws.open(&DocId::new(doc.clone())))?;
+        let now = session
+            .document_now()
+            .ok_or_else(|| ApiError::new(404, "no such document"))?;
+        let yaml = session.entry_string("shared/data.yaml")?;
+        // The approvals count, as Brief Maker counts them for its "v2" (a person's
+        // version of the brief); `revision` is not that.
+        let approvals = session.decisions_view().map(|v| v.approvals()).unwrap_or(0);
+        Ok(Json(serde_json::json!({
+            "document_id": now["id"],
+            "approvals": approvals,
+            "version": approvals.max(1),
+            "path": doc,
+            "app_id": session.app_id(),
+            "title": session.title()?,
+            "revision": now["revision"],
+            "data": now["data"],
+            "data_sha256": clan_sdk::hash::sha256_prefixed(yaml.as_bytes()),
+        })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -598,8 +992,12 @@ async fn edit_mode(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<EditMode>,
 ) -> ApiResult<Json<Value>> {
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    session.set_edit_mode(body.active);
+    crate::timing::blocking(crate::timing::Lane::Free, move || {
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        session.set_edit_mode(body.active);
+        Ok::<_, ApiError>(())
+    })
+    .await?;
     Ok(Json(serde_json::json!({ "ok": true })))
 }
 
@@ -629,9 +1027,39 @@ async fn patch(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<PatchBody>,
 ) -> ApiResult<Json<Value>> {
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    session.save_patch_as(&acting, &body.id, &body.content)?;
-    Ok(Json(serde_json::json!({ "ok": true })))
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        session.save_patch_as(&acting, &body.id, &body.content)?;
+        Ok(Json(serde_json::json!({ "ok": true })))
+    })
+    .await
+}
+
+#[derive(Deserialize)]
+struct TitleBody {
+    title: String,
+}
+
+/// Rename a document the person may not have open (UAT round 4: Production's Home renamed a film only in the
+/// browser's own list, so the library and the Trash kept the old name). The same host operation as an open
+/// document's `/set-title`: the manifest's title, a decision recorded as the person. 400 for an empty title.
+async fn set_title(
+    State(ctx): Ctx,
+    Tenant(tenant): Tenant,
+    Acting(acting): Acting,
+    Path((_t, doc)): Path<(String, String)>,
+    Json(body): Json<TitleBody>,
+) -> ApiResult<Json<Value>> {
+    crate::timing::blocking(crate::timing::Lane::Write, move || {
+        let title = body.title.trim();
+        if title.is_empty() {
+            return Err(ApiError::new(400, "missing title"));
+        }
+        let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
+        let done = session.set_title_as(&acting, title)?;
+        Ok(Json(done.reply))
+    })
+    .await
 }
 
 /// Poll one middleware job of a document the person may not have open, the
@@ -646,6 +1074,8 @@ async fn settle_job(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
     Extension(Person(person)): Extension<Person>,
+    account: Option<Extension<crate::auth::Account>>,
+    relay: Option<Extension<Arc<crate::production::Relay>>>,
     Path((_t, doc, job)): Path<(String, String, String)>,
 ) -> ApiResult<Response> {
     if job.is_empty()
@@ -656,20 +1086,46 @@ async fn settle_job(
     {
         return Err(ApiError::new(400, "not a job id"));
     }
-    let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
+    let (ws, session, id) = {
+        let (c, t, d) = (ctx.clone(), tenant.clone(), doc.clone());
+        let lane = ctx.workspace(&tenant).open_lane(&DocId::new(doc.as_str()));
+        crate::timing::blocking(lane, move || doc_session(&c, &t, &d)).await?
+    };
+    // A job id names one document's job. One the host heard on another document is refused before
+    // anything is asked or applied (UAT 2026-12-01: a Halden job was settled from the Tidewell tab;
+    // the middleware scopes job_status to the document as well, `server/napkin/jobs.py` JobStore.get).
+    if let Some(owner) = ws.library.runs().doc_of(&job) {
+        if owner != id {
+            return Err(ApiError::new(
+                409,
+                "That job belongs to another document; nothing was changed",
+            ));
+        }
+    }
+    // A Production document's jobs run in the relay, not the middleware: the host reads
+    // the job there and keeps a finished one's outcome in the document's inbox.
+    if session.app_id().as_deref() == Some(crate::save::PRODUCTION_APP_ID) {
+        return Ok(match (relay, account) {
+            (Some(Extension(relay)), Some(Extension(account))) => {
+                crate::production::settle(&ctx, &tenant, &relay, &account, &doc, &job).await
+            }
+            _ => ApiError::new(404, "Production is not set up on this server.").into_response(),
+        });
+    }
     let body = serde_json::json!({
         "request_kind": "middleware",
         "payload": { "task": "job_status", "input": { "job_id": job } },
     });
-    let resp = napkin_host::dispatch_async(
-        &tenant.ctx_for(&person),
-        &session,
-        &*ctx.config,
-        napkin_host::HostRequest::new("/api-proxy", "", body.to_string().into_bytes()),
+    let resp = crate::sandbox::api_proxy(
+        ctx.config.clone(),
+        tenant.ctx_for(&person),
+        session.clone(),
+        body.to_string(),
+        None, // a poll starts nothing: no scope
     )
     .await;
     for e in &resp.events {
-        ctx.events.publish(&tenant, e);
+        ctx.events.publish_for_doc(&tenant, e, id.as_str());
     }
     let reply: Value = serde_json::from_slice(&resp.body).unwrap_or(Value::Null);
     let lost = reply["data"]["error"]["type"] == "unknown_job"
@@ -691,13 +1147,38 @@ async fn download(
     Tenant(tenant): Tenant,
     Path((_t, doc)): Path<(String, String)>,
 ) -> ApiResult<Response> {
-    let (_ws, session, _) = doc_session(&ctx, &tenant, &doc)?;
-    let bytes = session.raw_bytes()?;
-    let name = format!(
-        "{}.clan",
-        filename_stem(&session.title().unwrap_or_default())
-    );
-    Ok(attachment("application/zip", &name, bytes))
+    crate::timing::blocking(crate::timing::Lane::Export, move || {
+        let (ws, session, id) = doc_session(&ctx, &tenant, &doc)?;
+        // A Production project is handed out exactly as stored: the tool saves
+        // these bytes back, and the version it names is their hash.
+        let bytes = if session.app_id().as_deref() == Some(crate::save::PRODUCTION_APP_ID) {
+            session.stored_bytes()?
+        } else {
+            session.raw_bytes()?
+        };
+        let name = format!(
+            "{}.clan",
+            filename_stem(&session.title().unwrap_or_default())
+        );
+        let mut resp = attachment("application/zip", &name, bytes);
+        // The version a save names in If-Match (contract 2.2): the stored one.
+        if let Some(v) = session.current_version() {
+            if let Ok(h) = header::HeaderValue::from_str(&format!("\"{v}\"")) {
+                resp.headers_mut().insert(header::ETAG, h);
+            }
+        }
+        if let Some(ms) = ws.tenant_store.as_ref().and_then(|t| t.saved_at_ms(&id)) {
+            if let Some(at) = chrono::DateTime::from_timestamp_millis(ms as i64) {
+                if let Ok(h) = header::HeaderValue::from_str(
+                    &at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+                ) {
+                    resp.headers_mut().insert("x-saved-at", h);
+                }
+            }
+        }
+        Ok(resp)
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -725,18 +1206,21 @@ async fn export_document(
     Path((_t, doc)): Path<(String, String)>,
     Json(body): Json<ExportRequestBody>,
 ) -> ApiResult<Json<Value>> {
-    let kind = if body.kind == "pdf" { "pdf" } else { "html" };
-    let composed = doc_session(&ctx, &tenant, &doc).and_then(|(_ws, session, _)| {
-        let (html, filename) = session.compose_export(body.provenance, body.no_brand)?;
-        Ok::<_, ApiError>((export::write_temp_html(&html)?, filename))
-    });
-    let (tmp, filename) = composed.inspect_err(|e| {
-        tracing::warn!(tenant = %tenant, doc = %doc, error = %e.0.message, "export could not be composed");
-    })?;
-    let handle = ctx.exports.stash(&tenant, tmp, filename.clone(), None);
-    Ok(Json(serde_json::json!({
-        "ok": true, "handle": handle, "filename": filename, "kind": kind,
-    })))
+    crate::timing::blocking(crate::timing::Lane::Export, move || {
+        let kind = if body.kind == "pdf" { "pdf" } else { "html" };
+        let composed = doc_session(&ctx, &tenant, &doc).and_then(|(_ws, session, _)| {
+            let (html, filename) = session.compose_export(body.provenance, body.no_brand)?;
+            Ok::<_, ApiError>((export::write_temp_html(&html)?, filename))
+        });
+        let (tmp, filename) = composed.inspect_err(|e| {
+            tracing::warn!(tenant = %tenant, doc = %doc, error = %e.0.message, "export could not be composed");
+        })?;
+        let handle = ctx.exports.stash(&tenant, tmp, filename.clone(), None);
+        Ok(Json(serde_json::json!({
+            "ok": true, "handle": handle, "filename": filename, "kind": kind,
+        })))
+    })
+    .await
 }
 
 #[derive(Deserialize)]
@@ -755,28 +1239,37 @@ async fn export_download(
     Path((_t, handle)): Path<(String, String)>,
     Query(q): Query<ExportKind>,
 ) -> ApiResult<Response> {
-    let kind = if q.kind == "pdf" { "pdf" } else { "html" };
-    let (tmp, filename) = ctx
-        .exports
-        .take(&tenant, &handle, q.token.as_deref())
-        .ok_or_else(|| ApiError::new(404, "no such export (already claimed, or expired)"))?;
+    crate::timing::blocking(crate::timing::Lane::Export, move || {
+        let kind = match q.kind.as_str() {
+            "pdf" => "pdf",
+            "pptx" => "pptx",
+            "json" => "json",
+            _ => "html",
+        };
+        let (tmp, filename) = ctx
+            .exports
+            .take(&tenant, &handle, q.token.as_deref())
+            .ok_or_else(|| ApiError::new(404, "no such export (already claimed, or expired)"))?;
 
-    // finish_export writes to a destination and consumes the source; give it a
-    // temp destination and hand the bytes to the browser.
-    let dest = std::env::temp_dir().join(format!("napkin-export-{handle}.{kind}"));
-    let dest_str = dest.display().to_string();
-    export::finish_export(kind, &tmp, &dest_str).inspect_err(|e| {
-        tracing::warn!(tenant = %tenant, export = %filename, kind, error = %e.message, "export failed");
-    })?;
-    let bytes = std::fs::read(&dest).map_err(|e| ApiError::new(500, e.to_string()))?;
-    let _ = std::fs::remove_file(&dest);
+        // finish_export writes to a destination and consumes the source; give it a
+        // temp destination and hand the bytes to the browser.
+        let dest = std::env::temp_dir().join(format!("napkin-export-{handle}.{kind}"));
+        let dest_str = dest.display().to_string();
+        export::finish_export(kind, &tmp, &dest_str).inspect_err(|e| {
+            tracing::warn!(tenant = %tenant, export = %filename, kind, error = %e.message, "export failed");
+        })?;
+        let bytes = std::fs::read(&dest).map_err(|e| ApiError::new(500, e.to_string()))?;
+        let _ = std::fs::remove_file(&dest);
 
-    let ct = if kind == "pdf" {
-        "application/pdf"
-    } else {
-        "text/html; charset=utf-8"
-    };
-    Ok(attachment(ct, &format!("{filename}.{kind}"), bytes))
+        let ct = match kind {
+            "pdf" => "application/pdf",
+            "pptx" => "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "json" => "application/json",
+            _ => "text/html; charset=utf-8",
+        };
+        Ok(attachment(ct, &format!("{filename}.{kind}"), bytes))
+    })
+    .await
 }
 
 // ── The agent ────────────────────────────────────────────────────────────────
@@ -794,8 +1287,14 @@ struct Prompt {
 async fn agent_prompt(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
+    who: Option<axum::Extension<crate::auth::Account>>,
     Json(body): Json<Prompt>,
 ) -> ApiResult<Json<Value>> {
+    if let (Some(u), Some(axum::Extension(a))) = (&ctx.usage, &who) {
+        if !u.may_start(&a.username) {
+            return Err(ApiError::new(429, crate::usage::reached_message()));
+        }
+    }
     spend(&ctx, &tenant)?;
     Ok(Json(proxy::agent_prompt(&*ctx.config, &body.text).await))
 }
@@ -816,19 +1315,16 @@ pub fn spend(ctx: &AppCtx, tenant: &TenantId) -> ApiResult<()> {
 // ── Host → shell ─────────────────────────────────────────────────────────────
 
 /// One SSE stream per tenant, carrying the same events the desktop delivers
-/// as Tauri events.
+/// as Tauri events, each with id `<boot>.<seq>`. A reconnect's
+/// `Last-Event-ID` is replayed what it missed, or told `resync`; every stream
+/// opens with `hello` and ends when the process stops (`events::EventBus::sse`).
 async fn events(
     State(ctx): Ctx,
     Tenant(tenant): Tenant,
+    headers: axum::http::HeaderMap,
 ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>>> {
-    let rx = ctx.events.subscribe(&tenant);
-    let stream = tokio_stream::wrappers::BroadcastStream::new(rx).filter_map(|msg| {
-        // A lagging receiver has missed events; the next one still arrives.
-        let msg = msg.ok()?;
-        Some(Ok(Event::default()
-            .event(msg.name)
-            .data(msg.data.to_string())))
-    });
+    let last = headers.get("last-event-id").and_then(|v| v.to_str().ok());
+    let stream = ctx.events.sse(&tenant, last);
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 

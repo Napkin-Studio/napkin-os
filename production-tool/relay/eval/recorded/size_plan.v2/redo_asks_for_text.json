@@ -1,0 +1,5 @@
+{
+ "version": "size_plan.v2",
+ "model": "hand-written 2026-12-06 (no model call; a live recording waits for the owner's say)",
+ "reply": "{\"sizes\": [{\"sizeId\": \"size_01K7C00000000000000000CS51\", \"method\": \"regenerate\", \"model\": \"gemini_image3_pro\", \"scene\": \"The ball in the lower middle of a tall frame, the open background above it kept clear and calm.\", \"product\": {\"anchor\": \"bottom\", \"scale\": 0.35}, \"lineText\": \"Throw it like you mean it\", \"line\": {\"x\": 0.08, \"y\": 0.08, \"w\": 0.84, \"h\": 0.16}, \"logo\": {\"x\": 0.36, \"y\": 0.88, \"w\": 0.28, \"h\": 0.08}, \"words\": \"As asked, 'Throw it like you mean it' is set as this size's line in the open space at the top, in bold, large enough for 2 m; our type engine lays it, the picture carries no words. The ball below; logo at the foot.\"}]}"
+}

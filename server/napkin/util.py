@@ -15,9 +15,10 @@ class TaskError(Exception):
     """An error the contract names: status + type + a message that never
     carries request content."""
 
-    def __init__(self, status: int, etype: str, message: str):
+    def __init__(self, status: int, etype: str, message: str, extra: dict | None = None):
         super().__init__(message)
         self.status, self.etype, self.message = status, etype, message
+        self.extra = dict(extra or {})   # what the caller needs to act, beside the message (a 409's running job_id to attach to)
 
 
 def bad(message: str, etype: str = "invalid_input") -> TaskError:

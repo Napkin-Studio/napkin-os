@@ -1,0 +1,41 @@
+{
+  "contractVersion": "3",
+  "op": "resize",
+  "projectId": "proj_01K7B00000000000000000PR01",
+  "node": {
+    "kind": "format_set",
+    "id": "fset_01K7C00000000000000000CF01"
+  },
+  "parentIds": [],
+  "jobId": "job_01K7B00000000000000000RB01",
+  "nonce": "n_relaybg01",
+  "input": {
+    "image": {
+      "sha256": "sha256:158c1a885bcd3a8806154b44fe99f210fe8487375b2239a2fb1ead5d2dad29bb",
+      "url": "https://studio.napkin.ie/out/sha256:158c1a885bcd3a8806154b44fe99f210fe8487375b2239a2fb1ead5d2dad29bb",
+      "mime": "image/png"
+    },
+    "aspect": {
+      "w": 4000,
+      "h": 1000
+    },
+    "delivery": {
+      "width": 4000,
+      "height": 1000
+    },
+    "resize": {
+      "method": "regenerate",
+      "source": "background",
+      "masterSize": {
+        "w": 1080,
+        "h": 1350
+      },
+      "previewMaxPx": 2048,
+      "scene": "The pale kitchen counter runs the full width, morning light from the left."
+    }
+  },
+  "modelChoice": {
+    "provider": "runway",
+    "model": "gemini_image3_pro"
+  }
+}

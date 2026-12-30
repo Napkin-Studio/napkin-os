@@ -1,0 +1,5 @@
+{
+ "version": "picture_check.v1",
+ "model": "hand-written 2026-12-10 from the case (no model call: the live recording is part of the feature's live test, features/pt-producer.clan; run `record picture_check.v1` on the owner's say)",
+ "reply": "{\"verdict\": \"pass\", \"problems\": [], \"fixWords\": \"\", \"rationale\": \"One woman, front view, full figure, white dress and blue scarf on a plain background; no text.\"}"
+}

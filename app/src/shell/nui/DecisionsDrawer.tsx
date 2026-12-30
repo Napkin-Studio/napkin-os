@@ -20,6 +20,7 @@ import { looksRightOf, needKey, splitAside } from '../decisions/needs'
 import { refOfAddress, sectionsOf } from '../decisions/words'
 import { HistoryBody, QuietItem } from '../decisions/DecisionBlock'
 import { approveWords, callCount, callWords, graphOf, lineageOf, rowOf, type LineManifest, type LineTech } from './drawerData'
+import { StoryViews, type StorySource } from '../decisions/story/StoryViews'
 import '../decisions/DecisionPanel.css'
 
 export type DrawerView = 'graph' | 'part' | 'time' | 'lineage'
@@ -63,6 +64,13 @@ export interface Focus {
   manifest?: LineManifest | null
   /** `GET /upstream`: every ancestor, the ones further back than its parent too. */
   upstream?: UpstreamEntry[] | null
+  /** The open document, with the flag `decisions_story` on: the views read the story
+   *  (features/decisions-panel-plain.clan) instead of Graph / By part / By time / Lineage. */
+  story?: StorySource
+  /** Open at this decision (Portals' "Open the research at these"): its row is scrolled to and opened. */
+  decision?: string | null
+  /** The open document's version: the story is read again when it changes. */
+  version?: string
 }
 
 interface Props {
@@ -97,6 +105,8 @@ export function DecisionsDrawer({ title, groups, pending = [], focus, view, onVi
   const inSight = new Set(openRows.slice(0, shown).map(r => r.g.key))
   const approvable = groups.filter(g => !g.locked && g.calls.length && (showAll || openRows.length <= CALLS_SHOWN || inSight.has(g.key)))
   const asideN = split.reduce((s, x) => s + x.aside.length, 0)
+  // The story's state card: two words (features/decisions-panel-plain.clan).
+  const stateKind: 'locked' | 'ready' | 'blocked' = groups.length && groups.every(g => g.locked) ? 'locked' : n ? 'blocked' : 'ready'
 
   const act = async (key: string, run: () => Promise<void>) => {
     setBusy(key); setError(null)
@@ -160,7 +170,13 @@ export function DecisionsDrawer({ title, groups, pending = [], focus, view, onVi
         <div className="dtree-body">
           <div className={`dtree-call-card${n ? '' : ' resolved'}`} id="dtree-open-calls-box" data-testid="call-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <b style={{ fontSize: 13.5, ...(n ? {} : { color: 'var(--ok)' }) }} id="dtree-call-title">{n ? callCount(n) : 'Nothing waits for your sign-off'}</b>
+              {focus?.story ? (
+                <b className={`st-state ${stateKind}`} style={{ fontSize: 15 }} id="dtree-call-title" data-testid="story-state">
+                  <i aria-hidden />{stateKind === 'locked' ? 'Locked' : stateKind === 'blocked' ? "Can't lock yet" : 'Ready to lock'}
+                </b>
+              ) : (
+                <b style={{ fontSize: 13.5, ...(n ? {} : { color: 'var(--ok)' }) }} id="dtree-call-title">{n ? callCount(n) : 'Nothing waits for your sign-off'}</b>
+              )}
               <span className={`badge-pill ${n ? 'proposed' : 'verified'}`} id="dtree-call-badge">{n ? 'Needs you' : 'Done'}</span>
             </div>
             <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', lineHeight: 1.45 }} id="dtree-call-desc">
@@ -198,7 +214,9 @@ export function DecisionsDrawer({ title, groups, pending = [], focus, view, onVi
             )}
           </div>
 
-          {focus && <Views focus={focus} view={view} onView={onView} busy={busy} act={act} />}
+          {focus?.story
+            ? <StoryViews source={focus.story} noun={focus.noun} version={focus.version} focusRow={focus.decision ?? undefined} onShow={path => focus.onShow(refOfAddress(path), path)} />
+            : focus && <Views focus={focus} view={view} onView={onView} busy={busy} act={act} />}
         </div>
       </aside>
     </div>
