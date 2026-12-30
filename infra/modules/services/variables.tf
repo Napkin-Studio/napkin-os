@@ -75,6 +75,12 @@ variable "certificate_arn" {
   default     = ""
 }
 
+variable "https_redirect_host" {
+  description = "With a certificate, the name plain HTTP redirects to, such as uat.napkin.ie, so an old link on the load balancer's own name lands on the name the certificate is for. Empty: the same name it came in on."
+  type        = string
+  default     = ""
+}
+
 variable "web_auth" {
   description = "How people sign in to napkin-web: cognito (user@agency and a password, the user pool) or roster (a user name and agency on the image's roster, no password; features/no-password-sign-in.clan)"
   type        = string

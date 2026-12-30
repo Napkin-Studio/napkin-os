@@ -446,6 +446,7 @@ resource "aws_lb_listener" "http" {
     content {
       type = "redirect"
       redirect {
+        host        = var.https_redirect_host != "" ? var.https_redirect_host : "#{host}"
         port        = "443"
         protocol    = "HTTPS"
         status_code = "HTTP_301"

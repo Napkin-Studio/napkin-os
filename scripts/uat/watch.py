@@ -30,7 +30,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-ENVS = {"uat": "http://napkin-uat-web-126391466.eu-west-1.elb.amazonaws.com"}
+ENVS = {"uat": "https://uat.napkin.ie"}
 # Only these may be used: mock rows from infra/scripts/accounts.uat.tsv, Napkin agency (the reader rule).
 READERS = ("ann@napkin", "mock@napkin", "hello@napkin")
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "napkin-uat"

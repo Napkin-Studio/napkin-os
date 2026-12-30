@@ -11,7 +11,7 @@ const stamp = new Date().toISOString().slice(5, 16).replace(/[-:T]/g, '')
 process.env.UAT_CLIENT ||= `UAT ${stamp}`
 process.env.UAT_STATE ||= `${process.env.TMPDIR || '/tmp'}/uat-state-${stamp}.json`
 
-const base = process.env.UAT_URL || 'http://napkin-uat-web-126391466.eu-west-1.elb.amazonaws.com'
+const base = process.env.UAT_URL || 'https://uat.napkin.ie'
 
 export default defineConfig({
   testDir: '.',

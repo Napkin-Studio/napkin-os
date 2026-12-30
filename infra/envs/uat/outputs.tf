@@ -76,7 +76,14 @@ output "session_secret_arn" {
 }
 
 output "studio_url" {
-  value = module.services.url
+  description = "UAT's address: its own name when one is set, else the load balancer's"
+  value       = var.studio_url != "" ? var.studio_url : module.services.url
+  # With a certificate the load balancer's own name no longer matches it, so emails
+  # and the middleware's spend reports need the name the certificate is for.
+  precondition {
+    condition     = (var.certificate_arn == "") == (var.studio_url == "")
+    error_message = "Set certificate_arn and studio_url together: the certificate is for the name in studio_url."
+  }
 }
 
 output "deploy_role_arn" {
