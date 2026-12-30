@@ -36,8 +36,11 @@ export function makeMaterials(atlas: Atlas | null | undefined, images: Record<st
     metal: std({ roughness: 0.45, metalness: 0.55 }),
     deck: std({ roughness: 0.85 }),
     cloth: std({ roughness: 1, side: THREE.DoubleSide }),
-    ground: std({ roughness: 1 }),
+    ground: std({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
     path: std({ roughness: 1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    // ground laid flat (plan/ground.ts): water, and the site marks a still never shows (translucent, over the grass)
+    water: std({ roughness: 0.2, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
+    mark: std({ roughness: 1, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }),
   }
   // atlas pages: lit signs (surface) and self-lit ones (glow), per page
   atlas?.pages.forEach((tex, i) => {
@@ -98,7 +101,7 @@ export function* buildSteps(parts: Parts, M: Materials, { shadows = true, overri
     const mesh = new THREE.InstancedMesh(g, material, b.items.length)
     for (let i = 0; i < b.items.length; i++) { const p = b.items[i]; mesh.setMatrixAt(i, b.moving ? parts.moves.get(p.move!)!.pivot.clone().multiply(p.m) : p.m); mesh.setColorAt(i, col.setHex(p.color ?? 0xffffff)); if ((++n & 2047) === 0) yield }
     mesh.computeBoundingSphere(); mesh.computeBoundingBox?.()
-    const lit = !String(b.mat).startsWith('glow') && b.prim !== 'disc' && b.mat !== 'path' && b.mat !== 'ground'
+    const lit = !String(b.mat).startsWith('glow') && b.prim !== 'disc' && b.mat !== 'path' && b.mat !== 'ground' && b.mat !== 'water' && b.mat !== 'mark'
     mesh.castShadow = shadows && lit && b.prim !== 'plane'; mesh.receiveShadow = lit
     mesh.userData = { key: b.prim + '|' + b.mat, count: b.items.length, sids: b.items.map((p) => p.sid), ...(b.items.some((p) => p.tag) ? { tags: b.items.map((p) => p.tag ?? null) } : {}) }
     if (b.moving) {

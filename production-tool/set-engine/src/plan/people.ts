@@ -6,6 +6,7 @@ import * as G from './geom'
 import * as K from '../kit'
 import { Q } from './words'
 import { fnv } from './refs'
+import { waterAt } from './ground'
 
 /** The kinds people walk into: their footprint is a roof over open ground, not a solid (crowds, tables, queues). */
 const WALK_IN: ReadonlySet<string | undefined> = new Set(['tent'])
@@ -19,7 +20,10 @@ const TABLE_GAP = 1.2
 const TABLE_STEP = 0.5
 
 export function* placeRules(ctx: Ctx): Generator<void, void, void> {
-  const { P, issue, items, spots, spotsOf, site, siteBox, grid, boxes, all, tooMany, pathOf, centreOf, inCamCone, onPath, inSweep, treeList, seed, stage, prototype } = ctx
+  const { P, issue, items, spots, spotsOf, site, siteBox, grid, boxes, all, tooMany, pathOf, centreOf, inCamCone, onPath, inSweep, treeList, seed, stage, prototype, waters } = ctx
+  // ground covered by water (features/set-kit-more.clan): nobody, no table and no tree is placed on it. Only asked when
+  // the plan has water, so a plan without any places exactly what it always has.
+  const wet = waters?.length ? (x: number, z: number, m = 0): boolean => !!waterAt(waters, x, z, m) : null
   // every rule item draws from its own random stream (seeded by the document seed, its kind and its id), so changing
   // one scatter's or crowd's count can't move the trees or people of another (a pinned one above all)
   let R = G.rng(seed)
@@ -55,7 +59,7 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
       if (it.ring) { const [cx, cz, r0, r1] = it.ring, a = R() * G.TAU, r = r0 + R() * (r1 - r0); x = cx + Math.cos(a) * r; z = cz + Math.sin(a) * r * (it.squash || 1) }
       else if (it.band) { x = (R() - 0.5) * site.w; z = (R() - 0.5) * site.d; const e = Math.min(site.w / 2 - Math.abs(x), site.d / 2 - Math.abs(z)); if (e < it.band[0] || e > it.band[1]) continue }
       else { const b = G.polyBounds(G.zonePoly(it.zone)); x = b[0] + R() * (b[2] - b[0]); z = b[1] + R() * (b[3] - b[1]); if (!G.inPoly(G.zonePoly(it.zone), x, z)) continue }
-      if (grid.hit(x, z, it.keep_clear ?? 3) || own.hit(x, z, it.keep_clear ?? 3) || onPath(x, z, 2) || inCamCone(x, z, 14)) continue
+      if (grid.hit(x, z, it.keep_clear ?? 3) || own.hit(x, z, it.keep_clear ?? 3) || onPath(x, z, 2) || inCamCone(x, z, 14) || wet?.(x, z, 1)) continue
       putTree(x, z, 5 + R() * 3); placed++
     }
     // (a scatter that runs out of room says so: it isn't silently smaller than asked)
@@ -79,6 +83,7 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
       if (!G.inPoly(poly, x, z)) return 'outside'
       const near = solidAt(x, z, clear + 1, TENT_WALL + TABLE_HW); if (near) return 'near ' + near
       const path = onPath(x, z, clear + 0.4); if (path) return 'path ' + path
+      if (wet?.(x, z, TABLE_HW)) return 'water'
       return inCamCone(x, z) ? 'camera' : null
     }
     // the coarse lattice: 1.5 m in from the area's corner, 3.6 × 3.0 m apart (what the set has always placed)
@@ -122,7 +127,7 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
     items.set(it.id || 'tables', { id: it.id || 'tables', kind: 'table_rule', it, placed: got, wanted: want })
   }
   const spot = (x: Json, z: Json, face: Json, kind: Json, extra?: Json) => spots.push({ x, z, face, kind, appear: 0, ...extra })
-  const free = (x: Json, z: Json) => G.inBox(siteBox, x, z) && !solidAt(x, z, 0.35) && !inCamCone(x, z) && !inSweep(x, z)
+  const free = (x: Json, z: Json) => G.inBox(siteBox, x, z) && !solidAt(x, z, 0.35) && !inCamCone(x, z) && !inSweep(x, z) && !wet?.(x, z, 0.2)
   const fillZone = function* (it: Json, poly: Json, n: Json, dens: Json, face: Json, mood: Json) {
     const b = G.polyBounds(poly); let freeN = 0, sweepN = 0; const S = 600; const hitBy = new Set()
     for (let i = 0; i < S; i++) { const x = b[0] + R() * (b[2] - b[0]), z = b[1] + R() * (b[3] - b[1]); if (!G.inPoly(poly, x, z)) continue; const sw = inSweep(x, z); if (sw) { sweepN++; hitBy.add(sw.id) } else if (free(x, z) && !(it.keep_paths_clear && onPath(x, z))) freeN++ }
@@ -167,6 +172,8 @@ export function* placeRules(ctx: Ctx): Generator<void, void, void> {
       const n = it.n ?? 0; let got = 0
       if (it.queue) got += queueAt([...items.values()].filter((r) => r.counters?.some((c: Json) => c.x > b[0] - 5 && c.x < b[2] + 5 && c.z > b[1] - 5 && c.z < b[3] + 5)), Math.round(n * 0.25))
       if (it.seated) for (const t of tablePlaces) { if (!G.inPoly(poly, t.x, t.z)) continue; for (let s = 0; s < t.seats && got < n; s++) { const side = s % 2 ? 1 : -1; spot(t.x + (Math.floor(s / 2) - 0.5) * 0.9, t.z + side * 0.62, side > 0 ? Math.PI : 0, 'seated'); got++ } }
+      // and on the sofas, armchairs and lounge sets in it (features/set-kit-more.clan): each seat a person
+      if (it.seated) for (const r of items.values()) if (r.seats) for (const c of r.seats) { if (got >= n) break; if (G.inPoly(poly, c.x, c.z)) { spot(c.x, c.z, c.face, 'seated'); got++ } }
       got += yield* fillZone(it, poly, Math.max(0, n - got), dens, face, it.mood)
       items.set(it.id, { id: it.id, kind: 'crowd_zone', it, placed: got, wanted: n })
     }

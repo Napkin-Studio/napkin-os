@@ -7,6 +7,10 @@ import type { Json } from '../types'
 import type { Parts, V3 } from './parts'
 import { C, Q, pennant } from './props'
 import { legSolids, truss, trussCurve, type LocalSolid } from './truss'
+import { CONTAINER, FURNITURE } from '../plan/schema'
+import { outlineStrips } from '../plan/outline'
+import { triangleMatrix, triangulate } from '../plan/ground'
+import type { Pt } from '../plan/geom'
 
 /** A footprint in the structure's own frame. */
 export interface LocalFoot { x: number; z: number; hw: number; hd: number }
@@ -30,6 +34,8 @@ export interface PrefabInfo {
   posts?: LocalFoot[]
   /** A walled tent's openings (checks/opening.ts): where each is in its wall, how wide, and what the plan calls it. */
   doors?: Door[]
+  /** Where people sit on it (a sofa's, an armchair's): a crowd zone that says seated puts people here (plan/people.ts). */
+  seats?: { x: number; z: number; face: number }[]
 }
 /** One opening of a tent, in its own frame: centred at (x, z) on a wall that runs along x (`along`) or along z. */
 export interface Door { name: string; x: number; z: number; width: number; along: boolean }
@@ -250,9 +256,27 @@ export const giantCan: Prefab = (P, o, art) => {
 
 /** An existing building: a plain block of its footprint and height (its coping is inside the height). */
 export const existing: Prefab = (P, o) => {
+  if (Array.isArray(o.outline) && o.outline.length >= 3) return outlined(P, o)
   const { w = 20, d = 12, h = 8 } = o, cap = Math.min(0.25, h * 0.1)
   P.box(w, h - cap, d, 0, (h - cap) / 2, 0, 'matte', o.color ?? 0xb9b4aa); P.box(w, cap, d, 0, h - cap / 2, 0, 'matte', 0x8f8a82)
   return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, closed: true }
+}
+/** An existing building on its own outline (features/set-kit-more.clan): a wall along each edge, a post at each
+ *  corner and a flat roof over the whole shape. The checks read it as footprint strips (plan/outline.ts). */
+function outlined(P: Parts, o: Json): PrefabInfo {
+  const poly: Pt[] = o.outline, h = o.h ?? 8, cap = Math.min(0.25, h * 0.1), t = 0.3, color = o.color ?? 0xb9b4aa, n = poly.length
+  // which way is in: the outline's turning sense (shoelace sign)
+  let s2 = 0; for (let i = 0; i < n; i++) { const [x1, z1] = poly[i], [x2, z2] = poly[(i + 1) % n]; s2 += x1 * z2 - x2 * z1 }
+  const inward = s2 > 0 ? 1 : -1
+  for (let i = 0; i < n; i++) {
+    const [ax, az] = poly[i], [bx, bz] = poly[(i + 1) % n], L = Math.hypot(bx - ax, bz - az); if (L < 1e-6) continue
+    const nx = (-(bz - az) / L) * inward, nz = ((bx - ax) / L) * inward
+    P.box(t, h - cap, L, (ax + bx) / 2 + nx * t / 2, (h - cap) / 2, (az + bz) / 2 + nz * t / 2, 'matte', color, Math.atan2(bx - ax, bz - az))
+    P.box(t, h - cap, t, ax, (h - cap) / 2, az, 'matte', color)
+  }
+  for (const [i, j, k] of triangulate(poly)) P.add('prism', 'matte', 0x8f8a82, triangleMatrix(poly[i], poly[j], poly[k], h, cap))
+  const foots = outlineStrips(poly)
+  return { foots, h, solids: foots.map((f) => ({ ...f, y0: 0, y1: h })), closed: true }
 }
 /** A temporary bridge: a deck `span` long (along its own z) and `w` wide, `h` above the ground, a ramp at each end
  *  (1 in 8 for people, 1 in 6 for vehicles) and a rail each side. Its footprint is the deck and both ramps. */
@@ -288,8 +312,12 @@ export const portal: Prefab = (P, o, art) => {
 /** A generator set: a closed canopy on a skid, with its exhaust. */
 export const generator: Prefab = (P, o) => {
   const { w = 3, d = 1.2, h = 1.8 } = o, skid = Math.min(0.2, h * 0.15)
-  P.box(w, skid, d, 0, skid / 2, 0, 'metal', C.dark); P.box(w * 0.96, h - skid - 0.1, d * 0.96, 0, skid + (h - skid - 0.1) / 2, 0, 'matte', 0x4b6455)
-  P.box(0.15, 0.1, 0.15, w * 0.35, h - 0.05, 0, 'metal', C.truss)
+  P.box(w, skid, d, 0, skid / 2, 0, 'metal', C.dark); P.box(w * 0.96, h - skid - 0.1, d * 0.96, 0, skid + (h - skid - 0.1) / 2, 0, 'matte', o.form === 'ac' ? 0xa3a8ab : 0x4b6455)
+  if (o.form === 'ac') {
+    // an AC plant: a grille front and a fan on top for each 1.2 m of its length
+    P.box(w * 0.9, (h - skid) * 0.7, 0.03, 0, skid + (h - skid) * 0.45, d * 0.48 + 0.015, 'metal', 0x8d939b)
+    const fans = Math.max(1, Math.round(w / 1.2)); for (let k = 0; k < fans; k++) P.prim('disc', Math.min(d, w / fans) * 0.38, 1, Math.min(d, w / fans) * 0.38, -w / 2 + w * (k + 0.5) / fans, h - 0.09, 0, 'metal', C.dark)
+  } else P.box(0.15, 0.1, 0.15, w * 0.35, h - 0.05, 0, 'metal', C.truss)
   return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, closed: true }
 }
 /** A water point: a trough with a tap post. */
@@ -300,4 +328,71 @@ export const waterPoint: Prefab = (P, o) => {
   return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, small: true }
 }
 
-export const STRUCTURES: Record<string, Prefab> = { stage, arch, wheel, stall, shop, toilet_block: toilets, tent, led_wall: ledWall, banner, sign: banner, deck, prop, ride, line_array: lineArray, giant_can: giantCan, existing, bridge, truss: trussRun, portal, generator, water_point: waterPoint }
+// ── hospitality (features/set-kit-more.clan; issue #531) ──
+
+/** A piece of furniture: its form (schema.ts FURNITURE) says its shape; everything stays inside w × d × h, front +z. */
+export const furniture: Prefab = (P, o, art) => {
+  const form = FURNITURE[o.form] ? o.form : 'sofa', def = FURNITURE[form], { w = def.w, d = def.d, h = def.h } = o
+  const color = o.color ?? ({ sofa: 0x4a5a6e, armchair: 0x4a5a6e, lounge_set: 0x4a5a6e, coffee_table: 0x8a6a48, poseur: 0x2f2f2f, counter: 0xe9e2d4, planter: 0x7a6a58, screen: 0xcfc6b6, pod: 0xe8e4dc } as Record<string, number>)[form]
+  const info: PrefabInfo = { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h }
+  /** A sofa (or chair) of width sw, depth sd, at (x, z) facing yaw: base, back and arms; its seats along its front. */
+  const seat = (sw: number, sd: number, x: number, z: number, yaw: number, n: number) => {
+    const sh = Math.min(0.45, h * 0.53), arm = Math.min(0.18, sw * 0.12), c = Math.cos(yaw), s = Math.sin(yaw)
+    const at = (lx: number, lz: number): [number, number] => [x + lx * c + lz * s, z - lx * s + lz * c]
+    const put = (bw: number, bh: number, bd: number, lx: number, y: number, lz: number, col: number) => { const [px, pz] = at(lx, lz); P.box(bw, bh, bd, px, y, pz, 'cloth', col, yaw) }
+    put(sw, sh, sd, 0, sh / 2, 0, color)
+    put(sw, h - sh, Math.min(0.2, sd * 0.25), 0, sh + (h - sh) / 2, -sd / 2 + Math.min(0.1, sd * 0.125), color)
+    for (const sx of [-1, 1]) put(arm, Math.min(h, sh + 0.2), sd, sx * (sw / 2 - arm / 2), Math.min(h, sh + 0.2) / 2, 0, color)
+    const seats = info.seats ||= []
+    for (let k = 0; k < n; k++) { const [px, pz] = at(-sw / 2 + arm + (sw - 2 * arm) * (k + 0.5) / n, sd * 0.1); seats.push({ x: px, z: pz, face: yaw }) }
+  }
+  if (form === 'sofa' || form === 'armchair') seat(w, d, 0, 0, 0, o.seats ?? def.seats)
+  else if (form === 'lounge_set') {
+    // a sofa at the back, a chair either side facing in, a low table in the middle
+    const per = Math.max(0, (o.seats ?? def.seats) - 2), sd = Math.min(0.9, d * 0.3), cw = Math.min(0.9, w * 0.25)
+    seat(Math.min(2.2, w - 2 * cw), sd, 0, -d / 2 + sd / 2, 0, per)
+    seat(cw, cw, -w / 2 + cw / 2, 0.2, Math.PI / 2, 1); seat(cw, cw, w / 2 - cw / 2, 0.2, -Math.PI / 2, 1)
+    P.box(Math.min(1.2, w * 0.3), Math.min(0.45, h * 0.5), Math.min(0.6, d * 0.2), 0, Math.min(0.45, h * 0.5) / 2, 0.3, 'deck', 0x8a6a48)
+  } else if (form === 'coffee_table' || form === 'poseur') {
+    const top = Math.min(0.04, h * 0.1)
+    P.box(w, top, d, 0, h - top / 2, 0, 'deck', color)
+    if (form === 'poseur') { P.prim('cyl', 0.04, h - top, 0.04, 0, (h - top) / 2, 0, 'metal', C.truss); P.prim('cyl', Math.min(w, d) * 0.35, 0.03, Math.min(w, d) * 0.35, 0, 0.015, 0, 'metal', C.truss) }
+    else for (const [sx, sz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) P.box(0.05, h - top, 0.05, sx * (w / 2 - 0.05), (h - top) / 2, sz * (d / 2 - 0.05), 'deck', color)
+  } else if (form === 'counter') {
+    P.box(w, h - 0.05, d * 0.85, 0, (h - 0.05) / 2, -d * 0.075, 'matte', color); P.box(w, 0.05, d, 0, h - 0.025, 0, 'deck', 0x2f2f2f)
+    if (art?.face) P.plane(w * 0.96, (h - 0.05) * 0.9, 0, (h - 0.05) / 2, d * 0.35 + 0.01, 'surface', 0xffffff, art.face)
+    info.surfaces = { face: [w * 0.96, (h - 0.05) * 0.9] }
+    // a counter is where a queue starts: in front of it
+    info.counters = [{ x: 0, z: d / 2 + 0.6 }]
+  } else if (form === 'planter') {
+    const soil = Math.min(0.5, h * 0.5)
+    P.box(w, soil, d, 0, soil / 2, 0, 'matte', color)
+    P.box(w * 0.9, h - soil, d * 0.8, 0, soil + (h - soil) / 2, 0, 'flat', 0x52703a)
+  } else if (form === 'screen') {
+    if (o.slats) { const n = Math.max(2, Math.round(w / 0.12)); for (let k = 0; k < n; k++) P.box(Math.min(0.06, w / n * 0.5), h, d, -w / 2 + w * (k + 0.5) / n, h / 2, 0, 'deck', color) }
+    else P.box(w, h, d, 0, h / 2, 0, 'matte', color)
+    if (art?.face) P.plane(w * 0.96, h * 0.9, 0, h / 2, d / 2 + 0.01, 'surface', 0xffffff, art.face)
+    info.surfaces = { face: [w * 0.96, h * 0.9] }
+  } else if (form === 'pod') {
+    // a closed meeting pod: walls, a glazed front, a roof
+    P.box(w, h - 0.1, d * 0.9, 0, (h - 0.1) / 2, -d * 0.05, 'matte', color)
+    P.box(w * 0.8, h * 0.6, 0.04, 0, h * 0.5, d / 2 - 0.02, 'metal', C.glass)
+    P.box(w, 0.1, d, 0, h - 0.05, 0, 'matte', 0x8f8a82)
+    info.closed = true
+  }
+  return info
+}
+/** A modular container unit: one box a storey (20 ft is 6.1 m long, 40 ft 12.2 m), ribbed sides, a glazed front when
+ *  it says so, and a printed side (`art.side`) on its front. */
+export const container: Prefab = (P, o, art) => {
+  const storeys = Math.max(1, Math.min(3, o.storeys ?? 1)), { w = CONTAINER.w, d = CONTAINER.d } = o, h = o.h ?? CONTAINER.storeyH * storeys, fh = h / storeys, color = o.color ?? 0x3f6f8f
+  for (let k = 0; k < storeys; k++) {
+    P.box(w, fh - 0.04, d, 0, k * fh + (fh - 0.04) / 2, 0, 'metal', color)
+    const ribs = Math.max(2, Math.round(w / 0.6)); for (let r = 1; r < ribs; r++) for (const sz of [-1, 1]) P.box(0.05, fh * 0.8, 0.03, -w / 2 + w * r / ribs, k * fh + fh / 2, sz * (d / 2 + 0.015), 'metal', color)
+    if (o.glazed) P.box(w * 0.7, fh * 0.55, 0.04, 0, k * fh + fh * 0.55, d / 2 + 0.03, 'metal', C.glass)
+  }
+  if (art?.side) P.plane(w * 0.9, h * 0.8, 0, h / 2, d / 2 + 0.06, 'surface', 0xffffff, art.side)
+  return { foots: [{ x: 0, z: 0, hw: w / 2, hd: d / 2 }], h, closed: true, surfaces: { side: [w * 0.9, h * 0.8] } }
+}
+
+export const STRUCTURES: Record<string, Prefab> = { stage, arch, wheel, stall, shop, toilet_block: toilets, tent, led_wall: ledWall, banner, sign: banner, deck, prop, ride, line_array: lineArray, giant_can: giantCan, existing, bridge, truss: trussRun, portal, generator, water_point: waterPoint, furniture, container }
