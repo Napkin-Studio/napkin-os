@@ -1,0 +1,20 @@
+{
+  "run": "run_00000000000000000000000000000001",
+  "status": "waiting",
+  "step": "needs",
+  "says": "Waiting for a person to approve the needs.",
+  "question": {
+    "key": "needs/approve",
+    "what": "approve",
+    "shows": "[{\"id\": \"r_platform\", \"what\": \"Raised platform 6 x 4 m\"}]",
+    "digest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "part": "needs",
+    "usd": null
+  },
+  "usd": 0.41,
+  "lines": [
+    "Run of set. It may read 2 files.",
+    "",
+    "Step: needs"
+  ]
+}

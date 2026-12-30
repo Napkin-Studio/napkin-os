@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://napkin.ie/production-tool/contracts/producer-run.schema.json",
+  "title": "Producer runs on the server",
+  "description": "The relay's /producer/runs routes (features/producer-run-host.clan), behind config flags.producerRuns and the agency's allow.claude: start a run of the Producer's set workflow in its own ECS task, read where it is, answer what it waits for, stop it. The run works on its own copy of the set and hands back one proposal (set-plan.schema.json $defs.proposal) the browser applies; the server never writes the project. Readers: napkin-web, once the runs screen is built (its own feature); nobody today.",
+  "$defs": {
+    "runId": {
+      "type": "string",
+      "pattern": "^run_[0-9a-f]{32}$"
+    },
+    "material": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name"
+      ],
+      "description": "One of the brief's materials as napkin-web read it (the host's GET .../materials, crates/napkin-host/src/ops/materials.rs); the host has already left out what is Internal only. A picture names its upload (key under in/), which the relay copies into the run's input/.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,80}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "media_type": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 400000
+        },
+        "pages": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2000
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "viewed": {
+          "type": "boolean"
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^in/[A-Za-z0-9/_.:-]{1,300}$"
+        }
+      }
+    },
+    "StartRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "project",
+        "set",
+        "sources",
+        "limits"
+      ],
+      "description": "POST /producer/runs. `set` is the set it starts from (set-plan.schema.json, checked again by the run's engine); `limits.usd` is the hard cap, held before each call.",
+      "properties": {
+        "kind": {
+          "const": "set"
+        },
+        "project": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,80}$"
+        },
+        "set": {
+          "type": "object"
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "materials"
+          ],
+          "properties": {
+            "asked": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "string",
+                "maxLength": 20000
+              }
+            },
+            "materials": {
+              "type": "array",
+              "maxItems": 64,
+              "items": {
+                "$ref": "#/$defs/material"
+              }
+            }
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "usd"
+          ],
+          "properties": {
+            "usd": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 10
+            },
+            "minutes": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "maximum": 90
+            },
+            "turns": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 300
+            },
+            "calls": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 900
+            }
+          }
+        }
+      }
+    },
+    "AnswerRun": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "key"
+      ],
+      "description": "POST /producer/runs/{run}/answer: a person's answer to the question the run waits for. An approval says yes or no and carries `shown`, the digest of exactly what they were shown; any other question takes words.",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "yes": {
+          "type": "boolean"
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4000
+        },
+        "shown": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "RunState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "run",
+        "status",
+        "usd",
+        "lines"
+      ],
+      "description": "The answer of every route. `lines` is the record in plain words (producer/show.py); `result` is there once the run is done: the one proposal the browser applies, and the needs list.",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/runId"
+        },
+        "status": {
+          "enum": [
+            "working",
+            "waiting",
+            "stuck",
+            "done",
+            "gate",
+            "stopped",
+            "limit",
+            "paused",
+            "failed"
+          ],
+          "description": "working: a task has it. waiting, stuck: it asks the person (question). done: the result is there. gate: a step's measures did not pass in the tries it had. stopped, limit, paused, failed: as the record says."
+        },
+        "step": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "says": {
+          "type": "string"
+        },
+        "question": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "key",
+            "what",
+            "shows"
+          ],
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "what": {
+              "enum": [
+                "ask",
+                "stuck",
+                "approve"
+              ]
+            },
+            "shows": {
+              "description": "Exactly what the person is shown: words, or for an approval the part as data (the set run's needs list); `digest` is its sha256, which an approval carries back as `shown`."
+            },
+            "digest": {
+              "type": "string"
+            },
+            "part": {
+              "type": "string"
+            },
+            "usd": {
+              "type": [
+                "number",
+                "null"
+              ]
+            }
+          }
+        },
+        "usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "lines": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "result": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "proposal"
+          ],
+          "properties": {
+            "proposal": {
+              "$ref": "set-plan.schema.json#/$defs/proposal"
+            },
+            "requirements": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    }
+  }
+}

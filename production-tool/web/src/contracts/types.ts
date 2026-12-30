@@ -514,6 +514,8 @@ export interface Flags {
   storyboardContinuity?: boolean
   /** The Set node and its room, op set_plan (features/set-contracts.clan; default off; off, set_plan answers flag_off). */
   set?: boolean
+  /** Producer runs on the server, the relay's /producer/runs (features/producer-run-host.clan; default off). */
+  producerRuns?: boolean
 }
 
 /** Fix this moment's settings (config.schema clipPatch); every key optional. */

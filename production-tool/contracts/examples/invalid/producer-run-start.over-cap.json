@@ -1,0 +1,38 @@
+{
+  "kind": "set",
+  "project": "prj_trial_stand",
+  "set": {
+    "name": "Trial stand",
+    "version": 0,
+    "site": {
+      "w": 12,
+      "d": 10
+    },
+    "items": {}
+  },
+  "sources": {
+    "asked": [
+      "A stand for a three-day trade show, 12 m by 10 m, open at the front."
+    ],
+    "materials": [
+      {
+        "id": "m1",
+        "name": "brief.md",
+        "media_type": "text/markdown",
+        "text": "One raised platform, 6 m by 4 m, at the back of the plot.",
+        "pages": 1
+      },
+      {
+        "id": "m2",
+        "name": "plot drawing.png",
+        "media_type": "image/png",
+        "viewed": true,
+        "caption": "The plot, 12 x 10 m",
+        "key": "in/sha256-3f1c0e/plot.png"
+      }
+    ]
+  },
+  "limits": {
+    "usd": 25
+  }
+}
