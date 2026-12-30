@@ -47,6 +47,7 @@ pub mod slim_admin;
 pub mod snapshots;
 pub mod state;
 pub mod store;
+pub mod stripe;
 pub mod svg_sanitise;
 pub mod tenant;
 pub mod timing;

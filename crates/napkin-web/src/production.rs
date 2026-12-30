@@ -606,6 +606,26 @@ async fn call(
             )
         }
     };
+    // Nap Credits (features/nap-credits.clan): at zero credits a person starts no
+    // new Production job; reading, answering and stopping running ones still work.
+    let starts = parts.method == Method::POST && rest == "/jobs";
+    if starts {
+        if let Some(u) = &ctx.usage {
+            let (u, who) = (u.clone(), account.username.clone());
+            let refused = crate::timing::blocking(crate::timing::Lane::Free, move || {
+                (!u.may_start(&who)).then(|| u.refusal_message(&who))
+            })
+            .await;
+            if let Some(words) = refused {
+                return relay_error(
+                    StatusCode::TOO_MANY_REQUESTS,
+                    "limit_reached",
+                    &words,
+                    false,
+                );
+            }
+        }
+    }
     // What the relay receives: /api plus the rest, with the query as sent.
     let path_and_query = match parts.uri.query() {
         Some(q) => format!("/api{rest}?{q}"),
@@ -630,6 +650,7 @@ async fn call(
             if let (Some(id), Some(job)) = (&doc_id, a.json()) {
                 if job.get("jobId").is_some() {
                     inbox::note_run(&ctx.workspace(tenant).library.runs(), id, &job);
+                    meter(ctx, &account, job, starts).await;
                 }
             }
         } else if method == "GET" && rest == "/me" {
@@ -639,6 +660,19 @@ async fn call(
         }
     }
     answer(a)
+}
+
+/// Count a Production job the proxy saw in Nap Credits (`Usage::record_production`):
+/// `started` for the answer to `POST /jobs`, else a read that charges a finished job
+/// to whoever started it.
+async fn meter(ctx: &AppCtx, account: &Account, job: serde_json::Value, started: bool) {
+    if let Some(u) = ctx.usage.clone() {
+        let who = account.username.clone();
+        crate::timing::blocking(crate::timing::Lane::Free, move || {
+            u.record_production(&who, &job, started)
+        })
+        .await;
+    }
 }
 
 /// The dogfood record is napkin-web's alone (dogfood.rs): the tool's `me.dogfood` says
@@ -951,6 +985,7 @@ pub async fn settle(
             true,
         );
     }
+    meter(ctx, account, j.clone(), false).await;
     let inbox = match inbox_of(ctx, tenant) {
         Ok(i) => i,
         Err(r) => return r,

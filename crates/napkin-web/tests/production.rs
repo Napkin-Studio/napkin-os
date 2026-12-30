@@ -54,8 +54,12 @@ struct StubState {
 type Control = Arc<StubState>;
 
 fn job_json(id: &str, state: &str) -> String {
-    let mut j = serde_json::json!({"jobId": id, "state": state, "op": "clip"});
+    let mut j = serde_json::json!({"jobId": id, "state": state, "op": "clip",
+        "createdAt": chrono::Utc::now().to_rfc3339(),
+        "cost": {"currency": "USD", "unknown": state != "completed", "reserved": 0.4}});
     if state == "completed" {
+        j["cost"]["confirmed"] = serde_json::json!(0.3);
+        j["cost"]["agentUsd"] = serde_json::json!(0.2);
         j["outputs"] = serde_json::json!([{"sha256": "sha256:abc", "mime": "video/mp4", "url": "https://cdn.test/a"}]);
     }
     j.to_string()
@@ -252,6 +256,16 @@ fn server(relay_url: Option<String>, timeout: Duration) -> Server {
 }
 
 fn server_in(relay_url: Option<String>, timeout: Duration, media: Option<String>) -> Server {
+    server_full(relay_url, timeout, media, false)
+}
+
+/// With `usage`, a spend record and Nap Credits (features/nap-credits.clan).
+fn server_full(
+    relay_url: Option<String>,
+    timeout: Duration,
+    media: Option<String>,
+    usage: bool,
+) -> Server {
     let dir = tempfile::tempdir().unwrap();
     let seed = dir.path().join("seed");
     std::fs::create_dir_all(&seed).unwrap();
@@ -262,7 +276,12 @@ fn server_in(relay_url: Option<String>, timeout: Duration, media: Option<String>
     .unwrap();
     std::fs::write(seed.join("brief.app.clan"), template(BRIEF, "Brief Maker")).unwrap();
     let ctx = Arc::new(
-        AppCtx::new(dir.path().join("data"), Arc::new(NoConfig), None, 40).with_seed(Some(seed)),
+        AppCtx::new(dir.path().join("data"), Arc::new(NoConfig), None, 40)
+            .with_seed(Some(seed))
+            .with_usage(usage.then(|| {
+                napkin_web::usage::Usage::open(dir.path().join("data/_usage"), vec![3u8; 32])
+                    .unwrap()
+            })),
     );
     let tool = tool_build(dir.path());
     let shell = shell_build(dir.path());
@@ -1387,4 +1406,64 @@ async fn anonymous_mode_never_mounts_the_tool() {
         "the shell's fallback, not the relay"
     );
     assert!(log.lock().unwrap().is_empty());
+}
+
+// ── Nap Credits (features/nap-credits.clan) ──────────────────────────────────
+
+#[tokio::test]
+async fn a_production_job_takes_credits_from_whoever_started_it_and_zero_stops_new_ones() {
+    let (url, log, ctl) = stub_relay().await;
+    let s = server_full(Some(url), Duration::from_secs(5), None, true);
+    let usage = s.ctx.usage.clone().unwrap();
+    let p = me(&s, "planner@javelin").await;
+    usage
+        .add_credits("engineer@napkin", "planner@javelin", 10.0, 0.0, "")
+        .unwrap();
+    let r = send(
+        &s,
+        p.req("POST", &p.bound("/jobs"), br#"{"op":"clip"}"#.to_vec()),
+    )
+    .await;
+    assert!(r.status.is_success(), "{}", r.text());
+    // Running: nothing taken yet.
+    let r = send(&s, get(&p.bound("/jobs/job_1"), Some(&p.cookie))).await;
+    assert!(r.status.is_success());
+    assert_eq!(usage.wallet("planner@javelin").unwrap().used, 0.0);
+    // Over: $0.30 confirmed + $0.20 agents at $0.10 a credit = 5, however often it is read.
+    ctl.jobs
+        .lock()
+        .unwrap()
+        .insert("job_1".into(), "completed".into());
+    for _ in 0..3 {
+        send(&s, get(&p.bound("/jobs/job_1"), Some(&p.cookie))).await;
+    }
+    assert_eq!(usage.wallet("planner@javelin").unwrap().balance, 5.0);
+    // A second job takes the rest; then nothing new starts, and the relay never hears of it.
+    send(
+        &s,
+        p.req("POST", &p.bound("/jobs"), br#"{"op":"clip"}"#.to_vec()),
+    )
+    .await;
+    ctl.jobs
+        .lock()
+        .unwrap()
+        .insert("job_2".into(), "completed".into());
+    send(&s, get(&p.bound("/jobs/job_2"), Some(&p.cookie))).await;
+    assert!(usage.wallet("planner@javelin").unwrap().out);
+    let before = log.lock().unwrap().len();
+    let r = send(
+        &s,
+        p.req("POST", &p.bound("/jobs"), br#"{"op":"clip"}"#.to_vec()),
+    )
+    .await;
+    assert_eq!(r.status, StatusCode::TOO_MANY_REQUESTS, "{}", r.text());
+    assert!(r.text().contains("out of credits"), "{}", r.text());
+    assert_eq!(
+        log.lock().unwrap().len(),
+        before,
+        "refused before the relay"
+    );
+    // Reading a running job still works at zero.
+    let r = send(&s, get(&p.bound("/jobs/job_2"), Some(&p.cookie))).await;
+    assert!(r.status.is_success());
 }

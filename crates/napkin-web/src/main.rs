@@ -232,6 +232,26 @@ fn usage(data_root: &std::path::Path) -> Option<Arc<napkin_web::usage::Usage>> {
     }
 }
 
+/// `NAPKIN_STRIPE_SECRET_KEY` and `NAPKIN_STRIPE_WEBHOOK_SECRET` (with
+/// `NAPKIN_STUDIO_URL` for the pages Stripe returns to): card recharge of Nap
+/// Credits (features/nap-credits.clan). Unset: Recharge says card payments are
+/// not set up yet, and admins add credits by hand.
+fn stripe() -> Option<Arc<napkin_web::stripe::Stripe>> {
+    let key = env_string("NAPKIN_STRIPE_SECRET_KEY")?;
+    let Some(hook) = env_string("NAPKIN_STRIPE_WEBHOOK_SECRET") else {
+        eprintln!("card payments: NAPKIN_STRIPE_SECRET_KEY is set without NAPKIN_STRIPE_WEBHOOK_SECRET; cards stay off");
+        return None;
+    };
+    let site = env_string("NAPKIN_STUDIO_URL").unwrap_or_else(|| "http://localhost:8080".into());
+    match napkin_web::stripe::Stripe::new(key, hook, site) {
+        Ok(s) => Some(Arc::new(s)),
+        Err(e) => {
+            eprintln!("card payments: {e}; cards stay off");
+            None
+        }
+    }
+}
+
 /// `NAPKIN_DOGFOOD=1`: record everything consenting accounts do (staging only).
 /// `NAPKIN_DOGFOOD_BODY_CAP` bytes of each body are kept (default 64 KiB).
 fn dogfood(data_root: &std::path::Path) -> Option<Arc<napkin_web::dogfood::Dogfood>> {
@@ -448,7 +468,8 @@ async fn run() {
         .with_dogfood(dogfood.clone())
         .with_token_secret(env_string("NAPKIN_SESSION_SECRET").map(String::into_bytes))
         .with_media_base(napkin_web::media::from_env())
-        .with_usage(usage(&settings.data_root)),
+        .with_usage(usage(&settings.data_root))
+        .with_stripe(stripe()),
     );
 
     let production = production(&identity);

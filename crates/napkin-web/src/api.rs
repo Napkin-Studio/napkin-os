@@ -1292,7 +1292,7 @@ async fn agent_prompt(
 ) -> ApiResult<Json<Value>> {
     if let (Some(u), Some(axum::Extension(a))) = (&ctx.usage, &who) {
         if !u.may_start(&a.username) {
-            return Err(ApiError::new(429, crate::usage::reached_message()));
+            return Err(ApiError::new(429, u.refusal_message(&a.username)));
         }
     }
     spend(&ctx, &tenant)?;
