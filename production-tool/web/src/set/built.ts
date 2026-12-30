@@ -3,7 +3,7 @@
 // relay/producer/set/worker/main.ts) both make their Built here, so the needs check (needs/check.ts) measures the
 // same numbers in the browser and in a run.
 
-import type { Compiled } from '../../../set-engine/src/plan/compile'
+import type { Compiled } from '../../../set-engine/src'
 import { quantities } from '../../../set-engine/src/plan/quantities'
 import type { Built, BuiltItem, Foot, PlanIn, SetIssue } from './engine'
 import { buildItem } from './planView'
