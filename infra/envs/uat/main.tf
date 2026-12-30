@@ -271,7 +271,10 @@ resource "aws_budgets_budget" "monthly" {
 
 # Stage 2: the services the pipeline deploys (napkin-web, the middleware).
 module "services" {
-  source                         = "../../modules/services"
+  source = "../../modules/services"
+  # Nap Credits card recharge: both empty until Napkin's Stripe account exists (docs/runbooks/stripe-card-payments.md)
+  stripe_secret_key_arn          = var.stripe_secret_key_arn
+  stripe_webhook_secret_arn      = var.stripe_webhook_secret_arn
   name                           = local.name
   region                         = var.region
   vpc_id                         = module.network.vpc_id

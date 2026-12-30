@@ -98,7 +98,7 @@ resource "aws_iam_role_policy_attachment" "execution" {
 data "aws_iam_policy_document" "execution_secrets" {
   statement {
     actions   = ["secretsmanager:GetSecretValue"]
-    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns, local.usage_secret_arns)
+    resources = concat([var.session_secret_arn], values(var.middleware_secrets), values(local.deck_secret_arns), local.production_secret_arns, local.claim_secret_arns, local.usage_secret_arns, local.stripe_secret_arns)
   }
   statement {
     actions   = ["kms:Decrypt"]
@@ -502,6 +502,8 @@ locals {
       { name = "NAPKIN_MAIL_FROM", value = var.web_mail_from },
       { name = "NAPKIN_STUDIO_URL", value = local.studio_url },
     ] : [],
+    # the pages Stripe returns a buyer to (with invites on, the line above already says it)
+    local.stripe && !var.web_invites ? [{ name = "NAPKIN_STUDIO_URL", value = local.studio_url }] : [],
     [
       { name = "NAPKIN_PROXY_MIDDLEWARE_URL", value = local.mw_url },
       { name = "NAPKIN_AGENT_CAP", value = "400" }, # task submissions per agency per server start (meter.rs)
@@ -520,6 +522,9 @@ locals {
   claim_secret_arns      = local.web_claim ? [var.claim_secret_arn] : []
   usage                  = var.usage_caps # known at plan; usage_key_arn is required with it
   usage_secret_arns      = local.usage ? [var.usage_key_arn] : []
+  # Nap Credits card recharge (features/nap-credits.clan): on only when both Stripe secrets are named
+  stripe             = var.stripe_secret_key_arn != "" && var.stripe_webhook_secret_arn != ""
+  stripe_secret_arns = local.stripe ? [var.stripe_secret_key_arn, var.stripe_webhook_secret_arn] : []
   # where napkin-web answers: the welcome links, and the middleware's spend reports
   studio_url = var.web_studio_url != "" ? var.web_studio_url : "${var.certificate_arn != "" ? "https" : "http"}://${aws_lb.web.dns_name}"
   web_secrets = concat(
@@ -532,6 +537,11 @@ locals {
     local.production ? [{ name = "NAPKIN_PRODUCTION_SERVICE_KEY", valueFrom = var.production_service_key_arn }] : [],
     # spend caps: signs who each middleware request is for; checks the middleware's spend reports
     local.usage ? [{ name = "NAPKIN_USAGE_KEY", valueFrom = var.usage_key_arn }] : [],
+    # Nap Credits card recharge: Stripe's secret key and the webhook's signing secret
+    local.stripe ? [
+      { name = "NAPKIN_STRIPE_SECRET_KEY", valueFrom = var.stripe_secret_key_arn },
+      { name = "NAPKIN_STRIPE_WEBHOOK_SECRET", valueFrom = var.stripe_webhook_secret_arn },
+    ] : [],
   )
 }
 

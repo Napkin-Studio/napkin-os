@@ -342,3 +342,15 @@ variable "usage_key_arn" {
     error_message = "usage_caps needs usage_key_arn"
   }
 }
+
+variable "stripe_secret_key_arn" {
+  description = "Nap Credits card recharge (features/nap-credits.clan): the Secrets Manager ARN of Stripe's secret key (sk_test_... on UAT, sk_live_... in production), as NAPKIN_STRIPE_SECRET_KEY. Empty: card payments stay off and Recharge says so. Needs stripe_webhook_secret_arn too."
+  type        = string
+  default     = ""
+}
+
+variable "stripe_webhook_secret_arn" {
+  description = "Nap Credits card recharge: the Secrets Manager ARN of the Stripe webhook endpoint's signing secret (whsec_...), as NAPKIN_STRIPE_WEBHOOK_SECRET. Empty: card payments stay off."
+  type        = string
+  default     = ""
+}
