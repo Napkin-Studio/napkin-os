@@ -24,6 +24,7 @@ from .record import Record, digest
 from .session import ROLE, RULES, Halt, Session, as_data, side_by_side
 from .shared import NAMES, SHARED
 from .sources import Library, Scope, Source
+from .store import Store
 from .tools import MAKERS, ROLES, Ctx, Effect, Registry, Tool, definition
 
 
@@ -91,6 +92,7 @@ class Step:
     review: Review | None = None
     limits: Limits | None = None
     tries: int = 3                  # times the gate is measured before the run stops
+    when: Callable[[Look], bool] | None = None      # worked only when this says so (measured once, recorded); None: always
 
     def __post_init__(self):
         if self.role not in MAKERS or self.tries < 1:
@@ -126,8 +128,11 @@ class Run:
     def __init__(self, *, folder: str | Path, scope: Scope, workflow: Workflow, tools: Iterable[Tool], sources: Iterable[Source],
                  workspace: Workspace, model: ClaudeTurns, limits: Limits, purse: Purse | None = None,
                  context_bytes: int = 400_000, clock: Callable[[], float] = time.time, sleep: Callable[[float], None] = time.sleep,
-                 our_seconds: float = 120.0, room: Callable[[], float] | None = None):
-        self.folder, self.scope, self.workflow = Path(folder), scope, workflow
+                 our_seconds: float = 120.0, room: Callable[[], float] | None = None, made_of: dict | None = None):
+        """`made_of`: what else the run is made of, by name (the Set engine's sha256): a run never carries on under
+        another."""
+        self.folder = folder if isinstance(folder, Store) else Path(folder)
+        self.scope, self.workflow = scope, workflow
         self.registry = Registry([*SHARED, *tools])
         for s in workflow.steps:
             if unknown := set(s.tools) - set(self.registry.tools):
@@ -136,7 +141,7 @@ class Run:
         self.libraries = {r: library.client_only() if r == "critic" else library for r in ROLES}
         self.workspace, self.model, self.limits, self.purse = workspace, model, limits, purse
         self.context_bytes, self.clock, self.sleep, self.our_seconds = context_bytes, clock, sleep, our_seconds
-        self.room = room
+        self.room, self.made_of = room, dict(made_of or {})
         self._one = threading.Lock()        # one use of the workspace at a time
         self.record: Record = None          # these are set by go()
         self.budget: Budget = None
@@ -195,7 +200,8 @@ class Run:
         return digest([self.workflow.name, self.context_bytes, RULES, ROLE, [definition(t) | {"effect": t.effect, "roles": t.roles}
                                                        for _, t in sorted(self.registry.tools.items())],
                        [[s.name, s.task, s.role, s.works, s.tools, s.tries, bool(s.needs), bool(s.approval) and s.approval.part,
-                         bool(s.review) and [s.review.checker, s.review.critic, s.review.rounds]] for s in self.workflow.steps]])
+                         bool(s.review) and [s.review.checker, s.review.critic, s.review.rounds], bool(s.when)]
+                        for s in self.workflow.steps], sorted(self.made_of.items())])
 
     def _open(self) -> None:
         r = self.record
@@ -251,6 +257,13 @@ class Run:
     def _step(self, step: Step) -> None:
         self.record.once("step", step.name, dict)
         self._still_approved(step)
+        if step.when:
+            def works():
+                look = self.look()
+                return {"step": step.name, "works": bool(self.ours(lambda: step.when(look)))}
+            e, _ = self.record.once("when", step.name, works)
+            if not e["works"]:
+                return
         if step.needs:
             self._gate(step, f"{step.name}/needs", None, step.needs)
         maker = None

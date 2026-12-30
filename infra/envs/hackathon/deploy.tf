@@ -71,6 +71,35 @@ data "aws_iam_policy_document" "deploy" {
     actions   = ["lambda:PublishLayerVersion", "lambda:GetLayerVersion"]
     resources = ["arn:aws:lambda:${var.region}:${local.account_id}:layer:${local.name}-ffmpeg", "arn:aws:lambda:${var.region}:${local.account_id}:layer:${local.name}-ffmpeg:*"]
   }
+  # The Producer's run image (part `producer`, features/producer-run-host.clan): push it, register a revision of the task.
+  statement {
+    sid       = "ProducerRegistryLogin"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+  statement {
+    sid = "ProducerImage"
+    actions = [
+      "ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart", "ecr:CompleteLayerUpload",
+      "ecr:PutImage", "ecr:BatchGetImage", "ecr:DescribeImages",
+    ]
+    resources = [aws_ecr_repository.producer.arn]
+  }
+  statement {
+    sid       = "ProducerTaskDefinition"
+    actions   = ["ecs:RegisterTaskDefinition", "ecs:DescribeTaskDefinition"]
+    resources = ["*"] # neither action can be narrowed to a family
+  }
+  statement {
+    sid       = "ProducerPassRoles"
+    actions   = ["iam:PassRole"]
+    resources = [aws_iam_role.producer_task.arn, aws_iam_role.producer_exec.arn]
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["ecs-tasks.amazonaws.com"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "deploy" {

@@ -458,7 +458,7 @@ class Relay:
     def __init__(self, *, store, blobs, registry: Registry, director: Director, config,
                  contracts: Contracts | None = None, clock=time.time, stitch=None, cards=None,
                  who=identity.who, writer=None, cutter=None, planner=None, set_planner=None,
-                 stitch_timeout_s: int | None = None):
+                 stitch_timeout_s: int | None = None, producer_runs=None):
         """config: () -> config.json dict (cached by the caller); read through runtime.with_defaults, so
         every op is routed and every flag set (features/config-defaults.clan).
         stitch: (payload dict) -> None, starts the stitch Lambda asynchronously.
@@ -466,8 +466,10 @@ class Relay:
         cards: cards.Cards, what each ref picture shows, for the director (None: no model, no cards).
         who: (method, path_and_query, headers, body) -> {"pid", "h", "t", "name"?, "tenant"} or None,
         the identity seam (identity.py).
+        producer_runs: producer.runs.Runs, Producer runs in their own ECS tasks (None: the routes answer flag_off).
 """
         self.store, self.blobs, self.registry, self.director = store, blobs, registry, director
+        self.producer_runs = producer_runs
         self.stitch_timeout_s = int(stitch_timeout_s or STITCH_TIMEOUT_S)
         # Skye (write): on the director's model port, or the passthrough without one (writer.py).
         self.writer = writer if writer is not None else writers.make(director)
@@ -569,6 +571,8 @@ class Relay:
                 return 200, public(self.cancel(job))
         if path == "/library" or path.startswith("/library/"):
             return 200, self.library_route(who, method, path, body, ctx)
+        if path == "/producer/runs" or path.startswith("/producer/runs/"):
+            return 200, self.producer_route(who, method, path, body, ctx)
         if method == "GET" and path.startswith("/assets/"):
             return self.asset(who, path[len("/assets/"):], query, ctx)
         if method == "POST" and path == "/log":
@@ -578,6 +582,46 @@ class Relay:
             if entry.get("stack"):
                 ctx["clientStack"] = entry["stack"][:2000]
             return 204, None
+        raise ApiError("invalid_input", f"No route {method} {path}.", status=404)
+
+    def producer_route(self, who: dict, method: str, path: str, body: bytes | None, ctx: dict) -> dict:
+        """Producer runs on the server (features/producer-run-host.clan; contracts/producer-run.schema.json), behind
+        flags.producerRuns and the agency's allow.claude. Each answer is a RunState."""
+        from producer.runs import RunError
+        cfg = self.config()
+        if not cfg["flags"].get("producerRuns") or self.producer_runs is None:
+            raise ApiError("flag_off", "Producer runs are switched off for now.")
+        tenant = who["tenant"]["id"]
+        policy = self._policy(tenant)
+        if not policy["allow"]["claude"]:
+            raise ApiError("not_allowed", "The Producer can't run: your agency has turned the Producer off.")
+        run, _, sub = path[len("/producer/runs"):].strip("/").partition("/")
+        ctx["route"] = "/producer/runs" + ("/{run}" if run else "") + (f"/{sub}" if sub else "")
+        runs = self.producer_runs
+
+        def checked(name: str) -> dict:
+            try:
+                data = json.loads(body or b"null")
+            except (ValueError, UnicodeDecodeError):
+                raise ApiError("invalid_input", "The body is not JSON.") from None
+            errors = self.contracts.errors(f"producer-run.schema.json#/$defs/{name}", data)
+            if errors:
+                raise ApiError("invalid_input", f"Invalid {name}: {errors[0]}")
+            return data
+        try:
+            if method == "POST" and not run:
+                self._not_blocked(who)
+                caps = {"month": policy["cap"], "global": float(cfg["spend"]["capUsd"])}
+                return runs.start(tenant, who["pid"], checked("StartRun"), caps)
+            if method == "GET" and run and not sub:
+                return runs.state(tenant, run)
+            if method == "POST" and run and sub == "answer":
+                self._not_blocked(who)
+                return runs.answer(tenant, run, who["pid"], checked("AnswerRun"))
+            if method == "POST" and run and sub == "stop":
+                return runs.stop(tenant, run, who["pid"])
+        except RunError as e:
+            raise ApiError(e.code, e.message, status=e.status) from None
         raise ApiError("invalid_input", f"No route {method} {path}.", status=404)
 
     def _json(self, body: bytes | None, schema: str) -> dict:
@@ -4824,8 +4868,14 @@ class Relay:
 
     # ── the scheduled sweep ─────────────────────────────────────────────────
     def sweep(self, limit: int = 50) -> int:
-        """Advance jobs nobody is polling (closed tabs), so slots and quotas come back."""
+        """Advance jobs nobody is polling (closed tabs), so slots and quotas come back; and Producer runs whose task
+        died (producer/runs.py)."""
         n = 0
+        if self.producer_runs is not None:
+            try:
+                n += self.producer_runs.sweep()
+            except Exception:
+                log.exception("the Producer runs' sweep failed")
         for queue in ("r", "q"):
             for job in self.store.list_active(queue):
                 if n >= limit:

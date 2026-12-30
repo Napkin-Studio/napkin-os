@@ -48,3 +48,25 @@ def test_every_runtime_contracts_read_is_packaged():
     assert {"set-kit.json", "common.schema.json"} <= reads, reads   # the scan sees what it must
     missing = sorted(p for p in reads if not covered(p, globs))
     assert not missing, f"read at run time but not copied into the Lambda package by {WORKFLOW.name}: {missing}"
+
+
+def test_the_producer_worker_stays_out_of_the_lambda():
+    """The Set worker (TypeScript and its Node bundle, features/producer-run-host.clan) runs in the run task, never in
+    the relay's Lambda."""
+    step = WORKFLOW.read_text()
+    assert "--exclude producer/set/worker" in step
+
+
+def test_the_producer_run_image_is_built_for_the_task_and_holds_what_it_reads():
+    """features/producer-run-host.clan: part `producer` builds production-tool/Dockerfile.producer for x86 (the task
+    definition's runtime_platform) and registers a revision of the family; the image bundles the worker from the
+    engine and the web's Set code, and runs `python -m producer`. The Dockerfile sits outside relay/, so the Lambda's
+    package never holds it."""
+    flow = WORKFLOW.read_text()
+    assert "options: [ all, relay, stitch, producer ]" in flow and "if: env.PARTS == 'producer'" in flow
+    assert "--platform linux/amd64 -f production-tool/Dockerfile.producer" in flow and "register-task-definition" in flow
+    docker = (Path(__file__).resolve().parents[2] / "Dockerfile.producer").read_text()
+    for need in ("COPY set-engine ./set-engine", "COPY web/src ./web/src", "COPY clan-store/src ./clan-store/src",
+                 "relay/producer/set/worker/main.ts", "COPY contracts ../contracts", "PRODUCER_SET_WORKER=", 'ENTRYPOINT ["python", "-m", "producer"]'):
+        assert need in docker, need
+    assert re.findall(r"^FROM\s+(\S+)", docker, re.M)[-1] == "python:3.12-slim"     # the runtime image licences/binaries.toml lists

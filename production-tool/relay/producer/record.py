@@ -7,42 +7,33 @@ for a call stays counted in full until an event settles it, so a call lost in a 
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
-import os
 import time
 from collections.abc import Callable
 from pathlib import Path
 
+from .store import Store, as_store
+
 
 class Record:
-    def __init__(self, folder: str | Path, clock: Callable[[], float] = time.time, write: bool = True):
-        self.folder, self.clock = Path(folder), clock
-        self.path = self.folder / "record.jsonl"
+    def __init__(self, folder: str | Path | Store, clock: Callable[[], float] = time.time, write: bool = True):
+        """`folder`: a folder on disk, or a Store (store.py: S3 in the run task and the relay)."""
+        self.store, self.clock = as_store(folder), clock
+        self.folder = self.store.path
+        self.path = self.folder / "record.jsonl"   # on disk for a LocalStore; a name in S3
         self.events: list[dict] = []
         self._at: dict[tuple[str, str], dict] = {}
         self.amounts: dict[str, dict] = {}      # hold key -> {step, paid, usd}
         self.overrun: str | None = None         # something cost more than the most it said it could
-        self._base, self._since, self._file = 0.0, None, None
+        self._base, self._since, self._write = 0.0, None, write
         if write:
-            self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
-            self._file = os.fdopen(os.open(self.path, os.O_RDWR | os.O_CREAT, 0o600), "r+b")
             try:
-                fcntl.flock(self._file, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except OSError:
-                self._file.close()
+                self.store.lock()
+            except RuntimeError:
                 raise RuntimeError("This run is being worked on by another process.") from None
-        self._load()
-
-    def _load(self) -> None:
-        raw = self.path.read_bytes()
-        whole = raw[:raw.rfind(b"\n") + 1]      # a line cut off by a crash was never a fact
-        for line in whole.splitlines():
-            self._take(json.loads(line))
-        if self._file:
-            self._file.truncate(len(whole))
-            self._file.seek(len(whole))
+        for e in self.store.load(write):
+            self._take(e)
 
     def _take(self, e: dict) -> None:
         self.events.append(e)
@@ -57,9 +48,7 @@ class Record:
             held["usd"] = e["usd"]
 
     def close(self) -> None:
-        if self._file:
-            self._file.close()
-            self._file = None
+        self.store.close()
 
     def start_clock(self) -> None:
         """From here time counts as worked. The time a run waits for a person does not."""
@@ -72,9 +61,9 @@ class Record:
     def add(self, kind: str, key: str, **fields) -> dict:
         e = {"n": len(self.events), "at": self.clock(), "active": self.active, "kind": kind, "key": key, **fields}
         line = json.dumps(e, ensure_ascii=False, allow_nan=False)
-        self._file.write(line.encode() + b"\n")
-        self._file.flush()
-        os.fsync(self._file.fileno())
+        if not self._write:
+            raise RuntimeError("This record was opened to read.")
+        self.store.append(e["n"], line)     # S3: refused if another process wrote event n first (store.Elsewhere)
         self._take(json.loads(line))
         if self._since is not None:
             self._since = self.clock()
@@ -100,40 +89,35 @@ class Record:
 
     def put(self, data: bytes) -> str:
         sha = hashlib.sha256(data).hexdigest()
-        files = self.folder / "files"
-        files.mkdir(exist_ok=True, mode=0o700)
-        if not (files / sha).exists():
-            part = files / f"{sha}.part"
-            part.write_bytes(data)
-            part.replace(files / sha)
+        self.store.put_file(sha, data)
         return sha
 
     def file(self, sha: str) -> bytes:
-        return (self.folder / "files" / sha).read_bytes()
+        return self.store.file(sha)
 
     def size(self, sha: str) -> int:
-        return (self.folder / "files" / sha).stat().st_size
+        return self.store.size(sha)
 
     # ── stop, from another process ──
     def ask_stop(self) -> None:
-        (self.folder / "stop").touch()
+        self.store.ask_stop()
 
     def stop_asked(self) -> bool:
-        return (self.folder / "stop").exists()
+        return self.store.stop_asked()
 
     def clear_stop(self) -> None:
-        (self.folder / "stop").unlink(missing_ok=True)
+        self.store.clear_stop()
 
 
 def digest(value) -> str:
     return hashlib.sha256(json.dumps(value, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
-def answer(folder: str | Path, key: str, *, by: str, yes: bool | None = None, text: str = "", shown: str | None = None,
+def answer(folder: str | Path | Store, key: str, *, by: str, yes: bool | None = None, text: str = "", shown: str | None = None,
            clock: Callable[[], float] = time.time) -> None:
     """A person's answer to what the run is waiting for. Our code calls this for a signed-in person; no tool can.
     An approval carries `shown`, the digest of exactly what they were shown."""
-    if not (Path(folder) / "record.jsonl").exists():
+    if not as_store(folder).exists():
         raise ValueError("There is no run in that folder.")
     r = Record(folder, clock)
     try:

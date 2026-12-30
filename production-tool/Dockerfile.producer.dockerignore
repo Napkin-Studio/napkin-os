@@ -1,0 +1,12 @@
+# The build context of Dockerfile.producer (production-tool/): only what the run image reads.
+**/node_modules
+**/.venv
+**/__pycache__
+**/dist
+relay/.local-data
+relay/results
+relay/tests
+web/e2e
+web/test-results
+web/public
+**/*.zip

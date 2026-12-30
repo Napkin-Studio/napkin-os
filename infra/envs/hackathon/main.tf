@@ -10,6 +10,7 @@
 #   lambda.tf         relay (Function URL, alias live) and stitch, the sweep
 #   observability.tf  log groups (14 d) and the saved Logs Insights queries
 #   deploy.tf         the GitHub OIDC role deploy-production-tool.yml assumes
+#   producer.tf       the Producer's run host: a VPC with no NAT, ECR, an ECS cluster, one Fargate task a run
 #
 #   cp terraform.tfvars.example terraform.tfvars    # cors_origins: every studio that runs the tool
 #   terraform init -backend-config=backend.hcl

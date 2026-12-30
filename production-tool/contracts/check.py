@@ -322,6 +322,9 @@ CASES = [
     ("examples/set-plan.*.json", "set-plan.schema.json", "", None),
     ("examples/set-proposal.*.json", "set-plan.schema.json", "#/$defs/proposal", None),
     ("examples/set-issue.*.json", "set-plan.schema.json", "#/$defs/issue", None),
+    ("examples/producer-run-start.json", "producer-run.schema.json", "#/$defs/StartRun", None),
+    ("examples/producer-run-answer.json", "producer-run.schema.json", "#/$defs/AnswerRun", None),
+    ("examples/producer-run-state.*.json", "producer-run.schema.json", "#/$defs/RunState", None),
     ("format-packs.json", "format-packs.schema.json", "", None),
     ("format-guide.json", "format-guide.schema.json", "", None),
     ("image-model-guide.json", "image-model-guide.schema.json", "", None),
@@ -343,6 +346,7 @@ INVALID_TARGETS = {
     "delayer-input": ("layer-stack.schema.json", "#/$defs/delayerInput", None),
     "set-plan": ("set-plan.schema.json", "", None),
     "set-proposal": ("set-plan.schema.json", "#/$defs/proposal", None),
+    "producer-run-start": ("producer-run.schema.json", "#/$defs/StartRun", None),
 }
 
 failures = 0
